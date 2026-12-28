@@ -7,7 +7,9 @@ CREATE TABLE year_end_lines (
   amount bigint NOT NULL,
   currency text NOT NULL,
   added_at timestamptz NOT NULL,
-  PRIMARY KEY (tenant_id, id)
+  account_id uuid,
+  PRIMARY KEY (tenant_id, id),
+  FOREIGN KEY (tenant_id, account_id) REFERENCES accounts
 );
 
 CREATE INDEX year_end_lines_year ON year_end_lines (tenant_id, year_to);

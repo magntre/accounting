@@ -51,17 +51,28 @@ Revenue: you copy the figures yourself, or give them to your accountant.
 ### Figures you type
 
 The books cannot work out exceptional items (box 26), tax adjustments (28), tax
-depreciation (52), untaxed gains (53), loss on disposal (59) or Investment Boost
-assets (60). Under the boxes, choose the box, say what the figure is, write the
-amount and press **Add line**. A box is the sum of its lines, and **Lines** beside
-it shows them. A line is never edited: **Remove** it and add it again. Only boxes
-26 and 28 take an amount below zero. A year takes
-at most 500 lines, removed ones counted.
+depreciation (52), untaxed gains (53), money received for fixed assets sold or
+scrapped (55), loss on disposal (59) or Investment Boost assets (60). Under the
+boxes, choose the box, say what the figure is, write the amount and press **Add
+line**. A box is the sum of its lines, and **Lines** beside it shows them. A line
+is never edited: **Remove** it and add it again. Only box 28 takes an amount
+below zero. A year takes at most 500 lines, removed ones counted.
 
-Box 27 is box 11 less box 25, plus box 26. Type box 26 only for something that is
-not already in boxes 2 to 24. Box 29, the taxable profit, is box 27 plus box 28,
-and is filled once box 28 has a line. Where there is nothing to adjust, add a line
-of 0.00 that says so.
+Boxes 54 (additions), 56 (dividends) and 57 (drawings) are filled from the
+books. In a year that holds imported figures, or in which the books were started
+part way through, they are not: type them.
+
+An exceptional item, such as the sale of a business or a large claim, is usually
+in the books already, in one of boxes 2 to 24. So a line for box 26 also names
+the account it comes out of: type the part of that account that is exceptional.
+It leaves the account's box, and boxes 11 or 25 with it, and goes to box 26, so
+box 27 stays the profit. No more than the account holds can be taken out. Inland
+Revenue asks for box 26 only where the exceptional items together are more than
+5% of turnover.
+
+Box 27 is box 11 less box 25, plus box 26. Box 29, the taxable profit, is box 27
+plus box 28, and is filled once box 28 has a line. Where there is nothing to
+adjust, add a line of 0.00 that says so.
 
 Before you trust the boxes, [give each account its report line](chart-of-accounts.md#give-each-account-its-report-line).
 An account with none is counted in a general box, so another box can read 0.00
@@ -70,11 +81,10 @@ when it should not.
 **Empty is not zero.** A box that reads **Not filled** is one the books cannot
 work out, and the page names them all at the top. Work those out yourself:
 
-- boxes 26, 28, 52, 53, 59 and 60 until you type them, and box 29 until box 28
-  has a line
-- box 55: what you received for fixed assets you sold
-- boxes 54, 56 and 57 as well, in a year that holds imported figures, or in
-  which the books were started part way through
+- boxes 26, 28, 52, 53, 55, 59 and 60 until you type them, and box 29 until box
+  28 has a line
+- boxes 54, 56 and 57 as well until you type them, in a year that holds imported
+  figures, or in which the books were started part way through
 
 The other boxes hold what the books hold. A tax return may need some of them
 adjusted, and closing stock and the non-deductible part of entertainment are not

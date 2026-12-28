@@ -230,6 +230,9 @@ const isYearEnd = (body: Partial<YearEnd>, to: string) => {
     body.boxes.every((box) => isBox(box, currency)) &&
     Array.isArray(body.typed) &&
     body.typed.every((line) => [line?.id, line?.box, line?.label].every((text) => typeof text === 'string') && isMoney(line.amount, currency)) &&
+    typeof body.exceptional?.box === 'string' &&
+    Array.isArray(body.exceptional.accounts) &&
+    body.exceptional.accounts.every((held) => [held?.code, held?.name, held?.box].every((text) => typeof text === 'string') && isMoney(held.amount, currency)) &&
     Array.isArray(body.checks) &&
     body.checks.every((check) => (check?.key === 'profit' || check?.key === 'balance') && isMoney(check.difference, currency)) &&
     Array.isArray(body.look) &&

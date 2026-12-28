@@ -19,6 +19,7 @@ const report: YearEnd = {
     { box: '55', name: 'Disposals of fixed assets', amount: null, accounts: [] },
   ],
   typed: [],
+  exceptional: { box: '26', accounts: [] },
   checks: [{ key: 'profit', difference: money('0') }, { key: 'balance', difference: money('0') }],
   look: [],
   foreign: [],
@@ -40,18 +41,20 @@ test('a box the books cannot fill is named at the top and never shown as zero', 
   assert.match(view.notes.join(' '), /Checked/);
 });
 
-test('typed lines are listed by box, their boxes can be chosen, and box 26 is left out of the check by name', () => {
+test('typed lines are listed by box with their account, and one for a box the books fill is said not to count', () => {
   const view = yearEndView({
     ...report,
-    boxes: [...report.boxes.slice(0, 1), { box: '28', name: 'Tax adjustments', amount: money('40000'), accounts: [{ code: '', name: 'Half of entertainment', amount: money('40000') }], typed: true }],
-    typed: [{ id: 'a', box: '28', label: 'Half of entertainment', amount: money('40000') }],
+    boxes: [...report.boxes.slice(0, 1), { box: '26', name: 'Exceptional items', amount: money('50000'), accounts: [], typed: true }],
+    typed: [
+      { id: 'a', box: '26', label: 'Sale of a round', amount: money('50000'), account: { code: '4000', name: 'Sales' } },
+      { id: 'b', box: '57', label: 'Taken home', amount: money('100') },
+    ],
+    exceptional: { box: '26', accounts: [{ code: '4000', name: 'Sales', box: '2', amount: money('1184500') }] },
   }, '2026-12-28');
-  assert.deepEqual(view.typed.boxes, [{ box: '28', name: '28 Tax adjustments' }]);
-  assert.deepEqual(view.typed.lines, [{ id: 'a', box: '28', label: 'Half of entertainment', amount: '400.00' }]);
+  assert.deepEqual(view.typed.boxes, [{ box: '26', name: '26 Exceptional items' }]);
+  assert.deepEqual(view.typed.lines.map(({ account, counted }) => [account, counted]), [['4000 Sales', true], ['', false]]);
+  assert.deepEqual(view.typed.exceptional, { box: '26', accounts: [{ code: '4000', name: '4000 Sales, 11,845.00 in box 2' }] });
   assert.deepEqual(view.boxes.map(({ typed }) => typed), [false, true]);
-  assert.doesNotMatch(view.notes.join(' '), /box 26/);
-  const exceptional = yearEndView({ ...report, typed: [{ id: 'b', box: '26', label: 'Flood', amount: money('-1') }] }, '2026-12-28');
-  assert.match(exceptional.notes.join(' '), /boxes, leaving out box 26, agrees/);
 });
 
 test('a typed amount is sent in the smallest unit, and what cannot be is said before sending', () => {
@@ -99,13 +102,13 @@ test('what to look at names its account and keeps the reason a value is missing'
 test('books that start inside the year say from which day, and what to do about the time before', () => {
   const view = yearEndView({ ...report, look: [{ key: 'opened_in_year', account: null, day: '2026-08-01' }] }, '2026-12-28');
   assert.equal(view.look[0]!.text,
-    'These books start on 1 Aug 2026. Income and expenses before that are not here: add them from your old records. Additions, dividends and drawings are not filled.');
+    'These books start on 1 Aug 2026. Income and expenses before that are not here: add them from your old records. Additions, dividends and drawings are not filled from them: type them.');
 });
 
 test('books whose opening balances hold income and expenses are told not to add them again', () => {
   const view = yearEndView({ ...report, look: [{ key: 'opened_with_figures', account: null, day: '2026-08-01' }] }, '2026-12-28');
   assert.equal(view.look[0]!.text,
-    'These books start on 1 Aug 2026. The opening balances hold income and expenses from before that: do not add those again, only check that they are complete. Additions, dividends and drawings are not filled.');
+    'These books start on 1 Aug 2026. The opening balances hold income and expenses from before that: do not add those again, only check that they are complete. Additions, dividends and drawings are not filled from them: type them.');
 });
 
 test('accounts without a report line are counted in a notice, which is gone when there are none', () => {

@@ -17,9 +17,22 @@ export function buildBoxes(form: YearEndForm, reportLines: ReportLines, currency
   const money = (amount: bigint) => ({ amount: String(amount), currency });
   const lines = sections.flatMap((section) => section.lines.map((line) => ({ ...line, section: section.key })));
   const amounts = new Map<string, bigint>();
+  const { exceptional } = form;
+  const taken = typedLines.flatMap((line) => {
+    const code = line.account?.code;
+    const from = exceptional.from.find((box) => lines.some((each) => each.box === box && each.accounts.some((account) => account.code === code)));
+    return line.box === exceptional.box && from ? [{ from, code: code!, label: line.label, part: BigInt(line.amount.amount) }] : [];
+  });
   return form.boxes.map(({ box, name, sum, section, turned, unfilled, typed, needs }) => {
     const named = name ?? reportLines.lines.find((line) => line.box === box)!.name;
     if (unfilled) return { box, name: named, amount: null, accounts: [] };
+    if (box === exceptional.box) {
+      const moved = taken.map(({ from, code, label, part }) => ({ code, name: label, amount: exceptional.costs.includes(from) ? -part : part }));
+      const added = moved.reduce((all, { amount }) => all + amount, 0n);
+      amounts.set(box, added);
+      const accounts = moved.map(({ code, name, amount }) => ({ code, name, amount: money(amount) }));
+      return { box, name: named, amount: moved.length ? money(added) : null, accounts, typed: true };
+    }
     if (typed) {
       const held = typedLines.filter((line) => line.box === box);
       const added = held.reduce((all, line) => all + BigInt(line.amount.amount), 0n);
@@ -30,27 +43,45 @@ export function buildBoxes(form: YearEndForm, reportLines: ReportLines, currency
     if (needs && !typedLines.some((line) => line.box === needs)) return { box, name: named, amount: null, accounts: [] };
     const own = lines.filter((line) => (section ? line.section === section : line.box === box));
     const sign = turned ? -1n : 1n;
+    const out = taken.filter(({ from }) => from === box);
     const added = sum
       ? sum.reduce((all, part) => all + (part.startsWith('-') ? -amounts.get(part.slice(1))! : amounts.get(part)!), 0n)
-      : sign * own.reduce((all, line) => all + BigInt(line.amount.amount), 0n);
+      : sign * own.reduce((all, line) => all + BigInt(line.amount.amount), 0n) - out.reduce((all, { part }) => all + part, 0n);
     amounts.set(box, added);
     const accounts = own.flatMap((line) => {
       const listed = line.accounts.length ? line.accounts : [{ code: '', name: line.name, amount: line.amount }];
       return listed.map(({ code, name, amount }) => ({ code, name, amount: money(sign * BigInt(amount.amount)) }));
     });
-    return { box, name: named, amount: money(added), accounts };
+    const gone = out.map(({ code, label, part }) => ({ code, name: `${label} (to box ${exceptional.box})`, amount: money(-part) }));
+    return { box, name: named, amount: money(added), accounts: [...accounts, ...gone] };
   });
 }
 
-export function buildChecks(form: YearEndForm, currency: string, boxes: YearEndBox[], netProfit: bigint): YearEnd['checks'] {
-  const { checks } = form;
+function holdings(form: YearEndForm, currency: string, boxes: YearEndBox[]) {
+  return form.exceptional.from.flatMap((box) => {
+    const held = new Map<string, { code: string; name: string; amount: bigint }>();
+    for (const { code, name, amount } of boxes.find((each) => each.box === box)!.accounts) {
+      const before = held.get(code) ?? { code, name, amount: 0n };
+      held.set(code, { ...before, amount: before.amount + BigInt(amount.amount) });
+    }
+    return [...held.values()].filter(({ code }) => code).map(({ code, name, amount }) => ({ code, name, box, amount: { amount: String(amount), currency } }));
+  });
+}
+
+function misplaced(exceptional: string, typed: YearEndLine[], held: ReturnType<typeof holdings>): YearEndLook[] {
+  const off = typed.flatMap(({ box, account }) => {
+    if (box !== exceptional || !account) return [];
+    const found = held.filter(({ code }) => code === account.code);
+    return !found.length || found.some(({ amount }) => BigInt(amount.amount) < 0n) ? [[account.code, account] as const] : [];
+  });
+  return [...new Map(off).values()].map((account) => ({ key: 'exceptional', account }));
+}
+
+export function buildChecks({ checks }: YearEndForm, currency: string, boxes: YearEndBox[], netProfit: bigint): YearEnd['checks'] {
   const of = (number: string) => BigInt(boxes.find(({ box }) => box === number)!.amount!.amount);
   const difference = (amount: bigint) => ({ amount: String(amount), currency });
-  const typedInProfit = boxes
-    .filter(({ box, typed, amount }) => typed && amount && form.boxes.find((total) => total.box === checks.profit)?.sum?.includes(box))
-    .reduce((all, { amount }) => all + BigInt(amount!.amount), 0n);
   return [
-    { key: 'profit', difference: difference(of(checks.profit) - typedInProfit - netProfit) },
+    { key: 'profit', difference: difference(of(checks.profit) - netProfit) },
     { key: 'balance', difference: difference(of(checks.assets) - of(checks.liabilities) - of(checks.equity)) },
   ];
 }
@@ -78,7 +109,11 @@ export function buildYearEnd(
 ): YearEnd {
   const { currency, decimals, from } = profit;
   const filled = buildBoxes(form, reportLines, currency, [...profit.sections, ...sheet.sections], typed);
-  const boxes = filled.map((box) => ({ ...box, ...moved.boxes.get(box.box) }));
+  const boxes = filled.map((box) => {
+    const fromBooks = moved.boxes.get(box.box);
+    return fromBooks ? { box: box.box, name: box.name, ...fromBooks } : box;
+  });
+  const held = holdings(form, currency, boxes);
   const key = ({ code, currency }: Unconverted) => `${code} ${currency}`;
   const atTheEnd = new Set(sheet.unconverted.map(key));
   const imported = [profit.imported, sheet.imported].filter((marks) => marks !== undefined);
@@ -97,7 +132,8 @@ export function buildYearEnd(
     decimals,
     boxes,
     typed,
-    look: moved.look,
+    exceptional: { box: form.exceptional.box, accounts: held.filter(({ amount }) => BigInt(amount.amount) > 0n) },
+    look: [...moved.look, ...misplaced(form.exceptional.box, typed, held)],
     foreign: null,
     checks: buildChecks(form, currency, boxes, BigInt(profit.netProfit.amount.amount)),
     unconverted: [...sheet.unconverted, ...profit.unconverted.filter((row) => !atTheEnd.has(key(row)))],
@@ -159,7 +195,7 @@ export async function yearEndPack(
     foreign: 'refused' in position ? null : position.rows,
     look: [
       ...(reason ? [reason] : []),
-      ...moved.look,
+      ...pack.look,
       ...(rows ? undepreciated(form, reportLines, chart, rows, sheet) : []),
       ...unplaced(reportLines, chart, pack.boxes),
       ...closing,

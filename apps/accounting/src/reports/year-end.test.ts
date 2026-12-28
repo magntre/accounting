@@ -58,7 +58,7 @@ const atYearEnd = {
 const unsettled = { count: 0, postings: [] };
 const read = { oneMoment: true, changedWhileReading: false, unsettled, closedThrough: null };
 
-const pack = (at = net(atYearEnd), typed: YearEndLine[] = []): YearEnd => {
+const pack = (at = net(atYearEnd), typed: YearEndLine[] = [], moved?: Parameters<typeof buildYearEnd>[4]): YearEnd => {
   const profit: ProfitAndLoss = {
     from: '2026-04-01',
     to: '2027-03-31',
@@ -79,7 +79,7 @@ const pack = (at = net(atYearEnd), typed: YearEndLine[] = []): YearEnd => {
     ...read,
     ...buildBalanceSheet(chart, reportLines, 'NZD', { at, yearBefore: new Map() }, null),
   };
-  return buildYearEnd(ir10, reportLines, profit, sheet, undefined, typed);
+  return buildYearEnd(ir10, reportLines, profit, sheet, moved, typed);
 };
 
 const boxes = (report: YearEnd) => Object.fromEntries(report.boxes.map(({ box, amount }) => [box, amount?.amount ?? null]));
@@ -126,18 +126,17 @@ test('a box the books cannot fill has no amount, never zero', () => {
   assert.deepEqual(empty.map(([box]) => box), ['26', '28', '29', '52', '53', '54', '55', '56', '57', '58', '59', '60']);
 });
 
-const line = (box: string, label: string, amount: bigint): YearEndLine => ({ id: label, box, label, amount: { amount: String(amount), currency: 'NZD' } });
+const line = (box: string, label: string, amount: bigint, code?: string): YearEndLine =>
+  ({ id: label, box, label, amount: { amount: String(amount), currency: 'NZD' }, ...(code && { account: { code, name: `Account ${code}` } }) });
 
-test('typed lines fill their box, exceptional items move box 27 and box 29 adds the adjustments, with both checks still agreeing', () => {
+test('typed lines fill their box and box 29 adds the adjustments, with both checks still agreeing', () => {
   const report = pack(undefined, [
-    line('26', 'Flood damage', -50_000n),
-    line('26', 'Insurance recovery', 20_000n),
     line('28', 'Entertainment, half', 40_000n),
     line('28', 'Rebate already taxed', -10_000n),
     line('52', 'Tax depreciation schedule', 123_456n),
   ]);
   const found = boxes(report);
-  assert.deepEqual(['26', '27', '28', '29', '52', '53'].map((box) => found[box]), ['-30000', '11770000', '30000', '11800000', '123456', null]);
+  assert.deepEqual(['26', '27', '28', '29', '52', '53'].map((box) => found[box]), [null, '11800000', '30000', '11830000', '123456', null]);
   assert.deepEqual(differences(report), [
     ['profit', '0'],
     ['balance', '0'],
@@ -148,21 +147,56 @@ test('typed lines fill their box, exceptional items move box 27 and box 29 adds 
   assert.match(yearEndCsv(report), /\r\nIR10,28,Tax adjustments,,"Entertainment, half",NZD,400\.00,typed by hand\r\n/);
 });
 
+test('an exceptional item moves from the box of its account to box 26, and box 27 stays the profit', () => {
+  const report = pack(undefined, [line('26', 'Sale of a round', 1_500_000n, '400'), line('26', 'Claim paid', 250_000n, '610')]);
+  const found = boxes(report);
+  assert.deepEqual(['2', '6', '11', '22', '25', '26', '27'].map((box) => found[box]), ['18500000', '14300000', '14300000', '3750000', '3750000', '1250000', '11800000']);
+  assert.deepEqual(differences(report)[0], ['profit', '0']);
+  const listed = (number: string) => report.boxes.find(({ box }) => box === number)!.accounts.map(({ code, name, amount }) => [code, name, amount.amount]);
+  assert.deepEqual(listed('2'), [['400', 'Account 400', '20000000'], ['400', 'Sale of a round (to box 26)', '-1500000']]);
+  assert.deepEqual(listed('26'), [['400', 'Sale of a round', '1500000'], ['610', 'Claim paid', '-250000']]);
+  assert.equal(report.exceptional.accounts.find(({ code }) => code === '400')!.amount.amount, '18500000');
+  assert.deepEqual(report.look, []);
+});
+
+test('closing stock taken out lowers box 27 and box 26 gives it back', () => {
+  const found = boxes(pack(undefined, [line('26', 'Stock written back', 100_000n, '510')]));
+  assert.deepEqual(['5', '26', '27'].map((box) => found[box]), ['700000', '100000', '11800000']);
+});
+
+test('an exceptional item its account no longer covers is listed to check, and one without a box is left out', () => {
+  const over = pack(undefined, [line('26', 'Too much', 4_000_001n, '610')]);
+  assert.deepEqual([boxes(over)['22'], boxes(over)['26'], differences(over)[0]], ['-1', '-4000001', ['profit', '0']]);
+  assert.deepEqual(over.look, [{ key: 'exceptional', account: { code: '610', name: 'Account 610' } }]);
+  const gone = pack(undefined, [line('26', 'Moved away', 1n, '100')]);
+  assert.deepEqual([boxes(gone)['26'], gone.look.map(({ key }) => key)], [null, ['exceptional']]);
+});
+
+test('a typed line fills box 57 where the books do not, and is left out where they do', () => {
+  const typed = [line('57', 'Taken home', 7_000n), line('55', 'Van sold', 9_000n)];
+  const unfilled = pack(undefined, typed);
+  assert.deepEqual(['55', '57'].map((box) => boxes(unfilled)[box]), ['9000', '7000']);
+  const moved = { boxes: new Map([['57', { amount: { amount: '100', currency: 'NZD' }, accounts: [] }]]), look: [] };
+  const filled = pack(undefined, typed, moved as Parameters<typeof buildYearEnd>[4]).boxes.find(({ box }) => box === '57')!;
+  assert.deepEqual([filled.amount!.amount, filled.typed], ['100', undefined]);
+});
+
 test('adjustments that come to nothing still fill the taxable profit, and exceptional items alone do not', () => {
   assert.equal(boxes(pack(undefined, [line('28', 'None this year', 0n)]))['29'], '11800000');
-  assert.equal(boxes(pack(undefined, [line('26', 'Flood damage', -50_000n)]))['29'], null);
+  assert.equal(boxes(pack(undefined, [line('26', 'Claim paid', 50_000n, '610')]))['29'], null);
 });
 
 test('a typed line names a box that is typed, says what it is, and is below zero only where the box takes it', () => {
-  const code = (box: string, label: string, amount: string) => problemWithLine(ir10, { box, label, amount })?.code;
+  const code = (box: string, label: string, amount: string, account?: string) => problemWithLine(ir10, { box, label, amount, account })?.code;
   assert.deepEqual(
-    [code('28', 'Half of entertainment', '-1'), code('26', 'x'.repeat(100), '0'), code('60', 'Ute', '1')],
+    [code('28', 'Half of entertainment', '-1'), code('26', 'x'.repeat(100), '0', '400'), code('60', 'Ute', '1')],
     [undefined, undefined, undefined],
   );
   assert.deepEqual(
-    [code('27', 'x', '1'), code('54', 'x', '1'), code('99', 'x', '1')],
+    [code('27', 'x', '1'), code('58', 'x', '1'), code('99', 'x', '1')],
     ['box_not_typed', 'box_not_typed', 'box_not_typed'],
   );
+  assert.deepEqual([code('26', 'x', '1'), code('28', 'x', '1', '400'), code('26', 'x', '-1', '400'), code('55', 'x', '-1')], ['account', 'account', 'negative', 'negative']);
   assert.deepEqual([code('28', '  ', '1'), code('28', 'x'.repeat(101), '1'), code('28', 'a\u0000b', '1')], ['label', 'label', 'label']);
   assert.deepEqual([code('28', 'x', '1.5'), code('28', 'x', '1'.repeat(16)), code('28', 'x', '')], ['amount', 'amount', 'amount']);
   assert.deepEqual([code('52', 'x', '-1'), code('53', 'x', '-1'), code('59', 'x', '-1'), code('60', 'x', '-1')], ['negative', 'negative', 'negative', 'negative']);

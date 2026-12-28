@@ -12,9 +12,10 @@ const looks: Record<YearEndLook['key'], string> = {
   credited: 'Money came back or was moved out of this account.',
   earlier_reversed: 'An entry of an earlier year was reversed on this account in this one.',
   other_currency: 'Entries on this account in another currency are not in its box.',
-  opened_in_year: 'The books start inside this year, so additions, dividends and drawings are not filled.',
-  opened_with_figures: 'The books start inside this year, so additions, dividends and drawings are not filled.',
-  imported_year: 'This year holds imported figures, so additions, dividends and drawings are not filled.',
+  opened_in_year: 'The books start inside this year, so additions, dividends and drawings are not filled from them. Type them.',
+  opened_with_figures: 'The books start inside this year, so additions, dividends and drawings are not filled from them. Type them.',
+  imported_year: 'This year holds imported figures, so additions, dividends and drawings are not filled from the books. Type them.',
+  exceptional: 'An exceptional item takes more out of this account than it holds, or the account is no longer in boxes 2 to 24. Remove the line and add it again.',
   not_depreciated: 'No depreciation is booked on this fixed asset in this year, so box 13 holds none for it. Depreciation is booked as a journal.',
   no_closing_value: 'Foreign balances could not be valued at the end of the year.',
   closing_value_later: 'Foreign balances are valued at the end of the year once it has ended.',
@@ -35,7 +36,7 @@ function booksStart(day: string, key: YearEndLook['key']): string {
     key === 'opened_with_figures'
       ? 'The opening balances hold income and expenses from before that: do not add those again, only check that they are complete.'
       : 'Income and expenses before that are not here: add them from your old records.';
-  return `These books start on ${formatDay(day, 0)}. ${before} Additions, dividends and drawings are not filled.`;
+  return `These books start on ${formatDay(day, 0)}. ${before} Additions, dividends and drawings are not filled from them: type them.`;
 }
 
 function unchosenNote({ look }: YearEnd): string {
@@ -49,7 +50,8 @@ export type TypedView = {
   to: string;
   decimals: number;
   boxes: { box: string; name: string }[];
-  lines: { id: string; box: string; label: string; amount: string }[];
+  lines: { id: string; box: string; label: string; amount: string; account: string; counted: boolean }[];
+  exceptional: { box: string; accounts: { code: string; name: string }[] };
 };
 
 const typedProblems = new Map(Object.entries({
@@ -58,15 +60,18 @@ const typedProblems = new Map(Object.entries({
   label: 'Say what it is, in at most 100 characters.',
   amount: 'That amount is too large.',
   negative: 'This box takes no amount below zero.',
+  account: 'Choose the account the amount comes out of.',
+  over: 'No more than the account holds can be taken out of it.',
+  box_filled: 'The books fill that box for this year. Press Show to read the year again.',
   too_many_lines: 'This year already holds as many typed lines as it can, removed ones counted.',
   no_line: 'That line is not there any more. Press Show to read the year again.',
 }));
 
-export function typedLine({ id, to, box, label, amount }: NewYearEndLine, decimals: number): NewYearEndLine | string {
+export function typedLine({ id, to, box, label, amount, account }: NewYearEndLine, decimals: number): NewYearEndLine | string {
   const minor = typedAmount(amount, decimals);
   if (minor === undefined) return `Write the amount as a number${decimals ? ` with at most ${decimals} decimals` : ' with no decimals'}.`;
   if (!label.trim()) return typedProblems.get('label')!;
-  return { id, to, box, label: label.trim(), amount: String(minor) };
+  return { id, to, box, label: label.trim(), amount: String(minor), ...(account && { account }) };
 }
 
 export function typedProblem(error: ApiError): string {
@@ -83,6 +88,7 @@ export function yearEndView(report: YearEnd, today: string) {
     balance: 'Total assets less total liabilities differs from owners’ equity by',
   };
   const unsettled = unsettledNotes(report.unsettled);
+  const typedBoxes = report.boxes.filter(({ typed }) => typed);
   const empty = report.boxes.filter(({ amount }) => amount === null).map(({ box }) => box);
   const day = (date: string) => formatDay(date, 0);
   return {
@@ -101,7 +107,7 @@ export function yearEndView(report: YearEnd, today: string) {
       closedNote(report, report.to),
       report.imported?.amount ? 'These figures hold figures from an imported file, not proved against the books.' : '',
       report.oneMoment ? '' : 'The accounts were read one by one, so something booked meanwhile may be in only part of these figures.',
-      off.length ? '' : `Checked: the net profit of the boxes${report.typed.some(({ box }) => box === '26') ? ', leaving out box 26,' : ''} agrees with the profit and loss, and assets less liabilities agree with equity.`,
+      off.length ? '' : 'Checked: the net profit of the boxes agrees with the profit and loss, and assets less liabilities agree with equity.',
     ].filter(Boolean),
     look: report.look.map((item) => {
       const { key, account, why, day: starts } = item;
@@ -116,8 +122,19 @@ export function yearEndView(report: YearEnd, today: string) {
     typed: {
       to: report.to,
       decimals,
-      boxes: report.boxes.filter(({ typed }) => typed).map(({ box, name }) => ({ box, name: `${box} ${name}` })),
-      lines: report.typed.map(({ id, box, label, amount }) => ({ id, box, label, amount: shown(amount) })),
+      boxes: typedBoxes.map(({ box, name }) => ({ box, name: `${box} ${name}` })),
+      lines: report.typed.map(({ id, box, label, amount, account }) => ({
+        id,
+        box,
+        label,
+        amount: shown(amount),
+        account: account ? `${account.code} ${account.name}` : '',
+        counted: typedBoxes.some((each) => each.box === box),
+      })),
+      exceptional: {
+        box: report.exceptional.box,
+        accounts: report.exceptional.accounts.map((held) => ({ code: held.code, name: `${held.code} ${held.name}, ${shown(held.amount)} in box ${held.box}` })),
+      },
     },
     boxes: report.boxes.map(({ box, name, amount, accounts, typed }) => ({
       box,

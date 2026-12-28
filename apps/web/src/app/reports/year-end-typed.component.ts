@@ -16,7 +16,7 @@ import { typedLine, typedProblem, type TypedView } from './year-end-view.ts';
       <ul>
         @for (line of view.lines; track line.id) {
           <li>
-            Box {{ line.box }}: {{ line.label }}, {{ line.amount }}
+            Box {{ line.box }}: {{ line.label }}, {{ line.amount }}{{ line.account ? ', from ' + line.account : '' }}{{ line.counted ? '' : ' (not counted: the books fill this box)' }}
             @if (may()) {
               <button type="button" class="quiet no-print" [disabled]="busy()" [attr.aria-label]="'Remove ' + line.label + ' from box ' + line.box" (click)="remove(line.id)">Remove</button>
             }
@@ -25,10 +25,11 @@ import { typedLine, typedProblem, type TypedView } from './year-end-view.ts';
       </ul>
     }
     @if (may()) {
-      <form class="bar no-print" (submit)="add($event, box.value, label.value, amount.value)">
+      @let exceptional = (chosen() || view.boxes[0]?.box) === view.exceptional.box;
+      <form class="bar no-print" #form (submit)="add($event, form)">
         <label>
           Box
-          <select #box>
+          <select name="box" (change)="chosen.set($any($event.target).value)">
             @for (each of view.boxes; track each.box) {
               <option [value]="each.box">{{ each.name }}</option>
             }
@@ -36,14 +37,28 @@ import { typedLine, typedProblem, type TypedView } from './year-end-view.ts';
         </label>
         <label>
           What it is
-          <input #label required maxlength="100" />
+          <input name="label" required maxlength="100" />
         </label>
         <label>
           Amount
-          <input #amount required inputmode="decimal" />
+          <input name="amount" required inputmode="decimal" />
         </label>
+        @if (exceptional) {
+          <label>
+            Out of which account
+            <select name="account" required>
+              <option value="">Choose</option>
+              @for (each of view.exceptional.accounts; track $index) {
+                <option [value]="each.code">{{ each.name }}</option>
+              }
+            </select>
+          </label>
+        }
         <button type="submit" [disabled]="busy()">Add line</button>
       </form>
+      @if (exceptional) {
+        <p class="no-print">Type the part of the account that is exceptional. It moves from the account's box to box {{ view.exceptional.box }}. Inland Revenue asks for this box only where the exceptional items together are more than 5% of turnover.</p>
+      }
     }
     @if (problem()) {
       <app-notice wrong>{{ problem() }}</app-notice>
@@ -62,12 +77,16 @@ export class YearEndTypedComponent {
     return now.kind === 'signed-in' && !!now.session.permissions?.includes('reports.year_end.update');
   });
   protected readonly busy = signal(false);
+  protected readonly chosen = signal('');
   protected readonly problem = signal('');
 
-  protected add(event: Event, box: string, label: string, amount: string): void {
+  protected add(event: Event, form: HTMLFormElement): void {
     event.preventDefault();
-    const { to, decimals } = this.typed();
-    const line = typedLine({ id: this.#idFor([to, box, label, amount]), to, box, label, amount }, decimals);
+    const { to, decimals, exceptional } = this.typed();
+    const entered = new FormData(form);
+    const [box, label, amount] = ['box', 'label', 'amount'].map((name) => String(entered.get(name) ?? '')) as [string, string, string];
+    const account = box === exceptional.box ? String(entered.get('account') ?? '') : '';
+    const line = typedLine({ id: this.#idFor([to, box, label, amount, account]), to, box, label, amount, ...(account && { account }) }, decimals);
     if (typeof line === 'string') this.problem.set(line);
     else void this.#send(async () => {
       await addYearEndLine(this.#api, line);

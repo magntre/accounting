@@ -214,9 +214,11 @@ export class ReportsController {
   @Needs(changeYearEnd)
   async addYearEndLine(@Req() request: SignedInRequest, @Body() body: unknown): Promise<YearEndLine> {
     const { tenant, user } = request.session!;
-    const { id, to, box, label, amount } = (body ?? {}) as Params;
-    const line = { id: text(id), to: asDate(to), box: text(box), label: text(label), amount: text(amount) };
-    return answered(await addTypedLine(this.#database, tenant, line, { by: { user }, now: new Date() }));
+    const { id, to, box, label, amount, account } = (body ?? {}) as Params;
+    const line = { id: text(id), to: asDate(to), box: text(box), label: text(label), amount: text(amount), ...(account !== undefined && { account: text(account) }) };
+    const now = new Date();
+    const pack = (year: string) => this.#read((ledger) => yearEndPack(this.#database, ledger, tenant, { to: year, maxAgeDays: this.#rates.maxAgeDays, now }));
+    return answered(await addTypedLine(this.#database, tenant, line, { by: { user }, now, pack }));
   }
 
   @Post(routes.yearEndLineRemovals)

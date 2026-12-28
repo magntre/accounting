@@ -792,12 +792,12 @@ export type YearEndBox = {
   typed?: boolean;
 };
 
-export type YearEndLine = { id: string; box: string; label: string; amount: Money };
+export type YearEndLine = { id: string; box: string; label: string; amount: Money; account?: { code: string; name: string } };
 
-export type NewYearEndLine = { id: string; to: string; box: string; label: string; amount: string };
+export type NewYearEndLine = { id: string; to: string; box: string; label: string; amount: string; account?: string };
 
 export type YearEndLook = {
-  key: 'no_report_line' | 'general_line' | 'netted' | 'credited' | 'earlier_reversed' | 'other_currency' | 'opened_in_year' | 'opened_with_figures' | 'imported_year' | 'not_depreciated' | 'no_closing_value' | 'closing_value_later';
+  key: 'no_report_line' | 'general_line' | 'netted' | 'credited' | 'earlier_reversed' | 'other_currency' | 'opened_in_year' | 'opened_with_figures' | 'imported_year' | 'not_depreciated' | 'exceptional' | 'no_closing_value' | 'closing_value_later';
   account: { code: string; name: string } | null;
   day?: string;
   why?: string;
@@ -812,6 +812,7 @@ export type YearEnd = {
   decimals: number | null;
   boxes: YearEndBox[];
   typed: YearEndLine[];
+  exceptional: { box: string; accounts: { code: string; name: string; box: string; amount: Money }[] };
   checks: { key: 'profit' | 'balance'; difference: Money }[];
   look: YearEndLook[];
   foreign: FxPositionRow[] | null;
