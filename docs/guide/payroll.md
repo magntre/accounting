@@ -64,6 +64,9 @@ cycle for one period, from hours that are approved.
 3. Another owner presses **Approve this run**. If you are the only owner, you
    approve it yourself.
 
+Beside accounting, an approved run can wait there before it is in the books. Its
+page then says so, and accounting's **Summary** says if somebody must act.
+
 **Overtime** hours are paid at the overtime rate of the person's terms. Terms
 without one make the run refuse overtime, and **Hours** tells an owner so as
 soon as such overtime is entered. Paid leave and public holidays not worked are

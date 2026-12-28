@@ -695,6 +695,9 @@ scope `accounting.payroll` for the tenant. An installation
 [beside accounting](../../deploy/payroll-nz/README.md#beside-accounting) runs
 `journal run` as the service `sender`.
 
+The page of a run says when accounting has answered it `SAVED` or `HELD`: it
+has the run and has not booked it yet.
+
 ## Comparing past pay runs
 
 `compare.sh <folder>` works out past pays again with `libs/payroll-nz` and shows

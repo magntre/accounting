@@ -44,6 +44,9 @@ import { belowMinimum, bringUpToDate, changedSaid, changeSaid, money, settlingSa
             This one is not booked. Ask the person who runs the server to sort it out: the payroll guide for operators says how, under “Beside accounting”.
           </app-notice>
         }
+        @if (now.view.notYetBooked) {
+          <p>Accounting has this run, but it is not in the books yet. Its Summary says if somebody must act.</p>
+        }
         @if (run.changed.length) {
           @if (note(run) === 'calculate') {
             <app-notice wrong>{{ changed(run.changed) }} {{ bringUpToDate(run.approvedBy !== null) }}</app-notice>

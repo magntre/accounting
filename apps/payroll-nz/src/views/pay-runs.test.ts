@@ -62,12 +62,12 @@ test('a run names whom it pays and whom it leaves out', () => {
     notices: [],
   };
   const paid = ['e3', 'e1'].map((employmentId) => ({ employmentId, pay: pay as never, alternativeDates: ['2027-03-26'] }));
-  const shown = runPage(viewing, { run: { ...run, withoutHours: ['e2'] }, pays: paid, corrected: [], overpayments: [], employerName: 'Example Ltd', idInUse: true });
+  const shown = runPage(viewing, { run: { ...run, withoutHours: ['e2'] }, pays: paid, corrected: [], overpayments: [], employerName: 'Example Ltd', idInUse: true, notYetBooked: true });
   assert.deepEqual(shown.pays.map(({ name, role, payslip }) => [name, role, payslip.net, payslip.deductions.length]), [['Mere', 'Cook', nzd(20000n), 1], ['Tama', 'Cook', nzd(20000n), 1]]);
   assert.equal(shown.employerName, 'Example Ltd');
-  assert.equal(shown.idInUse, true);
+  assert.deepEqual([shown.idInUse, shown.notYetBooked], [true, true]);
   assert.deepEqual(shown.pays.map(({ notices, withoutOvertime }) => [notices, withoutOvertime]), [[[], []], [[], []]]);
-  const noted = runPage(viewing, { run, pays: [{ ...paid[0]!, pay: { ...pay, withoutOvertime: ['2027-03-04'], notices: ['a notice'] } as never }], corrected: [], overpayments: [], employerName: 'Example Ltd', idInUse: false });
+  const noted = runPage(viewing, { run, pays: [{ ...paid[0]!, pay: { ...pay, withoutOvertime: ['2027-03-04'], notices: ['a notice'] } as never }], corrected: [], overpayments: [], employerName: 'Example Ltd', idInUse: false, notYetBooked: false });
   assert.deepEqual([noted.pays[0]!.withoutOvertime, noted.pays[0]!.notices], [['2027-03-04'], ['a notice']]);
   assert.deepEqual(shown.withoutHours.map(({ name, role }) => [name, role]), [['Mere', 'Baker']]);
 });
@@ -80,7 +80,7 @@ test('a correction shows for each person what differs from the run it corrects',
   const before = [one('e1', amounts(24000n, 4000n, 20000n)), one('e2', amounts(24000n, 4000n, 20000n))];
   const saving = { ...amounts(19000n, 3000n, 16000n), studentLoan: nzd(300n), kiwisaverEmployee: nzd(200n), deductions: [{ name: 'Union', amount: nzd(100n) }] };
   const now = [one('e1', saving), one('e2', amounts(24000n, 4000n, 20000n)), one('e3', amounts(1000n, 100n, 900n))];
-  const read = { run: { ...run, replaces: 'a', corrects: 'a' }, pays: now, corrected: before, overpayments: [], employerName: null, idInUse: false };
+  const read = { run: { ...run, replaces: 'a', corrects: 'a' }, pays: now, corrected: before, overpayments: [], employerName: null, idInUse: false, notYetBooked: false };
   const shown = runPage(viewing, read).differences!;
   assert.deepEqual(shown.map(({ name, gross, paye, kiwisaver, other, net }) => [name, gross.minor, paye.minor, kiwisaver.minor, other.minor, net.minor]), [['Mere', -5000n, -1000n, 200n, 400n, -4000n], ['Tama', 1000n, 100n, 0n, 0n, 900n]]);
   assert.equal(runPage(viewing, { ...read, run }).differences, null);
