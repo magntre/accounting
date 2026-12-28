@@ -87,11 +87,11 @@ test('a refusal says nothing was done, and a lost save says to check again', () 
   assert.match(typedProblem('save', new ApiError(500, 'internal', '')), /^We could not tell whether it was saved\./);
 });
 
-test('only accounts without a special use and codes of its side are offered', () => {
+test('only accounts without a special use, the one for sales and codes of its side are offered', () => {
   const account = (code: string, role: string | null) => ({ code, name: code, type: 'income', role });
   const code = (name: string, direction: 'sale' | 'purchase' | 'none') => ({ code: name, label: name, direction, supplyInfo: false, reasons: [] });
-  const all = { registered: true, accounts: [account('200', null), account('610', 'receivable')], taxCodes: [code('s', 'sale'), code('p', 'purchase'), code('n', 'none')] };
-  assert.deepEqual(typedChoices('invoice', all).accounts.map((each) => each.code), ['200']);
+  const all = { registered: true, accounts: [account('200', null), account('201', 'sales'), account('610', 'receivable')], taxCodes: [code('s', 'sale'), code('p', 'purchase'), code('n', 'none')] };
+  assert.deepEqual(typedChoices('invoice', all).accounts.map((each) => each.code), ['200', '201']);
   assert.deepEqual(typedChoices('invoice', all).taxCodes.map((each) => each.code), ['s', 'n']);
   assert.deepEqual(typedChoices('bill', all).taxCodes.map((each) => each.code), ['p', 'n']);
 });

@@ -21,7 +21,7 @@ export const emptyItem = (kind: Kind, currency: string): TypedItem => ({ kind, n
 
 export const typedChoices = (kind: Kind, { registered, accounts, taxCodes }: JournalChoices): Choices => ({
   registered,
-  accounts: accounts.filter(({ role }) => !role),
+  accounts: accounts.filter(({ role }) => !role || role === 'sales'),
   taxCodes: taxCodes.filter(({ direction }) => direction !== (kind === 'invoice' ? 'purchase' : 'sale')),
 });
 
