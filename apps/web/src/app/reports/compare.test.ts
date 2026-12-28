@@ -91,7 +91,23 @@ test('causes are worded with their pages, and what is left is shown ours less th
   assert.equal(view.smallSum, '0.03');
   assert.deepEqual(view.small[0]!.entries, [{ label: '2200 GST', query: { account: '2200', from: '2026-03-01', to: '2026-03-31', back: 'compare' } }]);
   assert.equal(view.pairs[0], 'Nothing here explains 5.00 between 6100 Rent and 6200 Power: look for one entry on those two.');
-  assert.equal(view.agrees, false);
+  assert.equal(view.agrees, '');
+});
+
+test('rounding alone still agrees, and no total of nothing is given', () => {
+  const rounding = (difference: string, ours: string) => ({ ...answer.small[0]!, code: difference, theirs: '100', ours, explained: '0' });
+  const view = comparisonView({ ...answer, causes: [], differences: [], unmatched: [], small: [rounding('1', '103'), rounding('2', '97')], pairs: [] }, []);
+  assert.deepEqual([view.agrees, view.smallSum], ['The two agree, apart from rounding of five cents or less.', '']);
+});
+
+test('a payment made after the day, and a cause that is only likely, are said so', () => {
+  const view = comparisonView({
+    ...answer,
+    causes: [{ what: 'missing', found: [{ of: 'invoice S-9 of 2026-03-02', link: null }], on: [], likely: null, perhaps: true }],
+    differences: [{ ...answer.differences[0]!, open: [{ of: 'invoice 17 of 2026-03-02', link: { to: 'invoice', id: 'i1' }, paidOn: '2026-04-01' }] }],
+  }, []);
+  assert.equal(view.causes[0]!.text, 'invoice S-9 of 2 Mar 2026 may not be in the other system');
+  assert.equal(view.differences[0]!.open[0]!.after, ', with a payment on 1 Apr 2026, after this day');
 });
 
 test('a row with no account code has no lines to link to', () => {

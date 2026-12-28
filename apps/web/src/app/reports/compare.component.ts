@@ -105,7 +105,7 @@ import { RateLinkComponent } from '../rates/rate-link.component.ts';
               @case ('compared') {
                 @let view = shown()!;
                 @if (view.agrees) {
-                  <app-notice>The two agree.</app-notice>
+                  <app-notice>{{ view.agrees }}</app-notice>
                 }
                 @if (view.waiting) {
                   <p>{{ view.waiting }}</p>
@@ -127,7 +127,7 @@ import { RateLinkComponent } from '../rates/rate-link.component.ts';
                     }
                   </ul>
                 }
-                @for (part of [{ heading: view.causes.length ? 'Left over' : 'Differences', lines: view.differences, note: '' }, { heading: 'Small differences', lines: view.small, note: view.smallSum && 'Five cents or less each, ' + view.smallSum + ' together.' }]; track part.heading) {
+                @for (part of [{ heading: view.causes.length ? 'Left over' : 'Differences', lines: view.differences, note: '' }, { heading: 'Small differences', lines: view.small, note: 'Five cents or less each' + (view.smallSum && ', ' + view.smallSum + ' together') + '.' }]; track part.heading) {
                   @if (part.lines.length) {
                     <h2>{{ part.heading }}</h2>
                     @if (part.note) {
@@ -168,7 +168,7 @@ import { RateLinkComponent } from '../rates/rate-link.component.ts';
                                 <span class="muted">
                                   Open here for exactly that:
                                   @for (link of line.open; track $index) {
-                                    <a [routerLink]="link.path">{{ link.label }}</a>
+                                    <a [routerLink]="link.path">{{ link.label }}</a>{{ link.after }}
                                   }
                                 </span>
                               }
