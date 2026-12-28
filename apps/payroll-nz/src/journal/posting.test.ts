@@ -17,9 +17,11 @@ const pay = {
 } as unknown as CalculatedPay;
 
 test('a posting carries totals by the roles of the contract, and nothing about a person', () => {
-  assert.deepEqual(postingOf({ id: 'b', payDate: '2027-01-08' }, linesOf('b', [pay, pay]), 'a'), {
+  assert.deepEqual(postingOf({ id: 'b', payDate: '2027-01-08', from: '2026-12-21', to: '2027-01-03' }, linesOf('b', [pay, pay]), 'a'), {
     id: 'b',
     pay_date: '2027-01-08',
+    period_from: '2026-12-21',
+    period_to: '2027-01-03',
     currency: 'NZD',
     replaces: 'a',
     lines: [
@@ -33,7 +35,7 @@ test('a posting carries totals by the roles of the contract, and nothing about a
       { role: 'ROLE_NET_PAY_PAYABLE', amount: '161600' },
     ],
   });
-  assert.equal('replaces' in postingOf({ id: 'a', payDate: '2027-01-08' }, linesOf('a', [pay])), false);
+  assert.equal('replaces' in postingOf({ id: 'a', payDate: '2027-01-08', from: '2026-12-21', to: '2027-01-03' }, linesOf('a', [pay])), false);
 });
 
 test('an answer keeps the dates it names, and a state that is not known counts as saved', () => {

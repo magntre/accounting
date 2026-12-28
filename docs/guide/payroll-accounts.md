@@ -29,3 +29,7 @@ sent: the date it was paid, what it cost, and whether it is booked. A run's page
 shows its totals, the entry it made in the books, and the run it replaces or is
 replaced by. The account lines of a report lead there too. Both show totals only:
 pay for each person stays in payroll.
+
+A run is named by its pay date, and by its pay period when payroll sent one.
+Where two runs of one pay date would still read the same, the one that takes the
+place of another is marked as a correction, or each is given with its total.

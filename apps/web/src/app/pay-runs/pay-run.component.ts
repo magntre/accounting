@@ -1,5 +1,6 @@
 import { Component, inject, input, resource } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { payRunName, type PayRunNamed } from '../../../../../libs/api/src/pay-run-name.ts';
 import { formatDay } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
@@ -14,7 +15,7 @@ import { money, stateSentence } from './pay-runs-texts.ts';
   imports: [NoticeComponent, PageComponent, RouterLink],
   template: `
     @let run = found.hasValue() ? found.value() : null;
-    <app-page [heading]="run ? 'Pay run paid ' + day(run.payDate) : 'Pay run'">
+    <app-page [heading]="run ? 'Pay run ' + named(run, run.decimals) : 'Pay run'">
       <a back routerLink="/purchases/pay-runs"><span aria-hidden="true">‹</span> Pay runs</a>
       <p say>
         @if (run) {
@@ -34,10 +35,10 @@ import { money, stateSentence } from './pay-runs-texts.ts';
           <p><a routerLink="/settings/payroll">Open Payroll accounts</a></p>
         }
         @if (run.replaces; as earlier) {
-          <p>It replaces <a [routerLink]="['/purchases/pay-runs', earlier.id]">the pay run paid {{ day(earlier.payDate) }}</a>.</p>
+          <p>It replaces <a [routerLink]="['/purchases/pay-runs', earlier.id]">the pay run {{ named(earlier, run.decimals) }}</a>.</p>
         }
         @for (later of run.replacedBy; track later.id) {
-          <p><a [routerLink]="['/purchases/pay-runs', later.id]">The pay run paid {{ day(later.payDate) }}</a> replaces it.</p>
+          <p><a [routerLink]="['/purchases/pay-runs', later.id]">The pay run {{ named(later, run.decimals) }}</a> replaces it.</p>
         }
         @if (run.lines.length) {
           <table class="rows">
@@ -103,6 +104,7 @@ export class PayRunComponent {
   protected readonly money = money;
   protected readonly sentence = stateSentence;
   protected readonly day = (date: string) => formatDay(date, 0);
+  protected readonly named = (run: PayRunNamed, decimals: number) => payRunName(run, this.day, (total) => money(total, decimals));
 
   protected problem(): string {
     const error = this.found.error();

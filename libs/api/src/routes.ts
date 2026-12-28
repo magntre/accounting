@@ -1502,7 +1502,13 @@ export type MenuFigures = {
 
 export type PayRunState = 'booked' | 'reversed' | 'replaced' | 'cancels' | 'on_the_way' | 'refused' | 'conflicted' | 'held_account' | 'held_opening';
 
-export type PayRunRef = { id: string; payDate: string };
+export type PayRunRef = {
+  id: string;
+  payDate: string;
+  period: { from: string; to: string } | null;
+  correction: boolean;
+  tellingTotal: Money | null;
+};
 
 export type PayRunSummary = PayRunRef & { state: PayRunState; cost: Money; decimals: number };
 

@@ -1,8 +1,10 @@
 import type { PoolClient } from 'pg';
 import { codeToTell, refusalReason, unnamedRefusal } from '../../../../libs/api/src/refusals.ts';
 import type { Holding, RefusedBookings, RefusedStep } from '../../../../libs/api/src/routes.ts';
-import { decimalsOf } from '../money.ts';
+import { payRunName } from '../../../../libs/api/src/pay-run-name.ts';
+import { decimalsOf, formatAmount } from '../money.ts';
 import { payRunPrefix } from '../pay-runs/chain.ts';
+import { namingColumns, namingOf, type NamingRow } from '../pay-runs/naming.ts';
 import { returnKey } from '../tax/filing.ts';
 import { addedPrefix } from '../books/opening-balances.ts';
 import { addedOpening, postingsWhere, waitsForSomebody } from '../books/unsettled.ts';
@@ -19,7 +21,7 @@ type Stopped = {
   refusal: string | null;
 };
 
-export type Subject = {
+export type Subject = Partial<NamingRow> & {
   kind: string;
   reversal: boolean;
   line: string | null;
@@ -84,7 +86,10 @@ const again: Record<string, string> = {
 const inWords = (day: string) =>
   new Intl.DateTimeFormat('en-NZ', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(day));
 
-export function whatOf({ kind, reversal, line, journal, run, paidOn, from, to, number, party, ofBill, gstMove }: Omit<Subject, 'document'>): string {
+const payRunTotal = ({ amount, currency }: { amount: string; currency: string }) => `${formatAmount(BigInt(amount), currency)} ${currency}`;
+
+export function whatOf(subject: Omit<Subject, 'document'>): string {
+  const { kind, reversal, line, journal, run, paidOn, from, to, number, party, ofBill, gstMove } = subject;
   const name = gstMove ? 'Move of GST on unpaid invoices and bills' : (names[kind] ?? kind);
   const credit = `Credit note on ${ofBill ? 'bill' : 'invoice'}`;
   const about = { payment: 'Payment for invoice', credit, paid_other: 'Payment of bill', set_off: 'Set-off on bill', refund: 'Refund of invoice' }[kind] ?? name;
@@ -94,7 +99,7 @@ export function whatOf({ kind, reversal, line, journal, run, paidOn, from, to, n
     : journal
       ? `${name}: ${journal}`
       : run && paidOn
-        ? `${name} paid ${inWords(paidOn)}`
+        ? `${name} ${payRunName({ payDate: paidOn, ...namingOf(subject) }, inWords, payRunTotal)}`
         : from && to
           ? `${name}, ${inWords(from)} to ${inWords(to)}`
           : invoice;
@@ -121,7 +126,7 @@ const subjects = `WITH asked AS (
       AND a.kind = 'bill' AND a.key = 'acc:bill/' || d.id || '/1'
     UNION ALL SELECT a.posted, d.id FROM asked a JOIN documents d ON d.tenant_id = $1
       AND a.kind = 'invoice' AND d.kind = 'invoice' AND a.key = 'acc:inv/' || d.id || '/1')
-  SELECT a.id, a.kind, a.reversal, v.description AS line, j.reason AS journal, r.id AS run, r.pay_date::text AS "paidOn",
+  SELECT a.id, a.kind, a.reversal, v.description AS line, j.reason AS journal, r.id AS run, r.pay_date::text AS "paidOn", r.currency, ${namingColumns('r')},
     t.period_start::text AS "from", t.period_end::text AS "to", d.number, d.party, d.id AS document, d.kind = 'bill' AS "ofBill", ${unsold('d')} AS unsold,
     d.kind = 'invoice' AND ${typedInvoice('d')} AS typed,
     a.kind = 'opening' AND starts_with(a.key, '${addedPrefix}') AND (SELECT count(*) = 2

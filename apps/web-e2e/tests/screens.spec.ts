@@ -18,12 +18,12 @@ test.beforeEach(async ({ page }) => {
   const unpaid = { posting: 'q', step: 'payment', key: 'payment:1', date: '2026-02-21', what: 'Payment for invoice INV-1042, Harbour Cafe', amounts: [{ total: { amount: '34500', currency: 'NZD' }, decimals: 2 }], state: 'refused', reason: 'The period is closed through 28 Feb 2026.', action: 'Try to book it.' };
   const refusedBill = { posting: 'r', step: 'bill', bill: 'b', key: 'bill:1', date: '2026-02-22', what: 'Bill S-88, Harbour Hardware', amounts: [{ total: { amount: '57500', currency: 'NZD' }, decimals: 2 }], state: 'refused', reason: 'The period is closed through 28 Feb 2026.', action: 'Book it again, or void the bill if it should not be in the books.' };
   const rounding = { posting: 's', step: 'rounding', key: 'return:1', date: '2026-02-28', what: 'GST return, 1 Aug 2025 to 31 Jan 2026', amounts: [{ total: { amount: '1', currency: 'NZD' }, decimals: 2 }], state: 'refused', reason: 'The period is closed through 28 Feb 2026.', action: 'Book it again.' };
-  const payRun = { posting: 't', step: 'pay_run', key: 'pay_run:1', date: '2026-02-27', what: 'Pay run paid 27 Feb 2026', payRun: '2026-09', amounts: [{ total: { amount: '412000', currency: 'NZD' }, decimals: 2 }], state: 'refused', reason: 'The period is closed through 28 Feb 2026.', action: 'Book it again.' };
+  const payRun = { posting: 't', step: 'pay_run', key: 'pay_run:1', date: '2026-02-27', what: 'Pay run paid 27 Feb 2026, for 9 Feb 2026 to 22 Feb 2026, correction', payRun: '2026-09', amounts: [{ total: { amount: '412000', currency: 'NZD' }, decimals: 2 }], state: 'refused', reason: 'The period is closed through 28 Feb 2026.', action: 'Book it again.' };
   const paidOther = { posting: 'u', key: 'acc:paid/b/1', date: '2026-02-19', what: 'Payment of bill HH-204, Harbour Hardware', amounts: [{ total: { amount: '23000', currency: 'NZD' }, decimals: 2 }], state: 'refused', reason: 'The period is closed through 28 Feb 2026.', action: 'Record the payment on the bill again if it is still missing. Then mark this line as dealt with.', canDeal: true };
   await page.route('**/api/postings/refused', (route) => route.fulfill({ json: { total: 6, bookings: [paidOther, refused, unpaid, refusedBill, rounding, payRun] } }));
   const paid = (amount: string) => ({ amount, currency: 'NZD' });
-  const run = { id: '2026-09', payDate: '2026-02-27', state: 'booked', cost: paid('1242000'), decimals: 2 };
-  const earlier = { id: '2026-09-draft', payDate: '2026-02-27' };
+  const run = { id: '2026-09', payDate: '2026-02-27', period: { from: '2026-02-09', to: '2026-02-22' }, correction: true, tellingTotal: null, state: 'booked', cost: paid('1242000'), decimals: 2 };
+  const earlier = { id: '2026-09-draft', payDate: '2026-02-27', period: run.period, correction: false, tellingTotal: null };
   await page.route('**/api/payroll/runs', (route) => route.fulfill({ json: { total: 2, runs: [run, { ...run, ...earlier, state: 'reversed' }] } }));
   const total = (role: string, amount: string, dueDate: string | null = null) => ({ role, amount: paid(amount), dueDate });
   const totals = [total('wages', '1200000'), total('employer_retirement', '42000'), total('tax_payable', '231000', '2026-03-20'), total('employer_contribution_tax_payable', '7350', '2026-03-20'), total('retirement_payable', '70650', '2026-03-20'), total('net_pay_payable', '933000', '2026-02-27')];
@@ -71,8 +71,8 @@ test.beforeEach(async ({ page }) => {
 for (const [name, path, heading, value] of [
   ['overview', '/overview/summary', 'Summary', 'Bank lines to code'],
   ['overview-refused', '/overview/refused', 'Refused bookings', 'The period is closed'],
-  ['pay-runs', '/purchases/pay-runs', 'Pay runs', '2026-09-draft'],
-  ['pay-run', '/purchases/pay-runs/2026-09', 'Pay run paid 27 Feb 2026', 'The entry in the books'],
+  ['pay-runs', '/purchases/pay-runs', 'Pay runs', 'For 9 Feb 2026 to 22 Feb 2026, correction'],
+  ['pay-run', '/purchases/pay-runs/2026-09', 'Pay run paid 27 Feb 2026, for 9 Feb 2026 to 22 Feb 2026, correction', 'The entry in the books'],
   ['bank-lines', '/bank/lines?show=all', 'Lines to code', 'HARBOUR HARDWARE 4471'],
   ['sales-invoices', '/sales/invoices', 'Invoices', 'Harbour Cafe'],
   ['sales-invoice', '/sales/invoices/a', 'Invoice INV-1042 Harbour Cafe', 'Still owed to you'],

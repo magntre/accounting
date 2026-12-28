@@ -116,8 +116,9 @@ async function reversedFirst(client: PoolClient, tenant: string, run: string, lo
   const [, ...replaced] = await chainOf(client, tenant, run);
   const target = reversalTarget(replaced);
   if (typeof target !== 'object') return null;
-  const date = dayToName(target.posting.date, { lockedThrough }) ?? target.posting.date;
-  return (await insertReversal(client, tenant, { id: target.posting.id, key: payRunKey(target.id), date })).id;
+  const open = dayToName(target.posting.date, { lockedThrough });
+  const booking = open ? { date: open, trueDate: target.posting.date } : { date: target.posting.date };
+  return (await insertReversal(client, tenant, { id: target.posting.id, key: payRunKey(target.id), ...booking })).id;
 }
 
 async function copyAgain(
