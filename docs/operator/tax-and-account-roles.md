@@ -77,7 +77,8 @@ saves. A refusal elsewhere in the browser for a missing role links to that page.
 ## Payroll accounts
 
 A payroll system sends the totals of a pay run by role, and each role is booked
-to an account that the tenant's owner or the operator sets:
+to an account that the tenant's owner sets under Settings, Payroll accounts, or
+the operator sets:
 
 ```sh
 books payroll-accounts set --tenant <tenant> --role wages --code 477

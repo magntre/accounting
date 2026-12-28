@@ -22,7 +22,7 @@ export type Candidate = { id: string; type: AccountType; role: string | null; ba
 
 const costs: PayRole[] = ['wages', 'employer_retirement'];
 
-function typesOf(role: PayRole): AccountType[] {
+export function typesOf(role: PayRole): AccountType[] {
   if (costs.includes(role)) return ['expense'];
   return role === 'other_deductions_payable' ? ['liability', 'asset', 'income'] : ['liability'];
 }
@@ -84,4 +84,16 @@ export async function payAccounts(database: Database, tenant: string): Promise<P
     );
     return payRoles.map((role) => ({ role, code: rows.find((row) => row.role === role)?.code ?? null }));
   });
+}
+
+export async function payCandidates(database: Database, tenant: string): Promise<{ code: string; name: string; type: AccountType }[]> {
+  const { rows } = await database.withTenant(tenant, (client) =>
+    client.query<{ code: string; name: string; type: AccountType }>(
+      `SELECT a.code, a.name, a.type FROM accounts a WHERE a.tenant_id = $1 AND a.role IS NULL
+         AND NOT EXISTS (SELECT FROM bank_accounts b WHERE b.tenant_id = a.tenant_id AND b.account_id = a.id)
+       ORDER BY a.code`,
+      [tenant],
+    ),
+  );
+  return rows;
 }

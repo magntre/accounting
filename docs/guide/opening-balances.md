@@ -50,9 +50,10 @@ code,debit,credit,currency,home_value
   are moving from**. Nothing is worked out from an exchange rate.
 - Leave both new columns empty on every other row.
 
-The person who runs the server adds the account first. A payment gateway's
-clearing account that held US dollars or euros is entered the same way, with one
-row for each currency. So are money owed to you and money you owe in another
+[Add a bank account of US dollars or euros](bank-accounts.md#us-dollar-and-euro-accounts)
+first. A [payment gateway](payment-gateways.md)'s account that held US dollars or
+euros is entered the same way, with one row for each currency, once you have
+chosen it for the gateway. So are money owed to you and money you owe in another
 currency, on the accounts for those, one row for each currency. A balance on the
 unusual side, such as an overdrawn account, cannot be entered yet in another
 currency, and neither can one in a file read with your own column names.

@@ -35,6 +35,8 @@ If a word is new to you, see [Words used here](words.md).
 - [Credit notes](credit-notes.md)
 - [Undoing coding](undoing-coding.md)
 - [Held invoices](held-invoices.md)
+- [Payment gateways](payment-gateways.md)
+- [Payroll accounts](payroll-accounts.md)
 - [Draft bills](draft-bills.md)
 - [Exchange rates](exchange-rates.md)
 - [Contacts](contacts.md)

@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, Inject, Post, Req } from '@nestjs/common';
 import { routes, type PayrollAccounts, type PayrollAccountChosen, type UnbookedRuns } from '../../../../libs/api/src/routes.ts';
 import { Database } from '../database/database.ts';
-import { payAccounts, setPayAccount } from '../pay-runs/accounts.ts';
+import { payAccounts, payCandidates, setPayAccount, typesOf } from '../pay-runs/accounts.ts';
 import { unbookedRuns } from '../pay-runs/take.ts';
 import { rejected } from './errors.ts';
 import { Needs } from './needs.ts';
@@ -21,7 +21,12 @@ export class PayRunsController {
   @Get(routes.payrollAccounts)
   @Needs(readPayrollAccounts)
   async accounts(@Req() request: SignedInRequest): Promise<PayrollAccounts> {
-    return { accounts: await payAccounts(this.#database, request.session!.tenant) };
+    const { tenant } = request.session!;
+    const accounts = await payAccounts(this.#database, tenant);
+    return {
+      accounts: accounts.map((each) => ({ ...each, types: typesOf(each.role) })),
+      candidates: await payCandidates(this.#database, tenant),
+    };
   }
 
   @Get(routes.payrollUnbooked)
