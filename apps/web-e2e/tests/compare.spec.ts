@@ -23,6 +23,8 @@ const file = [
 
 const line = (code: string, name: string, theirs: string, ours: string, explained: string, open: { of: string; link: { to: 'invoice' | 'bill'; id: string } }[] = []) => ({ code, name, theirs, ours, explained, foreign: false, open });
 
+const lines = { account: { code: '1100', name: 'Accounts receivable', type: 'asset' }, from: '2026-03-01', to: '2026-03-31', balanceBefore: [], balanceAtEnd: [], changedWhileReading: false, lines: [], next: null, final: false, lockedThrough: '', unsettled: { count: 0, postings: [] } };
+
 const answer = {
   date: '2026-03-31',
   currency: 'NZD',
@@ -43,7 +45,8 @@ test('a trial balance of the old system is compared and its causes lead to their
   await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, businessName: 'Kowhai Joinery', currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
   await page.route('**/api/reports/compare', (route) => route.fulfill({ json: { matching: null, accounts } }));
   await page.route('**/api/reports/compare/matching', (route) => route.fulfill({ json: route.request().postDataJSON() }));
-  await page.route('**/api/reports/compare?*', (route) => route.fulfill({ json: answer }));
+  let compared = 0;
+  await page.route('**/api/reports/compare?*', (route) => route.fulfill({ json: compared++ ? corrected : answer }));
   await page.route('**/api/reports/compare/gst-return', (route) => route.fulfill({ json: { periods: [] } }));
   await page.goto('/reports/compare');
   await page.getByLabel('Trial balance to the end of').fill('2026-03-31');
@@ -70,14 +73,32 @@ test('a trial balance of the old system is compared and its causes lead to their
   await expect(page.getByRole('link', { name: 'invoice INV-1042 of 2 Mar 2026' })).toHaveAttribute('href', '/sales/invoices/i1');
   await expect(page.getByLabel('Account code column')).toBeHidden();
   expect(await accessibilityFaults(page)).toEqual([]);
+  await page.route('**/api/reports/account-lines?*', (route) => route.fulfill({ json: lines }));
+  await page.getByRole('link', { name: '1100 Accounts receivable' }).click();
+  await expect(page.getByLabel('From')).toHaveValue('2026-03-01');
+  await page.getByRole('main').getByRole('link', { name: 'Compare with old system' }).click();
+  await expect(page.getByText('Compared again with trial-balance.csv, chosen before.')).toBeVisible();
+  await expect(page.getByRole('row', { name: /1100 Accounts receivable/ })).toContainText('229.00');
   await page.getByLabel('Their trial balance').setInputFiles({ name: 'next-month.csv', mimeType: 'text/csv', buffer: Buffer.from(file) });
   await expect(page.getByText('Read with the remembered matching.')).toBeVisible();
+  await expect(page.getByText(/^Compared again/)).toBeHidden();
   await page.getByRole('button', { name: 'Change it' }).click();
   await expect(page.getByLabel('Account code column')).toBeVisible();
   await page.getByLabel('Their trial balance').setInputFiles({ name: 'new-account.csv', mimeType: 'text/csv', buffer: Buffer.from(`${file}\nZ1,New thing,1.00,`) });
   await expect(page.getByText('New in this file, with no account here: Z1 New thing.')).toBeVisible();
   await expect(page.getByLabel('Account code column')).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: 'Account lines' })).toBeVisible();
+  const loaded = page.waitForResponse('**/api/reports/compare');
+  await page.goForward();
+  await loaded;
+  await expect(page.getByLabel('Their trial balance')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Change it' })).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Compare', exact: true })).toBeHidden();
+  expect(compared).toBe(2);
 });
+
+const corrected = { ...answer, differences: [line('1100', 'Accounts receivable', '100', '23000', '0')] };
 
 const money = (amount: string) => ({ amount, currency: 'NZD' });
 const period = (start: string, end: string, due: string) => ({ start, end, due });

@@ -39,13 +39,23 @@ function target(link: CompareLink, label: string): Target {
 const opened = (found: readonly CompareFound[]): Target[] =>
   found.flatMap(({ of, link }) => (link ? [target(link, found.length > 1 && of ? dated(of) : 'Open it')] : []));
 
-function row(line: CompareLine, decimals: number) {
+function entries(codes: string | null, account: string, date: string, ours: ReadonlyMap<string, string>) {
+  const members = codes?.split(' + ') ?? [];
+  return members.map((code) => ({
+    label: members.length > 1 ? [code, ours.get(code)].filter(Boolean).join(' ') : account,
+    query: { account: code, from: `${date.slice(0, 8)}01`, to: date, back: 'compare' },
+  }));
+}
+
+function row(line: CompareLine, decimals: number, date: string, named: ReadonlyMap<string, string>) {
   const theirs = BigInt(line.theirs);
   const ours = BigInt(line.ours);
   const unexplained = ours - theirs - BigInt(line.explained);
   const figure = (minor: bigint | string) => formatFigure(String(minor), decimals);
+  const account = [line.code, line.name].filter(Boolean).join(' ');
   return {
-    account: [line.code, line.name].filter(Boolean).join(' '),
+    account,
+    entries: entries(line.code, account, date, named),
     theirs: figure(theirs),
     ours: figure(ours),
     difference: figure(ours - theirs),
@@ -59,8 +69,9 @@ function row(line: CompareLine, decimals: number) {
 export function comparisonView(answer: Comparison, accounts: readonly { code: string; name: string }[]) {
   const { decimals } = answer;
   const figure = (minor: bigint | string) => formatFigure(String(minor), decimals);
-  const differences = answer.differences.map((line) => row(line, decimals));
-  const small = answer.small.map((line) => row(line, decimals));
+  const chart = new Map(accounts.map(({ code, name }) => [code, name]));
+  const differences = answer.differences.map((line) => row(line, decimals, answer.date, chart));
+  const small = answer.small.map((line) => row(line, decimals, answer.date, chart));
   const names = new Map<string | null, string>(
     [...accounts, ...answer.small, ...answer.differences].map(({ code, name }) => [code, [code, name].filter(Boolean).join(' ')]),
   );

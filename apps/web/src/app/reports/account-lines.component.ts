@@ -18,7 +18,9 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
     <app-page heading="Account lines">
       <app-business-name />
       <span back>
-        @if (back() === 'balance-sheet') {
+        @if (back() === 'compare') {
+          <a routerLink="/reports/compare"><span aria-hidden="true">‹</span> Compare with old system</a>
+        } @else if (back() === 'balance-sheet') {
           <a routerLink="/reports/balance-sheet" [queryParams]="{ date: asOf() ?? to(), compare: compare() }"><span aria-hidden="true">‹</span> Balance sheet</a>
         } @else if (back() === 'year-end') {
           <a routerLink="/reports/year-end" [queryParams]="{ to: asOf() ?? to() }"><span aria-hidden="true">‹</span> Year-end figures</a>
