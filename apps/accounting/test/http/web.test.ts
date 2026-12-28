@@ -314,6 +314,7 @@ test('every route is listed with its permission', () => {
     ['GET /api/reports/compare/gst-return', 'tax.returns.read'],
     ['POST /api/reports/compare/gst-return', 'tax.returns.read'],
     ['POST /api/reports/compare', 'reports.compare.run'],
+    ['POST /api/reports/compare/entries', 'reports.compare.run'],
     ['GET /api/invoices/held', 'invoices.held.read'],
     ['POST /api/invoices/held/release', 'invoices.held.release'],
     ['POST /api/sales/invoices/:id/left-out/book', 'invoices.held.release'],
@@ -1102,6 +1103,42 @@ test('a comparison answers the matching and the accounts, and refuses what it ca
     assert.deepEqual(codeOf(await post('4', `${path}?date=2026-03-31`, '{}', 'application/json')), [415, 'unsupported_media_type']);
     const unnamed = JSON.parse((await post('5', `${path}?date=2026-03-31`, 'a')).body).error;
     assert.deepEqual(unnamed.details.map(({ code }: { code: string }) => code), ['no_matching']);
+    assert.deepEqual(codeOf(await post('7', `${path}/entries?date=soon&codes=100`, 'a')), [400, 'bad_request']);
+    assert.deepEqual(codeOf(await post('7', `${path}/entries?date=2026-03-31&codes=100`, '{}', 'application/json')), [415, 'unsupported_media_type']);
+    const long = 'a'.repeat(300_000);
+    assert.equal((await post('b', `${path}?date=2026-03-31`, long)).status, 413);
+    const taken = JSON.parse((await post('c', `${path}/entries?date=2026-03-31&codes=100`, long)).body).error;
+    assert.deepEqual(taken.details.map(({ code }: { code: string }) => code), ['no_matching']);
+  } finally {
+    await web.close();
+    web = first;
+  }
+});
+
+test('entries are paired once at a time for a tenant, and the place is given back', { timeout: 5000 }, async () => {
+  const path = '/api/reports/compare/entries?date=2026-03-31&codes=100';
+  const post = (letter: string) => send('POST', path, { ...json, cookie: `__Host-session=${letter.repeat(43)}`, 'content-type': 'text/csv' }, 'a');
+  const reading = Promise.withResolvers<void>();
+  const answered = Promise.withResolvers<{ rows: never[] }>();
+  const held = {
+    query: async (text: string) => {
+      if (text.startsWith('SELECT matching')) return { rows: [{ matching: { code: 'Code', amount: 'Value', entries: { account: 'Code', amount: 'Value', date: { column: 'Date', format: 'YYYY-MM-DD' } } } }] };
+      if (!text.startsWith('SELECT ledger_id')) return client.query(text);
+      reading.resolve();
+      return answered.promise;
+    },
+  };
+  const first = web;
+  web = await start({ ...database, withTenant: async (_: string, work: (client: object) => unknown) => work(held) }, asTheLedger({}));
+  try {
+    const paired = post('d');
+    assert.equal(await Promise.race([reading.promise.then(() => 'reading'), paired.then(({ status, body }) => `${status} ${body}`)]), 'reading');
+    const other = await post('e');
+    assert.deepEqual([...codeOf(other), other.headers['retry-after']], [429, 'too_many_requests', '30']);
+    answered.resolve({ rows: [] });
+    assert.notEqual((await paired).status, 429);
+    const again = await post('f');
+    assert.notEqual(again.status, 429, again.body);
   } finally {
     await web.close();
     web = first;
