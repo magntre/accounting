@@ -350,6 +350,8 @@ test('every route is listed with its permission', () => {
     ['GET /api/sales/drafts/:id', 'sales.read'],
     ['POST /api/sales/drafts', 'sales.drafts.write'],
     ['POST /api/sales/drafts/:id', 'sales.drafts.write'],
+    ['POST /api/sales/drafts/:id/approve/plan', 'sales.drafts.approve'],
+    ['POST /api/sales/drafts/:id/approve', 'sales.drafts.approve'],
     ['POST /api/sales/drafts/:id/discard', 'sales.drafts.write'],
     ['GET /api/purchases/repeats', 'purchases.read'],
     ['POST /api/purchases/repeats', 'purchases.drafts.write'],
@@ -1867,6 +1869,11 @@ test('a draft invoice is refused for a body or a cursor of another shape', async
   assert.equal(await post('sale-id', '/api/sales/drafts', { id: 'one' }), 400);
   assert.equal(await post('sale-revision', `/api/sales/drafts/${randomUUID()}`, { revision: '1' }), 400);
   assert.equal((await send('GET', '/api/sales/drafts?after=1', asSession('sale-after'))).status, 400);
+  const approval = `/api/sales/drafts/${randomUUID()}/approve`;
+  assert.equal(await post('sale-approve-text', approval, { revision: '1' }), 400);
+  assert.equal(await post('sale-approve-day', approval, { revision: 1, bookOn: 'soon' }), 400);
+  assert.equal(await post('sale-approve-none', approval, { revision: 1 }), 404);
+  assert.equal(await post('sale-plan-none', `${approval}/plan`, { revision: 1 }), 404);
 });
 
 test('a draft bill holds only fields that were checked, whatever the body also carries', async () => {

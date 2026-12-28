@@ -57,6 +57,7 @@ export const actions = [
   'invoice_drafted',
   'invoice_draft_changed',
   'invoice_draft_discarded',
+  'invoice_approved',
   'assistant_allowed',
   'assistant_cancelled',
   'credit_noted', 'tax_written_off',

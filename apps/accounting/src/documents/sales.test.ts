@@ -1,0 +1,95 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { BillDraftLine, InvoiceDraftFields } from '../../../../libs/api/src/routes.ts';
+import { countries } from '../countries/countries.ts';
+import { bookSale, type SaleContext } from './sales.ts';
+
+const context: SaleContext = {
+  currency: 'NZD',
+  openingDate: '2026-03-31',
+  country: countries.find(({ code }) => code === 'NZ')!,
+  accounts: [
+    { id: 'fees', code: '200', role: 'sales', bank: false },
+    { id: 'other', code: '260', role: null, bank: false },
+    { id: 'bank', code: '100', role: null, bank: true },
+    { id: 'owed', code: '610', role: 'receivable', bank: false },
+  ],
+  settingsAt: (day) =>
+    day < '2026-05-01'
+      ? undefined
+      : { registered: true, basis: 'payments', filingMonths: 6, cycleEndMonth: 3, balanceMonth: 3, rounding: 'per_line' },
+  control: { receivable: 'owed', taxPending: 'pending' },
+};
+
+const line = (given: Partial<BillDraftLine> = {}): BillDraftLine => ({
+  description: 'Work',
+  account: '200',
+  amount: '10000',
+  taxCode: 'standard_sale',
+  tax: null,
+  ...given,
+});
+
+const sale = (given: Partial<InvoiceDraftFields> = {}): InvoiceDraftFields => ({
+  customer: ' Example Customer ',
+  date: '2026-06-01',
+  dueDate: '2026-06-15',
+  currency: null,
+  reference: null,
+  note: null,
+  lines: [line()],
+  ...given,
+});
+
+const booked = (fields: InvoiceDraftFields, reachable = false, given = context) => {
+  const result = bookSale('d1', fields, reachable, given);
+  assert.ok(!('refused' in result));
+  return result;
+};
+
+const problems = (fields: InvoiceDraftFields, given = context) => {
+  const result = bookSale('d1', fields, false, given);
+  assert.ok('refused' in result, JSON.stringify(fields));
+  return result.refused.map(({ code, row, column }) => [code, row ?? 0, column]);
+};
+
+const posted = (fields: InvoiceDraftFields) => booked(fields).entry.lines.map(({ account, side, amount }) => `${side} ${account} ${amount}`);
+
+test('an invoice books its total as owed, each line without GST as income and the GST as not due yet', () => {
+  const both = sale({ lines: [line(), line({ account: '260' })] });
+  assert.equal(booked(both).total, 20000n);
+  assert.equal(booked(both).party, 'Example Customer');
+  assert.equal(booked(both).entry.key, 'acc:inv/d1/1');
+  assert.deepEqual(posted(both), ['debit owed 20000', 'credit fees 8696', 'credit other 8696', 'credit pending 2608']);
+});
+
+test('a zero-rated sale is refused while a draft cannot say why it is zero-rated', () => {
+  assert.deepEqual(problems(sale({ lines: [line(), line({ account: '260', taxCode: 'zero_sale', amount: '5000' })] })), [['tax-reason', 2, 'taxCode']]);
+});
+
+test('GST typed by hand is taken within a cent of the calculation, and a purchase code never', () => {
+  assert.equal(booked(sale({ lines: [line({ tax: '1305' })] })).lines[0]!.tax, 1305n);
+  assert.deepEqual(problems(sale({ lines: [line({ tax: '1306' })] })), [['tax_amount', 1, 'tax']]);
+  assert.deepEqual(problems(sale({ lines: [line({ taxCode: 'standard_purchase' })] })), [['tax_code', 1, 'taxCode']]);
+});
+
+test('a business not registered for GST bills without it', () => {
+  const unregistered = { ...context, settingsAt: () => undefined };
+  assert.deepEqual(booked(sale({ lines: [line({ taxCode: null })] }), false, unregistered).entry.lines.map(({ amount }) => amount), [10000n, 10000n]);
+  assert.deepEqual(problems(sale(), unregistered), [['not-registered', 1, 'taxCode']]);
+});
+
+test('over $1,000 a registered business needs an address or email of the customer', () => {
+  const just = sale({ lines: [line({ amount: '100000' })] });
+  const over = sale({ lines: [line({ amount: '100001' })] });
+  assert.equal(booked(just).total, 100000n);
+  assert.deepEqual(problems(over), [['buyer_contact', 0, 'customer']]);
+  assert.equal(booked(over, true).total, 100001n);
+});
+
+test('what the header lacks is named', () => {
+  assert.deepEqual(problems(sale({ customer: '  ', date: null, lines: [] })), [['customer', 0, 'customer'], ['date', 0, 'date'], ['lines', 0, 'lines']]);
+  assert.deepEqual(problems(sale({ date: '2026-03-31', dueDate: '2026-03-30' })), [['before_opening', 0, 'date'], ['due_date', 0, 'dueDate']]);
+  assert.deepEqual(problems(sale({ currency: 'USD' })), [['not-built', 0, 'currency']]);
+  assert.deepEqual(problems(sale({ lines: [line({ amount: '-100', account: '100', taxCode: 'outside' })] })), [['account', 1, 'account'], ['total', 0, 'lines']]);
+});

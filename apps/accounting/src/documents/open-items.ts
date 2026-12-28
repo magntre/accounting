@@ -13,6 +13,7 @@ import { registration, settingsOn } from '../tax/settings.ts';
 import { record, type Actor } from '../users/events.ts';
 import { creditedOn, creditsOf } from './credited.ts';
 import { atTheStart } from './opening-gst.ts';
+import { typedInvoice } from './unheld.ts';
 import { judgeItems, openingTotals, openItemsFile, totalsOf, type Account, type Item, type Summed, type Totals } from './items.ts';
 import { inCurrency, itemRows, type ItemsMapping } from './own-items.ts';
 import { latestSupply, supplyInfoNow } from '../tax/supply.ts';
@@ -73,7 +74,7 @@ const keptBy = `CASE
   WHEN EXISTS (SELECT FROM allocations a
     JOIN bank_matches m ON m.tenant_id = a.tenant_id AND m.id = a.match_id AND m.released_at IS NULL
     WHERE a.tenant_id = d.tenant_id AND a.document_id = d.id) THEN 'paid'
-  WHEN EXISTS (SELECT FROM bill_drafts b WHERE b.tenant_id = d.tenant_id AND b.id = d.id AND b.approved_at IS NOT NULL) THEN 'booked'
+  WHEN EXISTS (SELECT FROM bill_drafts b WHERE b.tenant_id = d.tenant_id AND b.id = d.id AND b.approved_at IS NOT NULL) OR ${typedInvoice('d')} THEN 'booked'
   WHEN EXISTS (SELECT FROM (${creditsOf}) c WHERE c.tenant_id = d.tenant_id AND c.document_id = d.id) THEN 'credited'
 END`;
 
