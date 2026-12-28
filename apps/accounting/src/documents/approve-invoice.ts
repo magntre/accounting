@@ -14,6 +14,7 @@ import { registration, settingsOn } from '../tax/settings.ts';
 import { record } from '../users/events.ts';
 import type { Context } from './drafts.ts';
 import { freeSequence, invoiceNumber, usualNumbering, type Numbering } from './invoice-number.ts';
+import { settingsFor } from './invoice-settings.ts';
 import { insertDocument } from './open-items.ts';
 import { bookSale, type SaleContext, type TypedSale } from './sales.ts';
 
@@ -94,8 +95,9 @@ async function considered(client: PoolClient, tenant: string, draft: Held): Prom
     'SELECT coalesce(max(sequence), 0) + $2::int AS next FROM invoice_drafts WHERE tenant_id = $1',
     [tenant, usualNumbering.next],
   );
-  const sequence = await freeNumber(client, tenant, { ...usualNumbering, next: rows[0]!.next });
-  const number = invoiceNumber({ ...usualNumbering, next: sequence });
+  const { prefix } = await settingsFor(client, tenant);
+  const sequence = await freeNumber(client, tenant, { prefix, next: rows[0]!.next });
+  const number = invoiceNumber({ prefix, next: sequence });
   return { sale, number, sequence, registration: registered, accounts, known };
 }
 

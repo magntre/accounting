@@ -38,6 +38,7 @@ export const actions = [
   'gateway_set',
   'exported',
   'payroll_account_set',
+  'invoice_settings_set',
   'history_imported',
   'history_withdrawn',
   'authenticator_code_issued',

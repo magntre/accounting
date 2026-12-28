@@ -73,6 +73,7 @@ export const routes = {
   accountLines: 'api/reports/account-lines',
   accountLinesExport: 'api/reports/account-lines/export',
   generalLedgerExport: 'api/reports/general-ledger/export',
+  salesInvoiceSettings: 'api/sales/invoice-settings',
   salesDrafts: 'api/sales/drafts',
   salesDraft: 'api/sales/drafts/:id',
   salesDraftDiscard: 'api/sales/drafts/:id/discard',
@@ -176,6 +177,8 @@ export const shownPermissions = [
   'sales.read',
   'sales.drafts.write',
   'sales.drafts.approve',
+  'sales.invoices.settings.read',
+  'sales.invoices.settings.update',
   'sales.invoices.void',
   'reports.lines.read',
   'reports.lines.update',
@@ -1251,6 +1254,7 @@ export type BillPlan = {
 export const invoiceApprovalRefusals = [...billApprovalRefusals, 'customer', 'buyer_contact'] as const;
 export type InvoiceApprovalRefusal = (typeof invoiceApprovalRefusals)[number];
 export type InvoicePlan = Omit<BillPlan, 'rate'> & { number: string };
+export type InvoiceSettings = { addressLines: string[]; email: string; phone: string; website: string; prefix: string; dueDays: number };
 export type InvoiceApproved = { id: string; number: string };
 
 export type BillDraftListed = BillDraft & { file: string | null };
