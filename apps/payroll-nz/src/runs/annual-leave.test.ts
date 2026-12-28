@@ -164,7 +164,7 @@ test('annual holidays need the agreement, an agreed week, the past pay and no un
   const { agreedWeek: _, ...bare } = steady.terms[0]!;
   assert.match(refusal({ ...threeDays, terms: [bare] }), /agree no working week/);
   assert.match(refusal({ ...threeDays, hasUnpaidLeave: true }), /unpaid leave/);
-  assert.match(refusal({ ...threeDays, continues: true }), /continues an earlier employment/);
+  assert.match(refusal({ ...threeDays, continues: true }), /under an earlier employment/);
   assert.match(refusal({ ...threeDays, past: history(june.from, steadyGross, 51) }), /does not go back to 2025-06-16/);
   assert.match(refusal({ ...threeDays, hours: shifts('2026-06-15') }), /part days/);
 });
@@ -177,7 +177,7 @@ test('annual holidays beyond what was earned or brought over are refused', () =>
   assert.match(refusal({ ...threeDays, taken: used(18) }), /annual holidays on 2026-06-17 before they are earned, or more than are left/);
   const switched = day('2026-05-04');
   const opening = { sickSince: null, sickHundredths: null, alternativeHundredths: 0n, annualSince: day('2026-01-06'), advanceHundredths: 0n };
-  assert.match(refusal(threeDays, june, switched), /no opening leave/);
+  assert.match(refusal(threeDays, june, switched), /no leave balances/);
   const none = { annualSince: null, annualHundredths: 0n, advanceHundredths: 0n };
   const brought = { ...threeDays, openingLeave: none as Employed['openingLeave'] };
   assert.match(refusal(brought, june, switched), /earned no annual holidays at the switch/);
@@ -221,10 +221,10 @@ test('only whole days of annual holidays within the period are paid', () => {
 
 test('a day that may or may not be worked has to be answered first, also between two holidays', () => {
   const leave = annual('2026-06-15');
-  assert.match(refusal({ ...varying, leave }), /say first whether 2026-06-15/);
+  assert.match(refusal({ ...varying, leave }), /worked\?” for 2026-06-15/);
   const answers = new Map([[day('2026-06-15'), { working: true, hundredths: 800n }]]);
   const taken = [before('2026-06-10')];
-  assert.match(refusal({ ...varying, leave, answers, taken }), /say first whether 2026-06-11/);
+  assert.match(refusal({ ...varying, leave, answers, taken }), /worked\?” for 2026-06-11/);
 });
 
 test('a month with no agreed hours is not worked out', () => {
@@ -337,7 +337,7 @@ test('a day that may or may not be worked is answered before two days of a run c
   const answered = [['2026-06-27', false], ['2026-06-28', false], ['2026-06-29', true], ['2026-07-01', true]] as const;
   const answers = new Map(answered.map(([date, working]) => [day(date), { working, hundredths: working ? 800n : 0n }] as const));
   const later = { ...varying, answers, leave: annual('2026-06-29', '2026-07-01'), past: history(fifthWeek.from, varyingGross, 53), taken: paidInFirstWeek(['2026-06-26'], 20_462n) };
-  assert.match(refusal(later, fifthWeek), /say first whether 2026-06-30/);
+  assert.match(refusal(later, fifthWeek), /worked\?” for 2026-06-30/);
 });
 
 test('a separate holiday in the same run as the end of an earlier one is paid on the figures of its own period', () => {

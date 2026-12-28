@@ -4,7 +4,7 @@ import { formatDay } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { API } from '../services.ts';
 import { RunStore } from './runs-state.ts';
-import { belowMinimum, money, paidWithoutOvertime, standingOf, worked } from './runs.ts';
+import { belowMinimum, money, paidWithoutOvertime, standingOf, worked, reasonSaid, type Runs } from './runs.ts';
 
 @Component({
   selector: 'app-run',
@@ -30,7 +30,7 @@ import { belowMinimum, money, paidWithoutOvertime, standingOf, worked } from './
         <app-notice wrong>
           {{ now.problem }}
           @for (reason of now.reasons; track $index) {
-            <div>{{ reason }}</div>
+            <div>{{ said(reason, now.view.people) }}</div>
           }
         </app-notice>
       }
@@ -185,6 +185,10 @@ export class RunComponent {
 
   protected withoutOvertime(dates: readonly string[]): string {
     return paidWithoutOvertime(dates.map((date) => this.day(date)));
+  }
+
+  protected said(reason: string, people: Runs['people']): string {
+    return reasonSaid(reason, people, this.#year);
   }
 
   protected day(date: string): string {

@@ -17,17 +17,17 @@ export const isPaidByTheDay = (kind: Away['kind']): kind is PaidByTheDay => (pai
 
 type Due = { readonly date: CalendarDate; readonly kind: PaidByTheDay };
 
-const beyond = (date: CalendarDate) => `has paid leave on ${date} before it is earned, or more than is left`;
+const beyond = (date: CalendarDate) => `has paid leave on ${date} before it is earned, or more than is left: correct the leave`;
 
 function sickAtTheSwitch(employed: Employed, switchesOn: CalendarDate | undefined) {
   if (!switchesOn || employed.starts >= switchesOn) return undefined;
-  if (!employed.openingLeave) return 'has no opening leave on record: bring it in before sick leave is paid';
+  if (!employed.openingLeave) return 'has no leave balances from before the switch on record: ask whoever set up your payroll to add them';
   const { sickSince, sickHundredths } = employed.openingLeave;
   if (sickSince === null || sickHundredths === null) {
     if (completedOn(employed.starts, 6) >= switchesOn) return undefined;
-    return 'had earned no sick leave at the switch although six months had passed: a run does not work that one out yet';
+    return 'had earned no sick leave at the switch although six months had passed. This person cannot be paid here yet';
   }
-  if (sickHundredths % 100n) return 'has a part day of sick leave left at the switch: a run does not work that one out yet';
+  if (sickHundredths % 100n) return 'has a part day of sick leave left at the switch. This person cannot be paid here yet';
   return { from: sickSince, days: sickHundredths / 100n };
 }
 
@@ -35,7 +35,7 @@ function refusedAlternative(employed: Employed, dates: readonly CalendarDate[], 
   const { switchesOn } = paying;
   if (!dates.length) return undefined;
   if (switchesOn && employed.starts < switchesOn && !employed.openingLeave) {
-    return 'has no opening leave on record: bring it in before an alternative holiday is paid';
+    return 'has no leave balances from before the switch on record: ask whoever set up your payroll to add them';
   }
   const brought = employed.openingLeave?.alternativeHundredths ?? 0n;
   const gained = [...(employed.earned ?? []), ...earned];
@@ -119,9 +119,9 @@ export function paidLeaveOf(employed: Employed, holidays: Holidays, paying: Payi
   for (const { date, kind, hundredths } of employed.leave) {
     if (!isPaidByTheDay(kind) || hundredths === 0n || date < from || date > to || holidays.dates.has(date)) continue;
     const answer = otherwiseWorking(employed, date, paying.today);
-    if (answer === undefined) return `say first whether ${date} would otherwise be a working day`;
+    if (answer === undefined) return `answer “Would the day have been worked?” for ${date}, under Leave`;
     if (!answer) continue;
-    if (employed.continues) return 'continues an earlier employment: a run does not work out its paid leave yet';
+    if (employed.continues) return 'was employed in this job before, under an earlier employment. This person cannot be paid here yet';
     if (employed.hours.some((one) => one.date === date && hasHoursWorked(one))) {
       if (kind === 'sick') {
         const rest = restOfTheDay(employed, date, paying);
@@ -130,12 +130,12 @@ export function paidLeaveOf(employed: Employed, holidays: Holidays, paying: Payi
         if (rest.partDay === 'sick-day') due.push({ date, kind });
         continue;
       }
-      return `${date} has hours worked and paid leave: a run does not work out part days yet`;
+      return `${date} has hours worked and paid leave: correct the hours or the leave, as part days cannot be paid here yet`;
     }
     const minutes = hoursOfTheDay(employed, date);
     if (typeof minutes === 'string') return minutes;
     if (hundredths !== undefined && minutesOf(hundredths) < minutes) {
-      return `${date} has leave for less than the day's hours: a run does not work out part days yet`;
+      return `${date} has leave for less than the day's hours: change the leave to the whole day, as part days cannot be paid here yet`;
     }
     const amount = dayNotWorked(employed, date, minutes, paying);
     if (typeof amount === 'string') return amount;
