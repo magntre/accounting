@@ -38,7 +38,9 @@ brought back.
    button also names the day it is booked on instead.
 
 The invoice is then owed to you and in your reports. Its GST goes into the
-return for the period in which your customer pays. If the books refuse its
+return for the period in which your customer pays. When the money arrives, the
+[bank line pays it](paying-invoices-and-bills.md), in full or in part, and a
+[credit note](credit-notes.md) takes back what you no longer charge. If the books refuse its
 entry, the invoice's page says so. It cannot be changed. If something is
 missing, the page says what, and **Change it** takes you back to the draft. A
 zero-rated line also says why, under **Why it is zero-rated**: exported goods,
