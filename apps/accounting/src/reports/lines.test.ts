@@ -29,6 +29,8 @@ test('a chosen line and one that comes from what the account is are not suggeste
   assert.deepEqual(found('Car account', 'asset', { bank: true }), ['bank', false, true, null]);
   assert.deepEqual(found('Trade debtors', 'asset', { role: 'receivable' }), ['receivables', false, true, null]);
   assert.deepEqual(found('Plant hire clearing', 'asset', { role: 'gateway_clearing' }), ['other_current_assets', false, false, 'plant']);
+  const general = (reportLine: string | null) => placed(account('Spare', 'asset', { reportLine }), reportLines).general;
+  assert.deepEqual([general('other_current_assets'), general('plant'), general(null)], [true, false, false]);
 });
 
 test('the opening balances account counts by its use and is not asked about', () => {
