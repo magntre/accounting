@@ -111,7 +111,7 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
             @if (standing(); as at) {
               @switch (at.kind) {
                 @case ('due') {
-                  <app-filing-form [preview]="view.id" [end]="view.end" [today]="today()" [sending]="filing.sending()" [moved]="view.moved" (filing)="record(view.end, $event)" />
+                  <app-filing-form [preview]="view.id" [end]="view.end" [today]="today()" [sending]="filing.sending()" [moved]="view.moved" [rounded]="!!view.rounding" (filing)="record(view.end, $event)" />
                 }
                 @case ('open') {
                   <p class="muted">You can record it as filed once the period has ended.</p>

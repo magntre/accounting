@@ -37,7 +37,7 @@ test('the state is said in words, a refusal with why', () => {
   assert.deepEqual(stateWords({ ...journal, state: 'refused' }), { words: 'Refused', wrong: true });
   assert.equal(stateWords({ ...journal, undo: 'booked' }).words, 'Undone');
   assert.equal(stateWords({ ...journal, state: 'refused', refusal: 'PERIOD_LOCKED through 2026-01-31' }).words, 'Refused: the period is closed, up to 31 Jan 2026');
-  assert.equal(stateWords({ ...journal, state: 'refused', refusal: 'INTERNAL' }).words, 'Refused: the ledger did not take it (INTERNAL)');
+  assert.equal(stateWords({ ...journal, state: 'refused', refusal: 'INTERNAL' }).words, 'Refused: the ledger did not take it');
 });
 
 test('a refused undo says why when the ledger gave a reason', () => {
