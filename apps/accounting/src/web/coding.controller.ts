@@ -1,11 +1,12 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query, Req } from '@nestjs/common';
-import { routes, type CodingChoices, type CodingPlan, type CodingProposal, type CodingSaved, type CodingUndone, type JournalUndoPlan, type LineCoding, type WaitingProposals } from '../../../../libs/api/src/routes.ts';
+import { routes, type CodingChoices, type CodingPlan, type CodingProposal, type CodingSaved, type CodingUndone, type JournalUndoPlan, type LineCoding, type WaitingProposals, type WaitingTransfers } from '../../../../libs/api/src/routes.ts';
 import { confirmProposal, rejectProposal } from '../assistants/deciding.ts';
 import type { Assistants } from '../assistants/endpoints.ts';
 import { prepareProposal, type Preparing } from '../assistants/proposals.ts';
 import { waitingProposals } from '../assistants/waiting.ts';
 import { readAnnotation, type Annotation } from '../bank/annotation.ts';
 import { codingChoices } from '../bank/choices.ts';
+import { waitingTransfers } from '../bank/transfers.ts';
 import { mostParts, partsFrom, type Part } from '../bank/parts.ts';
 import { lineCoding, planCodingUndo, shownPlan, submitCoding, submitUndo } from '../bank/submit-coding.ts';
 import { Database } from '../database/database.ts';
@@ -66,6 +67,13 @@ export class CodingController {
     return requestedLate(this.#database, this.#ledger, session!.tenant, bookOn);
   }
 
+  @Get(routes.waitingTransfers)
+  @Needs(readCoding)
+  async transfers(@Req() request: SignedInRequest): Promise<WaitingTransfers> {
+    const { tenant } = request.session!;
+    return { transfers: await waitingTransfers(this.#database, tenant, new Date()) };
+  }
+
   @Get(routes.codingChoices)
   @Needs(readCoding)
   @Offered({
@@ -114,7 +122,8 @@ export class CodingController {
           items: someTexts(
             'Either an account and an amount, or a document and an amount',
             {
-              account: 'An account code',
+              account: 'An account code, or that of your other bank account for money moved to or from it',
+              other: 'With the code of your other bank account: the id of the bank line that is the other side, not an account code. Needed when several transfers wait, or the other side is more than five days away',
               document: 'The id of an open invoice or bill, in place of an account',
               amount: 'A decimal amount with the sign of the line, such as -115.00',
               settles: 'Only for an invoice or bill in EUR or USD paid on a home currency line: what it pays of the document in its currency, with the same sign',

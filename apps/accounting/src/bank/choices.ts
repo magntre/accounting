@@ -7,6 +7,7 @@ import { foreignCurrencies } from '../money.ts';
 import type { Refused } from '../refusal.ts';
 import { accountsOf, paidFromBank, payableFromBank, storedLine, taxOn } from './coding.ts';
 import { asksSupplyInfo, nameable } from './parts.ts';
+import { suggestionsFor } from './transfers.ts';
 
 type Document = Omit<CodingChoices['documents'][number], 'outstanding'> & { outstanding: string };
 
@@ -115,7 +116,7 @@ type Last = {
 
 const taxRoles = ['tax', 'tax_pending'];
 
-const currencyRoles = ['fx_clearing', 'fx_result'];
+const currencyRoles = ['fx_clearing', 'fx_result', 'transfers'];
 
 async function lastCoding(client: PoolClient, tenant: string, line: string): Promise<CodingChoices['last']> {
   const { rows } = await client.query<Last>(
@@ -270,6 +271,7 @@ export async function codingChoices(database: Database, tenant: string, id: stri
     const holds = (code: string) => held.filter((each) => each.code === code).map(({ currency }) => currency);
     const billed = await billedFor(client, tenant, id, offered, line.home);
     const again = await codedBefore(client, tenant, id);
+    const transfers = await suggestionsFor(client, tenant, { id, ...line });
     return {
       registered: tax.settings !== undefined,
       taxCodes: tax.settings ? taxCodes(tax.country.tax, tax.settings) : [],
@@ -281,6 +283,7 @@ export async function codingChoices(database: Database, tenant: string, id: stri
       ...(foreignDocuments.length ? { foreignDocuments } : {}),
       ...(billed.length ? { billed } : {}),
       ...(again && { again }),
+      ...(transfers && { transfers }),
       last: await lastCoding(client, tenant, id),
     };
   });

@@ -153,8 +153,7 @@ to it. Money in is positive:
 ]
 ```
 
-`account` is a code of the chart, and never a bank account: a transfer between
-own accounts is coded on each side to a transit account. Where the books are
+`account` is a code of the chart. Where the books are
 registered for GST on the line's date, each part names a tax code from `tax
 show`, and none is chosen for you. `zero_sale` also takes a `reason`:
 `exported_goods`, `service_to_non_resident`, `going_concern` or `land`. A purchase
@@ -166,9 +165,33 @@ Inland Revenue, and so is an account with the role `gateway_clearing`, for a
 payout or a customer's payment. No part names an account with the role
 `receivable`, `payable`, `tax_pending`, `tax_rounding`, `fx_clearing` or
 `fx_result`, which only documents and the plugin's own postings move, or
-`opening_balances`. The account with the role `sales` is coded like any other
+`opening_balances`. Nor does a part name the account with the role `transfers`:
+it names your other bank account, as below. The account with the role `sales` is coded like any other
 income account, for a sale that has no invoice: an invoice a billing system sent
 is already booked there, so code its payment to the gateway's clearing account.
+
+### Money between your own accounts
+
+For money moved to or from another of your bank accounts, name that account's
+code, in one part that is the whole line:
+
+```json
+[{ "account": "120", "amount": "-500.00" }]
+```
+
+It is booked against the account with the role `transfers`, never straight to
+the other bank account, so each side is coded from its own line and nothing is
+booked twice. No tax code is needed: where the books are registered it is
+outside GST, and only `outside` is accepted if one is sent. Both accounts are in
+the books' home currency; accounts in different currencies are a
+[conversion](#exchange-rates).
+
+A side links to the other one when exactly one waits for it: the same two
+accounts, the same amount the other way, at most five days apart. When several
+do, the coding is refused with `which_side`, once for each with its line id: say
+which in `other`, the id of that bank line. A line named in `other` may be further apart. A coding that is undone,
+or that the ledger refuses or holds differently (`conflicted`), no longer counts,
+and the other side waits again.
 
 A part that pays an open invoice or bill names it instead of an account, by the id
 that `open-items list` shows, and takes `document` and `amount`:

@@ -44,6 +44,7 @@ export const routes = {
   bankBalances: 'api/bank/balances',
   bankMapping: 'api/bank/accounts/:id/mapping',
   bankLines: 'api/bank/accounts/:id/lines',
+  waitingTransfers: 'api/bank/transfers/waiting',
   codingChoices: 'api/bank/lines/:line/choices',
   codingPlan: 'api/bank/lines/:line/coding/plan',
   coding: 'api/bank/lines/:line/coding',
@@ -484,6 +485,7 @@ export type CodingPart =
       taken?: string;
       fee?: string;
       feeAccount?: string;
+      other?: string;
     }
   | { document: string; amount: string; settles?: string };
 
@@ -529,8 +531,30 @@ export type CodingChoices = {
   foreignDocuments?: CodingChoices['documents'];
   billed?: { id: string; number: string; party: string; total: Money; account?: string; usedBefore?: true; refundedFrom?: string }[];
   again?: { account: string; tax?: string; reason?: string; date: string; text: string };
+  transfers?: TransferSuggestions;
   last: { account?: string; tax?: string; reason?: string; contact: { id: string; name: string } | null } | null;
 };
+
+export type TransferSuggestions = {
+  accounts: { code: string; name: string; currency: string }[];
+  waiting: { line: string; account: string; date: string }[];
+  coded: { line: string; account: string; date: string; coded: { code: string; name: string } }[];
+};
+
+export type WaitingTransfer = {
+  line: string;
+  date: string;
+  amount: Money;
+  from: { code: string; name: string };
+  to: { code: string; name: string };
+  missing:
+    | { kind: 'uncoded'; line: string; date: string }
+    | { kind: 'coded'; line: string; date: string; coded: { code: string; name: string } }
+    | { kind: 'not_taken_in'; upTo?: string }
+    | { kind: 'not_found' };
+};
+
+export type WaitingTransfers = { transfers: WaitingTransfer[] };
 
 export type CodingState = 'pending' | 'booked' | 'refused' | 'conflicted';
 

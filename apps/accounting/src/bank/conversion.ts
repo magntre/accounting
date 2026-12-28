@@ -67,7 +67,7 @@ export function pairProblem(out: Line, into: Line, apart = false): Refused | und
   }
   if (out.account === into.account) return problem('same_account', 'the two lines are of one account');
   if (out.currency === into.currency) {
-    return problem('same_currency', 'the two accounts have one currency: code each line to a transit account');
+    return problem('same_currency', 'the two accounts have one currency: code each line to the other account');
   }
   if (!apart && daysApart(out.date, into.date) > apartDays) {
     return problem('apart', `the lines are more than ${apartDays} days apart: if they are one conversion, run this again with --apart`);

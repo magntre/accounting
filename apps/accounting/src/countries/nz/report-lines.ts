@@ -127,6 +127,7 @@ export const reportLines: ReportLines = {
     receivable: { asset: 'receivables' },
     payable: { liability: 'payables' },
     bank: { asset: 'bank', liability: 'current_loans' },
+    transfers: { asset: 'bank', liability: 'current_loans' },
     tax: { asset: 'tax_refundable', liability: 'tax_payable' },
     tax_pending: { asset: 'tax_unpaid_debit', liability: 'tax_unpaid_credit' },
   },
