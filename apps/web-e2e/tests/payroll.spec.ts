@@ -23,5 +23,13 @@ test('hours are entered and approved, and a pay run of them is calculated', asyn
   await page.getByRole('button', { name: 'Calculate', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Aroha Example' })).toBeVisible();
   await expect(page.getByRole('row', { name: 'Gross pay' }).getByRole('cell')).toHaveText('$240.00');
+  await expect(page.getByText('pay date 12 Aug').first()).toBeVisible();
+  await expect(page.getByText('Not final: do not give this out. This run is not approved.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Calculate again and replace this run' })).toBeVisible();
   expect(await accessibilityFaults(page)).toEqual([]);
+
+  await page.getByRole('button', { name: 'Approve this run' }).click();
+  await expect(page.getByText('Calculating again replaces this approved run at once. It cannot be undone.')).toBeVisible();
+  await page.getByRole('link', { name: 'All pay runs' }).click();
+  await expect(page.getByRole('cell', { name: 'Approved' })).toBeVisible();
 });

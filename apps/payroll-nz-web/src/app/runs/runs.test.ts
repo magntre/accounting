@@ -16,7 +16,7 @@ test('calculating again names the run it replaces and keeps its period', () => {
 });
 
 test('money, hours and standing are shown in words and figures', () => {
-  assert.deepEqual([money({ minor: '123456' }), money({ minor: '0' }), worked('460'), worked('2400')], ['$1,234.56', '$0.00', '7 h 40 min', '40 h']);
+  assert.deepEqual([money({ minor: '123456' }), money({ minor: '0' }), worked('450'), worked('2400'), worked('60'), worked('460')], ['$1,234.56', '$0.00', '7.5 hours', '40 hours', '1 hour', '7.67 hours']);
   assert.deepEqual(
     [standingOf({ approvedBy: null, replaced: false }), standingOf({ approvedBy: 'Ari', replaced: false }), standingOf({ approvedBy: 'Ari', replaced: true })],
     ['Waiting', 'Approved', 'Replaced'],

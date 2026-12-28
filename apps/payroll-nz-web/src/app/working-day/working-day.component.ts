@@ -67,7 +67,7 @@ import { hoursLabels, offered, said, suggestion } from './working-day.ts';
               {{ labels.overtime }}
               <input name="overtime" inputmode="decimal" autocomplete="off" [value]="found.answer?.overtimeHundredths ? hours(found.answer!.overtimeHundredths!) : ''" />
             </label>
-            <label class="check"><input type="checkbox" name="average" [checked]="found.answer?.averagePay === true" /> Pay average daily pay instead</label>
+            <label class="check"><input type="checkbox" name="average" [checked]="found.answer?.averagePay === true" /> Pay average daily pay (a year of earnings divided by the days worked or on paid leave) instead</label>
             @if (found.partWorked; as part) {
               <fieldset>
                 <legend>Part of the day was worked and the rest is sick leave. How is the rest paid?</legend>

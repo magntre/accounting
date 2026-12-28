@@ -43,7 +43,7 @@ import { frequencyNames, money, standingOf } from './runs.ts';
                 <th scope="col">People</th>
                 <th scope="col" class="amount">Gross</th>
                 <th scope="col" class="amount">Net</th>
-                <th scope="col">Standing</th>
+                <th scope="col">Status</th>
               </tr>
             </thead>
             <tbody>
