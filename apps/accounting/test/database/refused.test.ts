@@ -9,6 +9,8 @@ import { planJournal, submitJournal } from '../../src/books/submit-journal.ts';
 import { addCredit } from '../../src/documents/credits.ts';
 import { bookCreditAgain, bookJournalAgain, markDealt } from '../../src/menu/again.ts';
 import { countRefused, listRefused } from '../../src/menu/refused.ts';
+import { markExternal } from '../../src/tax/filing.ts';
+import { setTax } from '../../src/tax/settings.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
 const at = (user: string, database = name) => ({ connectionString: `postgres://${user}@postgres:5432/${database}` });
@@ -183,4 +185,83 @@ test('a refused journal or credit note is booked again from its line once, or ma
       JOIN postings p ON p.id = c.posting_id WHERE c.number = 'CN-S' AND p.state = 'pending'`),
     [{ date: '2026-04-04', taken: '2026-04-06' }],
   );
+});
+
+const recorder = { by: { operator: 'tester' }, now: new Date('2025-05-01T00:00:00Z'), maxAgeDays: 4 };
+
+async function withRefusal(state = 'refused', refusal = 'X', sale?: string) {
+  const [theirs, posting, bank, upload, line] = [randomUUID(), randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+  const run = (text: string, values: unknown[] = []) =>
+    server.withTenant(theirs, async (client) => (await client.query(text, values)).rows);
+  await run(`INSERT INTO books VALUES ($1, $2, 'NZ', 'NZD', 'UTC')`, [theirs, theirs]);
+  await run(`INSERT INTO balance_dates (tenant_id, starts_on, month) VALUES ($1, '1900-01-01', 3)`, [theirs]);
+  await run(`INSERT INTO accounts (tenant_id, id, code, name, type) VALUES ($1, $2, '100', 'x', 'asset')`, [theirs, bank]);
+  await setTax(server, theirs, { from: '2024-04-01', basis: 'payments', filingMonths: '6', cycleEndMonth: '3' }, recorder);
+  await run(`INSERT INTO bank_accounts (tenant_id, id, account_id, label, currency, first_date, mapping)
+    VALUES ($1, $2, $2, 'x', 'NZD', '2024-04-01', '{}')`, [theirs, bank]);
+  await run(`INSERT INTO bank_uploads (tenant_id, id, bank_account_id, source, file_sha256)
+    VALUES ($1, $2, $3, 'file', sha256('x'))`, [theirs, upload, bank]);
+  await run(`INSERT INTO bank_lines (tenant_id, id, bank_account_id, upload_id) VALUES ($1, $2, $3, $4)`, [theirs, line, bank, upload]);
+  await run(`INSERT INTO bank_line_versions (tenant_id, line_id, bank_account_id, number, line_date, amount, currency, description)
+    VALUES ($1, $2, $3, 1, '2024-05-01', 100, 'NZD', 'x')`, [theirs, line, bank]);
+  const attempt = async (number: number, id: string) => {
+    await run(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date) VALUES ($1, $2, 'bank', $3, '2024-05-01')`,
+      [theirs, id, `acc:bank/${line}/${number}`]);
+    await run(`INSERT INTO bank_matches (tenant_id, id, line_id, line_version, posting_id) VALUES ($1, $2, $3, 1, $2)`, [theirs, id, line]);
+  };
+  if (sale) {
+    await run(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date) VALUES ($1, $2, 'invoice', sale_key($3), '2024-05-01')`,
+      [theirs, posting, sale]);
+  } else await attempt(1, posting);
+  if (state !== 'pending') await run('UPDATE postings SET state = $2, refusal = $3 WHERE id = $1', [posting, state, refusal]);
+  const filed = async () => {
+    const result = await markExternal(server, theirs, '2024-09-30', recorder);
+    return 'id' in result ? 'filed' : result.refused[0]!.code;
+  };
+  return { run, filed, attempt, theirs, posting, line };
+}
+
+type Waiting = Awaited<ReturnType<typeof withRefusal>>;
+
+test('a refusal that still waits for somebody, a conflict and a pending posting keep a period from being filed', async () => {
+  for (const state of ['refused', 'conflicted', 'pending']) assert.equal(await (await withRefusal(state)).filed(), 'unsettled', state);
+});
+
+test('a period is filed once nobody needs to do anything about a refusal any more', async () => {
+  const settled: Record<string, (waiting: Waiting) => Promise<unknown>> = {
+    'marked as dealt with': async ({ run, theirs, posting }) => {
+      const user = randomUUID();
+      await run(`INSERT INTO users (tenant_id, id, name, role) VALUES ($1, $2, 'Owner', 'owner')`, [theirs, user]);
+      await run(`INSERT INTO refused_dealt (tenant_id, posting_id, note, user_id, at) VALUES ($1, $2, 'entered', $3, now())`, [
+        theirs, posting, user,
+      ]);
+    },
+    'its line is excluded': ({ run, line }) => run(`UPDATE bank_lines SET excluded_reason = 'x' WHERE id = $1`, [line]),
+    'its line is gone from the feed': ({ run, line }) => run('UPDATE bank_lines SET gone_at = now() WHERE id = $1', [line]),
+    'its line is removed': ({ run, line }) => run('UPDATE bank_lines SET removed_at = now() WHERE id = $1', [line]),
+    'its line is matched again under a later key': async ({ run, attempt }) => {
+      const next = randomUUID();
+      await attempt(3, next);
+      await run(`UPDATE postings SET state = 'booked', entry_id = 'entry' WHERE id = $1`, [next]);
+    },
+    'the next attempt is booked': async ({ run, attempt }) => {
+      const next = randomUUID();
+      await attempt(2, next);
+      await run(`UPDATE postings SET state = 'booked', entry_id = 'entry' WHERE id = $1`, [next]);
+    },
+  };
+  for (const [way, settle] of Object.entries(settled)) {
+    const waiting = await withRefusal();
+    await settle(waiting);
+    assert.equal(await waiting.filed(), 'filed', way);
+  }
+  const left = await withRefusal('refused', 'X', 'sent');
+  await left.run(`INSERT INTO sent_invoices (tenant_id, source_id) VALUES ($1, 'sent')`, [left.theirs]);
+  assert.equal(await left.filed(), 'unsettled');
+  await left.run(`INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency, source_id, removed_at)
+    VALUES ($1, $2, 'invoice', 'INV-1', 'Example Ltd', '2024-05-01', 'NZD', 'sent', now())`, [left.theirs, randomUUID()]);
+  assert.equal(await left.filed(), 'filed', 'its invoice is left out');
+  for (const refusal of ['ABANDONED', 'REPLACED']) {
+    assert.equal(await (await withRefusal('refused', refusal)).filed(), 'filed', refusal);
+  }
 });

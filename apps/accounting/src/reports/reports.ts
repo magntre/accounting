@@ -2,6 +2,7 @@ import { status, type ServiceError } from '@grpc/grpc-js';
 import type { AccountLine, AccountLinesPage, TrialBalance, Unsettled } from '../../../../libs/api/src/routes.ts';
 import type { Database } from '../database/database.ts';
 import { latestClose } from '../books/closes.ts';
+import { postingsWhere, waitsForSomebody } from '../books/unsettled.ts';
 import { decimalsOf } from '../money.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { accountsWithLines } from './lines.ts';
@@ -13,13 +14,8 @@ const summingLimit = 5_000;
 
 type Books<Account> = { ledgerId: string; currency: string; chart: Account[]; unsettled: Unsettled; closedThrough: string | null };
 
-export const unsettledTo = `FROM postings p WHERE p.tenant_id = $1 AND p.state <> 'booked' AND p.posting_date <= $2
-  AND NOT EXISTS (SELECT FROM postings r WHERE r.tenant_id = p.tenant_id AND r.external_id = p.external_id
-    AND r.created_at > p.created_at)
-  AND NOT EXISTS (SELECT FROM bank_matches m
-    JOIN bank_matches later ON later.tenant_id = m.tenant_id AND later.line_id = m.line_id
-      AND later.created_at > m.created_at
-    WHERE m.tenant_id = p.tenant_id AND m.posting_id = p.id)`;
+export const unsettledTo = `FROM ${postingsWhere(`p.state <> 'booked' AND p.posting_date <= $2`)}
+  WHERE (p.state = 'pending' OR ${waitsForSomebody})`;
 
 export async function books<Account extends ChartAccount>(
   database: Database,
