@@ -258,6 +258,8 @@ test('a refused payment of a booked sent invoice is booked again once, unless th
   assert.deepEqual([item!.paid, item!.unbooked], ['4000', '0']);
 
   const second = await paid('p-2', 7000);
+  const covered = (await server.withTenant(mine, (client) => listRefused(client, mine))).bookings.find(({ posting }) => posting === second)!;
+  assert.deepEqual([covered.canDeal, covered.action], [true, 'Try to book it, or mark it as dealt with if it is already entered.']);
   const over = await bookPaymentAgain(server, 4, { ...asked, posting: second, late: {} });
   assert.equal(typeof over === 'object' && over.refused[0].code, 'owes_less');
   const unbooked = async () => (await run(everyOpenOn, [mine, '2026-05-31']))[0]!.notBooked;
@@ -275,9 +277,17 @@ test('a refused payment of a booked sent invoice is booked again once, unless th
   await run(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date) VALUES ($1, $2, 'invoice', sale_key('s-1'), '2026-04-01')`, [mine, randomUUID()]);
 
   const [{ id: rebooked }] = await run(`UPDATE postings SET state = 'refused', refusal = 'X' WHERE state = 'pending' AND kind = 'payment' RETURNING id`);
+  const { bookings } = await server.withTenant(mine, (client) => listRefused(client, mine));
+  const whole = bookings.find(({ posting }) => posting === rebooked)!;
+  assert.deepEqual([whole.canDeal, whole.action], [undefined, 'Try to book it.']);
+  const owed = await markDealt(server, { ...asked, posting: rebooked, note: 'Entered by hand' });
+  assert.equal(typeof owed === 'object' && owed.refused[0].code, 'still_owed');
   assert.equal(await bookPaymentAgain(server, 4, { ...asked, posting: rebooked, late: {} }), 'booked');
   const rest = await paid('p-3', 6000);
+  const exact = await markDealt(server, { ...asked, posting: rest, note: 'Entered by hand' });
+  assert.equal(typeof exact === 'object' && exact.refused[0].code, 'still_owed');
   assert.equal(await bookPaymentAgain(server, 4, { ...asked, posting: rest, late: {} }), 'booked');
+  assert.equal(await server.withTenant(mine, (client) => countRefused(client, mine)), 0);
   assert.deepEqual(
     await run(`SELECT payment_id AS id, attempt FROM invoice_payments WHERE attempt > 1 ORDER BY payment_id, attempt`),
     [{ id: 'p-1', attempt: 2 }, { id: 'p-1', attempt: 3 }, { id: 'p-3', attempt: 2 }],

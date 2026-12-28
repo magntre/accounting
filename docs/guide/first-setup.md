@@ -41,7 +41,7 @@ Below it the Summary has these parts, side by side on a wide window:
   journal is booked again only while journals are unlocked.
   A refused payment from the system that sends your invoices has
   **Try to book it** once its invoice is in your books. It is refused when the
-  invoice no longer owes that much.
+  invoice no longer owes that much, and only then has **Mark as dealt with**.
   The GST return row opens the period it names, and the held bank lines row opens
   the list at the newest held line.
 - **In the bank** gives each bank account's balance in your books and, where a
