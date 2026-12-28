@@ -5,7 +5,7 @@ import { checkSettings, periodOf } from './periods.ts';
 import { reportLines } from './report-lines.ts';
 import { lateAdvice, lateReasons, returnBoxes, returnFigures } from './return.ts';
 import { starterCharts } from './starter-chart.ts';
-import { codes, labels, paidInPart, refundedInPart, split } from './tax.ts';
+import { codes, documentTaxDue, labels, paidInPart, refundedInPart, split } from './tax.ts';
 
 export const newZealand: Country = {
   code: 'NZ',
@@ -16,5 +16,5 @@ export const newZealand: Country = {
   reportLines,
   starterCharts,
   yearEnd: ir10,
-  tax: { labels, codes, checkSettings, split, paidInPart, refundedInPart, periodOf, returnFigures, returnBoxes, lateReasons, lateAdvice },
+  tax: { labels, codes, checkSettings, documentTaxDue, split, paidInPart, refundedInPart, periodOf, returnFigures, returnBoxes, lateReasons, lateAdvice },
 };
