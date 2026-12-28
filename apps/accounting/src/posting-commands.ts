@@ -65,11 +65,20 @@ function describeOpening(opening: Opening, { say }: Output): void {
   }
 }
 
+const onItsWay = 'saved, on its way to the books: do not book it again';
+
 export async function send(context: Delivery, id: string, output: Output): Promise<number> {
-  const done = await deliverPending(context);
-  if (done.some((posting) => posting.id === id)) return report(done, output);
-  const own = (await context.store.postings()).filter((posting) => posting.id === id);
-  return report([...done, ...own], output);
+  try {
+    const done = await deliverPending(context);
+    const own = done.find((posting) => posting.id === id) ?? (await context.store.postings()).find((posting) => posting.id === id)!;
+    report(done.includes(own) ? done : [...done, own], output);
+    if (own.state === 'pending') output.say(onItsWay);
+    return own.state === 'refused' || own.state === 'conflicted' ? exit.failed : exit.done;
+  } catch (error) {
+    output.warn((error as Error).message);
+    output.say(onItsWay);
+    return exit.done;
+  }
 }
 
 

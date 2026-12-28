@@ -14,6 +14,10 @@ An entry is saved here first and then sent ([why](../adr/0002-posting-to-the-led
 | `refused` | The ledger refused the entry, for example in a locked period. Once the cause is fixed, run the command again. `ALREADY_REVERSED` is permanent: the entry shown already reverses it. |
 | `conflicted` | The ledger already has another entry under the same key, shown by its id. |
 
+A command that saves an entry and cannot send it at once says `saved, on its way
+to the books` and exits with 0: it is saved, so do not book it again. It exits
+with 1 when the ledger refused it or holds another entry under its key.
+
 `outbox deliver` sends what is pending, oldest first, and stops at the first that
 stays pending. `outbox run` does the same every five seconds, so `serve` can run
 without the ledger settings and the plugin's secret: it only saves, and a second

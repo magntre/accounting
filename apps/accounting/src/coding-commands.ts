@@ -118,9 +118,8 @@ const undo: Command = {
     const found = () => database.withTenant(tenant!, (client) => liveMatch(client, tenant!, line!));
     let match = await found();
     if (!match) return refuse(nothing, output);
-    let delivered: number = exit.done;
     if (book && match.state === 'pending') {
-      delivered = report(await deliverPending(delivery(services, tenant!, 'bank-undo', output)), output);
+      const delivered = report(await deliverPending(delivery(services, tenant!, 'bank-undo', output)), output);
       match = await found();
       if (!match) {
         output.say('the ledger refused the posting, so there is nothing to undo');
@@ -140,8 +139,7 @@ const undo: Command = {
     const event = { tenant: tenant!, at: new Date(), by: { operator: by ?? 'operator' }, action: 'undone' as const, subject: line };
     const id = await saveReversal(database, tenant!, original, (client) => record(client, event), late);
     if (typeof id !== 'string') return refuse(id, output);
-    const sent = await send(delivery(services, tenant!, 'bank-undo', output), id, output);
-    return delivered === exit.done ? sent : delivered;
+    return send(delivery(services, tenant!, 'bank-undo', output), id, output);
   },
 };
 
