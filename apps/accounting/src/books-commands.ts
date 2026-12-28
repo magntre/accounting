@@ -45,7 +45,7 @@ const businessName: Command = {
       output.say(found.name ?? 'the books have no name yet');
       return exit.done;
     }
-    const result = await setBooksName(database, tenant!, name, { by: by ?? 'operator', now: new Date() });
+    const result = await setBooksName(database, tenant!, name, { by: { operator: by ?? 'operator' }, now: new Date() });
     if ('refused' in result) return refuse(result, output);
     output.say(result.changed ? 'the name is stored' : 'the name was already stored like this');
     return exit.done;

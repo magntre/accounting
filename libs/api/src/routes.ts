@@ -169,6 +169,7 @@ export const routes = {
   taxReturnOutcome: 'api/tax/returns/:id/outcome',
   taxReturnOutcomePlan: 'api/tax/returns/:id/outcome/plan',
   accountRoles: 'api/accounts/roles',
+  businessName: 'api/business-name',
   payrollAccounts: 'api/payroll/accounts',
   payrollUnbooked: 'api/payroll/runs/unbooked',
   payrollRuns: 'api/payroll/runs',
@@ -197,6 +198,7 @@ export const shownPermissions = [
   'sales.invoices.settings.read',
   'sales.invoices.settings.update',
   'sales.invoices.void',
+  'books.name.update',
   'reports.lines.read',
   'reports.lines.update',
   'invoices.held.read',
@@ -261,6 +263,8 @@ export const shownPermissions = [
 ] as const;
 
 export type ShownPermission = (typeof shownPermissions)[number];
+
+export type BusinessName = { name: string };
 
 export type SessionView = {
   user: { name: string };

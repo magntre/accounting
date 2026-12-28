@@ -76,9 +76,9 @@ export class AuthenticatorStore {
     const code = typed(written);
     if (!code) return this.#missing('Type the code the app shows now.');
     return this.#send(async () => {
-      const until = await unlock(this.#api, code);
+      await unlock(this.#api, code);
       await this.refresh();
-      return `Journals are unlocked until ${clock(until, this.#timeZone())}.`;
+      return '';
     });
   }
 
@@ -86,7 +86,7 @@ export class AuthenticatorStore {
     return this.#send(async () => {
       await lock(this.#api);
       await this.refresh();
-      return 'Journals are locked.';
+      return '';
     });
   }
 

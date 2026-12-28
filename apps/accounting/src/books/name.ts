@@ -1,14 +1,14 @@
 import type { PoolClient } from 'pg';
 import type { Database } from '../database/database.ts';
 import { refused, type Refused } from '../refusal.ts';
-import { record } from '../users/events.ts';
+import { record, type Actor } from '../users/events.ts';
 
 export const isName = (text: string): boolean => /^\P{Cc}{1,100}$/u.test(text) && /\S/.test(text);
 
 export const badName = { code: 'name', message: 'the name is 1 to 100 characters, not all blank' };
 
-export function recordNaming(client: PoolClient, tenant: string, { by, now }: { by: string; now: Date }): Promise<void> {
-  return record(client, { tenant, at: now, by: { operator: by }, action: 'books_named', subject: tenant });
+export function recordNaming(client: PoolClient, tenant: string, { by, now }: { by: Actor; now: Date }): Promise<void> {
+  return record(client, { tenant, at: now, by, action: 'books_named', subject: tenant });
 }
 
 export async function booksName(database: Database, tenant: string): Promise<{ name: string | null } | Refused> {
@@ -23,7 +23,7 @@ export async function setBooksName(
   database: Database,
   tenant: string,
   name: string,
-  who: { by: string; now: Date },
+  who: { by: Actor; now: Date },
 ): Promise<{ changed: boolean } | Refused> {
   if (!isName(name)) return refused(badName);
   return database.withTenant(tenant, async (client) => {

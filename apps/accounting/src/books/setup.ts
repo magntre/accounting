@@ -42,7 +42,7 @@ export async function setupBooks(
       earliest,
       balanceMonth,
     ]);
-    if (input.name !== undefined) await recordNaming(client, tenant, { by, now: new Date() });
+    if (input.name !== undefined) await recordNaming(client, tenant, { by: { operator: by }, now: new Date() });
     return true;
   });
   return created ? { created, balanceMonth } : compare((await stored(database, tenant))!, input);

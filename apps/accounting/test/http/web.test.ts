@@ -109,6 +109,7 @@ const client = {
     if (text.includes(' AS first FROM ')) return { rows: [{ first: null }] };
     if (text.startsWith('SELECT ends_on') || text.startsWith('SELECT p.id, p.posting_date')) return { rows: [] };
     if (text.startsWith('SELECT max(v.year_to)')) return { rows: [{ day: '2025-03-31' }] };
+    if (text.startsWith('SELECT name FROM books')) return { rows: [{ name: 'Example Trading' }] };
     if (text.startsWith('SELECT country')) return { rows: [{ country: 'NZ', currency: 'NZD', timeZone: 'UTC', businessName: 'Example Trading' }] };
     if (text.startsWith('SELECT id, code')) return { rows: accounts };
     if (text.startsWith('WITH mine')) return { rows: late };
@@ -270,6 +271,7 @@ test('every route is listed with its permission', () => {
     ['POST /api/assistants/requests/:request/cancel', 'assistants.allow'],
     ['GET /api/assistants/connections', 'assistants.read'],
     ['DELETE /api/assistants/connections/:id', 'assistants.withdraw'],
+    ['POST /api/business-name', 'books.name.update'],
     ['GET /api/accounts', 'accounts.read'],
     ['POST /api/accounts/use', 'accounts.import'],
     ['GET /api/accounts/roles', 'accounts.read'],
@@ -470,6 +472,16 @@ test('adding and changing an account take texts only', async () => {
     const own = { ...json, cookie: `__Host-session=${`account${asked}`.padEnd(43, '_')}` };
     assert.deepEqual(codeOf(await send('POST', `/api/accounts/${route}`, own, body)), [400, 'bad_request'], body);
   }
+});
+
+test('the name of the session’s business is changed by its user, and a blank one is refused', async () => {
+  const own = { ...json, cookie: `__Host-session=${'n'.repeat(43)}` };
+  const answer = await send('POST', '/api/business-name', own, '{"name":" Kowhai "}');
+  assert.deepEqual([answer.status, JSON.parse(answer.body)], [200, { name: 'Kowhai' }]);
+  assert.ok(recorded.at(-1)!.includes(user) && recorded.at(-1)!.includes('books_named'));
+  assert.deepEqual(codeOf(await send('POST', '/api/business-name', own, '{"name":"  "}')), [400, 'refused']);
+  const again = { ...json, cookie: `__Host-session=${'o'.repeat(43)}` };
+  assert.deepEqual(codeOf(await send('POST', '/api/business-name', again, '{}')), [400, 'bad_request']);
 });
 
 test('refused codes are dismissed up to a time, written as the server writes times', async () => {

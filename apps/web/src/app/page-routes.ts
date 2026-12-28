@@ -3,6 +3,7 @@ import { menu } from './menu.ts';
 import { NotFoundComponent } from './pages.component.ts';
 import { titled } from './routes.ts';
 import type { BillFormComponent } from './documents/bill-form.component.ts';
+import type { BusinessComponent } from './settings/business.component.ts';
 import type { InvoiceSettingsComponent } from './settings/invoice-settings.component.ts';
 import type { InvoiceFormComponent } from './documents/invoice-form.component.ts';
 import type { ReceiptsComponent } from './documents/receipts.component.ts';
@@ -39,6 +40,10 @@ const built: Record<string, Pick<Route, 'loadComponent' | 'data' | 'canDeactivat
     canDeactivate: [(page: UnpaidComponent | null) => page?.mayLeave() ?? true],
   },
   'settings/journals': { loadComponent: () => import('./journals/journals.component.ts').then((file) => file.JournalsComponent) },
+  'settings/business': {
+    loadComponent: () => import('./settings/business.component.ts').then((file) => file.BusinessComponent),
+    canDeactivate: [(page: BusinessComponent | null) => page?.mayLeave() ?? true],
+  },
   'settings/invoices': {
     loadComponent: () => import('./settings/invoice-settings.component.ts').then((file) => file.InvoiceSettingsComponent),
     canDeactivate: [(page: InvoiceSettingsComponent | null) => page?.mayLeave() ?? true],

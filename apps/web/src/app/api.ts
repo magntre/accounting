@@ -4,7 +4,7 @@ import { badAnswer, Api as BrowserApi } from '../../../../libs/web/src/api.ts';
 
 export { ApiError, type Provider, type Send } from '../../../../libs/web/src/api.ts';
 
-export type Session = Pick<SessionView, 'user' | 'businessName' | 'currency' | 'decimals' | 'timeZone'> & Partial<Pick<SessionView, 'permissions' | 'finalThrough'>>;
+export type Session = Pick<SessionView, 'user' | 'businessName' | 'currency' | 'decimals' | 'timeZone'> & Partial<Pick<SessionView, 'permissions' | 'finalThrough' | 'country'>>;
 
 export const unanswered = ({ status }: { readonly status: number }) => status === 0 || status >= 500;
 
