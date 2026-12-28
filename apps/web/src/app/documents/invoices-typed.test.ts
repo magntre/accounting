@@ -15,7 +15,7 @@ const line = { key: 1, description: 'Painting', account: '4000', taxCode: 'stand
 const typed: InvoiceText = { customer: ' Harbour Cafe ', date: '2026-12-20', dueDate: '2027-01-03', reference: '', note: '', lines: [line] };
 
 test('an invoice falls due 14 days after its date, over a month and a year', () => {
-  assert.deepEqual(['2026-12-20', '2028-02-20', '2026-07-01', ''].map(dueFrom), ['2027-01-03', '2028-03-05', '2026-07-15', '']);
+  assert.deepEqual(['2026-12-20', '2028-02-20', '2026-07-01', ''].map((date) => dueFrom(date, 14)), ['2027-01-03', '2028-03-05', '2026-07-15', '']);
 });
 
 test('what was typed is sent as a sales draft, and refused in the words of an invoice', () => {
@@ -54,10 +54,12 @@ const offered = { registered: true, accounts: [{ code: '4000', role: null }, { c
 
 type Sent = { path: string; body: Record<string, unknown> };
 
+const settings = { addressLines: [], email: '', phone: '', website: '', prefix: 'INV-', dueDays: 14 };
+
 const server = (posted: (sent: Sent) => [number, unknown], stored = () => saved) => {
   const sent: Sent[] = [];
   const api = new Api(async (path, init) => {
-    let [status, body]: [number, unknown] = [200, String(path).includes('choices') ? offered : stored()];
+    let [status, body]: [number, unknown] = [200, String(path).includes('choices') ? offered : String(path).includes('invoice-settings') ? settings : stored()];
     if (init?.method === 'POST') {
       sent.push({ path: String(path), body: JSON.parse(String(init.body)) });
       [status, body] = posted(sent.at(-1)!);
@@ -107,6 +109,21 @@ test('an invoice offers what is sold, to those who may write one', () => {
   const choices = forSales(offered as unknown as Parameters<typeof forSales>[0]);
   assert.deepEqual([choices.accounts.map((each) => each.code), choices.taxCodes.map((each) => each.code)], [['4000'], ['standard_sale']]);
   assert.deepEqual([mayDraftInvoices(['sales.drafts.write']), mayDraftInvoices(['purchases.drafts.write']), mayDraftInvoices(undefined)], [true, false, false]);
+});
+
+test('the due date of a saved draft follows its date while it is the usual one', async () => {
+  const store = await opened(server(() => [200, saved]).api);
+  await store.date('2026-12-21');
+  assert.equal(store.text().dueDate, '2027-01-04');
+});
+
+test('a new invoice is due the usual days after its date', async () => {
+  const api = { get: async (path: string) => (path.includes('choices') ? offered : { ...settings, dueDays: 30 }) } as unknown as Api;
+  const store = new InvoiceFormStore(api);
+  await store.load(books);
+  assert.equal(store.text().dueDate, '2027-01-27');
+  await store.date('2027-02-01');
+  assert.equal(store.text().dueDate, '2027-03-03');
 });
 
 test('the due date follows the invoice date until it is written by hand', async () => {
@@ -260,7 +277,7 @@ test('a new line starts with the sales account, and a line with only that is not
   const sent: Sent[] = [];
   const api = new Api(async (path, init) => {
     if (init?.method === 'POST') sent.push({ path: String(path), body: JSON.parse(String(init.body)) });
-    return new Response(JSON.stringify(String(path).includes('choices') ? sales : saved), { headers: { 'content-type': 'application/json' } });
+    return new Response(JSON.stringify(String(path).includes('choices') ? sales : String(path).includes('invoice-settings') ? settings : saved), { headers: { 'content-type': 'application/json' } });
   });
   const store = new InvoiceFormStore(api);
   await store.load(books);
@@ -278,9 +295,9 @@ test('a new line starts with the sales account, and a line with only that is not
 test('an invoice nobody has written on is unchanged, though its line has an account', async () => {
   const sales = { ...offered, accounts: [{ code: '4000', role: 'sales' }] };
   const sent: unknown[] = [];
-  const store = new InvoiceFormStore(new Api(async (_, init) => {
+  const store = new InvoiceFormStore(new Api(async (path, init) => {
     if (init?.method === 'POST') sent.push(JSON.parse(String(init.body)).lines);
-    return new Response(JSON.stringify(sales), { headers: { 'content-type': 'application/json' } });
+    return new Response(JSON.stringify(String(path).includes('invoice-settings') ? settings : sales), { headers: { 'content-type': 'application/json' } });
   }));
   await store.load(books);
   assert.equal(store.changed(), false);
