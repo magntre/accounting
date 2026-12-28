@@ -433,6 +433,65 @@ test('a line that pays a bill stores what it paid and what fell due, until it is
     SELECT tenant_id, '${sent}', 1, id, 4600, 0, 4600 FROM accounts WHERE code = '400'`);
   const incoming = await choices(received);
   assert.deepEqual(incoming.documents.map(({ kind, number }) => [kind, number]), [['invoice', '7']]);
+  assert.deepEqual(incoming.billed, [{ number: '8', party: 'Buyer', total: { amount: '4600', currency: 'NZD' } }]);
+  assert.equal((await choices(paying)).billed, undefined);
+  assert.equal((await choices(inUsd)).billed, undefined);
+  const later = randomUUID();
+  await inTenant(`INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency, source_id)
+    VALUES ('${mine}', '${later}', 'invoice', '9', 'Buyer', '2025-05-01', 'NZD', 's2')`);
+  await inTenant(`INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross)
+    SELECT tenant_id, '${later}', 1, id, 100, 0, 100 FROM accounts WHERE code = '400'`);
+  assert.deepEqual((await choices(received)).billed?.map(({ number }) => number), ['8', '9']);
+  const named = randomUUID();
+  await inTenant(`INSERT INTO bank_lines (tenant_id, id, bank_account_id, upload_id)
+    SELECT tenant_id, '${named}', bank_account_id, upload_id FROM bank_lines WHERE id = '${received}'`);
+  await inTenant(`INSERT INTO bank_line_versions (tenant_id, line_id, bank_account_id, number, line_date, amount, currency,
+      description) SELECT tenant_id, '${named}', bank_account_id, 1, line_date, amount, currency, 'paid 9'
+      FROM bank_line_versions WHERE line_id = '${received}'`);
+  assert.deepEqual((await choices(named)).billed?.map(({ number }) => number), ['9', '8']);
+  const abroad = randomUUID();
+  await inTenant(`INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency, source_id)
+    VALUES ('${mine}', '${abroad}', 'invoice', 'US3', 'Abroad', '2025-01-01', 'USD', 's3')`);
+  await inTenant(`INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross)
+    SELECT tenant_id, '${abroad}', 1, id, 300, 0, 300 FROM accounts WHERE code = '400'`);
+  assert.deepEqual((await choices(received)).billed?.map(({ number }) => number), ['8', '9', 'US3']);
+  assert.deepEqual((await choices(inUsd)).billed?.map(({ number }) => number), ['US3']);
+  const clearing = randomUUID();
+  await inTenant(`INSERT INTO accounts (tenant_id, id, code, name, type, role)
+    VALUES ('${mine}', '${clearing}', 'CLEARING', 'x', 'asset', 'gateway_clearing')`);
+  const supposed = (await choices(received)).billed![0]!;
+  assert.deepEqual([supposed.account, supposed.usedBefore], ['CLEARING', undefined]);
+  const [other, taken] = [randomUUID(), randomUUID()];
+  await inTenant(`INSERT INTO accounts (tenant_id, id, code, name, type, role)
+    VALUES ('${mine}', '${other}', 'CLEARING2', 'x', 'asset', 'gateway_clearing')`);
+  assert.equal((await choices(received)).billed?.[0].account, undefined);
+  await inTenant(`WITH posted AS (
+      INSERT INTO postings (tenant_id, id, kind, external_id, posting_date)
+      VALUES ('${mine}', '${taken}', 'payment', 'acc:payment/test/1', '2025-04-02') RETURNING tenant_id, id)
+    INSERT INTO posting_lines (tenant_id, posting_id, position, account_id, side, amount, currency)
+    SELECT tenant_id, id, 1, '${other}', 'debit', 4600, 'NZD' FROM posted`);
+  await inTenant(`INSERT INTO invoice_payments (tenant_id, gateway, payment_id, document_id, posting_id, paid_on, amount)
+    VALUES ('${mine}', 'g', 'p1', '${sent}', '${taken}', '2025-04-02', 4500)`);
+  const earlier = randomUUID();
+  await inTenant(`WITH posted AS (
+      INSERT INTO postings (tenant_id, id, kind, external_id, posting_date)
+      VALUES ('${mine}', '${earlier}', 'payment', 'acc:payment/test/0', '2025-04-01') RETURNING tenant_id, id)
+    INSERT INTO posting_lines (tenant_id, posting_id, position, account_id, side, amount, currency)
+    SELECT tenant_id, id, 1, '${clearing}', 'debit', 100, 'NZD' FROM posted`);
+  await inTenant(`INSERT INTO invoice_payments (tenant_id, gateway, payment_id, document_id, posting_id, paid_on, amount)
+    VALUES ('${mine}', 'g', 'p0', '${sent}', '${earlier}', '2025-04-01', 100)`);
+  assert.equal((await choices(received)).billed?.[0].account, 'CLEARING2');
+  const refused = randomUUID();
+  await inTenant(`WITH posted AS (
+      INSERT INTO postings (tenant_id, id, kind, external_id, posting_date)
+      VALUES ('${mine}', '${refused}', 'payment', 'acc:payment/test/2', '2025-04-03') RETURNING tenant_id, id)
+    INSERT INTO posting_lines (tenant_id, posting_id, position, account_id, side, amount, currency)
+    SELECT tenant_id, id, 1, '${clearing}', 'debit', 100, 'NZD' FROM posted`);
+  await inTenant(`INSERT INTO invoice_payments (tenant_id, gateway, payment_id, document_id, posting_id, paid_on, amount)
+    VALUES ('${mine}', 'g', 'p2', '${sent}', '${refused}', '2025-04-03', 100)`);
+  await settle(refused, 'refused');
+  const known = (await choices(received)).billed![0]!;
+  assert.deepEqual([known.account, known.usedBefore], ['CLEARING2', true]);
   const [posting, note] = [randomUUID(), randomUUID()];
   await inTenant(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date)
     VALUES ('${mine}', '${posting}', 'credit', 'acc:credit/test/1', '2025-04-02')`);
