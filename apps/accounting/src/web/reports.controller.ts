@@ -11,11 +11,12 @@ import {
   type ReportLineChosen,
   type TaxAccountCheck,
   type TrialBalance,
+  type YearEnd,
 } from '../../../../libs/api/src/routes.ts';
 import { Database } from '../database/database.ts';
 import type { RateSettings } from '../fx/settings.ts';
 import type { Refused } from '../refusal.ts';
-import { accountLinesCsv, balanceSheetCsv, fxPositionCsv, generalLedgerCsv, owedCsv, profitAndLossCsv, trialBalanceCsv } from '../reports/export.ts';
+import { accountLinesCsv, balanceSheetCsv, fxPositionCsv, generalLedgerCsv, owedCsv, profitAndLossCsv, trialBalanceCsv, yearEndCsv } from '../reports/export.ts';
 import { balanceSheet } from '../reports/balance-sheet.ts';
 import { fxPosition } from '../reports/fx-position.ts';
 import { generalLedger, type GeneralLedger } from '../reports/general-ledger.ts';
@@ -23,6 +24,7 @@ import { owed } from '../reports/owed.ts';
 import { owedSummary } from '../reports/owed-summary.ts';
 import { reportLineAccounts, setReportLine } from '../reports/lines.ts';
 import { profitAndLoss } from '../reports/profit-and-loss.ts';
+import { yearEndPack } from '../reports/year-end.ts';
 import { accountLines, trialBalance, type LinesAsked } from '../reports/reports.ts';
 import type { Reads } from '../reports/trial-balance.ts';
 import { taxAccountCheck } from '../tax/account-check.ts';
@@ -34,6 +36,7 @@ import {
   changeReportLines,
   exportAccountLines,
   exportBalanceSheet,
+  exportYearEnd,
   exportFxPosition,
   exportGeneralLedger,
   exportOwed,
@@ -41,6 +44,7 @@ import {
   exportTrialBalance,
   readAccountLines,
   readBalanceSheet,
+  readYearEnd,
   readFxPosition,
   readProfitAndLoss,
   readOwed,
@@ -251,6 +255,24 @@ export class ReportsController {
   ): Promise<string> {
     const found = await this.balanceSheet(request, query);
     return download(response, 'balance-sheet.csv', balanceSheetCsv(found));
+  }
+
+  @Get(routes.yearEnd)
+  @Needs(readYearEnd)
+  yearEnd(@Req() request: SignedInRequest, @Query() query: Params): Promise<YearEnd> {
+    const asked = { to: asDate(query.to), maxAgeDays: this.#rates.maxAgeDays, now: new Date() };
+    return this.#read((ledger) => yearEndPack(this.#database, ledger, request.session!.tenant, asked));
+  }
+
+  @Get(routes.yearEndExport)
+  @Needs(exportYearEnd)
+  async yearEndExport(
+    @Req() request: SignedInRequest,
+    @Query() query: Params,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<string> {
+    const found = await this.yearEnd(request, query);
+    return download(response, 'year-end.csv', yearEndCsv(found));
   }
 
   @Get(routes.fxPosition)

@@ -1,0 +1,88 @@
+import type { BalanceSheet, ProfitAndLoss, StatementSection, Unconverted, YearEnd, YearEndBox } from '../../../../libs/api/src/routes.ts';
+import type { ReportLines, YearEndForm } from '../countries/report.ts';
+import type { Database } from '../database/database.ts';
+import { refused, type Refused } from '../refusal.ts';
+import { balanceSheet } from './balance-sheet.ts';
+import { held, profitAndLoss } from './profit-and-loss.ts';
+import type { Reads } from './trial-balance.ts';
+import { yearEnd, yearStart } from './years.ts';
+
+export function buildBoxes(form: YearEndForm, reportLines: ReportLines, currency: string, sections: StatementSection[]): YearEndBox[] {
+  const money = (amount: bigint) => ({ amount: String(amount), currency });
+  const lines = sections.flatMap((section) => section.lines.map((line) => ({ ...line, section: section.key })));
+  const amounts = new Map<string, bigint>();
+  return form.boxes.map(({ box, name, sum, section, turned, unfilled }) => {
+    const named = name ?? reportLines.lines.find((line) => line.box === box)!.name;
+    if (unfilled) return { box, name: named, amount: null, accounts: [] };
+    const own = lines.filter((line) => (section ? line.section === section : line.box === box));
+    const sign = turned ? -1n : 1n;
+    const added = sum
+      ? sum.reduce((all, part) => all + (part.startsWith('-') ? -amounts.get(part.slice(1))! : amounts.get(part)!), 0n)
+      : sign * own.reduce((all, line) => all + BigInt(line.amount.amount), 0n);
+    amounts.set(box, added);
+    const accounts = own.flatMap((line) => {
+      const listed = line.accounts.length ? line.accounts : [{ code: '', name: line.name, amount: line.amount }];
+      return listed.map(({ code, name, amount }) => ({ code, name, amount: money(sign * BigInt(amount.amount)) }));
+    });
+    return { box, name: named, amount: money(added), accounts };
+  });
+}
+
+export function buildChecks({ checks }: YearEndForm, currency: string, boxes: YearEndBox[], netProfit: bigint): YearEnd['checks'] {
+  const of = (number: string) => BigInt(boxes.find(({ box }) => box === number)!.amount!.amount);
+  const difference = (amount: bigint) => ({ amount: String(amount), currency });
+  return [
+    { key: 'profit', difference: difference(of(checks.profit) - netProfit) },
+    { key: 'balance', difference: difference(of(checks.assets) - of(checks.liabilities) - of(checks.equity)) },
+  ];
+}
+
+export function buildYearEnd(form: YearEndForm, reportLines: ReportLines, profit: ProfitAndLoss, sheet: BalanceSheet): YearEnd {
+  const { currency, decimals, from } = profit;
+  const boxes = buildBoxes(form, reportLines, currency, [...profit.sections, ...sheet.sections]);
+  const key = ({ code, currency }: Unconverted) => `${code} ${currency}`;
+  const atTheEnd = new Set(sheet.unconverted.map(key));
+  const imported = [profit.imported, sheet.imported].filter((marks) => marks !== undefined);
+  return {
+    ...(imported.length && {
+      imported: {
+        amount: imported.some(({ amount }) => amount),
+        earlier: false,
+        notAdded: imported.some(({ notAdded }) => notAdded),
+      },
+    }),
+    form: { name: form.name, edition: form.edition },
+    from,
+    to: sheet.date,
+    currency,
+    decimals,
+    boxes,
+    checks: buildChecks(form, currency, boxes, BigInt(profit.netProfit.amount.amount)),
+    unconverted: [...sheet.unconverted, ...profit.unconverted.filter((row) => !atTheEnd.has(key(row)))],
+    oneMoment: profit.oneMoment && sheet.oneMoment,
+    final: profit.final && sheet.final,
+    changedWhileReading: profit.changedWhileReading || sheet.changedWhileReading,
+    unsettled: sheet.unsettled,
+    closedThrough: sheet.closedThrough,
+  };
+}
+
+export async function yearEndPack(
+  database: Database,
+  ledger: Reads,
+  tenant: string,
+  { to, maxAgeDays, now }: { to: string; maxAgeDays: number; now: Date },
+): Promise<YearEnd | Refused> {
+  const base = await held(database, tenant);
+  if ('refused' in base) return base;
+  const { history, form, reportLines } = base;
+  if (!history.length) return refused({ code: 'no_balance_date', message: 'there is no balance date to find the financial year by' });
+  const end = yearEnd(to, history);
+  if (end !== to) return refused({ code: 'not_year_end', message: `the financial year holding ${to} ends on ${end}` });
+  const range = { from: yearStart(to, history), to };
+  const profit = await profitAndLoss(database, ledger, tenant, { range, compare: false, now });
+  if ('refused' in profit) return profit;
+  const sheet = await balanceSheet(database, ledger, tenant, { date: to, compare: false, maxAgeDays, carried: true });
+  if ('refused' in sheet) return sheet;
+  return buildYearEnd(form, reportLines, profit, sheet);
+}

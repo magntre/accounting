@@ -187,7 +187,8 @@ export async function held(database: Database, tenant: string) {
   return database.withTenant(tenant, async (client) => {
     const found = await registration(client, tenant);
     if ('refused' in found) return found;
-    return { history: found.balances, reportLines: found.country.reportLines, opening: await firstOpening(client, tenant) };
+    const { reportLines, yearEnd: form } = found.country;
+    return { history: found.balances, reportLines, form, opening: await firstOpening(client, tenant) };
   });
 }
 

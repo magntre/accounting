@@ -66,6 +66,8 @@ export const readProfitAndLoss = 'reports.profit_and_loss.read';
 export const exportProfitAndLoss = 'reports.profit_and_loss.export';
 export const readBalanceSheet = 'reports.balance_sheet.read';
 export const exportBalanceSheet = 'reports.balance_sheet.export';
+export const readYearEnd = 'reports.year_end.read';
+export const exportYearEnd = 'reports.year_end.export';
 export const readFxPosition = 'reports.fx_position.read';
 export const exportFxPosition = 'reports.fx_position.export';
 export const readHeld = 'invoices.held.read';
@@ -160,6 +162,8 @@ const owner = [
   exportProfitAndLoss,
   readBalanceSheet,
   exportBalanceSheet,
+  readYearEnd,
+  exportYearEnd,
   readFxPosition,
   exportFxPosition,
   readHeld,

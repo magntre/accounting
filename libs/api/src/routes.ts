@@ -99,6 +99,8 @@ export const routes = {
   profitAndLossExport: 'api/reports/profit-and-loss/export',
   balanceSheet: 'api/reports/balance-sheet',
   balanceSheetExport: 'api/reports/balance-sheet/export',
+  yearEnd: 'api/reports/year-end',
+  yearEndExport: 'api/reports/year-end/export',
   fxPosition: 'api/fx/position',
   fxPositionExport: 'api/fx/position/export',
   heldInvoices: 'api/invoices/held',
@@ -676,6 +678,30 @@ export type BalanceSheet = {
   difference: Figure;
   unconverted: Unconverted[];
   converted: Converted[];
+  oneMoment: boolean;
+  final: boolean;
+  changedWhileReading: boolean;
+  unsettled: Unsettled;
+  closedThrough: string | null;
+};
+
+export type YearEndBox = {
+  box: string;
+  name: string;
+  amount: Money | null;
+  accounts: { code: string; name: string; amount: Money }[];
+};
+
+export type YearEnd = {
+  imported?: ImportedFigures;
+  form: { name: string; edition: string };
+  from: string;
+  to: string;
+  currency: string;
+  decimals: number | null;
+  boxes: YearEndBox[];
+  checks: { key: 'profit' | 'balance'; difference: Money }[];
+  unconverted: Unconverted[];
   oneMoment: boolean;
   final: boolean;
   changedWhileReading: boolean;
