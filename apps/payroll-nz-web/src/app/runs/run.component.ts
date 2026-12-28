@@ -45,7 +45,7 @@ import { belowMinimum, changedSaid, money, paidWithoutOvertime, standingOf, work
           </app-notice>
         }
         @if (run.changed.length) {
-          <app-notice wrong>Changed after this run was calculated: {{ changed(run.changed) }}. Calculate it again to bring the pay up to date.</app-notice>
+          <app-notice wrong>{{ changed(run.changed) }} Calculate it again to bring the pay up to date.</app-notice>
         }
         @if (now.view.withoutHours.length) {
           <p>No hours, so not paid:

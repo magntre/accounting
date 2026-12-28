@@ -4,6 +4,7 @@ import { formatDay } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { approvable, showHours, standing } from '../days.ts';
+import { OutOfDateComponent } from '../runs/out-of-date.component.ts';
 import { API, SESSION } from '../services.ts';
 import { editing, LeaveStore } from './leave-state.ts';
 import { partDaySaid } from '../working-day/working-day.ts';
@@ -11,7 +12,7 @@ import { kindName } from './leave.ts';
 
 @Component({
   selector: 'app-leave',
-  imports: [NoticeComponent, PageComponent, RouterLink],
+  imports: [NoticeComponent, OutOfDateComponent, PageComponent, RouterLink],
   template: `
     <app-page heading="Leave">
       @let now = store.state();
@@ -39,6 +40,7 @@ import { kindName } from './leave.ts';
           <strong>{{ day(shown.from) }} to {{ day(shown.to) }}</strong>
           <a routerLink="." [queryParams]="{ day: shown.next }">Later weeks</a>
         </p>
+        <app-out-of-date [runs]="shown.outOfDate" />
         @if (shown.entries.length) {
           <table class="rows">
             <thead>

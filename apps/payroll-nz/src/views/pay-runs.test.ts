@@ -71,8 +71,8 @@ test('a run names whom it pays and whom it leaves out', () => {
 
 test('a run whose records changed names whom and what', () => {
   const changed = [
-    { employmentId: 'e3', hours: false, leave: false, rate: true },
-    { employmentId: 'e1', hours: true, leave: true, rate: false },
+    { employmentId: 'e3', hours: false, leave: false, rate: true, added: false },
+    { employmentId: 'e1', hours: true, leave: true, rate: false, added: false },
   ];
   const [shown] = runsPage(viewing, { runs: [{ ...run, changed }], next: null }).runs;
   assert.deepEqual(shown!.changed.map(({ name, what }) => [name, what]), [['Mere', ['hours', 'leave']], ['Tama', ['pay rate']]]);

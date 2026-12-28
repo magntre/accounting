@@ -4,14 +4,14 @@ import { formatDay } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { approvable, showHours, standing } from '../days.ts';
-import { changedSaid } from '../runs/runs.ts';
+import { OutOfDateComponent } from '../runs/out-of-date.component.ts';
 import { API } from '../services.ts';
 import { editing, HoursStore } from './hours-state.ts';
 import { weekdays } from './hours.ts';
 
 @Component({
   selector: 'app-hours',
-  imports: [NoticeComponent, PageComponent, RouterLink],
+  imports: [NoticeComponent, OutOfDateComponent, PageComponent, RouterLink],
   template: `
     <app-page heading="Hours">
       @let now = store.state();
@@ -36,12 +36,7 @@ import { weekdays } from './hours.ts';
           <strong>{{ day(shown.from) }} to {{ day(shown.to) }}</strong>
           <a routerLink="." [queryParams]="{ day: shown.next }">Later week</a>
         </p>
-        @for (run of shown.outOfDate; track run.id) {
-          <app-notice wrong>
-            Changed after the <a routerLink="/pay-run" [queryParams]="{ id: run.id }">pay run of {{ day(run.from) }} to {{ day(run.to) }}</a> was calculated:
-            {{ changed(run.changed) }}. Calculate it again to bring the pay up to date.
-          </app-notice>
-        }
+        <app-out-of-date [runs]="shown.outOfDate" />
         @if (shown.rows.length) {
           <div class="wide">
             <table class="rows">
@@ -140,7 +135,6 @@ export class HoursComponent {
   protected readonly hours = showHours;
   protected readonly approvable = approvable;
   protected readonly standing = standing;
-  protected readonly changed = changedSaid;
   private readonly firstField = viewChild<ElementRef<HTMLInputElement>>('ordinary');
   readonly #year = new Date().getFullYear();
 
