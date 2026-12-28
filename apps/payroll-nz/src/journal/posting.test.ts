@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { CalculatedPay } from '../../../../libs/payroll-nz/src/nz/calc/pay-run.ts';
 import { nzd } from '../../../../libs/payroll-nz/src/run/money.ts';
-import { answerOf, postingOf } from './posting.ts';
+import { answerOf, linesOf, postingOf } from './posting.ts';
 
 const pay = {
   payDate: '2027-01-08',
@@ -17,7 +17,7 @@ const pay = {
 } as unknown as CalculatedPay;
 
 test('a posting carries totals by the roles of the contract, and nothing about a person', () => {
-  assert.deepEqual(postingOf({ id: 'b', payDate: '2027-01-08' }, [pay, pay], 'a'), {
+  assert.deepEqual(postingOf({ id: 'b', payDate: '2027-01-08' }, linesOf('b', [pay, pay]), 'a'), {
     id: 'b',
     pay_date: '2027-01-08',
     currency: 'NZD',
@@ -33,7 +33,7 @@ test('a posting carries totals by the roles of the contract, and nothing about a
       { role: 'ROLE_NET_PAY_PAYABLE', amount: '161600' },
     ],
   });
-  assert.equal('replaces' in postingOf({ id: 'a', payDate: '2027-01-08' }, [pay]), false);
+  assert.equal('replaces' in postingOf({ id: 'a', payDate: '2027-01-08' }, linesOf('a', [pay])), false);
 });
 
 test('an answer keeps the dates it names, and a state that is not known counts as saved', () => {

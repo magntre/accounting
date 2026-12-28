@@ -636,9 +636,17 @@ is sent is kept before it leaves and is repeated unchanged until the answer is
 names the latest earlier posting that accounting saved and did not refuse. A run
 that was never sent, and has an approved correction, is not sent at all.
 
+The totals are kept when a run is approved. `journal keep --tenant T` keeps them
+for runs approved by an earlier version, and `setup` runs it.
+
+`journal run --tenant T` sends what is due, then looks again every minute until it
+is stopped. It goes on while the core or accounting cannot be reached, and says a
+thing once until it changes. Give it the database user `payroll_nz_sender`, which
+reads run ids and dates, the kept totals and the answers, and no name, rate,
+hours or leave.
+
 `journal send --tenant T` sends what is due once and says what was answered,
-without amounts. Run it again, on a timer with a long interval, until nothing is
-left. A run refused as `BEFORE_OPENING` is not sent again. A refused run is reported
+without amounts. A run refused as `BEFORE_OPENING` is not sent again. A refused run is reported
 by every run of the command until a correction of it is approved. It ends with
 exit code 2 when a run needs a person: held, refused, or not saved. A booked
 date that is not the pay date is shown. It reaches the core and accounting with

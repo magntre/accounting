@@ -1,9 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { PoolClient } from 'pg';
 import type { Database } from '../../../../libs/database/src/database.ts';
-import type { CalculatedPay } from '../../../../libs/payroll-nz/src/nz/calc/pay-run.ts';
 import { locked } from '../days/store.ts';
-import { readBack } from '../runs/stored.ts';
 import { dueRuns, refusedRuns, type Due, type Run } from './plan.ts';
 import { postingOf, type Answer, type Posting } from './posting.ts';
 
@@ -50,11 +48,12 @@ async function queued(client: PoolClient, tenant: string, { run, posting, replac
     'SELECT pay_date::text AS "payDate" FROM pay_runs WHERE tenant_id = $1 AND id = $2',
     [tenant, run],
   );
-  const { rows } = await client.query<{ pay: string }>(
-    'SELECT pay::text AS pay FROM pay_run_pays WHERE tenant_id = $1 AND run_id = $2',
+  const { rows } = await client.query<{ lines: Posting['lines'] }>(
+    'SELECT lines FROM pay_run_journals WHERE tenant_id = $1 AND run_id = $2',
     [tenant, run],
   );
-  const made = postingOf({ id: run, payDate: runs[0]!.payDate }, rows.map(({ pay }) => readBack<CalculatedPay>(pay)), replaces);
+  if (!rows[0]) throw new Error(`run ${run} has no journal kept: run setup again`);
+  const made = postingOf({ id: run, payDate: runs[0]!.payDate }, rows[0].lines, replaces);
   await client.query('INSERT INTO pay_run_postings (tenant_id, run_id, posting) VALUES ($1, $2, $3)', [
     tenant,
     run,
