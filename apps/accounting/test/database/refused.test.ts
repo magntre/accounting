@@ -5,6 +5,7 @@ import pg from 'pg';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import { bookJournal, readJournals } from '../../src/books/journal.ts';
+import { planJournal, submitJournal } from '../../src/books/submit-journal.ts';
 import { addCredit } from '../../src/documents/credits.ts';
 import { bookCreditAgain, bookJournalAgain, markDealt } from '../../src/menu/again.ts';
 import { countRefused, listRefused } from '../../src/menu/refused.ts';
@@ -139,6 +140,26 @@ test('a refused journal or credit note is booked again from its line once, or ma
   const gone = await bookCreditAgain(server, 'invoice', { ...asked, posting: left!.posting, late: {} });
   assert.equal(typeof gone === 'object' && gone.refused[0].code, 'dealt_already');
   assert.equal((await listed()).total, 1);
+
+  const rewritten = { ...journal, id: randomUUID(), date: '2026-07-02' };
+  await bookJournal(server, { tenant: mine, by, journal: rewritten, now, save: true });
+  await refuse();
+  const caller = { tenant: mine, user, now };
+  const anew = { ...journal, id: randomUUID(), date: '2026-07-03' };
+  const { total } = await listed();
+  assert.equal('refused' in (await planJournal(server, caller, anew, {}, rewritten.id)), false);
+  assert.equal((await listed()).total, total);
+  const elsewhere = await submitJournal(server, null, { ...caller, tenant: randomUUID() }, anew, {}, rewritten.id);
+  assert.equal('refused' in elsewhere && elsewhere.refused[0].code, 'dealt_already');
+  const plain = { ...anew, id: randomUUID(), date: '2026-07-04' };
+  assert.equal('refused' in (await submitJournal(server, null, caller, plain)), false);
+  const ignored = await submitJournal(server, null, caller, plain, {}, rewritten.id);
+  assert.equal('refused' in ignored && ignored.refused[0].code, 'journal_exists');
+  assert.equal('refused' in (await submitJournal(server, null, caller, anew, {}, rewritten.id)), false);
+  assert.equal('refused' in (await submitJournal(server, null, caller, anew, {}, rewritten.id)), false);
+  assert.equal((await listed()).total, total - 1);
+  const doubled = await submitJournal(server, null, caller, { ...anew, id: randomUUID() }, {}, rewritten.id);
+  assert.equal('refused' in doubled && doubled.refused[0].code, 'dealt_already');
 
   await bookJournal(server, { tenant: mine, by, journal: { ...journal, id: randomUUID(), date: '2026-07-01' }, now, save: true });
   const [{ id: held }] = await run(`UPDATE postings SET state = 'conflicted' WHERE state = 'pending' RETURNING id`);

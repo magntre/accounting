@@ -213,3 +213,17 @@ test('the tax of a line is told with the side it books on, a purchase signed the
     'Line 5: GST of 200 is booked on its own line, as a credit.',
   ]);
 });
+
+test('writing a refused journal again names it, so its refused line is taken off', async () => {
+  const written = { id: 'new-id', date: '2026-03-31', lines: [] };
+  const { api, sent } = stand((path, body) => {
+    if (body) return path.includes('dryRun') ? { date: '2026-03-31', tax: [] } : { journal: written };
+    return path.includes('choices') ? choices : source('refused');
+  });
+  const store = new WriteStore(api, () => 2, 'new-id');
+  await store.load('2026-03-31', 'old');
+  await store.date('2026-03-31');
+  await store.send();
+  await store.send();
+  assert.deepEqual(sent.slice(-2), ['/api/journals?dryRun=true&replaces=old', '/api/journals?replaces=old']);
+});

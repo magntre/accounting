@@ -77,9 +77,11 @@ export class JournalsController {
     @Body() body: unknown,
   ): Promise<JournalSaved | JournalPlan> {
     const late = await this.#late(request, query.bookOn);
+    const { replaces } = query;
+    if (replaces !== undefined && typeof replaces !== 'string') throw new ApiError('bad_request');
     const booked = flag(query.dryRun)
-      ? await planJournal(this.#database, caller(request), json(body), late)
-      : await submitJournal(this.#database, this.#send, caller(request), json(body), late);
+      ? await planJournal(this.#database, caller(request), json(body), late, replaces?.toLowerCase())
+      : await submitJournal(this.#database, this.#send, caller(request), json(body), late, replaces?.toLowerCase());
     if ('refused' in booked) throw rejected(booked);
     return booked;
   }

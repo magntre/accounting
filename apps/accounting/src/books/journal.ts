@@ -11,7 +11,7 @@ import { isTenant as isUuid, type Database } from '../database/database.ts';
 import { atMost, parseAmount } from '../money.ts';
 import { refused, type Refusal, type Refused } from '../refusal.ts';
 import { record, type Actor } from '../users/events.ts';
-import { notListed, replace } from '../menu/dealt.ts';
+import { notListed, replace, tookOff } from '../menu/dealt.ts';
 import { isOffered } from '../menu/refused.ts';
 import type { Dated } from '../tax/settings.ts';
 import { bookingDay, type Booking, type Late } from './first-open-day.ts';
@@ -208,7 +208,8 @@ export async function bookJournal(
     if (!books) return refused({ code: 'no_books', message: 'the books are not set up: run setup first' });
     const earlier = await standing(client, tenant, journal.id);
     if (earlier) {
-      if (sameJournal(earlier, journal, books.currency)) {
+      const took = !replaces || (await tookOff(client, tenant, replaces.posting, earlier.posting));
+      if (took && sameJournal(earlier, journal, books.currency)) {
         const { posting, booked, date, result } = earlier;
         const moved = booked === date ? {} : { moved: { booking: { date: booked, trueDate: date }, result } };
         return { posting, rows: await bookedTax(client, tenant, posting), currency: books.currency, ...moved };

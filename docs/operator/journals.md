@@ -119,7 +119,12 @@ when no reversal was refused, or once another is pending or booked.
 `POST /api/journals` books one, sent as the same JSON with the same rule for its
 `id`, and `POST
 /api/journals/{id}/undo` undoes a booked one. Both need the session unlocked
-with an authenticator code, and are refused with `locked` until then. With
+with an authenticator code, and are refused with `locked` until then. `POST
+/api/journals` with `replaces`, the `id` of a refused journal, also takes that
+one off the refused bookings. It is refused with `dealt_already` when that one
+was booked again or marked as dealt with, or is no refused journal of these
+books, and with `journal_exists` when the new `id` was saved before without
+taking it off. With
 `dryRun=true` neither writes anything. The first answers the date and the tax of
 each line that has a GST code, the line counted from 1 as `row`. The tax is
 positive for a sale code on a credit and a purchase code on a debit, and

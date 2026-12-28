@@ -45,6 +45,7 @@ export class WriteStore {
   readonly #step = signal<WriteStep>({ kind: 'idle' });
   #keys = 2;
   #dated = '';
+  #replaces: string | undefined;
   readonly loaded = this.#loaded.asReadonly();
   readonly draft = this.#draft.asReadonly();
   readonly step = this.#step.asReadonly();
@@ -59,7 +60,8 @@ export class WriteStore {
     this.#loaded.set({ kind: 'loading' });
     try {
       const source = from ? await journal(this.#api, from) : undefined;
-      const date = source?.journal.state === 'refused' ? '' : today;
+      this.#replaces = source?.journal.state === 'refused' ? from : undefined;
+      const date = this.#replaces ? '' : today;
       const found = await choices(this.#api, date);
       if (source) {
         const lines = copied(source.written, this.#decimals());
@@ -159,8 +161,8 @@ export class WriteStore {
     const checked = step.kind === 'checked' ? step.plan : undefined;
     this.#step.set({ kind: 'sending' });
     try {
-      if (checked) return await writeJournal(this.#api, body, checked.moved?.bookedOn);
-      this.#step.set({ kind: 'checked', plan: await checkJournal(this.#api, body) });
+      if (checked) return await writeJournal(this.#api, body, checked.moved?.bookedOn, this.#replaces);
+      this.#step.set({ kind: 'checked', plan: await checkJournal(this.#api, body, this.#replaces) });
     } catch (error) {
       const refused = failure(error);
       const words = problems(refused, checked ? 'write' : 'read');

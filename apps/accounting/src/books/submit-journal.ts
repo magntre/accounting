@@ -1,5 +1,6 @@
 import type { JournalPlan, JournalSaved, JournalUndoPlan } from '../../../../libs/api/src/routes.ts';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
+import { notListed } from '../menu/dealt.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { record } from '../users/events.ts';
 import { onFirstOpenDay, type Late } from './first-open-day.ts';
@@ -11,10 +12,27 @@ import type { Send } from './submit-opening.ts';
 
 type Caller = { tenant: string; user: string; now: Date };
 
-async function judged(database: Database, { tenant, user, now }: Caller, body: unknown, save: boolean, late: Late) {
+async function refusedPosting(database: Database, tenant: string, id: string): Promise<string | undefined> {
+  if (!isUuid(id)) return undefined;
+  const { rows } = await database.withTenant(tenant, (client) =>
+    client.query<{ id: string }>(
+      'SELECT id FROM postings WHERE tenant_id = $1 AND external_id = $2 ORDER BY created_at DESC, id DESC LIMIT 1',
+      [tenant, journalKey(id)],
+    ),
+  );
+  return rows[0]?.id;
+}
+
+async function judged(database: Database, { tenant, user, now }: Caller, body: unknown, save: boolean, late: Late, again?: string) {
   const journal = journalFrom(body);
   if ('refused' in journal) return journal;
-  const done = await bookJournal(database, { tenant, by: { user }, journal, now, save, late });
+  let replaces: { posting: string; user: string } | undefined;
+  if (again !== undefined) {
+    const posting = await refusedPosting(database, tenant, again);
+    if (!posting) return notListed();
+    replaces = { posting, user };
+  }
+  const done = await bookJournal(database, { tenant, by: { user }, journal, now, save, late, replaces });
   return 'refused' in done ? done : { ...done, journal };
 }
 
@@ -27,8 +45,9 @@ export async function planJournal(
   caller: Caller,
   body: unknown,
   late: Late = {},
+  again?: string,
 ): Promise<JournalPlan | Refused> {
-  const done = await onFirstOpenDay(late, (on) => judged(database, caller, body, false, on));
+  const done = await onFirstOpenDay(late, (on) => judged(database, caller, body, false, on, again));
   if ('refused' in done) return done;
   const { journal, rows, currency, moved } = done;
   const tax = rows.map(({ position, code, tax: amount }) => ({
@@ -47,8 +66,9 @@ export async function submitJournal(
   caller: Caller,
   body: unknown,
   late: Late = {},
+  again?: string,
 ): Promise<JournalSaved | Refused> {
-  const done = await judged(database, caller, body, true, late);
+  const done = await judged(database, caller, body, true, late, again);
   if ('refused' in done) return done;
   await send?.(caller.tenant);
   return saved(database, caller.tenant, done.journal);
