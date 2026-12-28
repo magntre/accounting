@@ -20,7 +20,11 @@ test('the first bank account is added from the chart', async ({ page }) => {
     return route.fulfill({ json: { accounts } });
   });
   await page.goto('/bank/accounts');
-  await page.getByRole('button', { name: 'Add a bank account' }).click();
+  const add = page.getByRole('button', { name: 'Add a bank account' });
+  await add.click();
+  await page.getByRole('button', { name: 'Cancel' }).press('Enter');
+  await expect(add).toBeFocused();
+  await add.click();
   await expect(page.getByText('Give the first day of its lines: these books have no opening balances yet to take it from.')).toBeVisible();
   const taken = page.getByText('That choice is taken off');
   await expect(taken).toBeHidden();
@@ -54,5 +58,10 @@ test('the first bank account is added from the chart', async ({ page }) => {
   await page.getByRole('button', { name: 'Add account' }).click();
   await expect(page.getByText('Added Everyday.')).toBeVisible();
   await expect(page.getByRole('cell', { name: /lines from 1 Apr/ })).toBeVisible();
+  await page.route('**/api/bank/accounts/b/mapping', (route) => route.fulfill({ json: { mapping: { skip: 2, date: { column: 'Date', format: 'YYYY-MM-DD' }, amount: 'Amount', description: ['Payee'] } } }));
+  const columns = page.getByRole('button', { name: 'File columns of Everyday' });
+  await columns.click();
+  await page.getByRole('button', { name: 'Cancel' }).press('Enter');
+  await expect(columns).toBeFocused();
   expect(added).toEqual([{ code: '1000', label: 'Everyday', mapping: { skip: 2, date: { column: 'Date', format: 'YYYY-MM-DD' }, amount: { in: 'Amount', out: 'Memo' }, description: ['Memo', 'Payee'] } }]);
 });

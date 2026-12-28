@@ -41,6 +41,7 @@ test('a contact is added from the list and then changed', async ({ page }) => {
   await page.getByRole('textbox', { name: 'Email' }).fill('pay@harbour.example');
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText('pay@harbour.example')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Change' })).toBeFocused();
 });
 
 test('another contact on the same page is read, and one from another system has no Change button', async ({ page }) => {

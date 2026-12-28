@@ -56,7 +56,7 @@ import { NoAuthenticatorComponent } from '../settings/no-authenticator.component
                 <label class="code">Code from your authenticator app <input #code inputmode="numeric" autocomplete="one-time-code" maxlength="12" /></label>
                 <p class="actions">
                   <button type="submit" class="go" [disabled]="store.busy()">Reopen</button>
-                  <button type="button" (click)="store.forget()">Cancel</button>
+                  <button type="button" (click)="cancel('.bar .quiet')">Cancel</button>
                 </p>
               </form>
             } @else {
@@ -123,7 +123,7 @@ import { NoAuthenticatorComponent } from '../settings/no-authenticator.component
                     <label class="code">Code from your authenticator app <input #typed inputmode="numeric" autocomplete="one-time-code" maxlength="12" /></label>
                     <p class="actions">
                       <button type="submit" class="go" [disabled]="store.busy()">Close the books through {{ day(step.through) }}</button>
-                      <button type="button" (click)="store.forget()">Cancel</button>
+                      <button type="button" (click)="cancel('.bar input')">Cancel</button>
                     </p>
                   </form>
                 }
@@ -257,6 +257,11 @@ export class CloseBooksComponent {
     this.kept.set('');
     this.store.askReopen();
     this.#focus('form h2');
+  }
+
+  protected cancel(opener: string): void {
+    this.store.forget();
+    this.#focus(opener);
   }
 
   protected async close(event: Event, code: HTMLInputElement): Promise<void> {

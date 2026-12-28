@@ -1,6 +1,7 @@
-import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
+import { Component, computed, DestroyRef, inject, signal, ElementRef, Injector } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { focusAfterRender } from '../../../../../libs/web/src/focus.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { documentLine, pageWords, type Books } from '../documents/documents-view.ts';
@@ -118,6 +119,8 @@ import { contactProblem, ContactStore, type Typed } from './contact-state.ts';
   `,
 })
 export class ContactComponent {
+  readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
+  readonly #injector = inject(Injector);
   readonly #route = inject(ActivatedRoute);
   readonly #router = inject(Router);
   readonly #session = inject(SESSION);
@@ -177,6 +180,7 @@ export class ContactComponent {
   protected async stop(): Promise<void> {
     this.changing.set(false);
     await this.store.load();
+    focusAfterRender(this.#host.nativeElement, 'button[action]', this.#injector);
   }
 
   protected leave(): void {

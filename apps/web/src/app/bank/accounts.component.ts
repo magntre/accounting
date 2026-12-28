@@ -1,6 +1,7 @@
-import { afterNextRender, Component, computed, ElementRef, inject, Injector, signal } from '@angular/core';
+import { Component, computed, ElementRef, inject, Injector, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ApiError } from '../api.ts';
+import { focusAfterRender } from '../../../../../libs/web/src/focus.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { API, SESSION } from '../services.ts';
 import { AccountsStore } from './accounts-state.ts';
@@ -67,7 +68,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
                       <td class="details">
                         {{ row.label }}
                         <span class="muted">{{ row.about }}</span>
-                        <button class="quiet" type="button" [attr.aria-label]="'File columns of ' + row.label" [disabled]="busy" (click)="columns(row.id)">File columns</button>
+                        <button class="quiet" type="button" [attr.aria-label]="'File columns of ' + row.label" [disabled]="busy" [attr.data-columns]="row.id" (click)="columns(row.id)">File columns</button>
                       </td>
                       <td class="amount">{{ row.books }}</td>
                       <td class="amount">
@@ -84,7 +85,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
             }
             @switch (form.kind) {
               @case ('closed') {
-                <button type="button" [class.go]="!now.accounts.length" (click)="add()">Add a bank account</button>
+                <button type="button" data-add [class.go]="!now.accounts.length" (click)="add()">Add a bank account</button>
               }
               @case ('reading') {
                 <p class="muted" role="status">Loading the columns…</p>
@@ -155,7 +156,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
                   }
                   <div class="actions">
                     <button class="go" type="submit" [disabled]="busy">Add account</button>
-                    <button type="button" [disabled]="busy" (click)="store.close()">Cancel</button>
+                    <button type="button" [disabled]="busy" (click)="cancel()">Cancel</button>
                   </div>
                 </form>
               }
@@ -169,7 +170,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
                   }
                   <div class="actions">
                     <button class="go" type="submit" [disabled]="busy">Save columns</button>
-                    <button type="button" [disabled]="busy" (click)="store.close()">Cancel</button>
+                    <button type="button" [disabled]="busy" (click)="cancel()">Cancel</button>
                   </div>
                 </form>
               }
@@ -270,15 +271,24 @@ export class BankAccountsComponent {
     return this.rows().find((row) => row.id === id)?.label ?? '';
   }
 
+  #opener = '';
+
   protected add(): void {
+    this.#opener = '[data-add]';
     this.picked.set('');
     void this.store.open();
     this.#focusForm();
   }
 
   protected async columns(id: string): Promise<void> {
+    this.#opener = `[data-columns="${CSS.escape(id)}"]`;
     await this.store.columns(id);
     this.#focusForm();
+  }
+
+  protected cancel(): void {
+    this.store.close();
+    focusAfterRender(this.#host.nativeElement, this.#opener, this.#injector);
   }
 
   protected sendAccount(event: Event): void {
@@ -299,6 +309,6 @@ export class BankAccountsComponent {
   }
 
   #focusForm(): void {
-    afterNextRender(() => this.#host.nativeElement.querySelector<HTMLElement>('form h2')?.focus(), { injector: this.#injector });
+    focusAfterRender(this.#host.nativeElement, 'form h2', this.#injector);
   }
 }

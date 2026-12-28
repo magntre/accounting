@@ -1,4 +1,5 @@
-import { Component, computed, input, signal, type WritableSignal } from '@angular/core';
+import { Component, computed, input, signal, type WritableSignal, ElementRef, inject, Injector } from '@angular/core';
+import { focusAfterRender } from '../../../../../libs/web/src/focus.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { focusRows, moveInRows } from '../../../../../libs/web/src/row-in-hand.ts';
 import { journalSession } from '../journals/session.ts';
@@ -40,8 +41,8 @@ import { listCaption, stoppedHeading, stopQuestion, useProblem } from './chart-t
                       @if (group.stopped) {
                         <button type="button" class="quiet" [attr.aria-label]="'Use again: ' + account.code + ' ' + account.name" (click)="store().setInUse(account.code, true)">Use again</button>
                       } @else if (account.code !== 'OPENING') {
-                        <button type="button" class="quiet" [attr.aria-label]="'Rename ' + account.code + ' ' + account.name" (click)="renaming.set(account.code)">Rename</button>
-                        <button type="button" class="quiet" [attr.aria-label]="'Stop using ' + account.code + ' ' + account.name" (click)="store().askStop(account.code)">Stop using</button>
+                        <button type="button" class="quiet" [attr.aria-label]="'Rename ' + account.code + ' ' + account.name" [attr.data-rename]="account.code" (click)="renaming.set(account.code)">Rename</button>
+                        <button type="button" class="quiet" [attr.aria-label]="'Stop using ' + account.code + ' ' + account.name" [attr.data-stop]="account.code" (click)="store().askStop(account.code)">Stop using</button>
                       }
                     </td>
                   }
@@ -49,7 +50,7 @@ import { listCaption, stoppedHeading, stopQuestion, useProblem } from './chart-t
                 @if (renaming() === account.code) {
                   <tr>
                     <td [attr.colspan]="4">
-                      <app-rename-account [account]="account" (saved)="saved()" (closed)="renaming.set(undefined)" />
+                      <app-rename-account [account]="account" (saved)="saved(account.code)" (closed)="closed(account.code)" />
                     </td>
                   </tr>
                 }
@@ -60,7 +61,7 @@ import { listCaption, stoppedHeading, stopQuestion, useProblem } from './chart-t
                         <app-notice>{{ question(account, use.balances, session.currency()) }}</app-notice>
                         <div class="answers">
                           <button type="button" class="go" (click)="store().setInUse(account.code, false)">Stop using</button>
-                          <button type="button" (click)="store().keep()">Keep it</button>
+                          <button type="button" (click)="keep(account.code)">Keep it</button>
                         </div>
                       } @else {
                         <app-notice wrong>{{ problem(use.error) }}</app-notice>
@@ -123,6 +124,8 @@ import { listCaption, stoppedHeading, stopQuestion, useProblem } from './chart-t
 export class ChartAccountsComponent {
   readonly store = input.required<ChartStore>();
   readonly accounts = input.required<readonly Account[]>();
+  readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
+  readonly #injector = inject(Injector);
   protected readonly session = journalSession();
   readonly #held = [signal(0), signal(0)] as const;
   protected readonly renaming = signal<string | undefined>(undefined);
@@ -140,9 +143,23 @@ export class ChartAccountsComponent {
     })),
   );
 
-  protected saved(): void {
-    this.renaming.set(undefined);
+  protected saved(code: string): void {
+    this.closed(code);
     void this.store().refresh();
+  }
+
+  protected closed(code: string): void {
+    this.renaming.set(undefined);
+    this.#focus(`[data-rename="${CSS.escape(code)}"]`);
+  }
+
+  protected keep(code: string): void {
+    this.store().keep();
+    this.#focus(`[data-stop="${CSS.escape(code)}"]`);
+  }
+
+  #focus(selector: string): void {
+    focusAfterRender(this.#host.nativeElement, selector, this.#injector);
   }
 
   protected hold(event: FocusEvent, held: WritableSignal<number>): void {
