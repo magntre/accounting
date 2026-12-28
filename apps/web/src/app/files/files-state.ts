@@ -30,7 +30,7 @@ export function unfit(file: Pick<File, 'type' | 'size'>): string {
   return file.size > maxUploadBytes ? refusals['too_large']! : '';
 }
 
-function refusal(error: ApiError, noun: Holder['noun']): string {
+export function refusal(error: ApiError, noun: Holder['noun']): string {
   if (error.status === 403) return `You do not have permission to change the files on ${noun === 'invoice' ? 'an' : 'a'} ${noun}. Ask an owner of the books.`;
   if (error.status === 404) return `That ${noun} or file is no longer there.`;
   if (error.status === 429) return 'Other files are being attached. Try again in a moment.';

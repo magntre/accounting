@@ -35,6 +35,7 @@ const otherLeads = {
         </nav>
         @if (section === 'purchases' && other !== 'repeats' && mayEnter()) {
           <a class="go" routerLink="/purchases/bills/new">New bill</a>
+          <a class="add-files" routerLink="/purchases/bills/add">Add receipts or bills</a>
         }
         @if (!other) {
           <form class="search" role="search" (submit)="find($event, box.value)">

@@ -247,9 +247,27 @@ test('an upload stores a file and links it at once, also when the books already 
   const content = Buffer.from('%PDF-1.7\nlinked');
   const result = await addFile(server, mine, { name: 'linked.pdf', content }, quota, context, { kind: 'invoice', id: invoice });
   assert.ok('id' in result && result.added);
-  assert.deepEqual(await addFile(server, mine, { name: 'again.pdf', content }, quota, context, { kind: 'bill', id: document }), { id: result.id, added: false });
+  assert.deepEqual(await addFile(server, mine, { name: 'again.pdf', content }, quota, context, { kind: 'bill', id: document }), { id: result.id, added: false, on: { kind: 'invoice', id: invoice } });
   for (const target of [{ kind: 'invoice', id: invoice }, { kind: 'bill', id: document }] as const)
     assert.ok((await linkedFiles(server, mine, target))!.some(({ id }) => id === result.id));
+});
+
+test('what was removed is not said to hold a file', async () => {
+  const content = Buffer.from('%PDF-1.7\non a removed invoice');
+  const result = await addFile(server, mine, { name: 'old.pdf', content }, quota, context);
+  assert.ok('id' in result);
+  await rows(mine, `INSERT INTO file_links (tenant_id, id, file_id, document_id, linked_at) VALUES ('${mine}', gen_random_uuid(), '${result.id}', '${removedInvoice}', now())`);
+  await rows(mine, `INSERT INTO file_links (tenant_id, id, file_id, bank_line_id, linked_at) VALUES ('${mine}', gen_random_uuid(), '${result.id}', '${removedLine}', now())`);
+  assert.deepEqual(await addFile(server, mine, { name: 'old.pdf', content }, quota, context, { kind: 'bill', id: document }), { id: result.id, added: false });
+});
+
+test('a bank line or a journal that has a file is named', async () => {
+  for (const held of [{ kind: 'bank_line', id: bankLine }, { kind: 'journal', id: journal }] as const) {
+    const file = { name: 'held.pdf', content: Buffer.from(`%PDF-1.7\non a ${held.kind}`) };
+    const result = await addFile(server, mine, file, 1_000_000, context, held);
+    assert.ok('id' in result);
+    assert.deepEqual(await addFile(server, mine, file, 1_000_000, context, { kind: 'bill', id: document }), { id: result.id, added: false, on: { kind: held.kind === 'journal' ? 'journal' : 'line', id: held.id } });
+  }
 });
 
 test('an upload whose link fails keeps no file either', async () => {
