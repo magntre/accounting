@@ -1,4 +1,5 @@
 import { afterNextRender, Component, ElementRef, inject, Injector, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { moveInRows } from '../../../../../libs/web/src/row-in-hand.ts';
 import { API } from '../services.ts';
@@ -11,7 +12,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 
 @Component({
   selector: 'app-chart',
-  imports: [ChartRolesComponent, NoticeComponent, PageComponent],
+  imports: [ChartRolesComponent, NoticeComponent, PageComponent, RouterLink],
   template: `
     @let now = store.list();
     @let step = store.importing();
@@ -81,6 +82,9 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
             }
           </div>
         </details>
+        @if (now.accounts.length && session.may('reports.lines.read')) {
+          <p><a routerLink="/settings/report-lines">Choose the report line of each account</a></p>
+        }
         @if (now.accounts.length && session.may('accounts.roles.update')) {
           <app-chart-roles [accounts]="now.accounts" />
         }

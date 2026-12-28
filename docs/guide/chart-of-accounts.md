@@ -44,6 +44,27 @@ including those a spreadsheet saves as `,,`, are skipped.
 The list also shows an account called **Opening balances**. The books add it
 themselves, for [opening balances](opening-balances.md).
 
+## Give each account its report line
+
+A **report line** is where an account is counted in the profit and loss or the
+balance sheet, and so which box of the IR10 it fills. An account with no line
+chosen is counted in a general one, such as **Other expenses**, and the figures
+can be in the wrong box until you choose. Do this once after importing a chart,
+and again for accounts you add.
+
+1. Open **Settings**, then **Report lines**. Accounts with no line are listed
+   first.
+2. Choose a line for each account, also where the general line it is counted in
+   is right. Where the account's name points to a line, a **Use** button picks
+   that one. Elsewhere a **Keep** button picks the line it is counted in now.
+   After either, the cursor moves to the next account, so you can go down the
+   list with **Enter**. For another line, choose it in the list beside the
+   account.
+3. Press **Save**. Nothing is saved before that.
+
+An account whose line comes from what it is, such as a bank account or GST,
+says **By its use** and needs nothing from you.
+
 ## Changing it later
 
 Import a file again. A new code is added, and a code you already have takes the

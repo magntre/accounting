@@ -163,6 +163,8 @@ export const shownPermissions = [
   'files.read',
   'sales.read',
   'sales.drafts.write',
+  'reports.lines.read',
+  'reports.lines.update',
   'invoices.held.read',
   'invoices.held.release',
   'invoices.held.dismiss',
@@ -648,7 +650,7 @@ export type TaxAccountCheck = {
 
 export type ReportLineAccounts = {
   lines: { key: string; name: string; type: string; box: string | null }[];
-  accounts: { code: string; name: string; type: string; line: string; chosen: boolean }[];
+  accounts: { code: string; name: string; type: string; line: string; chosen: boolean; given: boolean; suggested: string | null }[];
 };
 
 export type ReportLineChoice = { code: string; line: string | null };

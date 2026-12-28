@@ -28,4 +28,5 @@ export type ReportLines = {
   lines: readonly ReportLine[];
   defaults: Record<AccountType, string>;
   roleDefaults: Record<string, Partial<Record<AccountType, string>>>;
+  hints: readonly (readonly [key: string, name: RegExp])[];
 };
