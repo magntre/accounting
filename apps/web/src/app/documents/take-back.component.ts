@@ -7,10 +7,11 @@ import { API, SESSION } from '../services.ts';
 import type { Kind } from './documents-api.ts';
 import { TakeBackStore } from './paid-other-state.ts';
 import { ChartLinkComponent } from '../chart-link.component.ts';
+import { FinalYearComponent } from '../final-year.ts';
 
 @Component({
   selector: 'app-take-back',
-  imports: [NoticeComponent, ChartLinkComponent],
+  imports: [FinalYearComponent, NoticeComponent, ChartLinkComponent],
   template: `
     @if (asking()) {
       @if (setOff()) {
@@ -20,6 +21,7 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
       } @else {
         <p>Take back this payment of {{ amount() }}? The bill is owed again, and the books get a reversing entry.</p>
       }
+      <app-final-year [date]="lands()" />
       @if (store.stopped(); as stopped) {
         <app-notice wrong>{{ stopped.said }} <app-chart-link [said]="stopped.said" /></app-notice>
       }
@@ -55,6 +57,7 @@ export class TakeBackComponent {
   readonly payment = input.required<string>();
   readonly amount = input.required<string>();
   readonly setOff = input(false);
+  readonly on = input.required<string>();
   readonly done = output();
 
   readonly #session = inject(SESSION);
@@ -70,6 +73,8 @@ export class TakeBackComponent {
     const day = this.store.stopped()?.openDay;
     return day ? formatDay(day, this.#year()) : '';
   });
+
+  protected readonly lands = computed(() => this.store.stopped()?.openDay ?? this.on());
 
   protected ask(asking: boolean): void {
     this.asking.set(asking);

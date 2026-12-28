@@ -12,10 +12,11 @@ import { API, SESSION } from '../services.ts';
 import { mayApproveInvoices } from './draft-view.ts';
 import { InvoiceApproveStore } from './invoice-approve-state.ts';
 import { PreviewComponent } from './preview.component.ts';
+import { FinalYearComponent } from '../final-year.ts';
 
 @Component({
   selector: 'app-invoice-approve',
-  imports: [AddExchangeComponent, ChartLinkComponent, NoticeComponent, PageComponent, PreviewComponent, RouterLink],
+  imports: [FinalYearComponent, AddExchangeComponent, ChartLinkComponent, NoticeComponent, PageComponent, PreviewComponent, RouterLink],
   template: `
     @let now = store.draft();
     <app-page heading="Approve invoice">
@@ -33,6 +34,7 @@ import { PreviewComponent } from './preview.component.ts';
       } @else {
         <app-notice>This invoice cannot be printed here yet. Do not approve one you still have to send to your customer.</app-notice>
         @if (store.plan(); as plan) {
+          <app-final-year [date]="plan.moved?.bookedOn ?? plan.date" />
           <p>It gets the next free number, at present <strong>{{ plan.number }}</strong>.</p>
           @if (plan.moved; as late) {
             <app-notice>
