@@ -29,6 +29,7 @@ test('a line is coded by keyboard, then all lines are walked and older ones aske
   await page.getByRole('button', { name: 'Split' }).press('Enter');
   await expect(pays.first()).toBeFocused();
   await page.getByRole('button', { name: 'Remove part 2' }).click();
+  await expect(pays).toHaveCount(1);
   await pays.clear();
   const chooser = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: 'Attach a file' }).click();
