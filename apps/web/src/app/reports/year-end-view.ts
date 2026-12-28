@@ -7,8 +7,8 @@ import { otherBalances } from './statement.ts';
 const looks: Record<YearEndLook['key'], string> = {
   no_report_line: 'No report line is chosen for this account, so it is in the box for its type.',
   netted: 'One entry both adds to and takes from fixed assets, and this is the account taken from. Check what box 54 holds of it.',
-  credited: 'Money came back or was moved out of this account. Check the box.',
-  earlier_reversed: 'An entry of an earlier year was reversed on this account in this one. Check the box.',
+  credited: 'Money came back or was moved out of this account.',
+  earlier_reversed: 'An entry of an earlier year was reversed on this account in this one.',
   other_currency: 'Entries on this account in another currency are not in its box.',
   opened_in_year: 'The books start inside this year, so additions, dividends and drawings are not filled.',
   imported_year: 'This year holds imported figures, so additions, dividends and drawings are not filled.',
@@ -16,6 +16,14 @@ const looks: Record<YearEndLook['key'], string> = {
 };
 
 const listed = (items: string[]) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`);
+
+const movementBoxes = ['54', '56', '57'];
+
+function toCheck(report: YearEnd, { key, account }: YearEndLook): string {
+  if (key !== 'credited' && key !== 'earlier_reversed') return '';
+  const held = report.boxes.find(({ box, accounts }) => movementBoxes.includes(box) && accounts.some(({ code }) => code === account?.code));
+  return held ? ` Check box ${held.box} for it.` : ` Check boxes ${listed(movementBoxes)} for it.`;
+}
 
 export function yearEndView(report: YearEnd, today: string) {
   const decimals = report.decimals ?? 0;
@@ -45,12 +53,16 @@ export function yearEndView(report: YearEnd, today: string) {
       report.oneMoment ? '' : 'The accounts were read one by one, so something booked meanwhile may be in only part of these figures.',
       off.length ? '' : 'Checked: the net profit of the boxes agrees with the profit and loss, and assets less liabilities agree with equity.',
     ].filter(Boolean),
-    look: report.look.map(({ key, account, why }) => ({
-      key: `${key} ${account?.code ?? ''}`,
-      code: account?.code ?? '',
-      name: account ? `${account.code} ${account.name}` : '',
-      text: why ? `${looks[key]} ${why}.` : (looks[key] ?? key),
-    })),
+    look: report.look.map((item) => {
+      const { key, account, why } = item;
+      const said = `${looks[key] ?? key}${toCheck(report, item)}`;
+      return {
+        key: `${key} ${account?.code ?? ''}`,
+        code: account?.code ?? '',
+        name: account ? `${account.code} ${account.name}` : '',
+        text: why ? `${said.replace(/\.$/, '')}: ${why}.` : said,
+      };
+    }),
     boxes: report.boxes.map(({ box, name, amount, accounts }) => ({
       box,
       name,

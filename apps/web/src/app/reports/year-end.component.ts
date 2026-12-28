@@ -46,7 +46,7 @@ import { yearEndProblem, yearEndView } from './year-end-view.ts';
             <app-notice wrong>{{ warning }}</app-notice>
           }
           @if (view.empty) {
-            <app-notice wrong>{{ view.empty }}</app-notice>
+            <app-notice>{{ view.empty }}</app-notice>
           }
           @for (note of view.notes; track note) {
             <p>{{ note }}</p>

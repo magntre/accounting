@@ -67,9 +67,22 @@ test('what to look at names its account and keeps the reason a value is missing'
     ],
   }, '2026-12-28');
   assert.deepEqual(view.look.map(({ name, text }) => [name, text]), [
-    ['1500 Vehicles', 'Money came back or was moved out of this account. Check the box.'],
-    ['', 'Foreign balances could not be valued at the end of the year. there is no rate for USD.'],
+    ['1500 Vehicles', 'Money came back or was moved out of this account. Check boxes 54, 56 and 57 for it.'],
+    ['', 'Foreign balances could not be valued at the end of the year: there is no rate for USD.'],
   ]);
+});
+
+test('an account to check names the movement box that lists it, not another box it is behind', () => {
+  const held = [{ code: '1500', name: 'Vehicles', amount: money('100') }];
+  const view = yearEndView({
+    ...report,
+    boxes: [
+      { box: '36', name: 'Vehicles', amount: money('100'), accounts: held },
+      { box: '54', name: 'Additions to fixed assets', amount: money('100'), accounts: held },
+    ],
+    look: [{ key: 'earlier_reversed', account: { code: '1500', name: 'Vehicles' } }],
+  }, '2026-12-28');
+  assert.equal(view.look[0]!.text, 'An entry of an earlier year was reversed on this account in this one. Check box 54 for it.');
 });
 
 test('a day that ends no financial year says when the year does end', () => {
