@@ -7,7 +7,9 @@ is not in any report or GST return.
 ## Entering a bill
 
 1. Choose **Purchases**, then **Bills**, then **New bill**.
-2. Write the supplier, the number on the bill and its date. A due date is not
+2. Write the supplier, the number on the bill and its date. A bill with no
+   number, such as some shop receipts, is entered without one and listed as
+   **No number**. A due date is not
    needed. As you write the supplier, the names you know are offered. For one
    with a bill already, a button fills in the account and GST code it used.
 3. Choose the currency: your books' own, US dollars or euros.

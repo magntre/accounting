@@ -23,6 +23,8 @@ import { invoiceMethods, invoiceService } from '../../src/invoices/service.ts';
 import { documentDetail, documentList } from '../../src/documents/pages.ts';
 import { openOn } from '../../src/reports/owed.ts';
 import { causeLinks } from '../../src/compare/answer.ts';
+import { journalSaid } from '../../src/reports/journal-file.ts';
+import type { JournalLine } from '../../src/reports/journal-walk.ts';
 import { savedMatching, saveMatching } from '../../src/compare/matching.ts';
 import { missingReasons } from '../../src/compare/reasons.ts';
 import { keyOf } from '../../src/invoices/booking.ts';
@@ -686,6 +688,14 @@ test('a zero-rated invoice in US dollars waits for its rate, and its NZ value is
     ['0.46 foreign_per_home, now 0.47 foreign_per_home', '0.46 foreign_per_home, now 0.47 foreign_per_home'],
   );
 
+  const bare = randomUUID();
+  await inTenant(`INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency, rate_quoted, rate_quote, rate_date, rate_source)
+    SELECT '${tenant}', '${bare}', 'bill', '', 'Market Stall', '2026-07-09', currency, 0.46, rate_quote, '2026-07-09', rate_source
+    FROM documents WHERE currency = 'USD' AND rate_date IS NOT NULL LIMIT 1`);
+  const unnumbered = await fxCheck(server, ledger, tenant, '2026-07-09');
+  assert.ok(!('refused' in unnumbered));
+  assert.ok(unnumbered.repriced.some(({ booking }) => booking === 'bill with no number, Market Stall of 2026-07-09'));
+
   const moved = async (state: string, foreign: bigint, home: bigint) => {
     const posting = randomUUID();
     await inTenant(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date)
@@ -730,6 +740,9 @@ async function creditAbroad(number: string, date: string, gross: string, late: {
   assert.equal(await addCredit(server, tenant, 'invoice', id, note, { by: { operator: 'test' }, now, ...late }), 'saved');
   const [{ posting }] = await inTenant(`SELECT posting_id AS posting FROM credit_notes WHERE id = '${note.id}'`);
   await postingStore(server, tenant).settle(posting, { state: 'booked', entryId: note.id });
+  const [{ key }] = await inTenant(`SELECT external_id AS key FROM postings WHERE id = '${posting}'`);
+  const [said] = await server.withTenant(tenant, (client) => journalSaid(client, tenant, [{ entry_external_id: key } as JournalLine]));
+  assert.equal(said!.documents, `invoice ${number}`);
   return { id, credit: note.id, posting };
 }
 

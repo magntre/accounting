@@ -109,7 +109,8 @@ test('another currency is named, unknown decimals are not guessed, and a payment
   assert.equal(documentLine(row('a', { owing: money('-500'), credited: money('500') }), 'sales', books).over, 'You owe the customer');
   assert.equal(shown.notBooked, '115.00 of payments is not in the books.');
   assert.equal(documentLine(row('a', { decimals: null, number: '', party: '' }), 'purchases', books).total, 'Unreadable');
-  assert.equal(documentLine(row('a', { number: '', party: '' }), 'purchases', books).name, 'Bill with no number');
+  const bare = documentLine(row('a', { number: '', party: '' }), 'purchases', books);
+  assert.deepEqual([bare.name, bare.number], ['Bill with no number', 'No number']);
   const payments = [{ date: '2026-07-22', amount: money('11500'), from: 'bank' as const, booked: 'not_booked' as const }];
   assert.deepEqual(paymentLines({ ...row('a'), payments }, 'sales', books), [
     { day: '22 Jul', from: 'Bank line', state: 'Not in the books: the ledger did not take it', wrong: true, amount: '115.00' },

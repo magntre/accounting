@@ -6,6 +6,8 @@ import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import { addFile, attachFile, detachFile, linkedFiles } from '../../src/files/store.ts';
 import { approveDraft, planApproval } from '../../src/documents/approve.ts';
+import { journalSaid } from '../../src/reports/journal-file.ts';
+import type { JournalLine } from '../../src/reports/journal-walk.ts';
 import { addCredit, planCredit } from '../../src/documents/credits.ts';
 import { likelyTwice } from '../../src/documents/likely.ts';
 import { recordSupplyInfo, withdrawSupplyInfo } from '../../src/documents/supply-info.ts';
@@ -217,9 +219,9 @@ test('an approved draft becomes a bill once, with its posting and its file, and 
   assert.equal(refusedOne!.what, 'Bill b 7, Example  Supplier');
 
   const again = randomUUID();
-  await createDraft(server, mine, again, { ...fields, number: null }, context);
-  const unnumbered = await approve({ id: again, revision: 1 });
-  assert.equal('refused' in unnumbered && unnumbered.refused[0]!.code, 'number');
+  await createDraft(server, mine, again, { ...fields, supplier: null }, context);
+  const unnamed = await approve({ id: again, revision: 1 });
+  assert.equal('refused' in unnamed && unnamed.refused[0]!.code, 'supplier');
   assert.ok(await findDraft(server, mine, again));
   await changeDraft(server, mine, again, 1, { ...fields, supplier: 'example supplier', number: 'B7' }, context);
   const taken = await approve({ id: again, revision: 2 });
@@ -283,6 +285,29 @@ test('an approved draft becomes a bill once, with its posting and its file, and 
     [{ note: 'two deliveries', reason: 'despite_duplicate' }, { note: null, reason: null }],
   );
   assert.equal((await removeItem(server, mine, id, { by: 'Olive', now: context.now }))?.refused[0]!.code, 'item_booked');
+  const [bare, other] = [randomUUID(), randomUUID()];
+  for (const draft of [bare, other]) await createDraft(server, mine, draft, { ...fields, supplier: 'Market Stall', number: null }, context);
+  assert.deepEqual(await approve({ id: bare, revision: 1 }), { id: bare });
+  const alike = await approve({ id: other, revision: 1 });
+  assert.deepEqual('refused' in alike && alike.refused.map(({ code, value }) => [code, value]), [['likely_bill', bare]]);
+  assert.deepEqual(await approveDraft(server, send, mine, { id: other, revision: 1, anyway: 'two visits' }, context), { id: other });
+  const [said] = await server.withTenant(mine, (client) => journalSaid(client, mine, [{ entry_external_id: `acc:bill/${bare}/1` } as JournalLine]));
+  assert.equal(said!.documents, 'bill with no number');
+  const both = await server.withTenant(mine, async (client) => {
+    for (const document of [bare, other]) {
+      await client.query(`INSERT INTO invoice_payments (tenant_id, gateway, payment_id, document_id, posting_id, paid_on, amount)
+        SELECT tenant_id, 'test', $1::text, $1::uuid, id, current_date, 1 FROM postings WHERE external_id = $2`, [document, `acc:bill/${bare}/1`]);
+    }
+    return journalSaid(client, mine, [{ entry_external_id: `acc:bill/${bare}/1` } as JournalLine]);
+  });
+  assert.equal(both[0]!.documents, 'bill with no number; bill with no number');
+  for (const changed of [{ kind: 'invoice' }, { source_id: randomUUID() }]) {
+    await assert.rejects(
+      server.withTenant(mine, (client) => client.query(`INSERT INTO documents
+        SELECT (jsonb_populate_record(d, $2::jsonb || jsonb_build_object('id', gen_random_uuid()))).* FROM documents d WHERE d.id = $1`, [bare, changed])),
+      /documents_number_check/,
+    );
+  }
 });
 
 test('a voided bill is reversed once, stays readable with the reason, and frees its number', async () => {

@@ -1,7 +1,7 @@
 import { refusalWords } from '../journals/journals-texts.ts';
 import type { ApiError } from '../api.ts';
 import type { AppliedRate } from '../../../../../libs/api/src/routes.ts';
-import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
+import { formatDay, formatFigure, numbered } from '../../../../../libs/web/src/format.ts';
 import type { CodingChoices } from './coding-api.ts';
 import { foreignDecimals, type Entered, type Unfinished } from './parts-draft.ts';
 import { booksNeed, openingGstWords } from '../missing-role-texts.ts';
@@ -86,13 +86,13 @@ const faults: Record<string, string> = {
 type Paid = { readonly kind: string; readonly number: string };
 
 export function settledText({ kind, number }: Paid, settled: string, decimals: number, currency = ''): string {
-  return `${BigInt(settled) < 0n ? 'Refunds' : 'Pays'} ${formatFigure(settled.replace(/^-/, ''), decimals)}${currency && ` ${currency}`} of ${kind} ${number}`;
+  return `${BigInt(settled) < 0n ? 'Refunds' : 'Pays'} ${formatFigure(settled.replace(/^-/, ''), decimals)}${currency && ` ${currency}`} of ${numbered(kind, number)}`;
 }
 
 export function paidAbroadText({ kind, number }: Paid, settled: bigint, currency: string, line: bigint, home: string, decimals: number): string {
   const [abroad, ours] = [settled, line].map((each) => (each < 0n ? -each : each)) as [bigint, bigint];
   const figure = formatFigure(String(abroad), foreignDecimals);
-  const paid = `Pays ${figure} ${currency} of ${kind} ${number} with ${formatFigure(String(ours), decimals)} ${home}`;
+  const paid = `Pays ${figure} ${currency} of ${numbered(kind, number)} with ${formatFigure(String(ours), decimals)} ${home}`;
   if (abroad === 0n) return `${paid}.`;
   const scaled = ours * 10n ** BigInt(4 + foreignDecimals - decimals);
   return `${paid}: 1 ${currency} = ${formatFigure(String((scaled + abroad / 2n) / abroad), 4)} ${home}.`;

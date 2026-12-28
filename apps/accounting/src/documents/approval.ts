@@ -36,12 +36,11 @@ const size = (value: bigint) => (value < 0n ? -value : value);
 
 type Report = (column: keyof BillDraftLine, code: BillApprovalRefusal, message: string) => void;
 
-function judgeHeader({ supplier, number, date, dueDate, currency, lines }: BillDraftFields, context: BillContext): Stop[] {
+function judgeHeader({ supplier, date, dueDate, currency, lines }: BillDraftFields, context: BillContext): Stop[] {
   const problems: Stop[] = [];
   const bad = (column: string, code: BillApprovalRefusal, message: string, value?: string) =>
     void problems.push({ code, column, message, ...(value && { value }) });
   if (!supplier?.trim()) bad('supplier', 'supplier', 'a bill names its supplier');
-  if (!number?.trim()) bad('number', 'number', 'a bill has the number on the paper');
   if (!date) bad('date', 'date', 'a bill has a date');
   else if (context.openingDate && date <= context.openingDate) {
     bad('date', 'before_opening', `a bill is dated after the opening date ${context.openingDate}: an unpaid older one is an open item`);
@@ -130,7 +129,7 @@ export function bookBill(id: string, fields: BillDraftFields, supplyInfo: Supply
     : [];
   return {
     party: fields.supplier!.trim(),
-    number: fields.number!.trim(),
+    number: fields.number?.trim() ?? '',
     date,
     dueDate: fields.dueDate,
     currency: foreign?.currency ?? context.currency,

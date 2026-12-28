@@ -1,4 +1,4 @@
-import { formatFigure } from '../../../../../libs/web/src/format.ts';
+import { formatFigure, numbered } from '../../../../../libs/web/src/format.ts';
 import type { CodingChoices } from './coding-api.ts';
 import { foreignDecimals, type Entered } from './parts-draft.ts';
 
@@ -6,7 +6,7 @@ export type Option = { readonly label: string; readonly words: string; readonly 
 
 type Document = CodingChoices['documents'][number];
 
-export const named = (document: Document) => `${document.kind === 'bill' ? 'Bill' : 'Invoice'} ${document.number} ${document.party}`;
+export const named = (document: Document) => `${numbered(document.kind === 'bill' ? 'Bill' : 'Invoice', document.number)} ${document.party}`;
 
 const refunds = (kind: Document['kind'], line: bigint) => (kind === 'invoice') === line < 0n;
 

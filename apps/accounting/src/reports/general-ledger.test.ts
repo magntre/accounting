@@ -97,7 +97,7 @@ async function collected<T>(parts: AsyncIterable<T>): Promise<T[]> {
 const whole = async (of: GeneralLedger) => (await collected(generalLedgerCsv(of))).join('');
 
 test('each line has its side, its contact and document, and a home amount only in the home currency', async () => {
-  const paid = written({ description: '=1+1', contact: 'Someone', documents: [{ kind: 'invoice', number: '7', party: 'Someone' }], note: '@paper' });
+  const paid = written({ description: '=1+1', contact: 'Someone', documents: [{ id: 'd7', kind: 'invoice', number: '7', party: 'Someone' }], note: '@paper' });
   const credit = written({ code: '400', name: 'Sales', side: 'SIDE_CREDIT' });
   const foreign = (side: GeneralLedgerLine['side']) => written({ currency: 'USD', amount: '200', side });
   const csv = await whole(report([paid, credit, foreign('SIDE_DEBIT'), foreign('SIDE_CREDIT')]));
@@ -128,6 +128,12 @@ test('a failed read stops the other accounts, and an empty page that promises mo
   const other = paged({ one: [['a']] });
   await assert.rejects(readGeneralLedger(other.ledger, 't', 'l', many, { ...range, limit: 100 }), { code: 14 });
   assert.ok(other.asked.length < 19, `${other.asked.length}`);
+});
+
+test('bills with no number are told apart by the document they are', async () => {
+  const bare = (id: string) => ({ id, kind: 'bill', number: '', party: 'Market Stall' });
+  const paid = written({ documents: [bare('a'), bare('a'), bare('b')] });
+  assert.match(await whole(report([paid])), /,bill with no number; bill with no number,/);
 });
 
 test('every line of a long file is written, each thousand with its own documents', async () => {

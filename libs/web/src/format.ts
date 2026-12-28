@@ -19,6 +19,8 @@ export function clock(instant: string, timeZone: string): string {
   return new Intl.DateTimeFormat('en-NZ', { hour: 'numeric', minute: '2-digit', timeZone }).format(new Date(instant));
 }
 
+export const numbered = (word: string, number: string) => (number ? `${word} ${number}` : `${word} with no number`);
+
 export function formatFigure(minor: string, decimals: number): string {
   return formatAmount(minor, decimals).replace('+', '');
 }

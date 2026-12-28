@@ -1,4 +1,4 @@
-import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
+import { formatDay, formatFigure, numbered } from '../../../../../libs/web/src/format.ts';
 import { reportProblem, unsettledNotes } from '../reports/report-texts.ts';
 import type { ApiError } from '../api.ts';
 import type { Money, TaxReturnItem, TaxReturnPreview } from '../../../../../libs/api/src/routes.ts';
@@ -17,7 +17,7 @@ export function entryOf(item: Counted, decimals: number, taxOnly = false): Entry
   return {
     id: item.id,
     date: formatDay(item.date, 0),
-    what: document ? `${document.kind} ${document.number}, ${document.party}` : (item.description ?? 'Entry'),
+    what: document ? `${numbered(document.kind, document.number)}, ${document.party}` : (item.description ?? 'Entry'),
     kind: `${codeLabels[code] ?? code}${original ? `. Late, from the period ending ${formatDay(original, 0)}` : ''}`,
     amount: formatFigure(taxOnly ? item.tax.amount : item.gross.amount, decimals),
     ...(!document && account && line && { line: { account, line, show: 'all' as const } }),

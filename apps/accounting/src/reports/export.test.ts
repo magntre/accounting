@@ -85,10 +85,12 @@ test('the account lines are written one chunk after another, under one header', 
 });
 
 test('the description of a line is its bank text and what it paid, never run by a sheet', async () => {
-  const documents = [{ kind: 'bill', number: '7', party: 'Someone' }];
+  const documents = [{ id: 'd7', kind: 'bill', number: '7', party: 'Someone' }];
   const line = { ...written, description: '=1+1', documents, contact: '@Paid', note: '+more' };
   const [, row] = (await whole(accountLinesCsv(ledgerFile({}, [line])))).split('\r\n');
   assert.equal(row, "2026-04-01,100,Bank,a,e,NZD,0.05,,,'=1+1; bill 7 Someone,'@Paid,'+more");
+  const bare = { ...line, documents: [{ ...documents[0]!, number: '' }] };
+  assert.match(await whole(accountLinesCsv(ledgerFile({}, [bare]))), /; bill with no number Someone,/);
 });
 
 test('the month columns of a profit and loss end each row, under the range of the month', () => {
