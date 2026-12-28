@@ -4,7 +4,7 @@ When money arrives for an invoice, or you pay a bill, the bank line pays that
 invoice or bill instead of going straight to an income or expense account.
 
 1. Open **Bank**, then **Lines to code**, and choose the line.
-2. If one unpaid invoice or bill fits the amount, the page says so.
+2. If one invoice or bill fits the amount, the page says so.
 3. In **Account, invoice or bill**, type its number and pick it. You can
    type the customer's or supplier's name instead if only one of their invoices
    or bills is open.

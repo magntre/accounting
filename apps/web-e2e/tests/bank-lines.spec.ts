@@ -20,7 +20,7 @@ test('a line is coded by keyboard, then all lines are walked and older ones aske
   await page.keyboard.press('Enter');
   const pays = page.getByLabel('Account, invoice or bill');
   await expect(pays).toBeFocused();
-  await expect(page.getByText('One unpaid invoice or bill fits this line:')).toBeVisible();
+  await expect(page.getByText('One invoice or bill fits this line:')).toBeVisible();
   await page.getByRole('button', { name: 'Match this invoice' }).press('Enter');
   await expect(pays).toHaveValue(/INV-0042/);
   await expect(page.getByRole('button', { name: 'Show what will be booked' })).toBeFocused();

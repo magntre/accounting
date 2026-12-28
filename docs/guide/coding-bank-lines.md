@@ -49,7 +49,7 @@ says more about [a date the books are closed for](journals.md#a-date-the-books-a
 A bank line does not pay an invoice that a billing system sent here: it is paid
 through that system's clearing account. When the line or what you type under
 **Account, invoice or bill** holds such an invoice's number, or the line is exactly
-its amount and no unpaid invoice or bill fits, the page says so. A line in EUR or USD only
+its amount and no invoice or bill fits, the page says so. A line in EUR or USD only
 names invoices in its own currency. On a line that is not
 split and pays no invoice or bill, it offers that account with a button.
 Coding the money there, not as a sale, keeps the sale from being counted twice.
