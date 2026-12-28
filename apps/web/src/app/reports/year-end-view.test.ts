@@ -72,6 +72,15 @@ test('what to look at names its account and keeps the reason a value is missing'
   ]);
 });
 
+test('accounts without a report line are counted in a notice, which is gone when there are none', () => {
+  const without = (code: string) => ({ key: 'no_report_line' as const, account: { code, name: 'x' } });
+  assert.equal(yearEndView(report, '2026-12-28').unchosen, '');
+  assert.equal(yearEndView({ ...report, look: [without('1')] }, '2026-12-28').unchosen,
+    '1 account with figures has no report line chosen. Until it has one, boxes may be wrong, a box that reads 0.00 too.');
+  assert.match(yearEndView({ ...report, look: [without('1'), without('2')] }, '2026-12-28').unchosen,
+    /^2 accounts with figures have no report line chosen\. Until each has one,/);
+});
+
 test('an account to check names the movement box that lists it, not another box it is behind', () => {
   const held = [{ code: '1500', name: 'Vehicles', amount: money('100') }];
   const view = yearEndView({

@@ -64,6 +64,12 @@ The other boxes hold what the books hold. A tax return may need some of them
 adjusted, and closing stock and the non-deductible part of entertainment are not
 worked out for you.
 
+If an account with figures has no report line chosen, a red notice at the top
+says how many and links to **Settings**, **Report lines**. Choose those first:
+until you have, boxes may be wrong, a box that reads 0.00 too. Depreciation
+taken off a fixed asset is not listed for checking when the whole of the other
+side of the entry is on accounts with the depreciation line.
+
 Read **Look at these first** before copying anything: it names the accounts whose
 figures may need checking, and why. Press **Accounts** beside a box for the
 accounts behind it, and an account's name for its entries. **Print** prints what

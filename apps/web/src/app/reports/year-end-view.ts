@@ -5,7 +5,7 @@ import { closedNote, dayAsked, figure, reportProblem, standing, unsettledNotes }
 import { otherBalances } from './statement.ts';
 
 const looks: Record<YearEndLook['key'], string> = {
-  no_report_line: 'No report line is chosen for this account, so it is in the box for its type.',
+  no_report_line: 'No report line is chosen for this account, so it is in the box for its type. Choose its line in Settings, Report lines.',
   netted: 'One entry both adds to and takes from fixed assets, and this is the account taken from. Check what box 54 holds of it.',
   credited: 'Money came back or was moved out of this account.',
   earlier_reversed: 'An entry of an earlier year was reversed on this account in this one.',
@@ -25,6 +25,13 @@ function toCheck(report: YearEnd, { key, account }: YearEndLook): string {
   return held ? ` Check box ${held.box} for it.` : ` Check boxes ${listed(movementBoxes)} for it.`;
 }
 
+function unchosenNote({ look }: YearEnd): string {
+  const count = look.filter(({ key }) => key === 'no_report_line').length;
+  if (!count) return '';
+  const [accounts, have, each] = count === 1 ? ['account', 'has', 'it has one'] : ['accounts', 'have', 'each has one'];
+  return `${count} ${accounts} with figures ${have} no report line chosen. Until ${each}, boxes may be wrong, a box that reads 0.00 too.`;
+}
+
 export function yearEndView(report: YearEnd, today: string) {
   const decimals = report.decimals ?? 0;
   const shown = (money: Money) => figure(money, decimals);
@@ -40,6 +47,7 @@ export function yearEndView(report: YearEnd, today: string) {
     title: `The year from ${day(report.from)} to ${day(report.to)}. ${standing(report, report.to, 'period')}`,
     form: `The boxes of the ${report.form.name}, ${report.form.edition} edition. Amounts in ${report.currency}${report.decimals === null ? ', in the smallest unit' : ''}.`,
     empty: empty.length ? `Not filled from these books: ${empty.length === 1 ? 'box' : 'boxes'} ${listed(empty)}. Empty does not mean zero. Work ${empty.length === 1 ? 'it' : 'them'} out yourself.` : '',
+    unchosen: unchosenNote(report),
     warnings: [
       report.to >= today ? 'This year has not ended. These are the figures so far, not those of the whole year.' : '',
       ...off.map(({ key, difference }) => `${disagrees[key]} ${shown(difference)}. Do not use these figures until this is explained.`),
