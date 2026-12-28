@@ -218,9 +218,8 @@ go if that earlier payment is taken back or is not booked after all. They show
 from the next time the list is loaded, and can show on a New Zealand dollar line
 too, where its coding takes money from such an account.
 
-[Add the rates](exchange-rates.md) you need. Before the first line, ask the
-person who runs the server to set the two accounts this needs ([operator
-guide](../operator/bank-accounts-and-coding.md#lines-in-a-foreign-currency)).
+[Add the rates](exchange-rates.md) you need. The books also need
+[two accounts for other currencies](#money-in-another-currency).
 
 **Show what will be booked** names the currency of each row and gives the
 exchange rate used. The rows for the bank account are in its currency; the rows
