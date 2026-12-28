@@ -15,7 +15,7 @@ export type Step =
   | { kind: 'pay'; of: number; payments: Payment[]; old?: true }
   | { kind: 'repeat'; of: number }
   | { kind: 'late'; of: number; which: number }
-  | { kind: 'bill'; contact: number; day: number; amounts: string[]; refused?: true }
+  | { kind: 'bill'; contact: number; day: number; amounts: string[]; currency?: Foreign; refused?: true }
   | { kind: 'settle'; of: number; day: number; amount: Amount }
   | { kind: 'close'; day: number }
   | { kind: 'payout'; currency: Foreign; amount: Amount; received: string; fee: number }
@@ -52,7 +52,7 @@ export function madeUp(seed: number, count: number): Step[] {
     if (chosen < 28) return { kind: 'release', of, ...refused() };
     if (chosen < 40) {
       const amounts = Array.from({ length: 1 + next(3) }, net);
-      return { kind: 'bill', contact: next(contacts.length), day: next(1000), amounts, ...refused(5) };
+      return { kind: 'bill', contact: next(contacts.length), day: next(1000), amounts, ...currency(), ...refused(5) };
     }
     if (chosen < 54) return { kind: 'settle', of, day: next(1000), amount: amount() };
     if (chosen < 72) return { kind: 'pay', of, payments: payments(), ...(next(3) ? {} : { old: true as const }) };
