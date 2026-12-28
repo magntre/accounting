@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Database } from '../database/database.ts';
 import { dated, menuFigures } from './figures.ts';
-import { explain, listRefused, whatOf, type Subject } from './refused.ts';
+import { briefRefused, explain, listRefused, whatOf, type Subject } from './refused.ts';
 
 test('a figure nobody may open is left out, not zero, and nothing is read for it', async () => {
   const untouched = { withTenant: () => Promise.reject(new Error('must not read')) } as unknown as Database;
@@ -83,4 +83,23 @@ test('an amount in a currency the books do not know has no decimals, not a missi
   const client = { query: async () => ({ rows: answers.shift() }) } as unknown as Parameters<typeof listRefused>[0];
   const { bookings } = await listRefused(client, 'tenant');
   assert.deepEqual(bookings[0]?.amounts, [{ total: { amount: '5', currency: 'XXX' }, decimals: null }]);
+});
+
+test('a refused booking is told briefly without the names of what it is about', async () => {
+  const posting = { id: 'p', key: 'k', kind: 'invoice', date: '2026-02-20', state: 'refused', refusal: null, total: 1 };
+  const subject = { id: 'p', kind: 'invoice', reversal: false, line: null, journal: null, run: null, paidOn: null, from: null, to: null, number: 'INV-7', party: 'Harbour Cafe', document: 'd', typed: true };
+  const answers = [[posting], [{ posting: 'p', currency: 'NZD', amount: '500' }], [subject]];
+  const client = { query: async () => ({ rows: answers.shift() }) } as unknown as Parameters<typeof briefRefused>[0];
+  assert.deepEqual(await briefRefused(client, 'tenant'), {
+    total: 1,
+    bookings: [{ kind: 'Invoice', date: '2026-02-20', amounts: [{ total: { amount: '500', currency: 'NZD' }, decimals: 2 }], state: 'refused', reason: 'The ledger did not take it.', action: 'Book it again. Nothing is owed on it until the books take it.' }],
+  });
+});
+
+test('a refused booking nothing is known about is told by its kind', async () => {
+  const posting = { id: 'p', key: 'k', kind: 'bill', date: '2026-02-20', state: 'conflicted', refusal: null, total: 130 };
+  const answers = [[posting], [{ posting: 'p', currency: 'JPY', amount: '500' }], []];
+  const client = { query: async () => ({ rows: answers.shift() }) } as unknown as Parameters<typeof briefRefused>[0];
+  const { total, bookings } = await briefRefused(client, 'tenant');
+  assert.deepEqual([total, bookings[0]!.kind, bookings[0]!.amounts], [130, 'Bill', [{ total: { amount: '500', currency: 'JPY' }, decimals: null }]]);
 });

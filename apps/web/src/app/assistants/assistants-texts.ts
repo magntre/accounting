@@ -7,7 +7,7 @@ export const offered: readonly { scope: AssistantScope; label: string; reads: st
   {
     scope: 'books.reports',
     label: 'Reports and the chart of accounts',
-    reads: 'Profit and loss, balance sheet, trial balance, the accounts, and the dates and amounts on each account, without their text.',
+    reads: 'Profit and loss, balance sheet, trial balance, the accounts, the dates and amounts on each account without their text, bookings the books did not take, and the year marked final.',
     ticked: true,
   },
   {

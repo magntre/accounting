@@ -1,6 +1,6 @@
 import type { PoolClient } from 'pg';
 import { codeToTell, refusalReason, unnamedRefusal } from '../../../../libs/api/src/refusals.ts';
-import type { Holding, RefusedBookings, RefusedStep } from '../../../../libs/api/src/routes.ts';
+import type { Holding, RefusedBookings, RefusedBrief, RefusedStep } from '../../../../libs/api/src/routes.ts';
 import { decimalsOf } from '../money.ts';
 import { payRunPrefix } from '../pay-runs/chain.ts';
 import { returnKey } from '../tax/filing.ts';
@@ -211,7 +211,30 @@ export async function holdingUpTo(client: PoolClient, tenant: string, to: string
   });
 }
 
+const kindOf = ({ kind, reversal, gstMove }: Subject) =>
+  whatOf({ kind, reversal, gstMove, line: null, journal: null, run: null, from: null, to: null, number: null, party: null });
+
 export async function listRefused(client: PoolClient, tenant: string): Promise<RefusedBookings> {
+  const { total, found } = await refusedOnes(client, tenant);
+  return { total, bookings: found.map(({ booking }) => booking) };
+}
+
+export async function briefRefused(client: PoolClient, tenant: string): Promise<RefusedBrief> {
+  const { total, found } = await refusedOnes(client, tenant);
+  return {
+    total,
+    bookings: found.map(({ kind, booking: { date, amounts, state, reason, action } }) => ({
+      kind,
+      date,
+      amounts,
+      state,
+      reason,
+      action,
+    })),
+  };
+}
+
+async function refusedOnes(client: PoolClient, tenant: string) {
   const { rows } = await client.query<Stopped & { total: number }>(
     `SELECT count(*) OVER ()::int AS total, p.id, p.external_id AS key, p.kind, p.posting_date::text AS date, p.state, p.refusal
      FROM ${stopped} ORDER BY p.posting_date, p.created_at, p.id LIMIT 100`,
@@ -229,7 +252,7 @@ export async function listRefused(client: PoolClient, tenant: string): Promise<R
   for (const { id, kind } of rows) {
     if (kind === 'payment' && (await stillOwed(client, tenant, id))) owed.add(id);
   }
-  const bookings = rows.map((posting) => {
+  const found = rows.map((posting) => {
     const { id, key, date, state } = posting;
     const amounts = totals.rows
       .filter((total) => total.posting === id)
@@ -249,7 +272,9 @@ export async function listRefused(client: PoolClient, tenant: string): Promise<R
     const next = step
       ? { step, action: offered(step, canDeal), ...(canDeal && { canDeal }) }
       : state === 'refused' && separate && { action: `${why.action} Then mark this line as dealt with.`, canDeal: true };
-    return { posting: id, key, date, what, amounts, state, ...why, ...next, ...(bill && { bill }), ...(invoice && { invoice }), ...(subject?.run && { payRun: subject.run }) };
+    const kind = subject ? kindOf(subject) : (names[posting.kind] ?? posting.kind);
+    const booking = { posting: id, key, date, what, amounts, state, ...why, ...next, ...(bill && { bill }), ...(invoice && { invoice }), ...(subject?.run && { payRun: subject.run }) };
+    return { kind, booking };
   });
-  return { total: rows[0]?.total ?? 0, bookings };
+  return { total: rows[0]?.total ?? 0, found };
 }

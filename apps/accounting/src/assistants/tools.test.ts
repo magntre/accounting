@@ -52,6 +52,15 @@ test('only what the grant and the role allow is listed, and only that runs', asy
   assert.equal(await served(everything).call('import_accounts', {}), undefined);
 });
 
+test('a held bank line says why it is held and what to do', async () => {
+  answer = { lines: [{ id: 'a', held: true }, { id: 'b', held: false }] };
+  const { lines } = (await served(everything).call('list_bank_lines', { id: 'a' }))!.content as { lines: { heldBecause?: string }[] };
+  assert.deepEqual(lines.map(({ heldBecause }) => heldBecause), [
+    'It may be the same as a line already stored. A person says on the Bank page whether it is a duplicate, before it can be coded.',
+    undefined,
+  ]);
+});
+
 test('the route is given the grant’s tenant and only arguments it declares', async () => {
   answer = {};
   await served(everything).call('list_accounts', { id: 'a', open: 'true' });
@@ -188,6 +197,8 @@ test('every text of another’s is named to the assistant', () => {
       'last.contact.name',
     ],
     prepare_coding: ['paid[].number', 'contact.name', 'note', 'warnings[]'],
+    year_marked_final: [],
+    list_refused_bookings: [],
   });
   const statement = ['sections[].lines[].name', 'sections[].lines[].box', 'sections[].lines[].accounts[].name', 'unconverted[].name'];
   assert.deepEqual(Object.fromEntries((Object.keys(marks) as ToolName[]).map((tool) => [tool, writtenByOthers(tool, 'named')])), {
@@ -200,6 +211,8 @@ test('every text of another’s is named to the assistant', () => {
     balance_sheet: ['bookedLater[].name', ...statement, 'converted[].name'],
     coding_choices: ['accounts[].name', 'transfers.accounts[].name', 'transfers.coded[].coded.name'],
     prepare_coding: ['rate.source', 'entry[].name', 'transfer.name'],
+    year_marked_final: [],
+    list_refused_bookings: [],
   });
 });
 

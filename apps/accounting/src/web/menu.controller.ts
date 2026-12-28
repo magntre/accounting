@@ -1,18 +1,19 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query, Req } from '@nestjs/common';
-import { routes, type MenuFigures, type RefusedBookings } from '../../../../libs/api/src/routes.ts';
+import { routes, type MenuFigures, type RefusedBookings, type RefusedBrief } from '../../../../libs/api/src/routes.ts';
 import type { Send } from '../books/submit-opening.ts';
 import { Database, isTenant as isUuid } from '../database/database.ts';
 import type { Credited } from '../documents/credits.ts';
 import { bookBillAgain, bookCreditAgain, bookInvoiceAgain, bookJournalAgain, bookPayRunAgain, bookPaymentAgain, bookRoundingAgain, markDealt } from '../menu/again.ts';
 import type { Reads } from '../reports/trial-balance.ts';
 import { menuFigures } from '../menu/figures.ts';
-import { listRefused } from '../menu/refused.ts';
+import { briefRefused, listRefused } from '../menu/refused.ts';
 import { sendPending } from './books.controller.ts';
 import { ApiError, rejected } from './errors.ts';
 import { requestedLate } from './late.ts';
 import type { RateSettings } from '../fx/settings.ts';
 import { ratesConfigured } from './rates.controller.ts';
 import { Needs } from './needs.ts';
+import { input, Offered } from './offered.ts';
 import { bookPayRuns, allowed, approveDrafts, approveSalesDrafts, bookJournals, fileTaxReturns, markRefusedDealt, readMenu, readPostings, releaseHeldInvoice, writeBillCredits, writeCredits } from './permissions.ts';
 import { ledgerReads } from './reports.controller.ts';
 import type { SignedInRequest } from './session.controller.ts';
@@ -65,6 +66,18 @@ export class MenuController {
   async refused(@Req() request: SignedInRequest): Promise<RefusedBookings> {
     const { tenant } = request.session!;
     return this.#database.withTenant(tenant, (client) => listRefused(client, tenant));
+  }
+
+  @Get(routes.refusedBrief)
+  @Needs(readPostings)
+  @Offered({
+    tool: 'list_refused_bookings',
+    description: 'Bookings the ledger did not take, or holds differently: what kind, date, amounts, why and what a person does. They are not in the reports. The oldest 100 are listed, total says how many there are. State is refused or conflicted. Amounts are in minor units; decimals says how many a currency has, null if unknown.',
+    input: input(),
+  })
+  async refusedBrief(@Req() request: SignedInRequest): Promise<RefusedBrief> {
+    const { tenant } = request.session!;
+    return this.#database.withTenant(tenant, (client) => briefRefused(client, tenant));
   }
 
   @Post(routes.refusedJournal)

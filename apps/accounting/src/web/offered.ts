@@ -7,8 +7,10 @@ import {
   readBalanceSheet,
   readBank,
   readCoding,
+  readPostings,
   readProfitAndLoss,
   readTrialBalance,
+  readYearEnd,
   type Permission,
 } from './permissions.ts';
 import type { Results, ToolName } from '../assistants/marks.ts';
@@ -40,6 +42,8 @@ export const offerable: readonly Permission[] = [
   readBank,
   readCoding,
   prepareCodings,
+  readPostings,
+  readYearEnd,
 ];
 
 type Route<Name extends ToolName> = (...given: never[]) => Promise<Results[Name]>;

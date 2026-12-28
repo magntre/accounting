@@ -414,6 +414,7 @@ test('every route is listed with its permission', () => {
     ['GET /api/reports/profit-and-loss/export', 'reports.profit_and_loss.export'],
     ['GET /api/reports/balance-sheet', 'reports.balance_sheet.read'],
     ['GET /api/reports/balance-sheet/export', 'reports.balance_sheet.export'],
+    ['GET /api/reports/final-years', 'reports.year_end.read'],
     ['GET /api/reports/year-end', 'reports.year_end.read'],
     ['GET /api/reports/year-end/export', 'reports.year_end.export'],
     ['GET /api/fx/position', 'reports.fx_position.read'],
@@ -452,6 +453,7 @@ test('every route is listed with its permission', () => {
     ['POST /api/payroll/accounts', 'payroll.accounts.update'],
     ['GET /api/menu/figures', 'menu.read'],
     ['GET /api/postings/refused', 'postings.read'],
+    ['GET /api/postings/refused/brief', 'postings.read'],
     ['POST /api/postings/refused/:posting/journal', 'journals.book'],
     ['POST /api/postings/refused/:posting/invoice', 'sales.drafts.approve'],
     ['POST /api/postings/refused/:posting/invoice-credit', 'sales.credits.write'],
@@ -1599,9 +1601,11 @@ test('the routes offered as tools book nothing', async () => {
     ['list_accounts', 'GET /api/accounts'],
     ['list_bank_accounts', 'GET /api/bank/accounts'],
     ['list_bank_lines', 'GET /api/bank/accounts/:id/lines'],
+    ['list_refused_bookings', 'GET /api/postings/refused/brief'],
     ['prepare_coding', 'POST /api/bank/lines/:line/coding/proposal'],
     ['profit_and_loss', 'GET /api/reports/profit-and-loss'],
     ['trial_balance', 'GET /api/reports/trial-balance'],
+    ['year_marked_final', 'GET /api/reports/final-years'],
   ]);
 });
 
@@ -1887,19 +1891,24 @@ test('an assistant calls the offered tools with its token, and nothing else take
   assert.equal((await send('GET', '/api/accounts', bearer)).status, 401);
 
   const listed = (await asked('tools/list')).result.tools as { name: string; inputSchema: { required: string[] } }[];
-  assert.deepEqual(listed.map(({ name }) => name).sort(), ['account_lines', 'balance_sheet', 'list_accounts', 'list_bank_accounts', 'list_bank_lines', 'profit_and_loss', 'trial_balance']);
+  assert.deepEqual(listed.map(({ name }) => name).sort(), ['account_lines', 'balance_sheet', 'list_accounts', 'list_bank_accounts', 'list_bank_lines', 'list_refused_bookings', 'profit_and_loss', 'trial_balance', 'year_marked_final']);
   const given: Record<string, string> = { id: bankAccount.id, code: '100', date: '2026-04-02', from: '2026-04-01', to: '2026-04-02' };
   for (const { name, inputSchema } of listed) {
     const args = Object.fromEntries(inputSchema.required.map((property) => [property, given[property]!]));
     const { result } = await asked('tools/call', { name, arguments: args });
-    const wanted = name.startsWith('list_') ? undefined : 'reports_not_set_up';
+    const wanted = name.startsWith('list_') || name === 'year_marked_final' ? undefined : 'reports_not_set_up';
     assert.equal(result.structuredContent ? undefined : JSON.parse(result.content[0].text).code, wanted, name);
   }
+  const final = await asked('tools/call', { name: 'year_marked_final', arguments: {} });
+  assert.deepEqual(final.result.structuredContent, { markedFinalThrough: '2025-03-31' });
   const logged = lines.map((line) => JSON.parse(line)).find((line) => line.tool === 'list_bank_lines');
   assert.deepEqual([logged.route, logged.tenant, logged.user, logged.connection.length], ['/api/mcp', tenant, user, 64]);
   assert.ok(!lines.join().includes(presented));
   const narrow = { ...posted, authorization: `Bearer ${reportsOnly}` };
-  assert.equal((await asked('tools/list', undefined, narrow)).result.tools.length, 5);
+  assert.deepEqual(
+    ((await asked('tools/list', undefined, narrow)).result.tools as { name: string }[]).map(({ name }) => name).sort(),
+    ['account_lines', 'balance_sheet', 'list_accounts', 'list_refused_bookings', 'profit_and_loss', 'trial_balance', 'year_marked_final'],
+  );
   const bank = await asked('tools/call', { name: 'list_bank_accounts', arguments: {} }, narrow);
   assert.equal(JSON.parse(bank.result.content[0].text).code, 'forbidden');
 

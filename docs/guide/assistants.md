@@ -33,7 +33,7 @@ assistant.
 
 | Tick | What the assistant can do | To begin with |
 |---|---|---|
-| Reports and the chart of accounts | Read profit and loss, balance sheet, trial balance, the accounts, and the dates and amounts on each account, without their text. | Ticked |
+| Reports and the chart of accounts | Read profit and loss, balance sheet, trial balance, the accounts, the dates and amounts on each account without their text, bookings the books did not take, and the year marked final. | Ticked |
 | Bank lines and the text on invoices and bills | Read bank accounts and their lines, and the descriptions, names and notes behind each amount. | Not ticked |
 | Prepare bookings for you to confirm | Propose how a bank line that is still to be coded is coded, with the open invoices and bills and the GST codes. Needs the second tick. | Not ticked |
 
