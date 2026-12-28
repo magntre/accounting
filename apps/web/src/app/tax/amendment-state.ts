@@ -14,6 +14,8 @@ export class AmendmentStore {
   readonly #problem = signal('');
   readonly #moved = signal<Moved | undefined>(undefined);
   readonly moved = this.#moved.asReadonly();
+  readonly #rounded = signal(false);
+  readonly rounded = this.#rounded.asReadonly();
   readonly untaken = this.#untaken.asReadonly();
   readonly sending = this.#sending.asReadonly();
   readonly problem = this.#problem.asReadonly();
@@ -53,10 +55,13 @@ export class AmendmentStore {
 
   async plan(id: string): Promise<void> {
     try {
-      this.#moved.set((await outcomePlan(this.#api, id)).moved);
+      const { moved, rounded } = await outcomePlan(this.#api, id);
+      this.#moved.set(moved);
+      this.#rounded.set(!!rounded);
     } catch (error) {
       if (!(error instanceof ApiError)) throw error;
       this.#moved.set(undefined);
+      this.#rounded.set(false);
     }
   }
 

@@ -82,7 +82,7 @@ export function returnView(report: TaxReturnPreview, decimals: number, today: st
       },
       ...[
         { items: leftOut('amend'), one: 'amend the return it belongs to', many: 'amend the returns they belong to' },
-        { items: leftOut('reason_needed'), one: 'this screen cannot yet give the reason needed to count it', many: 'this screen cannot yet give the reason needed to count them' },
+        { items: leftOut('reason_needed'), one: 'this screen cannot yet give the reason needed to count it, so it is in no return: ask Inland Revenue, or your accountant if you have one, how to include it', many: 'this screen cannot yet give the reason needed to count them, so they are in no return: ask Inland Revenue, or your accountant if you have one, how to include them' },
         { items: leftOut('include'), one: 'left out by choice', many: 'left out by choice' },
       ].map(({ items, one, many }) => ({
         title: `${counted(items.length, 'late entry', 'late entries')} in no box: ${items.length === 1 ? one : many}`,

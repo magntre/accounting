@@ -11,7 +11,7 @@ export const returnBoxes = {
   blank: ['6', '9', '13'],
 };
 
-const belowZero = 'Shown as it stands, to be confirmed by Inland Revenue: it may belong in box 13.';
+const belowZero = 'Before you file, ask Inland Revenue, or your accountant if you have one, how to show the difference.';
 
 const signs = { sale: 1n, purchase: -1n, none: 0n };
 
@@ -71,7 +71,7 @@ export function returnFigures(dues: readonly Due[], before?: ReturnFigures): Ret
   const ofDues = dues.reduce((sum, due) => sum + raises(due), 0n);
   const warnings = [
     ...(sales < 0n ? [{ code: 'negative-sales', message: `Refunds are more than sales in box 5. ${belowZero}` }] : []),
-    ...(purchases < 0n ? [{ code: 'negative-purchases', message: 'Refunds are more than purchases in box 11.' }] : []),
+    ...(purchases < 0n ? [{ code: 'negative-purchases', message: `Refunds are more than purchases in box 11. ${belowZero}` }] : []),
   ];
   return { currency: 'NZD', boxes, toPay, rounding: toPay - (base['15'] ?? 0n) - ofDues, warnings };
 }

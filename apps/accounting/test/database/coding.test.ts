@@ -165,7 +165,7 @@ test('a line has one live match, ended only by a refused posting or a booked rev
   assert.deepEqual(await unbooked(), [`${refusedOne.key} refused`]);
   assert.deepEqual(await refusedList(), [{ key: refusedOne.key, date: '2025-05-01', what: 'Bank line: x', state: 'refused',
     amounts: [{ total: { amount: '11500', currency: 'NZD' }, decimals: 2 }],
-    reason: 'The ledger refused it (PERIOD_LOCKED).', action: 'Code the bank line again.' }]);
+    reason: 'The ledger did not take it: the period is closed.', action: 'Code the bank line again.' }]);
   assert.deepEqual(await refusedList(theirs), []);
   await markLine(server, mine, line, 'not ours', { operator: 'test' });
   assert.deepEqual(await refusedList(), []);

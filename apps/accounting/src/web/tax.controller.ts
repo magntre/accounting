@@ -132,7 +132,7 @@ export class TaxController {
     const found = await acceptedRounding(this.#database, tenant, id);
     if (!found) throw new ApiError('not_found');
     if ('refused' in found) throw rejected(found);
-    return this.#moved(request, found.end, found.rounding);
+    return { ...(await this.#moved(request, found.end, found.rounding)), ...(found.rounding !== 0n && { rounded: true as const }) };
   }
 
   @Post(routes.billSupplyInfo)

@@ -843,7 +843,7 @@ export type TaxAmendmentAsked = { dueIds: string[]; requestedOn: string; referen
 
 export type TaxReturnDecision = { outcome: 'accepted' | 'declined'; decidedOn: string; bookOn?: string };
 
-export type TaxOutcomePlan = { moved?: Moved };
+export type TaxOutcomePlan = { moved?: Moved; rounded?: true };
 
 export type TaxReturns = { returns: TaxReturnRecord[]; next: TaxPeriod | null };
 
