@@ -16,6 +16,7 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
 import { AddTransfersComponent } from '../books/add-transfers.component.ts';
 import { pointsToExchange, pointsToTransfers } from '../missing-role-texts.ts';
 import { AddExchangeComponent } from '../books/add-exchange.component.ts';
+import { FinalYearComponent } from '../final-year.ts';
 
 type Transfers = NonNullable<CodingChoices['transfers']>;
 
@@ -25,7 +26,7 @@ const firstFields = { pays: '.pays input', tax: '.tax', match: '.match', go: 'bu
 
 @Component({
   selector: 'app-entry',
-  imports: [RouterLink, BookingComponent, NoticeComponent, RateLinkComponent, ChartLinkComponent, AddExchangeComponent, AddTransfersComponent],
+  imports: [FinalYearComponent, RouterLink, BookingComponent, NoticeComponent, RateLinkComponent, ChartLinkComponent, AddExchangeComponent, AddTransfersComponent],
   template: `
     @let now = store.state();
     @switch (now.kind) {
@@ -223,6 +224,7 @@ const firstFields = { pays: '.pays input', tax: '.tax', match: '.match', go: 'bu
               <app-add-exchange />
             }
           }
+          <app-final-year [date]="now.plan?.moved?.bookedOn ?? line().date" />
           @if (now.unrated; as missing) {
             <app-rate-link [currencies]="missing" [date]="line().date" />
           }

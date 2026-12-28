@@ -60,6 +60,15 @@ export function changesSince(then: Pick<YearEnd, 'boxes' | 'currency'>, now: Pic
   });
 }
 
+export async function finalThrough(client: PoolClient, tenant: string): Promise<string | null> {
+  const { rows } = await client.query<{ day: string | null }>(
+    `SELECT max(v.year_to)::text AS day FROM year_end_versions v
+     WHERE v.tenant_id = $1 AND NOT EXISTS (SELECT 1 FROM year_end_take_backs t WHERE t.tenant_id = v.tenant_id AND t.version_id = v.id)`,
+    [tenant],
+  );
+  return rows[0]!.day;
+}
+
 export async function keptYearEnd(database: Database, tenant: string, pack: YearEnd): Promise<YearEndKept> {
   return database.withTenant(tenant, async (client) => {
     const { rows } = await client.query<Row>(`SELECT ${versionColumns} ${versionRows} WHERE v.tenant_id = $1 AND v.year_to = $2 ORDER BY v.kept_at DESC, v.id`, [tenant, pack.to]);

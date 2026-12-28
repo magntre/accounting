@@ -6,10 +6,11 @@ import { currenciesFor, typedTotal } from '../documents/bill-draft.ts';
 import { API, SESSION } from '../services.ts';
 import { UnpaidTypedStore } from './unpaid-typed-state.ts';
 import { decimalsOf, lineNumbers, typedAgain, typedChoices } from './unpaid-typed.ts';
+import { FinalYearComponent } from '../final-year.ts';
 
 @Component({
   selector: 'app-unpaid-typed',
-  imports: [BillLinesComponent, NoticeComponent],
+  imports: [FinalYearComponent, BillLinesComponent, NoticeComponent],
   host: { '(window:beforeunload)': 'unload($event)' },
   template: `
     @let item = store.item();
@@ -45,6 +46,7 @@ import { decimalsOf, lineNumbers, typedAgain, typedChoices } from './unpaid-type
             <label>Its date <input #date name="date" type="date" [value]="item.date" (change)="dated(date.value)" /></label>
             <label>Due date, if any <input #due name="dueDate" type="date" [value]="item.dueDate" (change)="change({ dueDate: due.value })" /></label>
           </div>
+          <app-final-year [date]="item.date" />
           <app-bill-lines [lines]="item.lines" [choices]="codes" [saved]="saved()" (changed)="line($event.key, $event.change)" (added)="add()" (removed)="remove($event)" />
           <p class="total">Total {{ item.currency }} <strong>{{ total() }}</strong></p>
         </fieldset>

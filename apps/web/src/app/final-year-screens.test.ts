@@ -1,0 +1,34 @@
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { test } from 'node:test';
+
+const pages = readdirSync(import.meta.dirname, { recursive: true, encoding: 'utf8' })
+  .filter((name) => name.endsWith('.component.ts'))
+  .map((name) => [name, readFileSync(`${import.meta.dirname}/${name}`, 'utf8')] as const);
+
+const booksNothingOnItsDates = [
+  'bank/accounts', 'books/close', 'documents/repeat-form', 'documents/tax-invoice', 'rates/rates',
+  'reports/account-lines', 'reports/balance-sheet', 'reports/compare', 'reports/fx-position', 'reports/owed', 'reports/profit', 'reports/trial-balance', 'reports/year-end',
+  'tax/account', 'tax/amendment', 'tax/filing-form', 'tax/registration', 'tax/return',
+].map((name) => `${name}.component.ts`);
+
+test('every screen with a date either warns of a final year or is named here as booking nothing on it', () => {
+  const silent = pages.filter(([, source]) => source.includes('type="date"') && !source.includes('<app-final-year '));
+  assert.deepEqual(silent.map(([name]) => name).sort(), booksNothingOnItsDates.sort());
+});
+
+test('each warning is given the day the booking lands on', () => {
+  const given = Object.fromEntries(pages.flatMap(([name, source]) => [...source.matchAll(/<app-final-year \[date\]="([^"]*)"/g)].map((found) => [name, found[1]])));
+  assert.deepEqual(given, {
+    'bank/entry.component.ts': 'now.plan?.moved?.bookedOn ?? line().date',
+    'books/opening.component.ts': 'asAt()',
+    'books/unpaid-typed.component.ts': 'item.date',
+    'documents/bill-form.component.ts': 'text.date',
+    'documents/credit-note.component.ts': 'bookedOn()',
+    'documents/invoice-form.component.ts': 'text.date',
+    'documents/paid-other.component.ts': 'movedTo() ?? store.date()',
+    'documents/refund.component.ts': 'movedTo() ?? store.date()',
+    'documents/set-off.component.ts': 'movedTo() ?? store.date()',
+    'journals/write.component.ts': "step.kind === 'checked' && step.plan.moved ? step.plan.moved.bookedOn : draft.date",
+  });
+});

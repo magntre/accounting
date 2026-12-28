@@ -11,10 +11,11 @@ import { BillLinesComponent } from './bill-lines.component.ts';
 import { DraftForm } from './draft-form.ts';
 import type { Turn } from './receipts-state.ts';
 import { mayApprove, mayDiscard } from './draft-view.ts';
+import { FinalYearComponent } from '../final-year.ts';
 
 @Component({
   selector: 'app-bill-form',
-  imports: [BillFilesComponent, BillLinesComponent, NoticeComponent, PageComponent, RouterLink],
+  imports: [FinalYearComponent, BillFilesComponent, BillLinesComponent, NoticeComponent, PageComponent, RouterLink],
   host: { '(window:beforeunload)': 'form.unload($event)' },
   template: `
     @let now = store.opened();
@@ -72,6 +73,7 @@ import { mayApprove, mayDiscard } from './draft-view.ts';
               <label>Reference <input #reference name="reference" maxlength="100" autocomplete="off" [value]="text.reference" (input)="store.change({ reference: reference.value })" /></label>
               <label class="wide">Note <input #note name="note" maxlength="500" autocomplete="off" [value]="text.note" (input)="store.change({ note: note.value })" /></label>
             </div>
+            <app-final-year [date]="text.date" />
             <p class="muted">Write amounts in {{ text.currency }} as they are on the bill{{ codes.registered ? ', with any GST' : '' }}.</p>
             @if (foreign()) {
               <p class="muted">The books keep it in {{ home() }} at the exchange rate of the bill date.{{ codes.registered ? ' Choose Purchase with GST only if the bill charges New Zealand GST.' : '' }}</p>

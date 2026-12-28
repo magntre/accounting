@@ -12,10 +12,11 @@ import { journalSession } from './session.ts';
 import { UnlockComponent } from './unlock.component.ts';
 import { taxWords, WriteStore } from './write-state.ts';
 import { ChartLinkComponent } from '../chart-link.component.ts';
+import { FinalYearComponent } from '../final-year.ts';
 
 @Component({
   selector: 'app-write-journal',
-  imports: [NoticeComponent, PageComponent, RouterLink, UnlockComponent, ChartLinkComponent],
+  imports: [FinalYearComponent, NoticeComponent, PageComponent, RouterLink, UnlockComponent, ChartLinkComponent],
   template: `
     @let now = store.loaded();
     @let draft = store.draft();
@@ -36,6 +37,7 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
             <label>Date <input #date name="date" type="date" [value]="draft.date" (change)="store.date(date.value)" /></label>
             <label class="reason">Reason <input #reason name="reason" maxlength="200" autocomplete="off" [value]="draft.reason" (input)="store.reason(reason.value)" /></label>
           </fieldset>
+          <app-final-year [date]="step.kind === 'checked' && step.plan.moved ? step.plan.moved.bookedOn : draft.date" />
           @if (now.choices.registered) {
             <p class="muted">An amount includes its GST.</p>
           }

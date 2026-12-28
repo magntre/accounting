@@ -14,11 +14,12 @@ import { askServer, codeToTell } from '../../../../../libs/api/src/refusals.ts';
 import { booksNeedSentence } from '../missing-role-texts.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { ChartLinkComponent } from '../chart-link.component.ts';
+import { FinalYearComponent } from '../final-year.ts';
 
 @Component({
   selector: 'app-opening',
   host: { '(window:beforeunload)': 'unload($event)' },
-  imports: [NoticeComponent, OpeningLinesComponent, OpeningTypedComponent, PageComponent, ChartLinkComponent],
+  imports: [FinalYearComponent, NoticeComponent, OpeningLinesComponent, OpeningTypedComponent, PageComponent, ChartLinkComponent],
   template: `
     @let now = store.entry();
     @let step = store.booking();
@@ -61,8 +62,9 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
           <form (submit)="check($event, date, chosen)">
             <label>
               Balances as at the end of
-              <input #date type="date" [disabled]="busy" (input)="missing.set(''); store.forget()" />
+              <input #date type="date" [value]="asAt()" [disabled]="busy" (input)="asAt.set(date.value); missing.set(''); store.forget()" />
             </label>
+            <app-final-year [date]="asAt()" />
             <label>
               Balances file (CSV)
               <input #chosen type="file" accept=".csv,text/csv" [disabled]="busy" (change)="missing.set(''); store.forget()" />
@@ -229,6 +231,7 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
 export class OpeningComponent {
   protected readonly store = new OpeningStore(inject(API));
   protected readonly missing = signal('');
+  protected readonly asAt = signal('');
   protected readonly stateWords = stateWords;
   protected readonly why = refusalWords;
   protected readonly tell = (refusal: string) => codeToTell(refusal) || askServer;
