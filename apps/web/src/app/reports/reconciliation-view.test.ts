@@ -25,7 +25,8 @@ const report: BankReconciliation = {
 test('the page says the three balances, each item and what is not explained with its likely causes', () => {
   const view = reconciliationView(report);
   assert.deepEqual(view.balances.map(({ value }) => value), ['1,253.00', '899.00', '354.00']);
-  assert.deepEqual(view.groups[0]!.items[0], { key: 'l e', date: '29 Apr 2026', other: 'bank line 2 May 2026', description: 'Transfer', amount: '300.00' });
+  const way = { path: '/bank/lines', query: { account: 'a', line: 'l', show: 'all' } };
+  assert.deepEqual(view.groups[0]!.items[0], { key: 'l e', date: '29 Apr 2026', other: 'bank line 2 May 2026', description: 'Transfer', way, amount: '300.00' });
   assert.equal(view.unexplained, '54.00');
   assert.equal(view.causes, 'Perhaps the opening balance is wrong, or days are missing from the bank lines. The newest bank line is of 29 Apr 2026.');
   assert.equal(view.ask, '');
@@ -67,4 +68,14 @@ test('what is waiting, refused or closed is said above the figures', () => {
   assert.match(view.warnings.join(), /1 booking refused/);
   assert.match(view.waiting, /1 more booking/);
   assert.match(view.closed, /closed through 30 Apr 2026/);
+});
+
+test('each item leads to where it can be dealt with', () => {
+  const item = { date: '2026-04-10', otherDate: null, description: '', amount: nzd('-500'), lineId: null, entryId: 'e' };
+  const ways = (why: 'no_line' | 'refused', lineId: string | null) =>
+    reconciliationView({ ...report, groups: [{ why, total: nzd('-500'), items: [{ ...item, lineId }] }] }).groups[0]!.items[0]!;
+  assert.deepEqual(ways('refused', 'c').way, { path: '/overview/refused', query: {} });
+  const query = { account: '1000', from: '2026-04-10', to: '2026-04-10', asOf: '2026-04-30', back: 'bank-reconciliation', bank: 'a', statement: '125300' };
+  assert.deepEqual(ways('no_line', null).way, { path: '/reports/account-lines', query });
+  assert.equal(ways('no_line', null).description, 'No description');
 });

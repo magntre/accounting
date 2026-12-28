@@ -198,6 +198,14 @@ rate, and the gain or loss between the two. Nothing is booked and no tax is
 worked out. A currency with no rate for the day or the few days before it stops
 the whole report. [Add the rate](exchange-rates.md), or choose another day.
 
+## Sales and spending by name
+
+Under Reports, Sales and spending adds up every income account by customer and every expense account by
+supplier, for the period and for the financial year up to the end of the period. The name comes from the
+contact on the bank line, invoice, bill or credit note behind each entry. "No name" is money booked
+without one, such as a journal written by hand. Money the books hold in another currency is not in the
+totals, and the page names the currency. An imported year has no entries, so it cannot be shown.
+
 ## Bank reconciliation
 
 Do this at the end of a month, with the bank's statement beside you.
@@ -221,6 +229,9 @@ it, such as days missing from the bank lines or a wrong opening balance. A
 transfer between two of your accounts in one currency is booked on each side on
 that side's own date, so one that crosses the end of a month is in neither
 account's list.
+
+Press an item's details to deal with it: it opens the bank line, Refused bookings,
+or the account's entries for that day.
 
 Nothing is stored or booked: the report is worked out each time you open it.
 

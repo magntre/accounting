@@ -27,6 +27,8 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
           <a routerLink="/reports/year-end" [queryParams]="{ to: asOf() ?? to() }"><span aria-hidden="true">‹</span> Year-end figures</a>
         } @else if (back() === 'owed-by-age') {
           <a routerLink="/reports/owed-by-age" [queryParams]="{ date: asOf() ?? to() }"><span aria-hidden="true">‹</span> Owed by age</a>
+        } @else if (back() === 'bank-reconciliation') {
+          <a routerLink="/reports/bank-reconciliation" [queryParams]="{ account: bank(), date: asOf() ?? to(), statement: statement() }"><span aria-hidden="true">‹</span> Bank reconciliation</a>
         } @else if (since()) {
           <a routerLink="/reports/profit" [queryParams]="{ from: since(), to: asOf() ?? to(), compare: compare() }"><span aria-hidden="true">‹</span> Profit and loss</a>
         } @else {
@@ -180,6 +182,8 @@ export class AccountLinesComponent implements OnChanges {
   readonly since = input<string>();
   readonly compare = input<string>();
   readonly back = input<string>();
+  readonly bank = input<string>();
+  readonly statement = input<string>();
   protected readonly store = new AccountLinesStore(inject(API));
   readonly #may = journalSession().may;
   protected readonly shown = computed(() => {
@@ -206,6 +210,6 @@ export class AccountLinesComponent implements OnChanges {
     event.preventDefault();
     if (!from || !to) return;
     if (from === this.asked.from && to === this.asked.to) void this.store.load(this.asked);
-    else void this.#router.navigate([], { queryParams: { account: this.asked.code, from, to, asOf: this.asOf() ?? this.to(), since: this.since(), compare: this.compare(), back: this.back() } });
+    else void this.#router.navigate([], { queryParams: { account: this.asked.code, from, to, asOf: this.asOf() ?? this.to(), since: this.since(), compare: this.compare(), back: this.back(), bank: this.bank(), statement: this.statement() } });
   }
 }

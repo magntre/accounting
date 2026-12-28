@@ -2,7 +2,7 @@ import { ApiError, type Api } from '../api.ts';
 import { ages } from './owed-view.ts';
 import { dayAsked } from './report-texts.ts';
 import { headings, likely } from './reconciliation-view.ts';
-import { routes, type BankReconciliation, type AccountBalance, type AccountLine, type AccountLinesPage, type BalanceSheet, type Converted, type Figure, type FxPosition, type FxPositionRow, type Money, type NewYearEndLine, type NewYearEndVersion, type Owed, type OwedDocument, type OwedSide, type ProfitAndLoss, type StatementLine, type StatementSection, type TrialBalance, type TrialBalanceAccount, type TrialBalanceTotal, type Unconverted, type YearEnd, type YearEndBox, type YearEndPage } from '../../../../../libs/api/src/routes.ts';
+import { routes, type BankReconciliation, type AccountBalance, type AccountLine, type AccountLinesPage, type BalanceSheet, type Converted, type Figure, type FxPosition, type FxPositionRow, type Money, type NewYearEndLine, type NewYearEndVersion, type Owed, type OwedDocument, type OwedSide, type PartyTotals, type PartyTotalsSide, type ProfitAndLoss, type StatementLine, type StatementSection, type TrialBalance, type TrialBalanceAccount, type TrialBalanceTotal, type Unconverted, type YearEnd, type YearEndBox, type YearEndPage } from '../../../../../libs/api/src/routes.ts';
 
 const isMoney = (value: Money | undefined, currency: string) => typeof value?.amount === 'string' && /^-?\d{1,30}$/.test(value.amount) && value.currency === currency;
 
@@ -174,6 +174,36 @@ export async function balanceSheet(api: Api, asked: SheetAsked): Promise<Balance
 }
 
 const isMonies = (currency: string, ...monies: Money[]) => monies.every((money) => isMoney(money, currency));
+
+export type PartyTotalsAsked = { readonly from: string; readonly to: string };
+
+const partyQuery = ({ from, to }: PartyTotalsAsked) => (from || to ? `?${new URLSearchParams({ from, to })}` : '');
+
+const isPartySide = (side: PartyTotalsSide | undefined, currency: string) =>
+  !!side &&
+  Array.isArray(side.rows) &&
+  side.rows.every((row) => isText(row?.name) && isMonies(currency, row.period, row.year)) &&
+  isMonies(currency, side.total?.period as Money, side.total?.year as Money);
+
+const isPartyTotals = (body: Partial<PartyTotals>, { from, to }: PartyTotalsAsked) =>
+  (from || to ? body.from === from && body.to === to : !!dayAsked(body.from) && !!dayAsked(body.to)) &&
+  !!dayAsked(body.yearFrom) &&
+  typeof body.currency === 'string' &&
+  isPlaces(body.decimals) &&
+  typeof body.final === 'boolean' &&
+  typeof body.unsettled?.count === 'number' &&
+  Array.isArray(body.unsettled.postings) &&
+  Array.isArray(body.unconverted) &&
+  isPartySide(body.sales, body.currency) &&
+  isPartySide(body.spending, body.currency);
+
+export const partyTotalsExport = (asked: PartyTotalsAsked) => `/${routes.partyTotalsExport}${partyQuery(asked)}`;
+
+export async function partyTotals(api: Api, asked: PartyTotalsAsked): Promise<PartyTotals> {
+  const body = (await api.get(`/${routes.partyTotals}${partyQuery(asked)}`)) as Partial<PartyTotals> | undefined;
+  if (!body || !isPartyTotals(body, asked)) throw new ApiError(502, 'bad_answer', '');
+  return body as PartyTotals;
+}
 
 const isOwedDocument = (document: OwedDocument) =>
   typeof document?.id === 'string' &&
