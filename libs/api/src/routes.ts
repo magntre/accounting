@@ -1,3 +1,4 @@
+import type { AmountColumns } from './bank-text.ts';
 import type { AccountRole } from './account-roles.ts';
 import { signInRoutes } from '../../web/src/routes.ts';
 
@@ -348,7 +349,7 @@ export type BankAccounts = { accounts: BankAccountView[] };
 export type BankMapping = {
   skip: number;
   date: { column: string; format: 'DD/MM/YYYY' | 'YYYY-MM-DD' };
-  amount: string;
+  amount: AmountColumns;
   description: string[];
 };
 

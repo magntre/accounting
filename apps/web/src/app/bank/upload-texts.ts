@@ -10,6 +10,9 @@ const words: Words = {
   bad_date: 'This is not a date as this account’s export writes it.',
   future_date: 'The date is after today.',
   bad_amount: 'This is not an amount in the currency of the account.',
+  both_amounts: 'Money in and money out are both filled. A line has one of them.',
+  neither_amount: 'Neither money in nor money out is filled.',
+  signed_money_in: 'Money in has a minus sign. Check which columns are chosen.',
   long_description: 'The description is over 500 characters.',
   bad_add: 'This line can no longer be added. Check the file again.',
 };

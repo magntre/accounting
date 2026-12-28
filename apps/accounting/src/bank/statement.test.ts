@@ -106,3 +106,22 @@ test('a later line of a statement has a higher position, whichever way the state
   assert.deepEqual(positions(lines(3, 3, 2)), [-2, -3, -4]);
   assert.deepEqual(positions(lines(3, 3)), [2, 3]);
 });
+
+const sides: Mapping = { ...mapping, amount: { in: 'In', out: 'Out' } };
+const twoColumns = (rows: string[]) => readStatement(Buffer.from(['Date,In,Out,Payee,Reference', ...rows].join('\n')), sides, options);
+
+test('money in and money out in two columns become signed amounts, and a year of two digits is 20yy', () => {
+  const result = twoColumns(['10/04/26,"1,150.00",,A,x', '11/04/2026,, 12.50 ,B,x', '12/04/26,,-3.00,C,x', '13/04/26,0.00,,D,x']);
+  assert.ok(!('refused' in result));
+  assert.deepEqual(result.lines.map(({ date, amount }) => [date, amount]), [['2026-04-10', 115000n], ['2026-04-11', -1250n], ['2026-04-12', -300n]]);
+  assert.equal(result.zero, 1);
+});
+
+test('a row with both sides filled, neither, or a sign on money in is refused by its number', () => {
+  const result = twoColumns(['10/04/2026,1.00,2.00,A,x', '10/04/2026,,,A,x', '10/04/2026,-1.00,,A,x', '10/04/2026,,x,A,x', '10/04/126,1.00,,A,x', '10/04/2026,1.00,0.00,A,x', '10/04/2026,secret,,A,x']);
+  assert.ok('refused' in result);
+  assert.deepEqual(
+    result.refused.map(({ row, column, code }) => `${row} ${column} ${code}`),
+    ['2 Out both_amounts', '3 In neither_amount', '4 In signed_money_in', '5 Out bad_amount', '6 Date bad_date', '7 Out both_amounts', '8 In bad_amount'],
+  );
+});

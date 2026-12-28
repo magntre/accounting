@@ -1,3 +1,4 @@
+import { amountColumns, amountShape, fullYear, sided, type Sided } from '../../../../libs/api/src/bank-text.ts';
 import { readCsv } from '../csv.ts';
 import { isDate } from '../dates.ts';
 import { atMost, parseAmount } from '../money.ts';
@@ -17,7 +18,7 @@ export type Statement = { lines: Line[]; zero: number; early: number };
 export type StatementOptions = { currency: string; firstDate: string; today: string; maxBytes: number };
 
 export function signedAmount(text: string, currency: string): bigint | undefined {
-  const match = /^([+-]?)(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?$/.exec(text.trim());
+  const match = amountShape.exec(text.trim());
   if (!match) return undefined;
   const [, sign, whole, fraction = ''] = match;
   const amount = parseAmount(`${whole.replaceAll(',', '')}${fraction}`, currency);
@@ -31,24 +32,37 @@ export function lineDate(text: string, format: Mapping['date']['format']): strin
   return date && isDate(date) ? date : undefined;
 }
 
+function movement(given: Exclude<Sided, string>, currency: string): bigint | undefined {
+  const amount = signedAmount(given.text, currency);
+  if (amount === undefined || !given.side) return amount;
+  if (given.side === 'in') return given.text.startsWith('-') ? undefined : amount;
+  return amount > 0n ? -amount : amount;
+}
+
 const tidy = (text: string) => text.replace(/[\s\p{Cc}]+/gu, ' ').trim();
 
 export function readStatement(bytes: Uint8Array, mapping: Mapping, options: StatementOptions): Statement | Refused {
   const { currency, firstDate, today, maxBytes } = options;
-  const header = [...new Set([mapping.date.column, mapping.amount, ...mapping.description])];
+  const header = [...new Set([mapping.date.column, ...amountColumns(mapping.amount), ...mapping.description])];
   const file = readCsv(bytes, { header, maxBytes, maxRows, skip: mapping.skip });
   if ('refused' in file) return file;
   const problems: Refusal[] = [];
   const statement: Statement = { lines: [], zero: 0, early: 0 };
   for (const { row, fields } of file.rows) {
     const bad = (column: string, code: string, message: string) => problems.push({ code, row, column, message });
-    const date = lineDate(fields[mapping.date.column], mapping.date.format);
-    const amount = signedAmount(fields[mapping.amount], currency);
+    const date = lineDate(fullYear(fields[mapping.date.column]), mapping.date.format);
+    const given = sided(fields, mapping.amount);
+    const amount = typeof given === 'string' ? undefined : movement(given, currency);
     const description = tidy(mapping.description.map((name) => fields[name]).join(' '));
     if (!date) bad(mapping.date.column, 'bad_date', `a date is written ${mapping.date.format}`);
     else if (date > today) bad(mapping.date.column, 'future_date', 'the date is after today');
-    if (amount === undefined) {
-      bad(mapping.amount, 'bad_amount', `an amount is a sign if any, then digits with the decimals of the currency, ${atMost(currency)}`);
+    const [moneyIn, moneyOut = moneyIn] = amountColumns(mapping.amount);
+    if (given === 'both') bad(moneyOut, 'both_amounts', 'money in and money out are both filled');
+    else if (given === 'neither') bad(moneyIn, 'neither_amount', 'neither money in nor money out is filled');
+    else if (amount === undefined && given.side === 'in' && signedAmount(given.text, currency) !== undefined) {
+      bad(moneyIn, 'signed_money_in', 'money in has no minus sign');
+    } else if (amount === undefined) {
+      bad(given.side === 'out' ? moneyOut : moneyIn, 'bad_amount', `an amount is a sign if any, then digits with the decimals of the currency, ${atMost(currency)}`);
     }
     if (description.length > longestDescription) {
       problems.push({ code: 'long_description', row, message: `the description is over ${longestDescription} characters` });

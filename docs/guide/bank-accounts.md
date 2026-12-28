@@ -28,13 +28,20 @@ it a little differently, so you say once which column is which.
    file. It is read in your browser and is not sent or kept.
 2. Check **Row with the headings**.
 3. Choose the **Date column** and how **Dates are written**.
-4. Choose the **Amount column**. Money going out must have a minus sign. A file
-   with money in and money out in two separate columns cannot be used.
-5. Tick at least one of the **Details columns**, such as payee and reference.
+4. Under **Amounts**, say whether the file has them **In one column** or in two.
+   In one column, choose the **Amount column**: money going out must have a minus
+   sign. In two, choose the **Money in column** and the **Money out column**: each
+   line fills one of the two. Everything in the money out column is money out,
+   with or without a minus sign, so look for refunds written there when you
+   check a file.
+5. Look at **How the first rows are read**: each date with its year, and each
+   amount with `+` for money in or `−` for money out. If a sign is the wrong way
+   round, the columns are swapped.
+6. Tick at least one of the **Details columns**, such as payee and reference.
    You can tick up to 10.
 
-Dates need four digits for the year and two for the day and month, such as
-`01/04/2026` or `2026-04-01`. A date written `1/4/2026` is refused. A file
+A date is written day first, such as `01/04/2026` or `1/4/26`, or year first, as
+`2026-04-01`. A year of two digits is read as 20yy. A file
 without a row of headings cannot be used. To change the columns later,
 press **File columns** beside the account.
 

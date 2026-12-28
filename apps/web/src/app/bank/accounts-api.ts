@@ -17,8 +17,13 @@ const isTime = (value: unknown) => typeof value === 'string' && !Number.isNaN(Da
 const isBalance = (value: Partial<BankBalance>) =>
   text(value?.id) && isMoney(value.books) && (value.bank === null || (isMoney(value.bank?.amount) && value.bank?.amount !== null && isTime(value.bank?.at))) && (value.pulledAt === null || isTime(value.pulledAt));
 
+const isColumns = (value: unknown) => {
+  const two = value as { in?: unknown; out?: unknown } | null | undefined;
+  return text(value) || (text(two?.in) && text(two.out));
+};
+
 export const isMapping = (value: Partial<BankMapping> | undefined): value is BankMapping =>
-  Number.isSafeInteger(value?.skip) && text(value?.date?.column) && ['DD/MM/YYYY', 'YYYY-MM-DD'].includes(value.date.format) && text(value.amount) && Array.isArray(value.description) && value.description.every(text);
+  Number.isSafeInteger(value?.skip) && text(value?.date?.column) && ['DD/MM/YYYY', 'YYYY-MM-DD'].includes(value.date.format) && isColumns(value.amount) && Array.isArray(value.description) && value.description.every(text);
 
 const mappingPath = (id: string) => `/${routes.bankMapping.replace(':id', encodeURIComponent(id))}`;
 

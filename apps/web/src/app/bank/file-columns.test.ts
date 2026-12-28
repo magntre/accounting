@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { columnsAt, fileRows, headingAt, headings, isUtf8 } from './file-columns.ts';
+import { columnsAt, fileRows, headingAt, headings, isUtf8, rowsRead } from './file-columns.ts';
 import { mappingOf } from './accounts-texts.ts';
 
 const bytes = (text: string) => new TextEncoder().encode(text);
@@ -22,7 +22,7 @@ test('date and amount are guessed, the way dates are written is read, and held c
 
 test('a balance is never taken for the amount, and of two that fit neither is guessed unless one is named just so', () => {
   const amount = (heading: string) => columnsAt(fileRows(bytes(`Date,${heading}\n`))!, 0, undefined).amount;
-  assert.deepEqual([amount('Balance amount,Amount'), amount('Amount in words,Amount'), amount('Amount (NZD),Balance'), amount('Balance Amount'), amount('Debit amount,Credit amount')], ['Amount', 'Amount', 'Amount (NZD)', '', '']);
+  assert.deepEqual([amount('Balance amount,Amount'), amount('Amount in words,Amount'), amount('Amount (NZD),Balance'), amount('Balance Amount'), amount('Card type,Credit limit'), amount('Credit,Deposit,Debit')], ['Amount', 'Amount', 'Amount (NZD)', '', '', '']);
 });
 
 test('a heading row may have a hundred rows above it and no more', () => {
@@ -67,4 +67,22 @@ test('a heading picked from the file is sent as it is written there, a typed one
   const sent = (more: readonly (readonly [string, string])[]) => mappingOf(new Map<string, string>([...given, ...more]));
   assert.deepEqual(sent([['picked', 'yes']]), { skip: 0, date: { column: 'Date', format: 'DD/MM/YYYY' }, amount: ' Amount', description: ['Payee', ' Memo'] });
   assert.deepEqual(sent([]), { skip: 0, date: { column: 'Date', format: 'DD/MM/YYYY' }, amount: 'Amount', description: ['Payee', 'Memo'] });
+});
+
+test('money in and money out columns are guessed, and the first rows are shown as they will be read', () => {
+  const rows = fileRows(bytes('Date,Payee,Debit,Credit,Balance\n1/4/26,A,12.50,,5\n2/04/2026,B,,40.00,45\n31/04/26,C,1,2,0\nx,D,,,0\n'))!;
+  const picked = columnsAt(rows, 0, undefined);
+  assert.deepEqual([picked.amount, picked.date.format], [{ in: 'Credit', out: 'Debit' }, 'DD/MM/YYYY']);
+  assert.deepEqual(
+    rowsRead(rows, 0, picked).map(({ day, amount }) => [day, amount]),
+    [['1 Apr 2026', '−12.50'], ['2 Apr 2026', '+40.00'], ['Not a date', 'Both filled, refused'], ['Not a date', 'Neither filled, refused']],
+  );
+  const short = fileRows(bytes('Date,Amount\n1/4/26,"1,2"\n2/4/26,1.234\n3/4/26,"1,234.50"\n'))!;
+  const guessed = columnsAt(short, 0, { skip: 0, date: { column: 'Date', format: 'YYYY-MM-DD' }, amount: 'Amount', description: [] });
+  assert.equal(guessed.date.format, 'DD/MM/YYYY');
+  assert.deepEqual(rowsRead(short, 0, guessed).map(({ amount }) => amount), ['Not an amount', 'Not an amount', '+1,234.50']);
+  const yearFirst = fileRows(bytes('Date,Amount\n2026-04-01,-1.00\n1/4/26,1.00\n'))!;
+  assert.deepEqual(rowsRead(yearFirst, 0, columnsAt(yearFirst, 0, undefined)).map(({ day }) => day), ['1 Apr 2026', 'Not a date']);
+  assert.deepEqual(rowsRead(rows, 0, { ...picked, amount: 'Balance' }).map(({ amount }) => amount).slice(0, 1), ['+5']);
+  assert.deepEqual(rowsRead(rows, 0, { ...picked, amount: { in: 'Credit', out: '' } }), []);
 });
