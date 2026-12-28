@@ -24,16 +24,17 @@ export function showComparison({ date, currency, causes, differences, small, unm
   const amount = (minor: bigint) => formatAmount(minor, currency);
   const line = ({ code, name, theirs, ours, foreign }: Line) =>
     say(`${code ?? '-'} ${name}: theirs ${amount(theirs)}, ours ${amount(ours)}, difference ${amount(ours - theirs)}${foreign ? ' (foreign: may be the rate)' : ''}`);
-  const cause = ({ what, found, parts, likely }: Cause) => {
+  const cause = ({ what, found, parts, likely, perhaps }: Cause) => {
     const on = parts.map((part) => `${amount(size(part.amount))} on ${part.line}${part.earlier ? " (as earlier years' profit)" : ''}`);
     if (likely) on.push(`likely ${amount(size(likely.amount))} on ${likely.line}`);
-    say(`  ${reasons[what](found.map(({ of }) => of).join(' or '))}: ${on.join(', ')}`);
+    const of = found.map((one) => one.of).join(' or ');
+    say(`  ${perhaps ? `${of} may not be in the other system` : reasons[what](of)}: ${on.join(', ')}`);
   };
   const detailed = (given: Line) => {
     line(given);
     if (given.explained) say(`  taken by the causes above: ${amount(given.explained)}`);
     say(`  not explained: ${amount(unexplained(given))}`);
-    if (given.open.length) say(`  open here for exactly that: ${given.open.map(({ of }) => of).join(', ')}`);
+    if (given.open.length) say(`  open here for exactly that: ${given.open.map(({ of, paidOn }) => (paidOn ? `${of} (a payment on ${paidOn}, after this day)` : of)).join(', ')}`);
   };
   say(`trial balance to ${date}, ${currency}, debits positive, difference is ours less theirs`);
   if (waiting) say(`bookings not in the ledger yet, and not counted: ${waiting}`);

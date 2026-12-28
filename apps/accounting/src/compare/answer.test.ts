@@ -14,7 +14,7 @@ test('a cause answers with what it was, where it can be opened and what it takes
     {
       ...comparison,
       causes: [
-        { what: 'missing', found: [{ key: 'd1', of: 'invoice S-1 of 2027-05-10' }], parts: [{ line: '610', amount: 11500n }, { line: '200', amount: -10000n }] },
+        { what: 'missing', found: [{ key: 'd1', of: 'invoice S-1 of 2027-05-10' }], parts: [{ line: '610', amount: 11500n }, { line: '200', amount: -10000n }], perhaps: true },
         { what: 'uncoded', found: [{ of: '' }], parts: [{ line: '100', amount: -1500n }], likely: { line: '440', amount: 1500n } },
       ],
       differences: [off('300', 100n), off('400', -100n)],
@@ -24,7 +24,7 @@ test('a cause answers with what it was, where it can be opened and what it takes
   assert.deepEqual([answer.date, answer.currency, answer.decimals, answer.waiting, answer.monthColumn], ['2027-05-31', 'NZD', 2, 2, true]);
   assert.deepEqual(answer.small.map(({ code, ours }) => [code, ours]), [['820', '5']]);
   assert.deepEqual(answer.causes, [
-    { what: 'missing', found: [{ of: 'invoice S-1 of 2027-05-10', link: { to: 'invoice', id: 'd1' } }], on: [{ code: '610', amount: '11500' }, { code: '200', amount: '-10000' }], likely: null },
+    { what: 'missing', found: [{ of: 'invoice S-1 of 2027-05-10', link: { to: 'invoice', id: 'd1' } }], on: [{ code: '610', amount: '11500' }, { code: '200', amount: '-10000' }], likely: null, perhaps: true },
     { what: 'uncoded', found: [{ of: '', link: { to: 'lines' } }], on: [{ code: '100', amount: '-1500' }], likely: { code: '440', amount: '1500' } },
   ]);
   assert.deepEqual([answer.differences[0]!.ours, answer.unmatched[0]!.theirs], ['100', '5']);

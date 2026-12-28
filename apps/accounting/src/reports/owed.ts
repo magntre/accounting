@@ -135,17 +135,24 @@ export const reversedBy = (posting: string, id = 'id') => `EXISTS (SELECT FROM p
 
 export const unbookedStates = `('refused', 'conflicted')`;
 
-const payments = (only: (row: 'a' | 'i') => string) => `
-    SELECT a.document_id, a.amount, p.state NOT IN ${unbookedStates} AS booked, false AS refused FROM allocations a
+const everReversed = (posting: string) => `EXISTS (SELECT FROM postings r WHERE r.tenant_id = ${posting}.tenant_id
+  AND r.reverses_posting_id = ${posting}.id AND r.state = 'booked')`;
+
+const payments = (only: (row: 'a' | 'i') => string, when = '<= $2', reversed = reversedBy) => `
+    SELECT a.document_id, a.amount, p.state NOT IN ${unbookedStates} AS booked, false AS refused, p.posting_date AS day FROM allocations a
       JOIN bank_matches m ON m.tenant_id = a.tenant_id AND m.id = a.match_id
       JOIN postings p ON p.tenant_id = m.tenant_id AND p.id = m.posting_id
-      WHERE a.tenant_id = $1${only('a')} AND p.posting_date <= $2 AND NOT ${reversedBy('p')}
+      WHERE a.tenant_id = $1${only('a')} AND p.posting_date ${when} AND NOT ${reversed('p')}
         AND p.state <> 'refused'
     UNION ALL
-    SELECT i.document_id, i.amount, p.state NOT IN ${unbookedStates}, NOT payment_not_refused(i) FROM invoice_payments i
+    SELECT i.document_id, i.amount, p.state NOT IN ${unbookedStates}, NOT payment_not_refused(i), i.paid_on FROM invoice_payments i
       JOIN postings p ON p.tenant_id = i.tenant_id AND p.id = i.posting_id
-      WHERE i.tenant_id = $1${only('i')} AND i.paid_on <= $2 AND NOT ${reversedBy('p')}
+      WHERE i.tenant_id = $1${only('i')} AND i.paid_on ${when} AND NOT ${reversed('p')}
         AND NOT ${dealtWith('i')}`;
+
+export const paidAfter = `SELECT document_id AS id, min(day)::text AS day
+  FROM (${payments((row) => ` AND ${row}.document_id = ANY($3::uuid[])`, '> $2', everReversed)}) later
+  WHERE booked GROUP BY document_id`;
 
 const creditedBy = `(SELECT coalesce(sum(c.gross), 0) FROM (${creditsOnceBooked}) c
   WHERE c.tenant_id = d.tenant_id AND c.document_id = d.id AND c.posting_date <= $2 AND NOT ${reversedBy('c', 'posting_id')})`;
