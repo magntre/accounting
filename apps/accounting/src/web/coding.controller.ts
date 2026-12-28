@@ -14,6 +14,7 @@ import { Database } from '../database/database.ts';
 import type { RateSettings } from '../fx/settings.ts';
 import { allowedAssistants } from './assistants.controller.ts';
 import { flag } from './books.controller.ts';
+import { foreignCurrencies } from '../money.ts';
 import { ApiError, rejected } from './errors.ts';
 import { Needs } from './needs.ts';
 import { aString, input, Offered, someTexts } from './offered.ts';
@@ -184,6 +185,10 @@ export class CodingController {
               tax: 'A tax code',
               reason: 'The reason the tax code asks for',
               supplyInfo: 'held or not_held, where the tax code asks for it. For money coming back on a purchase: held if you claimed its GST, not_held if you never had its tax invoice',
+              currency: `Only for a payout from a payment gateway account in another currency: that currency, ${foreignCurrencies.join(' or ')}. The account is the gateway account, the amount what arrived in the bank`,
+              taken: 'With currency: what was taken out of the gateway account in that currency, a decimal amount above zero without a sign, such as 120.00',
+              fee: 'With currency: the fee the gateway kept out of what was taken, in that currency: a decimal amount without a sign, zero or more and less than taken. Left out, it is zero',
+              feeAccount: 'With a fee above zero: the account code the fee goes to, with tax, reason and supplyInfo as that account asks',
             },
             ['amount'],
           ),

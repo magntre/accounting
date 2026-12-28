@@ -105,6 +105,14 @@ test('a refusal is our code and never an error’s own message', async () => {
     ok: false,
     content: { code: 'not_found', message: 'there is nothing here', details: undefined },
   });
+  answer = new ApiError('refused', { details: [{ code: 'no_account' }, { code: 'unheard_of' }] });
+  assert.deepEqual(((await served(everything).call('list_accounts', { id: 'a' }))!.content as { details: unknown }).details, [
+    { code: 'no_account', words: 'There is no account with this code.' },
+    { code: 'unheard_of' },
+  ]);
+  answer = { final: true, years: [{ final: null }] };
+  const { periodLocked, years } = (await served(everything).call('list_accounts', { id: 'a' }))!.content as { periodLocked: unknown; years: unknown };
+  assert.deepEqual([periodLocked, years], [true, [{ final: null }]]);
   answer = new Error('password authentication failed');
   assert.deepEqual(await served(everything).call('list_accounts', { id: 'a' }), {
     ok: false,
@@ -114,7 +122,7 @@ test('a refusal is our code and never an error’s own message', async () => {
   const large = await served(everything).call('list_accounts', { id: 'a' });
   assert.equal((large!.content as { code: string }).code, 'too_large');
   assert.equal((given[0] as { pageLines: number }).pageLines, 20);
-  assert.deepEqual(failures, ['not_found', 'internal', 'too_large']);
+  assert.deepEqual(failures, ['not_found', 'refused', 'internal', 'too_large']);
 });
 
 test('text others wrote is marked, or left out without access to bank lines', async () => {
