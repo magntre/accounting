@@ -60,9 +60,10 @@ const newest = `JOIN LATERAL (SELECT n.line_date FROM bank_line_versions n WHERE
   ORDER BY n.number DESC LIMIT 1) v ON true`;
 
 export async function lineCounts(client: PoolClient, tenant: string, account?: string) {
-  const { rows } = await client.query<{ account: string; open: number; held: number }>(
+  const { rows } = await client.query<{ account: string; open: number; held: number; heldLine: string | null }>(
     `SELECT l.bank_account_id AS account,
-       count(*) FILTER (WHERE NOT l.held)::int AS open, count(*) FILTER (WHERE l.held)::int AS held
+       count(*) FILTER (WHERE NOT l.held)::int AS open, count(*) FILTER (WHERE l.held)::int AS held,
+       (array_agg(l.id ORDER BY ${newestFirst}) FILTER (WHERE l.held))[1] AS "heldLine"
      FROM bank_lines l ${newest}
      JOIN bank_accounts b ON b.tenant_id = l.tenant_id AND b.id = l.bank_account_id
      LEFT JOIN bank_matches m ON m.tenant_id = l.tenant_id AND m.line_id = l.id AND m.released_at IS NULL

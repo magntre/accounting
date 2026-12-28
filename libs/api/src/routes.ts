@@ -1161,7 +1161,7 @@ export type DocumentDetail = DocumentRow & {
 };
 
 export type MenuFigures = {
-  bankAccounts?: { id: string; label: string; toCode: number; held: number }[];
+  bankAccounts?: { id: string; label: string; toCode: number; held: number; heldLine?: string }[];
   draftBills?: number;
   heldInvoices?: number;
   refusedBookings?: number;

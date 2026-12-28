@@ -20,7 +20,7 @@ async function banks(database: Database, tenant: string): Promise<NonNullable<Me
   const counts = await database.withTenant(tenant, (client) => lineCounts(client, tenant));
   return accounts.map(({ id, label }) => {
     const found = counts.find(({ account }) => account === id);
-    return { id, label, toCode: found?.open ?? 0, held: found?.held ?? 0 };
+    return { id, label, toCode: found?.open ?? 0, held: found?.held ?? 0, ...(found?.heldLine && { heldLine: found.heldLine }) };
   });
 }
 
