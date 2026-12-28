@@ -167,8 +167,11 @@ test('asked about a later day, Enter again takes nothing back', async ({ page })
   await standIn(page);
   await page.route(/\/coding\/undo\?dryRun=true$/, (route) => route.fulfill({ json: { moved: { bookedOn: '2026-04-01' } } }));
   await page.goto('/bank/lines');
+  const rows = page.locator('tbody tr.line');
+  await expect(rows).toHaveCount(3);
   await page.getByLabel('Only lines still to code').uncheck();
-  const first = page.locator('tbody tr.line').first();
+  await expect(rows).toHaveCount(5);
+  const first = rows.first();
   await first.press('Enter');
   await page.getByRole('button', { name: 'Take back' }).press('Enter');
   await expect(page.getByRole('button', { name: 'Take back, booked on 1 Apr 2026' })).toBeVisible();
