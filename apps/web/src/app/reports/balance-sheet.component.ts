@@ -2,6 +2,7 @@ import { Component, computed, inject, input, type OnChanges } from '@angular/cor
 import { Router } from '@angular/router';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { API, SESSION } from '../services.ts';
+import { RateLinkComponent } from '../rates/rate-link.component.ts';
 import { balanceSheetView } from './balance-sheet-view.ts';
 import { ReportStore } from './report-state.ts';
 import { dayAsked, reportProblem, today, worthRetrying } from './report-texts.ts';
@@ -12,7 +13,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 
 @Component({
   selector: 'app-balance-sheet',
-  imports: [BusinessNameComponent, NoticeComponent, StatementComponent, PageComponent],
+  imports: [BusinessNameComponent, NoticeComponent, StatementComponent, PageComponent, RateLinkComponent],
   template: `
     @let now = store.state();
     <app-page heading="Balance sheet">
@@ -68,6 +69,8 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
           }
           @if (view.unconverted.length) {
             <h2>Not in these totals: other currencies</h2>
+            <p>{{ view.rateMissing }}</p>
+            <app-rate-link />
             <p>What they were worth in {{ home() }} when booked is in the totals, under the exchange clearing account.</p>
             <ul>
               @for (other of view.unconverted; track other.code + other.yearEarlier) {

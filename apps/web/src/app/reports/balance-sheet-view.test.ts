@@ -94,6 +94,16 @@ test('a locked day, a change while reading and other currencies are said', () =>
   );
 });
 
+test('a missing rate is said for the day, the earlier day or both', () => {
+  const held = (yearEarlier: boolean) => ({ code: '1010', name: 'Euro account', currency: 'EUR', decimals: 2, yearEarlier, debit: money('5000', 'EUR'), credit: null });
+  const said = (...columns: boolean[]) => balanceSheetView({ ...report, comparedWith: '2025-03-31', unconverted: columns.map(held) }, true).rateMissing;
+  const words = (days: string) => `An exchange rate is missing for ${days}. Add every missing one in Settings, Exchange rates, and these balances are counted at those rates.`;
+  assert.equal(said(), '');
+  assert.equal(said(false), words('this day'));
+  assert.equal(said(true), words('31 Mar 2025, the earlier date'));
+  assert.equal(said(false, true), words('this day and for 31 Mar 2025, the earlier date'));
+});
+
 test('a converted balance shows its own amount, what the totals hold and the rate used, either way round', () => {
   const euro = { code: '1010', name: 'Euro account', currency: 'EUR', decimals: 2, yearEarlier: false, debit: money('5000', 'EUR'), credit: null };
   const rate = { rateDate: '2026-03-30' };
