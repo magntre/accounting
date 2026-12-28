@@ -77,11 +77,12 @@ export async function bookOpening(api: Api, file: Blob, plan: OpeningPlan): Prom
 
 export type RoleChoice = AccountRoles['roles'][number];
 
-export async function readRoles(api: Api): Promise<readonly RoleChoice[]> {
+export async function readRoles(api: Api): Promise<AccountRoles> {
   const body = (await api.get(`/${routes.accountRoles}`)) as Partial<AccountRoles> | undefined;
   const known = (each: Partial<RoleChoice> | undefined) => isAccountRole(String(each?.role)) && (each!.code === null || typeof each!.code === 'string');
   if (!Array.isArray(body?.roles) || !body.roles.every(known)) throw badAnswer();
-  return body.roles;
+  if (!Array.isArray(body.used) || !body.used.every((code) => typeof code === 'string')) throw badAnswer();
+  return body as AccountRoles;
 }
 
 export async function saveRole(api: Api, role: string, code: string): Promise<void> {

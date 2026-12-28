@@ -1879,7 +1879,7 @@ test('an owner chooses the account for a role', async () => {
       if (/sessions|FROM users/.test(text)) return client.query(text);
       if (text.startsWith('UPDATE accounts')) written.push(values!.slice(1));
       const held = { id: 'a', code: '200', type: 'income', role: null, bank: false, used: false, payroll: false };
-      return { rows: text.includes('AS payroll') ? [held] : [], rowCount: 1 };
+      return { rows: text.includes('AS payroll') ? [held] : text.includes('posting_lines') ? [{ code: '200' }] : [], rowCount: 1 };
     },
   };
   const first = web;
@@ -1888,6 +1888,8 @@ test('an owner chooses the account for a role', async () => {
     const answer = await send('POST', '/api/accounts/roles', own, '{"role":"sales","code":"200"}');
     assert.deepEqual([answer.status, JSON.parse(answer.body)], [200, { changed: true }]);
     assert.deepEqual(written, [['a', 'sales']]);
+    const read = await send('GET', '/api/accounts/roles', own);
+    assert.deepEqual([read.status, JSON.parse(read.body).used], [200, ['200']]);
   } finally {
     await web.close();
     web = first;

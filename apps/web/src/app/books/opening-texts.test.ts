@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { ApiError } from '../api.ts';
 import type { OpeningEntry, OpeningPlan } from './books-api.ts';
-import { difference, entryWords, gstMove, lineCount, lineFigures, mayEnter, rowProblem, stateWords } from './opening-texts.ts';
+import { difference, gstProblem, gstShut, entryWords, gstMove, lineCount, lineFigures, mayEnter, rowProblem, stateWords } from './opening-texts.ts';
 
 const owed = (amount: string) => ({ difference: { amount, currency: 'NZD' } }) as OpeningPlan;
 const entry = (state: OpeningEntry['state'], reversed = false) => ({ state, reversed }) as OpeningEntry;
@@ -67,4 +68,13 @@ test('the move of unpaid GST says what is carried, what is held and where it goe
   assert.equal(words.button, 'Move 15.00');
   const back = gstMove({ date: '2026-03-31', from: '835', to: '820', carried: money('-600'), held: money('0'), difference: money('-600') }, names, 2);
   assert.match(back.found, /GST of 6\.00 to claim\. The opening balances hold 0\.00 on 835 GST unpaid\./);
+});
+
+test('a move of GST into closed books says what to open', () => {
+  const money = (amount: string) => ({ amount, currency: 'NZD' });
+  const move = { date: '2026-04-01', from: '2200', to: '2210', carried: money('100'), held: money('0'), difference: money('100') };
+  assert.equal(gstShut(move), '');
+  assert.match(gstShut({ ...move, closed: '2026-04-30' }), /closed through 30 Apr 2026.*1 Apr 2026.*before that day in Settings, Close the books/);
+  const refused = new ApiError(400, 'refused', '', [{ code: 'closed_books', value: '2026-04-30' }]);
+  assert.match(gstProblem(refused), /closed through 30 Apr 2026, so nothing was booked/);
 });

@@ -4,7 +4,7 @@ import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts
 import { API, SESSION } from '../services.ts';
 import { OpeningLinesComponent } from './opening-lines.component.ts';
 import { OpeningStore } from './opening-state.ts';
-import { difference, entryWords, gstMove, gstProblem, mayEnter, neverSent, problem, rowProblem, stateWords } from './opening-texts.ts';
+import { difference, entryWords, gstMove, gstProblem, gstShut, mayEnter, neverSent, problem, rowProblem, stateWords } from './opening-texts.ts';
 import { refusalWords } from '../journals/journals-texts.ts';
 import { booksNeedSentence } from '../missing-role-texts.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
@@ -80,7 +80,11 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
               <p>{{ words.move }}</p>
               <p class="muted">The GST here counts each invoice and bill in full. The GST account check takes off what was paid on them by that day.</p>
               <p class="muted">Check first that every unpaid invoice and bill is entered. A booked entry cannot be changed.</p>
-              <button class="go" type="button" [disabled]="settling.kind === 'sending'" (click)="store.settle(gst.difference.amount)">{{ words.button }}</button>
+              @if (gstShut(gst); as shut) {
+                <app-notice wrong>{{ shut }}</app-notice>
+              } @else {
+                <button class="go" type="button" [disabled]="settling.kind === 'sending'" (click)="store.settle(gst.difference.amount)">{{ words.button }}</button>
+              }
             }
           </section>
         }
@@ -152,6 +156,7 @@ export class OpeningComponent {
   protected readonly why = refusalWords;
   protected readonly gstMove = gstMove;
   protected readonly gstProblem = gstProblem;
+  protected readonly gstShut = gstShut;
   protected readonly needs = booksNeedSentence;
   protected readonly entryWords = entryWords;
   protected readonly mayEnter = mayEnter;

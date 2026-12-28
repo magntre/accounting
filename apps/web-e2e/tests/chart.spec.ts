@@ -26,3 +26,26 @@ test('a chart file is checked, then imported', async ({ page }) => {
   await page.getByLabel('Chart file (CSV)').setInputFiles({ name: 'corrected.csv', mimeType: 'text/csv', buffer: Buffer.from(file) });
   await expect(page.getByRole('button', { name: 'Check file' })).toBeVisible();
 });
+
+test('a role choice that cannot be undone waits for a yes', async ({ page }) => {
+  await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland', permissions: ['accounts.roles.update'] } }));
+  await standInBooks(page);
+  const sent: unknown[] = [];
+  await page.route('**/api/accounts/roles', (route) => {
+    if (route.request().method() === 'POST') sent.push(route.request().postDataJSON());
+    return route.fulfill({ json: route.request().method() === 'POST' ? { changed: true } : { roles: [{ role: 'tax', code: null }], used: ['2200'] } });
+  });
+  await page.goto('/settings/chart');
+  await page.locator('app-chart-roles select').selectOption('2200');
+  const save = page.getByRole('button', { name: 'Save GST' });
+  await save.press('Enter');
+  const no = page.getByRole('button', { name: 'No', exact: true });
+  await expect(no).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(no).toBeHidden();
+  await expect(save).toBeFocused();
+  expect(sent).toEqual([]);
+  await save.press('Enter');
+  await page.getByRole('button', { name: 'Yes, choose it' }).press('Enter');
+  await expect.poll(() => sent).toEqual([{ role: 'tax', code: '2200' }]);
+});

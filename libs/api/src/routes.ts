@@ -865,7 +865,7 @@ export type TaxReturnPreview = {
   unsettled: Unsettled;
 };
 
-export type AccountRoles = { roles: { role: AccountRole; code: string | null }[] };
+export type AccountRoles = { roles: { role: AccountRole; code: string | null }[]; used: string[] };
 export type AccountRoleChosen = { changed: boolean };
 
 export type PayrollRole =
