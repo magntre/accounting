@@ -28,7 +28,7 @@ test('the page lists each name with the period and the year, and says whose name
   assert.deepEqual(view.sides[0]!.rows, [{ name: 'Harbour Cafe', period: '1,150.00', year: '2,300.00' }, { name: 'No name', period: '0.00', year: '4.50' }]);
   assert.deepEqual(view.sides[0]!.total, { period: '1,150.00', year: '2,304.50' });
   assert.deepEqual([view.sides[0]!.empty, view.sides[1]!.empty], ['', 'No spending is booked in these days or this year.']);
-  assert.equal(view.unnamed, '"No name" is money booked with no contact, such as a journal written by hand.');
+  assert.equal(view.unnamed, '“No name” is money booked with no contact, such as a journal written by hand.');
   assert.equal(view.unconverted, 'Money in AUD, USD is not in these totals.');
 });
 

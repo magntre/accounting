@@ -102,8 +102,12 @@ import { partyTotals, partyTotalsExport, type PartyTotalsAsked } from './reports
   `,
   styleUrls: ['./reports.css', './statement-page.css'],
   styles: `
-    .details {
+    .rows .details {
+      width: auto;
       overflow-wrap: anywhere;
+    }
+    th.amount {
+      width: 10rem;
     }
     .hidden,
     .said {

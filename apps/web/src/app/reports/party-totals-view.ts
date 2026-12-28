@@ -20,7 +20,7 @@ export function partyTotalsView(report: PartyTotals) {
     warnings: refused ? [refused] : [],
     notes: [waiting, closedNote(report, report.to)].filter(Boolean),
     sides,
-    unnamed: unnamed ? '"No name" is money booked with no contact, such as a journal written by hand.' : '',
+    unnamed: unnamed ? '“No name” is money booked with no contact, such as a journal written by hand.' : '',
     unconverted: report.unconverted.length ? `Money in ${report.unconverted.join(', ')} is not in these totals.` : '',
   };
 }

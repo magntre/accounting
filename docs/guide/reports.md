@@ -202,7 +202,7 @@ the whole report. [Add the rate](exchange-rates.md), or choose another day.
 
 Under Reports, Sales and spending adds up every income account by customer and every expense account by
 supplier, for the period and for the financial year up to the end of the period. The name comes from the
-contact on the bank line, invoice, bill or credit note behind each entry. "No name" is money booked
+contact on the bank line, invoice, bill or credit note behind each entry. “No name” is money booked
 without one, such as a journal written by hand. Money the books hold in another currency is not in the
 totals, and the page names the currency. An imported year has no entries, so it cannot be shown.
 
