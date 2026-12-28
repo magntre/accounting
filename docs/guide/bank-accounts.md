@@ -1,8 +1,8 @@
 # Bank accounts
 
 Add each bank account and credit card of the business, so that its transactions
-can be brought in. [Import your chart](chart-of-accounts.md) first: the chart
-needs one account for each bank account. Use an `asset` account for money you
+can be brought in. [Set up your chart of accounts](chart-of-accounts.md) first:
+the chart needs one account for each bank account. Use an `asset` account for money you
 hold and a `liability` account for a card you owe on. Accounts the books use for
 something else, such as GST, money owed to or by you, or payroll, are not
 offered.

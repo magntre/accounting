@@ -96,9 +96,9 @@ What you write is kept with the draft.
 
 It is approved the same way. The books keep it in NZ dollars, at the exchange
 rate of the bill date, or of the latest of a few days before it when that date
-has none. [Add the rate](exchange-rates.md) if it is missing. Before the first bill,
-ask the person who runs the server to set the account this needs ([operator
-guide](../operator/bank-accounts-and-coding.md#exchange-rates)). A bill in another
+has none. [Add the rate](exchange-rates.md) if it is missing. The first time, the
+books may need [accounts for other
+currencies](coding-bank-lines.md#money-in-another-currency). A bill in another
 foreign currency cannot be booked.
 
 Pay it from a line of a [bank account in its
