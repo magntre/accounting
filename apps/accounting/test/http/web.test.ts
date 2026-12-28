@@ -426,6 +426,7 @@ test('every route is listed with its permission', () => {
     ['GET /api/menu/figures', 'menu.read'],
     ['GET /api/postings/refused', 'postings.read'],
     ['POST /api/postings/refused/:posting/journal', 'journals.book'],
+    ['POST /api/postings/refused/:posting/invoice', 'sales.drafts.approve'],
     ['POST /api/postings/refused/:posting/invoice-credit', 'sales.credits.write'],
     ['POST /api/postings/refused/:posting/bill-credit', 'purchases.credits.write'],
     ['POST /api/postings/refused/:posting/payment', 'invoices.held.release'],
