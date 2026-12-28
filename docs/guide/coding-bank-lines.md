@@ -79,8 +79,13 @@ account the refund came out of.
 | Zero-rated sale | A sale with GST at zero, such as exported goods. Choose the **Reason** |
 | Zero-rated purchase | A purchase with GST at zero |
 | Exempt | Something GST does not apply to, such as interest |
-| Outside GST | Money that is not a sale or a purchase, such as your own money put in |
+| Outside GST | Money that is not a sale or a purchase, such as your own money put in, and a purchase from overseas with no GST charged, such as an app |
 | GST on imported goods | GST paid at the border |
+
+A purchase from overseas is still an expense on the account you choose, though
+it is **Outside GST**. These books do not add GST to a service from overseas:
+[GST return](gst-return.md) says when you have to add it yourself. **GST on
+imported goods** is only for goods that Customs charged GST on.
 
 Which code is right for a payment is a tax question. The software does not
 decide it for you; see [Inland Revenue](https://www.ird.govt.nz/gst) or ask your
