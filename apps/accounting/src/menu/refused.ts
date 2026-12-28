@@ -59,7 +59,6 @@ const names: Record<string, string> = {
 
 const again: Record<string, string> = {
   invoice: 'Book it on the Held invoices page.',
-  typed_invoice: 'It cannot be booked again yet. Nothing is owed on it.',
   opening: 'Book the opening balances again.',
   bank: 'Code the bank line again.',
   journal: 'Enter the journal again.',
@@ -143,11 +142,14 @@ export function explain({ kind, state, refusal }: Pick<Stopped, 'kind' | 'state'
 }
 
 const offered = (step: RefusedStep) =>
-  `${step === 'payment' ? 'Try to book it' : 'Book it again'}, or mark it as dealt with if it is already entered.`;
+  step === 'invoice'
+    ? 'Book it again. Nothing is owed on it until the books take it.'
+    : `${step === 'payment' ? 'Try to book it' : 'Book it again'}, or mark it as dealt with if it is already entered.`;
 
 function stepFor(state: Stopped['state'], subject: Subject | undefined): RefusedStep | undefined {
   if (state !== 'refused' || !subject || subject.reversal) return undefined;
   if (subject.kind === 'journal') return 'journal';
+  if (subject.kind === 'invoice') return subject.typed ? 'invoice' : undefined;
   if (subject.kind === 'payment') return subject.unsold === false ? 'payment' : undefined;
   if (subject.kind === 'credit') return subject.ofBill ? 'bill_credit' : 'invoice_credit';
   return undefined;
@@ -191,7 +193,7 @@ export async function listRefused(client: PoolClient, tenant: string): Promise<R
     const what = subject ? whatOf(subject) : (names[posting.kind] ?? posting.kind);
     const bill = subject?.kind === 'bill' ? subject.document : null;
     const voiding = bill && subject!.reversal && !posting.refusal?.startsWith('ALREADY_REVERSED');
-    const why = explain({ ...posting, kind: voiding ? 'void' : subject?.typed ? 'typed_invoice' : posting.kind });
+    const why = explain({ ...posting, kind: voiding ? 'void' : posting.kind });
     const step = stepFor(state, subject);
     return { posting: id, key, date, what, amounts, state, ...why, ...(step && { step, action: offered(step) }), ...(bill && { bill }) };
   });
