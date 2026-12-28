@@ -135,14 +135,47 @@ refused and stays out of the books: to book it, open the period in accounting,
 then use **Calculate again** on the run and approve it.
 
 **Back up both installations at the same time.** After restoring either one,
-what was booked and what payroll shows can differ. After accounting is
-restored, the runs it lost are not sent again: payroll holds them as booked,
-and accounting refuses a correction of one, as it does not know the run.
-Nothing sends them yet, so compare the pay runs sent since the backup with the
-books and enter what is missing there. One difference puts wages in the books
-twice: a run that a restore of payroll lost, calculated and approved again, has
-a new id, and accounting books it as another run. Nothing stops that yet, so
-before you approve it, look for its pay date in the books.
+what was booked and what payroll shows can differ.
+
+After accounting is restored, stop the sender, so that no new correction reaches
+books that do not yet have the run it replaces. Then send the runs that were
+booked since the backup again, with the date of the backup (an earlier date does
+no harm):
+
+```sh
+docker compose -p magntre-payroll -f deploy/payroll-nz/compose.yaml stop sender
+docker compose -p magntre-payroll -f deploy/payroll-nz/compose.yaml run --rm -T sender \
+  journal again --tenant "$(cat /etc/magntre-payroll/tenant)" --since YYYY-MM-DD \
+  | tee -a /root/journal-again.txt
+```
+
+with `PAYROLL_HOME` and `PAYROLL_CA` set. Accounting books nothing for a run it
+still has, and books one it lost. Run the command until every run that was
+booked answers `BOOKED`: a correction is sent only once the run it replaces
+does, and until then is listed as `NOT_SAVED REPLACED_NOT_BOOKED`. If the
+command fails or stops partway, run it again: repeating it is safe. Pay runs
+approved meanwhile wait until the sender is started. A run that was corrected
+before it was booked may answer `REFUSED REPLACED`, which needs nothing.
+Another `HELD` or `REFUSED` run is dealt with as described above. Payroll
+records none of these answers, so keep that file.
+
+A booked run that answers `REFUSED PERIOD_LOCKED` was sent after its period was
+closed, and running the command again does not change that. The ledger may still
+hold its entry, so do not enter it by hand: restore accounting from the same
+backup again, which loses what was done there since, and start over.
+
+If the restore also lost a closing of the books, **do not close them before the
+command**: accounting refuses for good a run dated in a closed period. Close them
+again where the closing came in time: after the runs booked before it answer
+`BOOKED`, and, if a correction was made after it, before the delivery of that
+correction, so that its reversal gets the same date.
+
+Then run `./deploy/payroll-nz/setup`, which starts the sender again.
+
+After payroll is restored, a run that the restore lost, calculated and approved
+again, has a new id, and accounting books it as another run: the wages are then
+in the books twice. Nothing stops that yet, so before you approve it, look for
+its pay date in the books.
 
 ## The web server
 
