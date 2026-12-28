@@ -111,7 +111,8 @@ export function dueRange(invoice: Pick<Invoice, 'lines' | 'paid'>) {
 const taxOf = ({ lines }: Pick<Invoice, 'lines'>) => sum(lines.map((line) => line.tax));
 
 export function billDueRange(bill: Invoice) {
-  if (bill.currency === 'NZD') return dueRange(bill);
+  const kept = total(bill) - credited(bill);
+  if (bill.currency === 'NZD') return dueRange({ ...bill, paid: bill.paid < kept ? bill.paid : kept });
   const abroad = dueRange(bill);
   const [home, whole] = [taxOf(atHome(bill)), taxOf(bill)];
   if (!abroad.off) return { tax: whole ? partOf(home, abroad.tax, whole) : 0n, off: 0n };

@@ -22,6 +22,8 @@ export type Step =
   | { kind: 'own'; of: number; day: number; amount: Amount; refused?: true }
   | { kind: 'refund'; of: number; day: number; amount: Amount; refused?: true }
   | { kind: 'takeback'; of: number }
+  | { kind: 'billcredit'; of: number; day: number; line: number; amount: Amount; refused?: true }
+  | { kind: 'setoff'; of: number; to: number; day: number; amount: Amount; refused?: true }
   | { kind: 'close'; day: number }
   | { kind: 'file' }
   | { kind: 'payout'; currency: Foreign; amount: Amount; received: string; fee: number }
@@ -64,11 +66,13 @@ export function madeUp(seed: number, count: number): Step[] {
       const amounts = Array.from({ length: 1 + next(3) }, net);
       return { kind: 'bill', contact: next(contacts.length), day: next(1000), amounts, ...currency(), ...refused(5) };
     }
-    if (chosen < 45) return { kind: 'settle', of, day: next(1000), amount: amount() };
+    if (chosen < 42) return { kind: 'settle', of, day: next(1000), amount: amount() };
+    if (chosen < 45) return { kind: 'billcredit', of, day: next(1000), line: next(1000), amount: amount(), ...refused(4) };
     if (chosen < 48) return { kind: 'own', of, day: next(1000), amount: amount(), ...refused(5) };
     if (chosen < 49) return { kind: 'takeback', of };
     if (chosen < 66) return { kind: 'pay', of, payments: payments(), ...refused(5), ...(next(3) ? {} : { old: true as const }) };
-    if (chosen < 70) return { kind: 'repeat', of };
+    if (chosen < 67) return { kind: 'repeat', of };
+    if (chosen < 70) return { kind: 'setoff', of, to: next(1000), day: next(1000), amount: amount(), ...refused(5) };
     if (chosen < 73) return { kind: 'late', of, which: next(1000) };
     if (chosen < 76) return { kind: 'close', day: next(1000) };
     if (chosen < 79) return { kind: 'file' };
