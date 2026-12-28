@@ -1,0 +1,65 @@
+.rows {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.rows caption {
+  margin-bottom: var(--s2);
+  font-size: var(--label);
+  text-align: left;
+}
+
+.rows th {
+  color: var(--ink-2);
+  font-size: var(--label);
+  font-weight: 400;
+  text-align: left;
+}
+
+.rows th,
+.rows td {
+  padding: var(--s2) var(--s3);
+  border-bottom: 1px solid var(--line);
+  vertical-align: baseline;
+}
+
+.rows.fit {
+  align-self: flex-start;
+}
+
+.rows.fit,
+.rows.fit .details {
+  width: auto;
+}
+
+.rows .day,
+.rows .amount {
+  white-space: nowrap;
+}
+
+.rows .amount {
+  text-align: right;
+}
+
+.rows .details {
+  width: 100%;
+  font-weight: var(--strong);
+  overflow-wrap: anywhere;
+}
+
+.rows tbody tr:hover,
+.rows tbody tr:focus-within {
+  background: var(--act-pale);
+  box-shadow: inset var(--mark) 0 0 var(--act);
+}
+
+.rows tbody tr:focus-visible {
+  outline-offset: -2px;
+}
+
+@media (max-width: 700px) {
+  .rows th,
+  .rows td {
+    padding: var(--s2) var(--s1);
+  }
+}

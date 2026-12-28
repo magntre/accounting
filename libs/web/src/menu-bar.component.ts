@@ -1,11 +1,11 @@
-import { Component, computed, input } from '@angular/core';
-import { RouterLink, RouterLinkActive } from '@angular/router';
+import { Component, computed, inject, input } from '@angular/core';
+import { isActive, Router, RouterLink } from '@angular/router';
 import { ScrollRowDirective } from './scroll-row.directive.ts';
 import type { Section } from './sections.ts';
 
 @Component({
   selector: 'app-menu-bar',
-  imports: [RouterLink, RouterLinkActive, ScrollRowDirective],
+  imports: [RouterLink, ScrollRowDirective],
   template: `
     <nav aria-label="Sections">
       <ul class="sections">
@@ -25,9 +25,10 @@ import type { Section } from './sections.ts';
     @if (current(); as section) {
       <nav class="sub" [attr.aria-label]="section.label" [attr.data-section]="section.id">
         <ul appScrollRow>
-          @for (page of section.pages; track page.path) {
+          @for (page of pages(); track page.path) {
             <li>
-              <a [routerLink]="'/' + page.path" routerLinkActive="current" ariaCurrentWhenActive="page" [class.marked]="page.path === mark()">{{ page.label }}</a>
+              @let here = page.here();
+              <a [routerLink]="'/' + page.path" [class.current]="here" [attr.aria-current]="here ? 'page' : null" [class.marked]="page.path === mark()">{{ page.label }}</a>
             </li>
           }
         </ul>
@@ -125,5 +126,7 @@ export class MenuBarComponent {
   readonly sections = input.required<readonly Section[]>();
   readonly currentId = input<string>();
   readonly mark = input<string>();
+  readonly #router = inject(Router);
   protected readonly current = computed(() => this.sections().find((section) => section.id === this.currentId()));
+  protected readonly pages = computed(() => (this.current()?.pages ?? []).map((page) => ({ ...page, here: isActive('/' + page.path, this.#router) })));
 }

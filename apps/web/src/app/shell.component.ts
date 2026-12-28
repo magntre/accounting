@@ -1,24 +1,26 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { isActive, NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { ApiError } from './api.ts';
 import { MenuBarComponent } from '../../../../libs/web/src/menu-bar.component.ts';
 import { listedAt, sectionAt, visibleMenu } from './menu.ts';
 import { NoticeComponent } from '../../../../libs/web/src/notice.component.ts';
+import { PageStylesComponent } from './page-styles.component.ts';
 import { SESSION } from './services.ts';
 import { RefusedCodesComponent } from './settings/refused-codes.component.ts';
 
 @Component({
   selector: 'app-shell',
-  imports: [MenuBarComponent, NoticeComponent, RefusedCodesComponent, RouterLink, RouterLinkActive, RouterOutlet],
+  imports: [MenuBarComponent, NoticeComponent, RefusedCodesComponent, PageStylesComponent, RouterLink, RouterOutlet],
   template: `
     @let now = session.state();
     @if (now.kind === 'signed-in') {
+      <app-page-styles />
       <a class="skip" href="#main" (click)="skip($event, main)">Skip to the page</a>
       <header class="page">
         <strong>{{ now.session.businessName ?? 'Accounting' }}</strong>
-        <a class="who" routerLink="/account" routerLinkActive ariaCurrentWhenActive="page" title="Your account">{{ now.session.user.name }}</a>
+        <a class="who" routerLink="/account" [attr.aria-current]="atAccount() ? 'page' : null" title="Your account">{{ now.session.user.name }}</a>
         <button class="quiet" type="button" (click)="signOut()">Sign out</button>
       </header>
       <app-menu-bar class="page" [sections]="sections" [currentId]="section()?.id" [mark]="listed()" />
@@ -106,6 +108,7 @@ export class ShellComponent {
   protected readonly signOutFailure = signal<{ requestId: string } | undefined>(undefined);
   protected readonly sections = visibleMenu(() => true);
   readonly #router = inject(Router);
+  protected readonly atAccount = isActive('/account', this.#router);
   readonly #url = toSignal(
     this.#router.events.pipe(
       filter((event) => event instanceof NavigationEnd),

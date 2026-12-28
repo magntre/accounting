@@ -15,7 +15,7 @@
             "browser": "src/main.ts",
             "index": "src/index.html",
             "tsConfig": "tsconfig.app.json",
-            "styles": ["../../libs/web/src/styles/tokens.css", "../../libs/web/src/styles/fonts.css", "../../libs/web/src/styles/base.css"],
+            "styles": ["../../libs/web/src/styles/tokens.css", "../../libs/web/src/styles/fonts.css", "../../libs/web/src/styles/base.css", "../../libs/web/src/styles/pages.css", "../../libs/web/src/styles/tables.css", "../../libs/web/src/styles/print.css"],
             "outputPath": { "base": "../../dist/apps/payroll-nz-web", "browser": "" },
             "outputHashing": "all",
             "deployUrl": "/",

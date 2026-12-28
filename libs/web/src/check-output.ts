@@ -1,12 +1,20 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { firstLoadFiles, firstLoadLimit, sizeLine } from './first-load-size.ts';
 import { problemsIn } from './output-rules.ts';
 
-const [folder = ''] = process.argv.slice(2);
+const [folder = '', angular] = process.argv.slice(2);
 const files = readdirSync(folder, { recursive: true, encoding: 'utf8' }).filter((name) => /\.(html|css|svg)$/.test(name));
 const problems = files.flatMap((name) => problemsIn(name, readFileSync(join(folder, name), 'utf8')));
 if (!files.includes('index.html')) problems.push('index.html is missing');
 const licence = join(folder, 'source-sans-3-licence.txt');
 if (!existsSync(licence) || !readFileSync(licence, 'utf8').includes('SIL Open Font License')) problems.push('the licence of the font is missing');
+const limit = angular ? firstLoadLimit(readFileSync(angular, 'utf8')) : undefined;
+if (angular && limit === undefined) problems.push('angular.json sets no first load limit in kB');
+const loaded = limit !== undefined && files.includes('index.html') ? firstLoadFiles(readFileSync(join(folder, 'index.html'), 'utf8')) : undefined;
+const missing = loaded?.filter((name) => !existsSync(join(folder, name))) ?? [];
+for (const name of missing) problems.push(`index.html names ${name}, which is missing`);
+if (loaded && !loaded.some((name) => name.endsWith('.js'))) problems.push('index.html names no script to weigh');
 for (const problem of problems) console.error(problem);
+if (limit !== undefined && loaded && missing.length === 0) console.log(sizeLine(loaded.reduce((sum, name) => sum + statSync(join(folder, name)).size, 0), limit));
 process.exitCode = problems.length === 0 ? 0 : 1;

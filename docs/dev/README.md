@@ -34,8 +34,10 @@ The server that serves these files replaces every `__CSP_NONCE__` in
 `index.html` with a fresh nonce on each response, names the same nonce in
 `style-src`, allows fonts from its own origin (`font-src 'self'`), and serves
 the files from the root of its origin. The initial load has a size budget in
-`apps/web/angular.json`; colours, type and sizes are in
-`libs/web/src/styles/tokens.css`.
+`apps/web/angular.json`, and the build and CI print what is left of it. Colours,
+type and sizes are in `libs/web/src/styles/tokens.css`. `base.css` beside it is
+what the sign-in page needs; `pages.css`, `tables.css` and `print.css` come with the
+signed-in pages, so a rule for those goes there.
 
 A question asked before something is changed puts the focus on the answer that
 changes nothing, so pressing Enter twice never does it. Give each new such
