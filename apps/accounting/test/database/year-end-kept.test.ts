@@ -6,7 +6,7 @@ import type { YearEnd } from '../../../../libs/api/src/routes.ts';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import type { Refused } from '../../src/refusal.ts';
-import { keptFigures, keptYearEnd, markFinal, mostVersions, takeBackFinal } from '../../src/reports/year-end-kept.ts';
+import { finalThrough, keptFigures, keptYearEnd, markFinal, mostVersions, takeBackFinal } from '../../src/reports/year-end-kept.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
 const at = (user: string, database = name) => ({ connectionString: `postgres://${user}@postgres:5432/${database}` });
@@ -60,6 +60,8 @@ const mark = (id: string, note?: string, amount = '100') =>
 
 test('a version is kept as it was, shows what moved since, and is taken back by a second row', async () => {
   const [first, second] = [randomUUID(), randomUUID()];
+  const day = (of = tenant) => server.withTenant(of, (client) => finalThrough(client, of));
+  assert.equal(await day(), null);
   const kept = await mark(first, ' Sent on 7 Jul ');
   assert.deepEqual(kept, { id: first, at: '2026-05-01T00:00:00.000Z', by: 'Ari', note: 'Sent on 7 Jul', takenBack: null });
   assert.equal(codeOf(await mark(first, 'another note')), 'id_used');
@@ -92,6 +94,13 @@ test('a version is kept as it was, shows what moved since, and is taken back by 
   await run(`INSERT INTO year_end_versions (tenant_id, id, year_to, kept_at, user_id, figures, accounts)
     SELECT $1, gen_random_uuid(), '2026-03-31', '2000-01-01', $2, $3::jsonb, '[]' FROM generate_series(1, $4)`, [user, JSON.stringify(figures('100')), mostVersions - 2]);
   assert.equal(codeOf(await mark(randomUUID())), 'too_many_versions');
+
+  assert.equal(await day(randomUUID()), null);
+  const later = randomUUID();
+  await run(`INSERT INTO year_end_versions (tenant_id, id, year_to, kept_at, user_id, figures, accounts) VALUES ($1, $2, '2027-03-31', now(), $3, '{}', '[]')`, [later, user]);
+  assert.equal(await day(), '2027-03-31');
+  await run(`INSERT INTO year_end_take_backs (tenant_id, version_id, user_id, at) VALUES ($1, $2, $3, now())`, [later, user]);
+  assert.equal(await day(), '2026-03-31');
 });
 
 test('a booking that is not in the ledger refuses, and is named', async () => {

@@ -11,10 +11,11 @@ import { codeLabels } from '../tax/nz-boxes.ts';
 import { taxed } from './approve-texts.ts';
 import { RefundStore } from './paid-other-state.ts';
 import { ChartLinkComponent } from '../chart-link.component.ts';
+import { FinalYearComponent } from '../final-year.ts';
 
 @Component({
   selector: 'app-refund',
-  imports: [BookingComponent, NoticeComponent, ChartLinkComponent],
+  imports: [FinalYearComponent, BookingComponent, NoticeComponent, ChartLinkComponent],
   template: `
     @if (asking()) {
       @let accounts = store.accounts();
@@ -46,6 +47,7 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
             Which day did it go back?
             <input name="date" type="date" [max]="now().today" [value]="store.date()" (input)="write(store.date, $event)" (change)="look()" />
           </label>
+          <app-final-year [date]="movedTo() ?? store.date()" />
           <label>
             Amount paid back{{ foreign() ? ', ' + currency() : '' }}
             <input name="amount" class="amount" inputmode="decimal" autocomplete="off" [value]="store.amount()" (input)="write(store.amount, $event)" (change)="look()" />
@@ -138,9 +140,12 @@ export class RefundComponent {
     const day = state.kind === 'signed-in' ? today(state.session.timeZone) : '';
     return { today: day, year: Number(day.slice(0, 4)) };
   });
-  protected readonly openDay = computed(() => {
+  protected readonly movedTo = computed(() => {
     const preview = this.store.preview();
-    const day = this.store.stopped()?.openDay ?? (preview.kind === 'ready' ? preview.plan.moved?.bookedOn : undefined);
+    return this.store.stopped()?.openDay ?? (preview.kind === 'ready' ? preview.plan.moved?.bookedOn : undefined);
+  });
+  protected readonly openDay = computed(() => {
+    const day = this.movedTo();
     return day ? formatDay(day, this.now().year) : '';
   });
   protected readonly home = computed(() => {

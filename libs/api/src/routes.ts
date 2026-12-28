@@ -255,6 +255,7 @@ export type SessionView = {
   user: { name: string };
   permissions: ShownPermission[];
   businessName: string | null;
+  finalThrough: string | null;
   country: string;
   currency: string;
   decimals: number;

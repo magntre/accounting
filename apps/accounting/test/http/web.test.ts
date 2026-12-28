@@ -108,6 +108,7 @@ const client = {
     if (text.startsWith('SELECT count(*)::integer AS count, max(e.at)')) return { rows: [{ count: 2, last: new Date(0) }] };
     if (text.includes(' AS first FROM ')) return { rows: [{ first: null }] };
     if (text.startsWith('SELECT ends_on') || text.startsWith('SELECT p.id, p.posting_date')) return { rows: [] };
+    if (text.startsWith('SELECT max(v.year_to)')) return { rows: [{ day: '2025-03-31' }] };
     if (text.startsWith('SELECT country')) return { rows: [{ country: 'NZ', currency: 'NZD', timeZone: 'UTC', businessName: 'Example Trading' }] };
     if (text.startsWith('SELECT id, code')) return { rows: accounts };
     if (text.startsWith('WITH mine')) return { rows: late };
@@ -761,7 +762,7 @@ test('a session is read and ended, within its limit', { timeout: 5000 }, async (
   lines.length = 0;
   assert.deepEqual(codeOf(await send('GET', '/api/session')), [401, 'unauthorized']);
   const read = await send('GET', '/api/session', signedIn);
-  assert.deepEqual(JSON.parse(read.body), { user: { name: 'Sam' }, permissions: [...shownPermissions], businessName: 'Example Trading', country: 'NZ', currency: 'NZD', decimals: 2, timeZone: 'UTC' });
+  assert.deepEqual(JSON.parse(read.body), { user: { name: 'Sam' }, permissions: [...shownPermissions], businessName: 'Example Trading', country: 'NZ', currency: 'NZD', decimals: 2, timeZone: 'UTC', finalThrough: '2025-03-31' });
   const ended = await send('DELETE', '/api/session', { ...json, ...signedIn });
   assert.equal(ended.status, 204);
   assert.match(String(ended.headers['set-cookie']), /^__Host-session=;.*Max-Age=0$/);

@@ -14,6 +14,7 @@ import { bookingLines, creditWarnings, CreditNoteStore, writtenOffSteps } from '
 import { oneDocument, type Kind } from './documents-api.ts';
 import { documentsProblem, money } from './documents-view.ts';
 import { ChartLinkComponent } from '../chart-link.component.ts';
+import { FinalYearComponent } from '../final-year.ts';
 
 const wordsOf = {
   sales: { list: '/sales/invoices', one: 'Invoice', noun: 'invoice', number: 'Credit note number', sold: 'Invoiced', owed: '' },
@@ -29,7 +30,7 @@ const wordsOf = {
 
 @Component({
   selector: 'app-credit-note',
-  imports: [BookingComponent, NoticeComponent, PageComponent, RouterLink, ChartLinkComponent],
+  imports: [FinalYearComponent, BookingComponent, NoticeComponent, PageComponent, RouterLink, ChartLinkComponent],
   template: `
     @let shown = view();
     @let store = draft();
@@ -53,6 +54,7 @@ const wordsOf = {
               }
               <label class="wide">Why is the credit given? <input name="reason" maxlength="500" autocomplete="off" [value]="store.reason()" (input)="write(store.reason, $event)" /></label>
             </div>
+            <app-final-year [date]="bookedOn()" />
             <table class="rows" aria-label="Lines to credit">
               <thead>
                 <tr>
@@ -206,6 +208,12 @@ export class CreditNoteComponent {
   protected readonly failure = computed(() => {
     const error = this.invoice.error();
     return error instanceof ApiError ? error : error && badAnswer();
+  });
+
+  protected readonly bookedOn = computed(() => {
+    const store = this.draft();
+    const preview = store.preview();
+    return (preview.kind === 'ready' ? preview.plan.moved?.bookedOn : undefined) ?? (store.received() || store.date());
   });
 
   protected readonly view = computed(() => {
