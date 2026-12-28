@@ -15,8 +15,9 @@ import { problemWords, standingOf } from './filing-view.ts';
 import { RecordedReturnsComponent } from './recorded.component.ts';
 import { ReturnBoxesComponent } from './return-boxes.component.ts';
 import { ReturnEntriesComponent } from './return-entries.component.ts';
-import { returnProblem, returnView } from './return-view.ts';
+import { alreadyRecorded, returnProblem, returnView } from './return-view.ts';
 import type { TaxReturnFiling } from '../../../../../libs/api/src/routes.ts';
+import type { ApiError } from '../api.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { ChartLinkComponent } from '../chart-link.component.ts';
 
@@ -48,15 +49,23 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
               <p class="muted" role="status">Adding up…</p>
             }
             @case ('failed') {
-              <app-notice wrong>
-                {{ problem(now.error) }}
-                <app-chart-link [said]="problem(now.error)" />
-                @if (now.error.requestId && worthRetrying(now.error)) {
-                  Reference: {{ now.error.requestId }}
+              @if (recordedAsked(now.error); as done) {
+                @if (done.id) {
+                  <p>A return for this period is already recorded. <a [routerLink]="['/tax/return', done.id]">Open the recorded return</a></p>
+                } @else {
+                  <p>{{ problem(now.error) }}</p>
                 }
-              </app-notice>
-              @if (worthRetrying(now.error)) {
-                <p><button type="button" (click)="store.load(asked)">Try again</button></p>
+              } @else {
+                <app-notice wrong>
+                  {{ problem(now.error) }}
+                  <app-chart-link [said]="problem(now.error)" />
+                  @if (now.error.requestId && worthRetrying(now.error)) {
+                    Reference: {{ now.error.requestId }}
+                  }
+                </app-notice>
+                @if (worthRetrying(now.error)) {
+                  <p><button type="button" (click)="store.load(asked)">Try again</button></p>
+                }
               }
             }
             @case ('ready') {
@@ -189,6 +198,10 @@ export class ReturnComponent implements OnChanges {
   private readonly done = viewChild<ElementRef<HTMLElement>>('done');
   protected readonly ended = (end: string) => formatDay(end, 0);
   protected readonly problem = returnProblem;
+  protected recordedAsked(error: ApiError) {
+    const recorded = this.filing.recorded();
+    return alreadyRecorded(error, recorded.kind === 'ready' ? recorded.returns : [], this.asked);
+  }
   protected readonly problemWords = problemWords;
   protected asked: string | undefined;
   protected readonly offer = signal<string | null>(null);

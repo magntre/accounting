@@ -78,7 +78,7 @@ import { documents, found, problem, rowProblem } from './unpaid-texts.ts';
           @case ('failed') {
             <app-notice wrong>
               {{ typed() ? typedProblem(step.step, step.error) : problem(step.step, step.error) }}
-              @if (step.error.requestId) {
+              @if (step.error.requestId && !(typed() && step.error.details.length)) {
                 Reference: {{ step.error.requestId }}
               }
             </app-notice>
