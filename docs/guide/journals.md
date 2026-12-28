@@ -82,4 +82,5 @@ The page also says:
 If the books later do not take a journal, the list says why. Open it and choose
 **Write it again with another date**: its lines are already filled in, and saving
 it takes its line off **Refused bookings**. To book it unchanged, use
-**Book it again** there instead.
+**Book it again** there instead. While journals are locked, the box for your
+code is beside the first journal in that list.

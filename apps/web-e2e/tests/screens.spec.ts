@@ -18,7 +18,7 @@ test.beforeEach(async ({ page }) => {
   const unpaid = { posting: 'q', step: 'payment', key: 'payment:1', date: '2026-02-21', what: 'Payment for invoice INV-1042, Harbour Cafe', amounts: [{ total: { amount: '34500', currency: 'NZD' }, decimals: 2 }], state: 'refused', reason: 'The period is closed through 28 Feb 2026.', action: 'Try to book it.' };
   const refusedBill = { posting: 'r', step: 'bill', bill: 'b', key: 'bill:1', date: '2026-02-22', what: 'Bill S-88, Harbour Hardware', amounts: [{ total: { amount: '57500', currency: 'NZD' }, decimals: 2 }], state: 'refused', reason: 'The period is closed through 28 Feb 2026.', action: 'Book it again, or void the bill if it should not be in the books.' };
   const rounding = { posting: 's', step: 'rounding', key: 'return:1', date: '2026-02-28', what: 'GST return, 1 Aug 2025 to 31 Jan 2026', amounts: [{ total: { amount: '1', currency: 'NZD' }, decimals: 2 }], state: 'refused', reason: 'The period is closed through 28 Feb 2026.', action: 'Book it again.' };
-  const payRun = { posting: 't', step: 'pay_run', key: 'pay_run:1', date: '2026-02-27', what: 'Pay run 2026-09', amounts: [{ total: { amount: '412000', currency: 'NZD' }, decimals: 2 }], state: 'refused', reason: 'The period is closed through 28 Feb 2026.', action: 'Book it again.' };
+  const payRun = { posting: 't', step: 'pay_run', key: 'pay_run:1', date: '2026-02-27', what: 'Pay run paid 27 Feb 2026', payRun: '2026-09', amounts: [{ total: { amount: '412000', currency: 'NZD' }, decimals: 2 }], state: 'refused', reason: 'The period is closed through 28 Feb 2026.', action: 'Book it again.' };
   await page.route('**/api/postings/refused', (route) => route.fulfill({ json: { total: 5, bookings: [refused, unpaid, refusedBill, rounding, payRun] } }));
   const paid = (amount: string) => ({ amount, currency: 'NZD' });
   const run = { id: '2026-09', payDate: '2026-02-27', state: 'booked', cost: paid('1242000'), decimals: 2 };
@@ -104,6 +104,8 @@ for (const [name, path, heading, value] of [
     };
     await shown();
     if (name === 'overview-refused') await expect(page.getByRole('button', { name: 'Mark as dealt with' })).toHaveCount(1);
+    if (name === 'overview-refused') await expect(page.getByRole('listitem').filter({ has: page.getByRole('form', { name: 'Unlock journals' }) })).toContainText('Move bond to prepayments');
+    if (name === 'overview-refused') await expect(page.getByRole('link', { name: 'Open the pay run' })).toHaveAttribute('href', '/purchases/pay-runs/2026-09');
     await page.evaluate(() => document.fonts.ready);
     const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     const picture = async (look: string) => {

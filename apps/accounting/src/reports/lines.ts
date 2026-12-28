@@ -24,7 +24,7 @@ export function placed(account: Placed & { name: string }, country: ReportLines)
   const given = !chosen && byUse(account, country) !== undefined;
   const fits = new Set(country.lines.filter(({ type }) => type === account.type).map(({ key }) => key));
   const hint = chosen || given ? undefined : country.hints.find(([key, name]) => fits.has(key) && name.test(account.name));
-  return { line: lineOf(account, country), chosen, given, suggested: hint?.[0] ?? null };
+  return { line: lineOf(account, country), chosen, general: chosen && general(account, country), given, suggested: hint?.[0] ?? null };
 }
 
 export const askedAbout = (account: Placed & { unused: boolean }, country: ReportLines) =>

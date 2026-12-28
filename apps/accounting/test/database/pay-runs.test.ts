@@ -315,7 +315,8 @@ test('a run refused as locked waits, and a correction of it withdraws it', async
   const store = postingStore(server, fixing);
   const posting = (await store.postings({ state: 'pending' })).find((one) => one.key === 'acc:pay-run/l')!;
   await store.settle(posting.id, { state: 'refused', refusal: 'PERIOD_LOCKED through 2026-07-10' });
-  assert.deepEqual(await offered(), [{ what: 'Pay run l', canDeal: undefined }]);
+  assert.deepEqual(await offered(), [{ what: 'Pay run paid 1 Jul 2026', canDeal: undefined }]);
+  assert.deepEqual((await refusedRows()).flatMap(({ payRun }) => payRun ?? []), ['l']);
   assert.deepEqual(await take('l', early, fixing), saved);
   assert.deepEqual(await fix('m', 'k', '300'), { refusal: 'NOT_STANDING' });
   assert.deepEqual(await fix('m', 'l', '300'), saved);
@@ -331,7 +332,7 @@ test('nothing takes over while the ledger has refused the reversal it needs', as
   const store = postingStore(server, fixing);
   const reversal = (await store.postings({ state: 'pending' })).find((one) => one.key === 'acc:pay-run/n/void')!;
   await store.settle(reversal.id, { state: 'refused', refusal: 'UNKNOWN_ACCOUNT' });
-  assert.ok((await server.withTenant(fixing, (client) => listRefused(client, fixing))).bookings.map(({ what }) => what).includes('Reversal of pay run n'));
+  assert.ok((await server.withTenant(fixing, (client) => listRefused(client, fixing))).bookings.map(({ what }) => what).includes('Reversal of pay run paid 15 Jul 2026'));
   assert.deepEqual(await fix('p', 'o', '300'), saved);
   assert.ok(!(await store.postings({ state: 'pending' })).some((one) => one.key === 'acc:pay-run/p'));
   const sent = await deliverable();

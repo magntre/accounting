@@ -25,6 +25,7 @@ export type Subject = {
   line: string | null;
   journal: string | null;
   run: string | null;
+  paidOn?: string | null;
   from: string | null;
   to: string | null;
   number: string | null;
@@ -82,7 +83,7 @@ const again: Record<string, string> = {
 const inWords = (day: string) =>
   new Intl.DateTimeFormat('en-NZ', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(day));
 
-export function whatOf({ kind, reversal, line, journal, run, from, to, number, party, ofBill, gstMove }: Omit<Subject, 'document'>): string {
+export function whatOf({ kind, reversal, line, journal, run, paidOn, from, to, number, party, ofBill, gstMove }: Omit<Subject, 'document'>): string {
   const name = gstMove ? 'Move of GST on unpaid invoices and bills' : (names[kind] ?? kind);
   const credit = `Credit note on ${ofBill ? 'bill' : 'invoice'}`;
   const about = { payment: 'Payment for invoice', credit, paid_other: 'Payment of bill', set_off: 'Set-off on bill', refund: 'Refund of invoice' }[kind] ?? name;
@@ -91,8 +92,8 @@ export function whatOf({ kind, reversal, line, journal, run, from, to, number, p
     ? `${names.bank}: ${line}`
     : journal
       ? `${name}: ${journal}`
-      : run
-        ? `${name} ${run}`
+      : run && paidOn
+        ? `${name} paid ${inWords(paidOn)}`
         : from && to
           ? `${name}, ${inWords(from)} to ${inWords(to)}`
           : invoice;
@@ -119,7 +120,7 @@ const subjects = `WITH asked AS (
       AND a.kind = 'bill' AND a.key = 'acc:bill/' || d.id || '/1'
     UNION ALL SELECT a.posted, d.id FROM asked a JOIN documents d ON d.tenant_id = $1
       AND a.kind = 'invoice' AND d.kind = 'invoice' AND a.key = 'acc:inv/' || d.id || '/1')
-  SELECT a.id, a.kind, a.reversal, v.description AS line, j.reason AS journal, r.id AS run,
+  SELECT a.id, a.kind, a.reversal, v.description AS line, j.reason AS journal, r.id AS run, r.pay_date::text AS "paidOn",
     t.period_start::text AS "from", t.period_end::text AS "to", d.number, d.party, d.id AS document, d.kind = 'bill' AS "ofBill", ${unsold('d')} AS unsold,
     d.kind = 'invoice' AND ${typedInvoice('d')} AS typed,
     a.kind = 'opening' AND starts_with(a.key, '${addedPrefix}') AND (SELECT count(*) = 2
@@ -239,7 +240,7 @@ export async function listRefused(client: PoolClient, tenant: string): Promise<R
     const step = stepFor(state, subject);
     const canDeal = step !== 'invoice' && step !== 'bill' && step !== 'rounding' && step !== 'pay_run' && !owed.has(id);
     const next = step && { step, action: offered(step, canDeal), ...(canDeal && { canDeal }) };
-    return { posting: id, key, date, what, amounts, state, ...why, ...next, ...(bill && { bill }), ...(invoice && { invoice }) };
+    return { posting: id, key, date, what, amounts, state, ...why, ...next, ...(bill && { bill }), ...(invoice && { invoice }), ...(subject?.run && { payRun: subject.run }) };
   });
   return { total: rows[0]?.total ?? 0, bookings };
 }

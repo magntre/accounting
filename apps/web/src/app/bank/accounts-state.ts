@@ -1,6 +1,7 @@
 import { signal } from '@angular/core';
 import { ApiError, unanswered, type Api } from '../api.ts';
 import { chart, failure, type Account } from '../books/books-api.ts';
+import { readReportLines } from '../books/report-lines-api.ts';
 import { accountViews, addAccount, balances, openingStands, readMapping, saveMapping, type BankAccountView, type BankBalance, type BankMapping, type NewBankAccountRequest } from './accounts-api.ts';
 
 export type ListState =
@@ -30,6 +31,8 @@ export class AccountsStore {
   readonly #list = signal<ListState>({ kind: 'loading' });
   readonly #form = signal<FormState>({ kind: 'closed' });
   readonly #save = signal<SaveState>({ kind: 'idle' });
+  readonly #general = signal<readonly string[]>([]);
+  readonly general = this.#general.asReadonly();
   readonly list = this.#list.asReadonly();
   readonly form = this.#form.asReadonly();
   readonly save = this.#save.asReadonly();
@@ -50,9 +53,15 @@ export class AccountsStore {
     }
   }
 
-  open(): void {
+  open(): Promise<void> {
     this.#save.set({ kind: 'idle' });
     this.#form.set({ kind: 'add' });
+    return this.#readGeneral();
+  }
+
+  async #readGeneral(): Promise<void> {
+    const read = await orError(readReportLines(this.#api));
+    this.#general.set(read instanceof ApiError ? [] : read.accounts.filter(({ general }) => general).map(({ code }) => code));
   }
 
   close(): void {

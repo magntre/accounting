@@ -735,7 +735,7 @@ export type TaxAccountCheck = {
 export type ReportLineAccounts = {
   lines: { key: string; name: string; type: string; box: string | null }[];
   banked: boolean;
-  accounts: { code: string; name: string; type: string; line: string; chosen: boolean; given: boolean; suggested: string | null }[];
+  accounts: { code: string; name: string; type: string; line: string; chosen: boolean; general: boolean; given: boolean; suggested: string | null }[];
 };
 
 export type ReportLineChoice = { code: string; line: string | null };
@@ -1458,6 +1458,7 @@ export type RefusedBooking = {
   canDeal?: boolean;
   bill?: string;
   invoice?: string;
+  payRun?: string;
 };
 
 export type RefusedBookings = { total: number; bookings: RefusedBooking[] };
