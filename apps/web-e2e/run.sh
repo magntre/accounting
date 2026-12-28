@@ -8,7 +8,7 @@ mkdir "$staging/logs" "$staging/kept"
 project="accounting-e2e-$$-$(basename "$staging" | tr -dc 'a-z0-9')"
 
 checkout=$(printf %s "$root" | cksum | cut -d " " -f 1)
-export E2E_STAGING="$staging" E2E_IMAGE="accounting-web-e2e:$checkout"
+export E2E_STAGING="$staging" E2E_CHECKOUT="$root" E2E_IMAGE="accounting-web-e2e:$checkout"
 export E2E_APP_IMAGE="accounting-e2e-app:$checkout"
 export E2E_PAYROLL_IMAGE="accounting-e2e-payroll:$checkout"
 case ${E2E_ONLY:-} in
@@ -50,6 +50,8 @@ if [ -n "${CI:-}" ]; then
 else
   compose build --quiet browser $apps
 fi
+replaced=$(docker image ls --quiet --filter dangling=true --filter "label=accounting.e2e.checkout=$root")
+[ -z "$replaced" ] || docker image rm $replaced > /dev/null 2>&1 || true
 wait "$pulling" || "$root/ci/retry.sh" docker compose -p "$project" -f "$here/compose.yaml" pull --quiet database
 pulling=
 if [ "$apps" != payroll ]; then
