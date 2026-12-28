@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { agreed, proposed, shape, taxByAccount } from './choices.ts';
+import { agreed, plainWords, proposed, shape, taxByAccount } from './choices.ts';
 
 const account = (code: string, role: string | null = null) => ({ code, role });
 const row = (code: string, reason: string | null = null) => ({ code, reason });
@@ -59,6 +59,16 @@ test('a month with a year or a day is a date, and a month name alone is not', ()
   assert.equal(shape('Rent May'), 'rent may');
   assert.equal(shape('Jan Sample'), 'jan sample');
   assert.equal(shape('Decor 26'), 'decor 26');
+});
+
+test('month names and pieces with digits are set aside, and two ordinary words have to be left', () => {
+  for (const text of ['Coast Power OCT, 520', 'coast power Nov. ref2291', 'COAST POWER 12/03 A1B2', '(September) Coast Power.']) {
+    assert.equal(plainWords(text), 'coast power', text);
+  }
+  assert.equal(plainWords('Coast Power deposit'), 'coast power deposit');
+  for (const text of ['Power OCT', 'Rent A 12', 'May June 2026', 'B & Q 40']) {
+    assert.equal(plainWords(text), '', text);
+  }
 });
 
 test('last time is offered only when the two newest codings agree', () => {

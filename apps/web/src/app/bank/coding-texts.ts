@@ -15,6 +15,9 @@ export const filledText = (from: { readonly date: string; readonly text: string 
 export const againText = (from: { readonly date: string; readonly text: string }, thisYear: number) =>
   `Filled in as coded last time, on ${formatDay(from.date, thisYear)}${from.text && `: ${from.text}`}. Change what differs.`;
 
+export const offerText = (from: { readonly date: string; readonly text: string; readonly account: string }, thisYear: number) =>
+  `Code it as on ${formatDay(from.date, thisYear)}: ${from.text}, ${from.account}`;
+
 export const claimedQuestion = 'Did you claim the GST on this purchase?';
 
 export const notTakenBack = (refusal: string | null) => refusal?.startsWith('ALREADY_REVERSED')

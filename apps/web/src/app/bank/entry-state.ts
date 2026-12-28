@@ -49,15 +49,26 @@ const paidTo = (pays: Entered['pays']) => (pays && 'account' in pays ? pays.acco
 
 function started(choices: CodingChoices, line: Line): Entered {
   const empty = entered(line.amount < 0n ? -line.amount : line.amount, line.decimals);
-  const { again } = choices;
-  if (!again || fitting(choices, line).length) return empty;
-  const account = options(choices, [], line).find(({ pays }) => 'account' in pays && pays.account === again.account);
-  if (!account) return empty;
-  const from = { date: again.date, text: again.text };
-  const code = choices.taxCodes.find((each) => each.code === again.tax);
+  if (!choices.again || fitting(choices, line).length) return empty;
+  return asCoded(choices, line, empty, choices.again) ?? empty;
+}
+
+function asCoded(choices: CodingChoices, line: Line, part: Entered, earlier: NonNullable<CodingChoices['again']>): Entered | undefined {
+  const account = options(choices, [], line).find(({ pays }) => 'account' in pays && pays.account === earlier.account);
+  if (!account) return undefined;
+  const from = { date: earlier.date, text: earlier.text };
+  const code = choices.taxCodes.find((each) => each.code === earlier.tax);
   const tax = code?.code ?? '';
-  const reason = code?.reasons.find((each) => each.code === again.reason)?.code ?? '';
-  return { ...empty, find: account.label, pays: account.pays, tax, reason, again: from, filled: code && from };
+  const reason = code?.reasons.find((each) => each.code === earlier.reason)?.code ?? '';
+  return { ...part, find: account.label, pays: account.pays, tax, reason, supplyInfo: '', again: from, filled: code && from };
+}
+
+export function offered(choices: CodingChoices, line: Line, parts: readonly Entered[]) {
+  const { alike } = choices;
+  const [part] = parts;
+  if (!alike || parts.length !== 1 || !part || part.find || fitting(choices, line).length) return undefined;
+  const filled = asCoded(choices, line, part, alike);
+  return filled && { ...alike, account: filled.find, filled };
 }
 
 export function firstAsked(state: EntryState): 'pays' | 'tax' | 'go' {
@@ -139,6 +150,12 @@ export class EntryStore {
         return { ...part, ...(another && { settles: this.#whole(patch.pays) }), ...(moved && { payout: '', taken: '', fee: '', feeAccount: '' }), ...('pays' in patch && { again: undefined }), ...('tax' in patch && { filled: undefined }), ...(typedFields.some((field) => field in patch) && { typed: true }), ...this.#filled(part, patch.pays), ...patch };
       }),
     );
+  }
+
+  repeat(): void {
+    const now = this.#state();
+    const earlier = now.kind === 'ready' ? offered(now.choices, this.#line, now.parts) : undefined;
+    if (earlier) this.#edit(() => [earlier.filled]);
   }
 
   describe(about: { readonly payee?: string; readonly note?: string }): void {

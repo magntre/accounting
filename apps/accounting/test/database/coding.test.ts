@@ -1076,6 +1076,15 @@ test('a coding keeps who was paid and what for, through undo, and proposes them 
   assert.ok('id' in picked, JSON.stringify(picked));
   assert.deepEqual((await lineCoding(server, mine, first))?.coding?.contact, contact);
   assert.deepEqual(await alike(), { account: '400', tax: 'standard_purchase', date, text: 'EXAMPLE SUPPLIES' });
+  const reworded = randomUUID();
+  await inTenant(`INSERT INTO bank_lines (tenant_id, id, bank_account_id, upload_id)
+    SELECT tenant_id, '${reworded}', bank_account_id, upload_id FROM bank_lines WHERE id = '${line}'`);
+  await inTenant(`INSERT INTO bank_line_versions (tenant_id, line_id, bank_account_id, number, line_date, amount, currency,
+      description) SELECT tenant_id, '${reworded}', bank_account_id, 1, line_date, amount, currency, 'Example Supplies OCT RF4K'
+      FROM bank_line_versions WHERE line_id = '${first}'`);
+  const near = await codingChoices(server, mine, reworded);
+  assert.ok(near && 'accounts' in near);
+  assert.deepEqual([near.again, near.alike], [undefined, { account: '400', tax: 'standard_purchase', date, text: 'EXAMPLE SUPPLIES' }]);
   const received = randomUUID();
   await inTenant(`INSERT INTO bank_lines (tenant_id, id, bank_account_id, upload_id)
     SELECT tenant_id, '${received}', bank_account_id, upload_id FROM bank_lines WHERE id = '${line}'`);
