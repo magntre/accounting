@@ -46,17 +46,19 @@ the role yet. An old system often holds all GST on one account, so the opening
 balances may not hold the items' GST on `tax_pending`.
 
 Once every unpaid invoice and bill is stored, see what would move, then book it
-with the `--difference` the first run prints. It is the GST of the items less what
-the opening balances hold on `tax_pending`, so it is negative where the move goes
-from `tax_pending` to `tax`:
+with the `--difference` the first run prints and one of the two `--from` codes it
+names: the GST account where its opening balance already holds this GST, or
+Opening balances where it does not. The difference is the GST of the items less
+what the opening balances hold on `tax_pending`, so it is negative where the move
+goes out of `tax_pending`:
 
 ```sh
 books open-items gst --tenant <tenant>
-books open-items gst --tenant <tenant> --book --difference=<difference>
+books open-items gst --tenant <tenant> --book --difference=<difference> --from=<code>
 ```
 
-One entry, dated the opening date, moves the difference between the two accounts.
-Their total does not change. It is an added opening entry, such as
+One entry, dated the opening date, moves the difference between the unpaid
+account and the account named. It is an added opening entry, such as
 `acc:opening-added/1`. If it could not be sent to the ledger, `outbox deliver`
 sends it; this command then has nothing left to move. Running the command again
 after more items are stored or removed offers the move that is then needed. It
@@ -64,8 +66,8 @@ offers nothing while no item with GST was ever stored.
 
 A move booked before every item was in needs nothing taken back: store the rest
 and run the command again for the further move. To undo a move altogether,
-[reverse](chart-and-opening-balances.md#reverse-the-entry) its key; the pages
-have no button for this.
+[reverse](chart-and-opening-balances.md#reverse-the-entry) its key, or press
+**Take the move back** on the Opening balances page.
 
 With the books closed through the opening date or later the move is refused as
 `closed_books`. An owner reopens them to before that date in Settings, Close the

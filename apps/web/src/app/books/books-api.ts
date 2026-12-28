@@ -1,8 +1,8 @@
 import { isAccountRole } from '../../../../../libs/api/src/account-roles.ts';
-import { routes, type Account, type AccountUsed, type AccountRoleChosen, type AccountRoles, type Imported, type Opening, type OpeningEntry, type OpeningGstView, type OpeningItemList, type OpeningItemRemoved, type OpeningItems, type OpeningLine, type OpeningPlan } from '../../../../../libs/api/src/routes.ts';
+import { routes, type GstSource, type Account, type AccountUsed, type AccountRoleChosen, type AccountRoles, type Imported, type Opening, type OpeningEntry, type OpeningGstMoved, type OpeningGstView, type OpeningItemList, type OpeningItemRemoved, type OpeningItems, type OpeningLine, type OpeningPlan } from '../../../../../libs/api/src/routes.ts';
 import { ApiError, type Api } from '../api.ts';
 
-export type { Account, Imported, OpeningEntry, OpeningGstView, OpeningItemList, OpeningItemRemoved, OpeningItems, OpeningLine, OpeningPlan };
+export type { Account, Imported, OpeningEntry, OpeningGstMoved, OpeningGstView, OpeningItemList, OpeningItemRemoved, OpeningItems, OpeningLine, OpeningPlan };
 
 export const largestFile = 256 * 1024;
 
@@ -51,18 +51,25 @@ const areLines = (lines: OpeningLine[] | undefined) => Array.isArray(lines) && l
 
 const isGst = (gst: Partial<Extract<OpeningGstView, { date: string }> & { needs: string }>) =>
   typeof gst.needs === 'string' ||
-  ([gst.date, gst.from, gst.to].every((text) => typeof text === 'string') && [gst.carried, gst.held, gst.difference].every(isMoney));
+  ([gst.date, gst.unpaid, gst.tax?.code, gst.opening?.code].every((text) => typeof text === 'string') &&
+    [gst.carried, gst.held, gst.difference, gst.tax?.balance, gst.opening?.balance].every(isMoney));
+
+const isMoved = (moved: Partial<OpeningGstMoved>) => [moved.key, moved.date, moved.from, moved.to].every((text) => typeof text === 'string') && isMoney(moved.amount);
 
 function answered(body: unknown): Opening {
-  const { opening, sends, gst = null } = (body ?? {}) as Partial<Opening>;
-  if (typeof sends !== 'boolean' || (gst && !isGst(gst))) throw badAnswer();
-  if (opening === null) return { opening, sends, gst };
+  const { opening, sends, gst = null, moved } = (body ?? {}) as Partial<Opening>;
+  if (typeof sends !== 'boolean' || (gst && !isGst(gst)) || (moved && !isMoved(moved))) throw badAnswer();
+  if (opening === null) return { opening, sends, gst, moved };
   if (typeof opening?.date !== 'string' || !Object.hasOwn(states, String(opening.state)) || !areLines(opening.lines)) throw badAnswer();
-  return { opening, sends, gst };
+  return { opening, sends, gst, moved };
 }
 
-export async function settleOpeningGst(api: Api, difference: string): Promise<void> {
-  await api.post(`/${routes.openingGst}`, { difference });
+export async function settleOpeningGst(api: Api, difference: string, from: GstSource): Promise<void> {
+  await api.post(`/${routes.openingGst}`, { difference, from });
+}
+
+export async function takeBackOpeningGst(api: Api, key: string): Promise<void> {
+  await api.post(`/${routes.openingGstBack}`, { key });
 }
 
 export async function readOpening(api: Api): Promise<Opening> {

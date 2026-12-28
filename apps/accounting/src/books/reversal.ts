@@ -228,6 +228,7 @@ export async function saveReversal(
   original: Original,
   also?: (client: PoolClient) => Promise<void>,
   late: Late = {},
+  first?: (client: PoolClient) => Promise<Refused | undefined>,
 ): Promise<string | Refused> {
   return database.withTenant(tenant, async (client) => {
     await lockPostings(client, tenant);
@@ -236,6 +237,7 @@ export async function saveReversal(
     const booking = bookingDay(original.date, late);
     if ('refused' in booking) return booking;
     const held =
+      (await first?.(client)) ??
       (await writtenOff(client, tenant, original)) ??
       (original.kind === 'credit' ? await creditUsed(client, tenant, original) : await adjusted(client, tenant, original)) ??
       (await movedSince(client, tenant, original)) ??

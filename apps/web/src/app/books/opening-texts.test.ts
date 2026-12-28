@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { ApiError } from '../api.ts';
 import type { OpeningEntry, OpeningPlan } from './books-api.ts';
 import { pointsToBank } from '../missing-role-texts.ts';
-import { difference, gstProblem, gstShut, entryWords, gstMove, lineCount, lineFigures, mayEnter, rowProblem, stateWords } from './opening-texts.ts';
+import { difference, gstProblem, gstShut, entryWords, gstMove, gstMoved, lineCount, lineFigures, mayEnter, rowProblem, stateWords } from './opening-texts.ts';
 
 const owed = (amount: string) => ({ difference: { amount, currency: 'NZD' } }) as OpeningPlan;
 const entry = (state: OpeningEntry['state'], reversed = false) => ({ state, reversed }) as OpeningEntry;
@@ -66,20 +66,46 @@ test('a wrong home value is not worded as a wrong debit or credit', () => {
   assert.match(rowProblem({ code: 'field_count', row: 3 }), /as many fields as the first row/);
 });
 
-test('the move of unpaid GST says what is carried, what is held and where it goes', () => {
-  const money = (amount: string) => ({ amount, currency: 'NZD' });
-  const names = new Map([['820', 'GST'], ['835', 'GST unpaid']]);
-  const words = gstMove({ date: '2026-03-31', from: '820', to: '835', carried: money('1500'), held: money('0'), difference: money('1500') }, names, 2);
+const gstMoney = (amount: string) => ({ amount, currency: 'NZD' });
+const gstNames = new Map([['820', 'GST'], ['835', 'GST unpaid'], ['900', 'Opening balances']]);
+const gstView = (carried: string, tax: string, opened = true) => ({
+  date: '2026-03-31',
+  carried: gstMoney(carried),
+  held: gstMoney('0'),
+  difference: gstMoney(carried),
+  tax: { code: '820', balance: gstMoney(tax), opened },
+  unpaid: '835',
+  opening: { code: '900', balance: gstMoney('-10000') },
+});
+
+test('unpaid GST asks whether the opening balance holds it and shows what each answer leaves', () => {
+  const words = gstMove(gstView('1500', '4000'), gstNames, 2);
   assert.equal(words.found, 'The unpaid invoices and bills carry GST of 15.00 to pay. The opening balances hold 0.00 on 835 GST unpaid. Until this is settled, those with GST cannot be paid or credited.');
-  assert.equal(words.move, 'Move 15.00 from 820 GST to 835 GST unpaid, as at the end of 31 Mar 2026. The total of the two accounts does not change.');
+  assert.equal(words.question, 'Is the GST on these unpaid invoices and bills already in the opening balance of 820 GST?');
+  assert.equal(words.none, '');
+  assert.deepEqual(words.rows.map(({ now, yes, no }) => [now, yes, no]), [
+    ['40.00 credit', '25.00 credit', '40.00 credit'],
+    ['0.00', '15.00 credit', '15.00 credit'],
+    ['100.00 debit', '100.00 debit', '115.00 debit'],
+  ]);
   assert.equal(words.button, 'Move 15.00');
-  const back = gstMove({ date: '2026-03-31', from: '835', to: '820', carried: money('-600'), held: money('0'), difference: money('-600') }, names, 2);
-  assert.match(back.found, /GST of 6\.00 to claim\. The opening balances hold 0\.00 on 835 GST unpaid\./);
+});
+
+test('GST to claim turns the sides round, and an account with no opening balance says so', () => {
+  const words = gstMove(gstView('-600', '0', false), gstNames, 2);
+  assert.match(words.found, /GST of 6\.00 to claim\./);
+  assert.equal(words.none, '820 GST has no opening balance, so probably not.');
+  assert.deepEqual(words.rows.map(({ yes, no }) => [yes, no]), [['6.00 credit', '0.00'], ['6.00 debit', '6.00 debit'], ['100.00 debit', '94.00 debit']]);
+});
+
+test('a standing move says where the GST went', () => {
+  const said = gstMoved({ key: 'k', date: '2026-03-31', from: '820', to: '835', amount: gstMoney('1500') }, gstNames, 2);
+  assert.match(said, /^15\.00 was moved from 820 GST to 835 GST unpaid, as at the end of 31 Mar 2026\./);
 });
 
 test('a move of GST into closed books says what to open', () => {
   const money = (amount: string) => ({ amount, currency: 'NZD' });
-  const move = { date: '2026-04-01', from: '2200', to: '2210', carried: money('100'), held: money('0'), difference: money('100') };
+  const move = { ...gstView('100', '0'), date: '2026-04-01' };
   assert.equal(gstShut(move), '');
   assert.match(gstShut({ ...move, closed: '2026-04-30' }), /closed through 30 Apr 2026.*1 Apr 2026.*before that day in Settings, Close the books/);
   const refused = new ApiError(400, 'refused', '', [{ code: 'closed_books', value: '2026-04-30' }]);
