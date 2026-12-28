@@ -1,6 +1,6 @@
 import { draft, draftBill, plan } from './drafts.ts';
 import { journalChoices } from './journals.ts';
-import { expect, test } from './fixtures.ts';
+import { accessibilityFaults, expect, test } from './fixtures.ts';
 
 test.use({ baseURL: 'https://accounting:8443' });
 
@@ -151,6 +151,7 @@ test('receipts are added from their files, each as a draft', async ({ page }) =>
   await expect(page.getByText('2 added.')).toBeVisible();
   await expect(page.getByText('This file is already on a bill.')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Write them up in Drafts (2)' })).toBeVisible();
+  expect(await accessibilityFaults(page)).toEqual([]);
   await page.getByRole('button', { name: 'Remove the new draft' }).press('Enter');
   await expect(page.getByRole('link', { name: 'Write them up in Drafts (1)' })).toBeVisible();
 });
