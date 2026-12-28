@@ -105,7 +105,7 @@ test('open items are stored once, with their tax and no posting, and are only ma
   assert.deepEqual(await inTenant("SELECT user_id, operator FROM events WHERE action = 'items_imported'"), [{ user_id: user, operator: null }]);
   const again = await saveItems(server, mine, file('115.00'), who);
   assert.ok(!('refused' in again));
-  assert.deepEqual([again.added.length, again.known, again.contacts], [0, 1, 0]);
+  assert.deepEqual([again.added.length, again.known, again.contacts, again.totals.payable], [0, 1, 0, 11500n]);
   const linked = 'SELECT c.name FROM documents d JOIN contacts c ON c.tenant_id = d.tenant_id AND c.id = d.contact_id';
   assert.deepEqual(await inTenant(linked), [{ name: 'Someone' }]);
   const mapping = judgeItemsMapping(
@@ -156,7 +156,7 @@ test('open items are stored once, with their tax and no posting, and are only ma
   await assert.rejects(inTenant('UPDATE documents SET removed_at = NULL'), /only marked as removed/);
   const replaced = await saveItems(server, mine, file('116.00'), who);
   assert.ok(!('refused' in replaced));
-  assert.equal(replaced.added.length, 1);
+  assert.deepEqual([replaced.added.length, replaced.totals.payable], [1, 11600n]);
   assert.deepEqual(
     (await inTenant("SELECT action FROM events WHERE action LIKE 'item%' ORDER BY action")).map(({ action }) => action),
     ['item_removed', 'items_imported', 'items_imported'],
@@ -169,7 +169,7 @@ test('an invoice is a sale, on the receivable side of the opening balances', asy
   );
   const saved = await saveItems(server, mine, invoice, who);
   assert.ok(!('refused' in saved));
-  assert.deepEqual(saved.totals, { receivable: 23000n, payable: 0n, taxPending: 3000n, foreign: [] });
+  assert.deepEqual(saved.totals, { receivable: 23000n, payable: 11600n, taxPending: 1500n, foreign: [] });
   assert.deepEqual(saved.opening, {
     receivable: 23000n,
     payable: 10000n,
@@ -215,6 +215,7 @@ test('an open invoice in another currency is stored with its home value and tax,
   const again = await saveItems(server, mine, bytes, who);
   assert.ok(!('refused' in again));
   assert.deepEqual([again.added.length, again.known], [0, 1]);
+  assert.deepEqual(again.totals.foreign, saved.totals.foreign);
   const revalued = await saveItems(server, mine, Buffer.from(bytes.toString().replace('200.00', '201.00')), who);
   assert.ok('refused' in revalued);
   assert.equal(revalued.refused[0].code, 'item_exists');
@@ -360,6 +361,16 @@ test('new books get the account for unpaid GST, and the opening GST of open item
       SELECT '${fresh}', id, '[]', now(), now() FROM bill)
     INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross)
     SELECT '${fresh}', bill.id, 1, '${sales}', 10000, 1500, 11500 FROM bill`, fresh);
+  await inTenant(`WITH sent AS (INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency, source_id)
+      VALUES ('${fresh}', gen_random_uuid(), 'invoice', 'sent', 'Someone', '2025-03-01', 'NZD', 'sent-early') RETURNING id)
+    INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross)
+    SELECT '${fresh}', sent.id, 1, '${sales}', 10000, 1500, 11500 FROM sent`, fresh);
+  await inTenant(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date)
+      VALUES ('${fresh}', gen_random_uuid(), 'invoice', '${keyOf('inv', 'sent-early')}', '2025-03-01')`, fresh);
+  assert.deepEqual(await planOpeningGst(server, fresh), back);
+  const compared = await planItems(server, fresh, Buffer.from(second));
+  assert.ok(!('refused' in compared));
+  assert.deepEqual([compared.totals.receivable, compared.totals.payable], [6900n, 0n]);
   await inTenant(`WITH foreign_money AS (INSERT INTO postings (tenant_id, id, kind, external_id, posting_date)
       VALUES ('${fresh}', gen_random_uuid(), 'opening', 'acc:opening-added/8', '2025-03-31') RETURNING id)
     INSERT INTO posting_lines (tenant_id, posting_id, position, account_id, side, amount, currency)
@@ -367,12 +378,6 @@ test('new books get the account for unpaid GST, and the opening GST of open item
       (VALUES (1, 'tax_pending', 'credit'), (2, 'tax', 'debit')) x(position, role, side)
     JOIN accounts a ON a.tenant_id = '${fresh}' AND a.role = x.role`, fresh);
   assert.deepEqual(await planOpeningGst(server, fresh), back);
-  await inTenant(`WITH sent AS (INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency, source_id)
-      VALUES ('${fresh}', gen_random_uuid(), 'invoice', 'sent', 'Someone', '2025-03-01', 'NZD', 'sent-early') RETURNING id)
-    INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross)
-    SELECT '${fresh}', sent.id, 1, '${sales}', 10000, 1500, 11500 FROM sent`, fresh);
-  await inTenant(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date)
-      VALUES ('${fresh}', gen_random_uuid(), 'invoice', '${keyOf('inv', 'sent-early')}', '2025-03-01')`, fresh);
   assert.deepEqual(await planOpeningGst(server, fresh), back);
   const last = (await listItems(server, fresh)).find(({ number }) => number === '10')!;
   assert.equal(await removeItem(server, fresh, last.id, who), undefined);

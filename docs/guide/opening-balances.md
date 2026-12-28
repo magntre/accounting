@@ -93,12 +93,30 @@ after the opening balances:
 
 1. Open **Settings**, then **Unpaid invoices and bills**.
 2. Make a CSV file with one row for each line of an invoice or bill. The page has
-   a template, and [the columns are described
-   here](../operator/open-items.md#the-file).
+   a template; the columns are below.
 3. Press **Check file**. Nothing is saved yet. The page says how many are new and
-   puts the file's totals beside your opening balances. A difference does not
-   stop you, but look for a missing or wrong row first.
+   puts what will be saved with this file, including what you saved before,
+   beside your opening balances. So a long list can go in as several files. A
+   difference does not stop you, but look for a missing or wrong row first.
 4. Press the **Save** button.
+
+| Column | What to write |
+|---|---|
+| `kind` | `invoice` for one you sent, `bill` for one you received. |
+| `number` | Its number. Rows with the same kind, customer or supplier and number are one document. |
+| `party` | The customer or supplier. |
+| `date` | Its date as `2026-03-12`, not after the opening date. |
+| `account` | The code from your chart of what was sold or bought, not a bank account or one with a special use. |
+| `code` | The GST code, such as `standard_sale` or `standard_purchase`. Empty if you were not registered on that date. |
+| `gross` | The amount still unpaid, with GST. |
+| `tax` | The GST in that amount. Empty where there is none. |
+| `supply_info` | On a bill line with GST, `held` if you have its tax invoice, `not_held` if not. Otherwise empty. |
+| `due_date` | Optional: the day it is to be paid by. |
+| `currency` | Optional: `USD` or `EUR`. Empty for New Zealand dollars. |
+| `home_value` | With `currency`: what the line's `gross` was worth in New Zealand dollars in your old books. |
+
+The last three go after `supply_info` in the first row, in that order; the last
+ones may be left out. The page has a second template with a US dollar example.
 
 If your old system names the columns differently, the person who runs the server
 can [bring the file in](../operator/open-items.md#your-own-column-names-for-open-items)
