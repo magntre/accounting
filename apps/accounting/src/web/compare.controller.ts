@@ -121,6 +121,7 @@ export class CompareController {
       if ('refused' in compared) throw rejected(compared);
       return compared;
     } catch (error) {
+      if (response.destroyed) throw new ApiError('bad_request', { details: [{ code: 'abandoned' }] });
       throw error instanceof ApiError ? error : ledgerFailure(error);
     } finally {
       leavePlace(request);
