@@ -44,7 +44,8 @@ their headings, which differ from one system to another:
 
 `skip` is the number of rows above the heading row, empty ones included.
 Give `debit` and `credit`, or `amount` for one signed column, debits positive.
-A `gl` mapping also has `"date": { "column": "Date", "format": "DD/MM/YYYY" }`
+A `gl` mapping also has `"date": { "column": "Date", "format": "DD/MM/YYYY" }` (a
+date such as `29 Dec 2026` is read too)
 (or `YYYY-MM-DD`), and may have `"description"`, a list of columns, and
 `"reference"`. A row whose column starts with an `ignore` text, and a row with
 no amount, is left out. With `total`, exactly one row must have that text, and
