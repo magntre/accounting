@@ -1,4 +1,4 @@
-import { routes, type BankAccountAdded, type BankAccountView, type BankBalance, type BankBalances, type BankMapping, type BankMappingBody, type NewBankAccountRequest } from '../../../../../libs/api/src/routes.ts';
+import { routes, type BankAccountAdded, type BankAccountView, type BankBalance, type BankBalances, type BankMapping, type BankMappingBody, type NewBankAccountRequest, type Opening } from '../../../../../libs/api/src/routes.ts';
 import { ApiError, type Api } from '../api.ts';
 import { bankAccounts, isDay } from './bank-api.ts';
 
@@ -43,6 +43,12 @@ export async function balances(api: Api): Promise<readonly BankBalance[]> {
   const body = (await api.get(`/${routes.bankBalances}`)) as Partial<BankBalances> | undefined;
   if (!Array.isArray(body?.balances) || !body.balances.every(isBalance)) throw badAnswer();
   return body.balances;
+}
+
+export async function openingStands(api: Api): Promise<boolean> {
+  const body = (await api.get(`/${routes.opening}`)) as Partial<Opening> | undefined;
+  if (body?.opening === undefined) throw badAnswer();
+  return body.opening !== null && !body.opening.reversed && body.opening.state !== 'refused';
 }
 
 export async function addAccount(api: Api, account: NewBankAccountRequest): Promise<void> {

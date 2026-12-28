@@ -25,7 +25,11 @@ test('a bank file is checked, taken in with a doubtful line added, and removed a
     return route.fulfill({ json: { lines: answered, zero: 0, early: 0, upload: kept ? 'u-1' : null } });
   });
   await page.goto('/bank/imports');
+  await page.getByRole('button', { name: 'Check file' }).click();
+  await expect(page.getByText('Choose a file first.')).toBeVisible();
+  await expect(page.getByLabel('Bank file (CSV)')).toBeFocused();
   await page.getByLabel('Bank file (CSV)').setInputFiles({ name: 'statement.csv', mimeType: 'text/csv', buffer: Buffer.from('Date,Amount,Details\n') });
+  await expect(page.getByText('Choose a file first.')).toHaveCount(0);
   await page.getByRole('button', { name: 'Check file' }).click();
   await expect(page.getByText('Nothing is taken in yet.')).toBeVisible();
   expect(stored).toBe(0);

@@ -240,7 +240,7 @@ const firstFields = { pays: '.pays input', tax: '.tax', match: '.match', go: 'bu
             @if (plan.contact; as contact) {
               <p class="muted">{{ payeeLabel() }} {{ contact.name }}{{ contact.id === null ? ', who is added to contacts' : '' }}.</p>
             }
-            @for (each of plan.tax; track $index) {
+            @for (each of plan.transfer ? [] : plan.tax; track $index) {
               <p class="muted">{{ label(each.code) }}: {{ money(each.tax.amount) }} tax on {{ money(each.net.amount) }}</p>
             }
             @for (each of plan.paid; track $index) {

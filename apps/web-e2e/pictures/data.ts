@@ -94,6 +94,7 @@ const taxReturn: TaxReturnPreview = {
   uncodedLines: 0,
   warnings: [],
   unsettled: { count: 0, postings: [] },
+  holding: [],
 };
 
 const figure = (amount: bigint, earlier: bigint) => ({ amount: money(String(amount)), earlier: money(String(earlier)), change: money(String(amount - earlier)) });

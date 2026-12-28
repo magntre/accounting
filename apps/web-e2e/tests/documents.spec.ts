@@ -772,6 +772,7 @@ test('a draft invoice is written and discarded by keyboard, after being asked', 
   await page.route(/\/api\/journals\/choices/, (route) =>
     route.fulfill({ json: { ...journalChoices, accounts: [{ code: '4100', name: 'Sales', type: 'income', role: 'sales' }], taxCodes: [{ code: 'standard_sale', label: 'GST on income', direction: 'sale', reasons: [], supplyInfo: false }] } }),
   );
+  await page.route('**/api/sales/invoice-settings', (route) => route.fulfill({ json: { addressLines: [], email: '', phone: '', website: '', prefix: 'INV-', dueDays: 14 } }));
   await page.route(/\/api\/contacts/, (route) => route.fulfill({ json: { contacts: [], next: null } }));
   await page.route('**/api/sales/drafts', (route) => {
     if (route.request().method() !== 'POST') return route.fulfill({ json: { drafts: saved, next: null } });

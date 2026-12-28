@@ -16,6 +16,8 @@ test('a chart file is checked, then imported', async ({ page }) => {
   });
   const file = 'code,name,type\n1000,Everyday account,asset\n';
   await page.goto('/settings/chart');
+  await page.getByRole('button', { name: 'Check file' }).click();
+  await expect(page.getByText('Choose a file first.')).toBeVisible();
   await page.getByLabel('Chart file (CSV)').setInputFiles({ name: 'chart.csv', mimeType: 'text/csv', buffer: Buffer.from(file) });
   await page.getByRole('button', { name: 'Check file' }).press('Enter');
   await expect(page.getByText('Nothing is imported yet.')).toBeVisible();

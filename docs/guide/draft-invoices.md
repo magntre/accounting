@@ -12,8 +12,9 @@ one the books could not take, see [Held invoices](held-invoices.md).
 
 1. Choose **Sales**, then **Invoices**, then **New invoice**.
 2. Write the customer. As you write, the names you know are offered.
-3. Check the dates. The invoice date is today and the due date 14 days after it.
-   You can change both.
+3. Check the dates. The invoice date is today and the due date 14 days after it,
+   or as many as you set in [Your invoices](your-invoices.md). You can change
+   both.
 4. A **Reference**, such as the customer's order number, is for the customer:
    it is to be printed on the invoice. A **Note** is for you only and is never
    printed.

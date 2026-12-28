@@ -33,12 +33,12 @@ export function notVoided(error: ApiError, year: number, kind: Kind): Stopped {
 export const voidLabel = (kind: Kind, kept: string, openDay = '') =>
   openDay ? `Void it, booked on ${openDay}` : kept ? 'Book the reversal' : `Void this ${nouns[kind]}`;
 
-export function voidMeans(kind: Kind, state: 'kept' | 'unbooked' | 'booked', total: string, day: string): string {
+export function voidMeans(kind: Kind, state: 'kept' | 'unbooked' | 'booked', total: string, day: string, bookedOn = ''): string {
   const noun = nouns[kind];
   const owed = kind === 'sales' ? 'what you are owed' : 'what you owe';
   if (state === 'kept') return `This ${noun} is void, but its reversal is not in the books.`;
   if (state === 'unbooked') return `The ledger did not take this ${noun}, so there is nothing to reverse. Voiding takes it off ${owed}. It cannot be undone.`;
-  const means = `Voiding takes this ${noun} off ${owed} and reverses it in the books: ${total}, dated ${day}, with its GST. It cannot be undone.`;
+  const means = `Voiding takes this ${noun} off ${owed} and reverses it in the books: ${total}, ${bookedOn ? `booked on ${bookedOn}` : `dated ${day}`}, with its GST. It cannot be undone.`;
   return kind === 'sales' ? `${means} If your customer already has this invoice, write a credit note instead.` : means;
 }
 

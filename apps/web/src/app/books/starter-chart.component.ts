@@ -25,6 +25,7 @@ import { starterProblem } from './chart-texts.ts';
           <app-notice wrong>{{ words }}</app-notice>
         }
         @if (shown(); as list) {
+          <button type="button" class="go" [disabled]="busy()" (click)="add(list.kind)">Add these {{ list.accounts.length }} accounts</button>
           <table class="rows">
             <thead>
               <tr>
@@ -43,7 +44,6 @@ import { starterProblem } from './chart-texts.ts';
               }
             </tbody>
           </table>
-          <button type="button" class="go" [disabled]="busy()" (click)="add(list.kind)">Add these {{ list.accounts.length }} accounts</button>
         }
       </section>
     }

@@ -55,10 +55,13 @@ const refusals: Readonly<Record<string, string>> = {
   bad_mapping: 'The headings were not accepted. Each is at most 100 characters.',
 };
 
-export function saveProblem(error: ApiError, doing: 'added' | 'saved'): string {
+export const giveFirstDay = 'Give the first day of its lines: these books have no opening balances yet to take it from.';
+
+export function saveProblem(error: ApiError, doing: 'added' | 'saved', undated = false): string {
   if (error.status === 403) return `You do not have permission to do this. Nothing was ${doing}.`;
   if (error.status === 404) return 'That account is no longer there. Reload the page.';
-  const said = error.details.map(({ code }) => (Object.hasOwn(refusals, code) ? refusals[code] : 'This could not be accepted.'));
+  const words = undated ? { ...refusals, first_date: giveFirstDay } : refusals;
+  const said = error.details.map(({ code }) => (Object.hasOwn(words, code) ? words[code] : 'This could not be accepted.'));
   if (said.length) return `Nothing was ${doing}. ${said.join(' ')}`;
   if (unanswered(error)) return `We could not tell whether it was ${doing}. Look at the list before doing it again.`;
   return `Nothing was ${doing}. Try again.`;

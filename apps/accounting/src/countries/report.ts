@@ -12,7 +12,7 @@ export type ReportLine = {
 
 export type Section = 'sales' | 'direct_costs' | 'other_income' | 'expenses' | 'income_tax';
 
-export type FormBox = { box: string; name?: string; sum?: readonly string[]; section?: 'equity'; turned?: boolean; unfilled?: boolean };
+export type FormBox = { box: string; name?: string; sum?: readonly string[]; section?: 'equity'; turned?: boolean; unfilled?: boolean; typed?: 'signed' | 'positive'; needs?: string };
 
 export type YearEndForm = {
   name: string;
@@ -23,6 +23,7 @@ export type YearEndForm = {
   depreciation: string;
   wearing: readonly string[];
   owners: string;
+  exceptional: { box: string; from: readonly string[]; costs: readonly string[] };
   checks: { profit: string; assets: string; liabilities: string; equity: string };
 };
 

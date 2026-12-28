@@ -33,6 +33,7 @@ const holding: Readonly<Record<string, (value: string) => string>> = {
   held_repeating: (supplier) => `a repeating bill of ${supplier} names it`,
   held_bill_draft: () => 'a bill not yet approved names it',
   held_invoice_draft: () => 'an invoice not yet approved names it',
+  held_year_end: () => 'a typed year-end line names it',
 };
 
 export function useProblem(error: ApiError): string {

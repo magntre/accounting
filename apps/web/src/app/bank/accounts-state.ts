@@ -1,12 +1,12 @@
 import { signal } from '@angular/core';
 import { ApiError, unanswered, type Api } from '../api.ts';
 import { chart, failure, type Account } from '../books/books-api.ts';
-import { accountViews, addAccount, balances, readMapping, saveMapping, type BankAccountView, type BankBalance, type BankMapping, type NewBankAccountRequest } from './accounts-api.ts';
+import { accountViews, addAccount, balances, openingStands, readMapping, saveMapping, type BankAccountView, type BankBalance, type BankMapping, type NewBankAccountRequest } from './accounts-api.ts';
 
 export type ListState =
   | { readonly kind: 'loading' }
   | { readonly kind: 'failed'; readonly error: ApiError }
-  | { readonly kind: 'ready'; readonly accounts: readonly BankAccountView[]; readonly balances: readonly BankBalance[] | ApiError; readonly chart: readonly Account[] | null };
+  | { readonly kind: 'ready'; readonly accounts: readonly BankAccountView[]; readonly balances: readonly BankBalance[] | ApiError; readonly chart: readonly Account[] | null; readonly noStart: boolean };
 
 export type FormState =
   | { readonly kind: 'closed' }
@@ -19,7 +19,7 @@ export type SaveState =
   | { readonly kind: 'idle' }
   | { readonly kind: 'sending' }
   | { readonly kind: 'invalid'; readonly problem: string }
-  | { readonly kind: 'failed'; readonly doing: 'added' | 'saved'; readonly error: ApiError }
+  | { readonly kind: 'failed'; readonly doing: 'added' | 'saved'; readonly error: ApiError; readonly undated: boolean }
   | { readonly kind: 'done'; readonly words: string };
 
 const orError = <Value>(read: Promise<Value>) => read.catch(failure);
@@ -43,7 +43,8 @@ export class AccountsStore {
     if (this.#list().kind !== 'ready') this.#list.set({ kind: 'loading' });
     try {
       const [accounts, held, read] = await Promise.all([accountViews(this.#api), orError(balances(this.#api)), orError(chart(this.#api))]);
-      if (turn === this.#turn) this.#list.set({ kind: 'ready', accounts, balances: held, chart: read instanceof ApiError ? null : read });
+      const noStart = !accounts.length && (await orError(openingStands(this.#api))) === false;
+      if (turn === this.#turn) this.#list.set({ kind: 'ready', accounts, balances: held, chart: read instanceof ApiError ? null : read, noStart });
     } catch (error) {
       if (turn === this.#turn) this.#list.set({ kind: 'failed', error: failure(error) });
     }
@@ -78,7 +79,7 @@ export class AccountsStore {
   add(account: NewBankAccountRequest): Promise<void> {
     const had = this.#list().kind === 'ready' ? new Set(this.#listed().map(({ id }) => id)) : undefined;
     const arrived = () => !!had && this.#listed().some(({ id, code, label }) => !had.has(id) && code === account.code && label === account.label);
-    return this.#send('added', () => addAccount(this.#api, account), `Added ${account.label}.`, arrived);
+    return this.#send('added', () => addAccount(this.#api, account), `Added ${account.label}.`, arrived, !account.firstDate);
   }
 
   change(id: string, mapping: BankMapping): Promise<void> {
@@ -90,7 +91,7 @@ export class AccountsStore {
     return now.kind === 'ready' ? now.accounts : [];
   }
 
-  async #send(doing: 'added' | 'saved', send: () => Promise<void>, words: string, arrived = () => false): Promise<void> {
+  async #send(doing: 'added' | 'saved', send: () => Promise<void>, words: string, arrived = () => false, undated = false): Promise<void> {
     if (this.#save().kind === 'sending') return;
     const form = this.#form();
     this.#save.set({ kind: 'sending' });
@@ -99,7 +100,7 @@ export class AccountsStore {
       if (this.#form() === form) this.#form.set({ kind: 'closed' });
       this.#save.set({ kind: 'done', words });
     } catch (error) {
-      this.#save.set({ kind: 'failed', doing, error: failure(error) });
+      this.#save.set({ kind: 'failed', doing, error: failure(error), undated });
     }
     await this.load();
     const save = this.#save();

@@ -31,7 +31,7 @@ import { documents, found, problem, rowProblem } from './unpaid-texts.ts';
         <form (submit)="check($event, chosen)">
           <label>
             Invoices and bills file (CSV)
-            <input #chosen type="file" accept=".csv,text/csv" [disabled]="busy" (change)="edited()" />
+            <input #chosen type="file" accept=".csv,text/csv" [disabled]="busy" (change)="noFile.set(false); edited()" />
           </label>
           <p class="muted">
             One row for each line of an invoice or bill. The first row is <code>kind,number,party,date,account,code,gross,tax,supply_info</code>.
@@ -47,6 +47,9 @@ import { documents, found, problem, rowProblem } from './unpaid-texts.ts';
               >Download a template with one US dollar invoice as an example</a
             >; replace its row with yours.
           </p>
+          @if (noFile()) {
+            <app-notice wrong>Choose a file first.</app-notice>
+          }
           <button type="submit" [disabled]="busy">Check file</button>
         </form>
         <button type="button" class="quiet" data-type (click)="type()">Type one by hand</button>
@@ -133,6 +136,7 @@ import { documents, found, problem, rowProblem } from './unpaid-texts.ts';
 })
 export class UnpaidComponent {
   protected readonly store = new UnpaidStore(inject(API));
+  protected readonly noFile = signal(false);
   protected readonly documents = documents;
   protected readonly found = found;
   protected readonly problem = problem;
@@ -169,6 +173,7 @@ export class UnpaidComponent {
   protected async check(event: Event, chosen: HTMLInputElement): Promise<void> {
     event.preventDefault();
     const file = chosen.files?.[0];
+    this.noFile.set(!file);
     if (!file) return chosen.focus();
     this.typed.set(false);
     await this.store.check(file);

@@ -1,7 +1,7 @@
 import { ApiError, type Api } from '../api.ts';
 import { ages } from './owed-view.ts';
 import { dayAsked } from './report-texts.ts';
-import { routes, type AccountBalance, type AccountLine, type AccountLinesPage, type BalanceSheet, type Converted, type Figure, type FxPosition, type FxPositionRow, type Money, type Owed, type OwedDocument, type OwedSide, type ProfitAndLoss, type StatementLine, type StatementSection, type TrialBalance, type TrialBalanceAccount, type TrialBalanceTotal, type Unconverted, type YearEnd, type YearEndBox } from '../../../../../libs/api/src/routes.ts';
+import { routes, type AccountBalance, type AccountLine, type AccountLinesPage, type BalanceSheet, type Converted, type Figure, type FxPosition, type FxPositionRow, type Money, type NewYearEndLine, type Owed, type OwedDocument, type OwedSide, type ProfitAndLoss, type StatementLine, type StatementSection, type TrialBalance, type TrialBalanceAccount, type TrialBalanceTotal, type Unconverted, type YearEnd, type YearEndBox } from '../../../../../libs/api/src/routes.ts';
 
 const isMoney = (value: Money | undefined, currency: string) => typeof value?.amount === 'string' && /^-?\d{1,30}$/.test(value.amount) && value.currency === currency;
 
@@ -228,6 +228,11 @@ const isYearEnd = (body: Partial<YearEnd>, to: string) => {
     Array.isArray(body.unsettled.postings) &&
     Array.isArray(body.boxes) &&
     body.boxes.every((box) => isBox(box, currency)) &&
+    Array.isArray(body.typed) &&
+    body.typed.every((line) => [line?.id, line?.box, line?.label].every((text) => typeof text === 'string') && isMoney(line.amount, currency)) &&
+    typeof body.exceptional?.box === 'string' &&
+    Array.isArray(body.exceptional.accounts) &&
+    body.exceptional.accounts.every((held) => [held?.code, held?.name, held?.box].every((text) => typeof text === 'string') && isMoney(held.amount, currency)) &&
     Array.isArray(body.checks) &&
     body.checks.every((check) => (check?.key === 'profit' || check?.key === 'balance') && isMoney(check.difference, currency)) &&
     Array.isArray(body.look) &&
@@ -237,6 +242,14 @@ const isYearEnd = (body: Partial<YearEnd>, to: string) => {
     body.unconverted.every(isUnconverted)
   );
 };
+
+export async function addYearEndLine(api: Api, line: NewYearEndLine): Promise<void> {
+  await api.post(`/${routes.yearEndLines}`, line);
+}
+
+export async function removeYearEndLine(api: Api, id: string): Promise<void> {
+  await api.post(`/${routes.yearEndLineRemovals}`, { id });
+}
 
 export const yearEndExport = (to: string) => `/${routes.yearEndExport}?to=${encodeURIComponent(to)}`;
 

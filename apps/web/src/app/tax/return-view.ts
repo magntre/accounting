@@ -37,6 +37,12 @@ export function boxViews(figures: Record<string, Money>, counting: readonly Coun
   }));
 }
 
+const holds = {
+  refused: 'refused by the ledger',
+  conflicted: 'differs from what the ledger holds',
+  pending: 'on the way to the ledger, nothing to press',
+};
+
 export function resultWords({ amount, currency }: Money, decimals: number): string {
   const toPay = BigInt(amount);
   if (toPay === 0n) return 'Nothing to pay.';
@@ -62,7 +68,9 @@ export function returnView(report: TaxReturnPreview, decimals: number, today: st
     boxes: boxViews(report.boxes, counting, decimals),
     rounding: rounding === 0n ? '' : `Box 15 differs from the GST of the lines by ${formatFigure(report.rounding.amount, decimals)}, from rounding.`,
     warnings: report.warnings.map(({ message }) => message),
-    unsettled: unsettledNotes(report.unsettled),
+    unsettled: unsettledNotes(report.unsettled, 'these figures', ''),
+    holding: report.holding.map(({ what, date, state }) => `${what}, ${formatDay(date, 0)}: ${holds[state]}`),
+    holdingMore: report.unsettled.count > report.holding.length ? `The first ${report.holding.length} of ${report.unsettled.count} are listed.` : '',
     heldBack:
       unclaimed.length === 0
         ? ''

@@ -14,7 +14,13 @@ and check the figures.
 4. Press **Record as filed**.
 
 Periods are recorded in order. If an earlier one is waiting, the page links to
-it. If a booking in the period is still on its way, try again once it is booked.
+it.
+
+While a booking of the period is not in the ledger, the page lists what is
+holding it up and you cannot record the return. One still on its way needs
+nothing from you: show the period again shortly. For one the ledger refused,
+choose **Open Refused bookings**, which says why and what to do. It is the same
+for one that differs from what the ledger holds.
 
 ## When the books are closed for the period
 

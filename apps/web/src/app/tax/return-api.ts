@@ -44,7 +44,9 @@ function isPreview(body: Partial<TaxReturnPreview> | undefined): body is TaxRetu
     body.warnings.every((warning) => isText(warning?.message)) &&
     typeof body.unsettled?.count === 'number' &&
     Array.isArray(body.unsettled.postings) &&
-    body.unsettled.postings.every((posting) => isText(posting?.state))
+    body.unsettled.postings.every((posting) => isText(posting?.state)) &&
+    Array.isArray(body.holding) &&
+    body.holding.every((held) => [held?.what, held?.date, held?.state].every(isText))
   );
 }
 

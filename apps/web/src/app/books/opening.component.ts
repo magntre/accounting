@@ -57,16 +57,19 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
           <form (submit)="check($event, date, chosen)">
             <label>
               Balances as at the end of
-              <input #date type="date" [disabled]="busy" (input)="store.forget()" />
+              <input #date type="date" [disabled]="busy" (input)="missing.set(''); store.forget()" />
             </label>
             <label>
               Balances file (CSV)
-              <input #chosen type="file" accept=".csv,text/csv" [disabled]="busy" (change)="store.forget()" />
+              <input #chosen type="file" accept=".csv,text/csv" [disabled]="busy" (change)="missing.set(''); store.forget()" />
             </label>
             <p class="muted">
               The first row is <code>code,debit,credit</code>, or <code>code,debit,credit,currency,home_value</code> with money in US dollars or euros.
               Checking changes nothing.
             </p>
+            @if (missing()) {
+              <app-notice wrong>{{ missing() }}</app-notice>
+            }
             <button type="submit" [disabled]="busy">Check file</button>
           </form>
         }
@@ -219,6 +222,7 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
 })
 export class OpeningComponent {
   protected readonly store = new OpeningStore(inject(API));
+  protected readonly missing = signal('');
   protected readonly stateWords = stateWords;
   protected readonly why = refusalWords;
   protected readonly tell = (refusal: string) => codeToTell(refusal) || askServer;
@@ -253,6 +257,7 @@ export class OpeningComponent {
   protected async check(event: Event, date: HTMLInputElement, chosen: HTMLInputElement): Promise<void> {
     event.preventDefault();
     const file = chosen.files?.[0];
+    this.missing.set(!date.value ? 'Give the day the balances are at first.' : file ? '' : 'Choose a file first.');
     if (!date.value) return date.focus();
     if (!file) return chosen.focus();
     await this.store.check(file, date.value);

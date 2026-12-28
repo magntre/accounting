@@ -13,7 +13,7 @@ For a small business in New Zealand whose books have no accounts yet.
 1. Open **Settings**, then **Chart of accounts**.
 2. Under **Start with a ready-made chart**, press **Self-employed** or
    **Company**. The accounts are listed. Nothing is added yet.
-3. Press **Add these accounts** under the list. The button says how many there
+3. Press **Add these accounts** above the list. The button says how many there
    are.
 4. [Add your bank account](bank-accounts.md), and choose **Business bank
    account** for it.
@@ -131,7 +131,8 @@ The page says why an account stays in use. Change that first:
 - it has a role, or it is a bank account;
 - money from a payment gateway, or a pay run, is booked to it;
 - a repeating bill names it;
-- a bill or an invoice not yet approved names it.
+- a bill or an invoice not yet approved names it;
+- a typed [year-end line](reports.md) names it: remove the line.
 
 **Use again** takes an account back. Importing a chart does not: the page says
 how many accounts in the file are not in use.

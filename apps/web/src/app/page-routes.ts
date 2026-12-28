@@ -34,6 +34,9 @@ const built: Record<string, Pick<Route, 'loadComponent' | 'data' | 'canDeactivat
     canDeactivate: [(page: UnpaidComponent | null) => page?.mayLeave() ?? true],
   },
   'settings/journals': { loadComponent: () => import('./journals/journals.component.ts').then((file) => file.JournalsComponent) },
+  'settings/invoices': {
+    loadComponent: () => import('./settings/invoice-settings.component.ts').then((file) => file.InvoiceSettingsComponent),
+  },
   'settings/payroll': { loadComponent: () => import('./books/pay-accounts.component.ts').then((file) => file.PayAccountsComponent) },
   'purchases/pay-runs': { loadComponent: () => import('./pay-runs/pay-runs.component.ts').then((file) => file.PayRunsComponent) },
   'settings/gst': { loadComponent: () => import('./tax/registration.component.ts').then((file) => file.TaxRegistrationComponent) },
