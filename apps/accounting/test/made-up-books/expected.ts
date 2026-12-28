@@ -8,6 +8,7 @@ const sum = (amounts: bigint[]) => amounts.reduce((total, amount) => total + amo
 
 export const gstOn = (net: bigint) => (net * 15n + 50n) / 100n;
 export const gstWithin = (gross: bigint) => (gross * 3n + 11n) / 23n;
+export const partOf = (tax: bigint, paid: bigint, whole: bigint) => (2n * tax * paid + whole - 1n) / (2n * whole);
 export const total = ({ lines }: Invoice) => sum(lines.map((line) => line.net + line.tax));
 export const credited = ({ lines }: Invoice) => sum(lines.map((line) => line.credited));
 export const owing = (invoice: Invoice) => total(invoice) - credited(invoice) - invoice.paid;
@@ -47,5 +48,6 @@ export function dueRange(invoice: Invoice) {
   const credits = sum(invoice.lines.map((line) => line.credits));
   if (!invoice.paid) return { tax: 0n, off: 0n };
   if (!credits && invoice.paid === total(invoice)) return { tax: sum(invoice.lines.map((line) => line.tax)), off: 0n };
+  if (!credits && invoice.lines.length === 1) return { tax: partOf(invoice.lines[0]!.tax, invoice.paid, total(invoice)), off: 0n };
   return { tax: gstWithin(invoice.paid), off: BigInt(invoice.lines.length) + credits };
 }
