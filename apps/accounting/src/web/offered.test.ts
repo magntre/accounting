@@ -8,10 +8,10 @@ import { importChart, prepareCodings, publicRoute, readAccounts, useSession, typ
 function controller(...routes: [tool: string | null, permission: Permission | null][]) {
   class Made {}
   routes.forEach(([tool, permission], index) => {
-    const descriptor = { value: () => {} };
+    const descriptor = { value: async () => ({ accounts: [] }) };
     Object.defineProperty(Made.prototype, `route${index}`, descriptor);
     if (permission) Needs(permission)(Made.prototype, `route${index}`, descriptor);
-    if (tool) Offered({ tool, description: '', input: input() })(Made.prototype, `route${index}`, descriptor);
+    if (tool) Offered({ tool: tool as 'list_accounts', description: '', input: input() })(Made.prototype, `route${index}`, descriptor);
   });
   return Made;
 }
