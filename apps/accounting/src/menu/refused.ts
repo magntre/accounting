@@ -4,6 +4,7 @@ import type { RefusedBookings, RefusedStep } from '../../../../libs/api/src/rout
 import { decimalsOf } from '../money.ts';
 import { payRunPrefix } from '../pay-runs/chain.ts';
 import { returnKey } from '../tax/filing.ts';
+import { postingsWhere, waitsForSomebody } from '../books/unsettled.ts';
 
 type Stopped = {
   id: string;
@@ -28,21 +29,8 @@ export type Subject = {
   ofBill?: boolean | null;
 };
 
-const nextAttempt = `CASE WHEN p.kind IN ('bank', 'opening', 'paid_other', 'refund', 'set_off') AND p.external_id ~ '/[0-9]+$'
-  THEN regexp_replace(p.external_id, '[0-9]+$', '') || (substring(p.external_id from '[0-9]+$')::numeric + 1)
-  ELSE p.external_id END`;
-
-const stopped = `(SELECT p.*, ${nextAttempt} AS next_id FROM postings p
-    WHERE p.tenant_id = $1 AND p.state IN ('refused', 'conflicted') OFFSET 0) p
-  LEFT JOIN bank_matches m ON m.tenant_id = p.tenant_id AND m.posting_id = p.id AND m.leg = 1
-  LEFT JOIN bank_lines l ON l.tenant_id = m.tenant_id AND l.id = m.line_id
-  WHERE coalesce(p.refusal, '') NOT IN ('ABANDONED', 'REPLACED')
-    AND (p.state = 'conflicted' OR l.excluded_reason IS NULL AND l.gone_at IS NULL AND l.removed_at IS NULL)
-    AND NOT EXISTS (SELECT FROM sent_invoices v JOIN documents x ON x.tenant_id = v.tenant_id AND x.source_id = v.source_id
-      WHERE v.tenant_id = $1 AND v.sale_key = p.external_id AND x.removed_at IS NOT NULL)
-    AND NOT EXISTS (SELECT FROM postings q WHERE q.tenant_id = $1
-      AND q.external_id = ANY(ARRAY[p.external_id, p.next_id]) AND (q.created_at, q.id) > (p.created_at, p.id))
-    AND NOT EXISTS (SELECT FROM refused_dealt r WHERE r.tenant_id = $1 AND r.posting_id = p.id)`;
+const stopped = `${postingsWhere(`p.state IN ('refused', 'conflicted')`)}
+  WHERE ${waitsForSomebody}`;
 
 const names: Record<string, string> = {
   opening: 'Opening balances',

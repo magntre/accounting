@@ -27,9 +27,9 @@ function database({ history = [march] as object[], opened = '', tenants = new Se
     [/^SELECT external_id/, []],
     [/FROM rates/, rates],
     [/FROM bill_drafts/, []],
-    [/FROM sent_invoices/, []],
     [/^SELECT posting_date/, opened ? [{ date: opened }] : []],
     [/AS what/, seen],
+    [/FROM sent_invoices/, []],
     [/WHERE open\s+LIMIT/, documents],
     [/FROM documents d\s+CROSS JOIN LATERAL/, whole],
   ];
