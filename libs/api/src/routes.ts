@@ -310,6 +310,7 @@ export type Imported = { added: number; renamed: number; unchanged: number; stop
 export type AccountOffer = { lines: { key: string; name: string }[]; usual: string; suggested: string | null };
 export type AccountAdded = { code: string; name: string; type: string };
 export type AccountChanged = { changed: boolean };
+export type StarterKind = 'sole' | 'company';
 export type StarterAdded = { accounts: { code: string; name: string; type: string }[] };
 
 export type Money = { amount: string; currency: string };

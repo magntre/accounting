@@ -5,6 +5,7 @@ import { API } from '../services.ts';
 import { AddAccountComponent } from './add-account.component.ts';
 import { ChartAccountsComponent } from './chart-accounts.component.ts';
 import { ChartStore } from './chart-state.ts';
+import { StarterChartComponent } from './starter-chart.component.ts';
 import { changes, importLabel, problem, rowProblem, summary } from './chart-texts.ts';
 import { ownAccounts } from './own-accounts.ts';
 import { ChartRolesComponent } from './roles.component.ts';
@@ -13,7 +14,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 
 @Component({
   selector: 'app-chart',
-  imports: [AddAccountComponent, ChartAccountsComponent, ChartRolesComponent, NoticeComponent, PageComponent, RouterLink],
+  imports: [AddAccountComponent, ChartAccountsComponent, ChartRolesComponent, NoticeComponent, PageComponent, RouterLink, StarterChartComponent],
   template: `
     @let now = store.list();
     @let step = store.importing();
@@ -30,13 +31,19 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
         </app-notice>
         <p><button type="button" (click)="store.load()">Try again</button></p>
       } @else {
-        @if (!now.accounts.length) {
-          <p>No accounts yet. Add one, or import a chart to start.</p>
+        @if (!own(now.accounts).length) {
+          <p>
+            No accounts yet.
+            @if (session.may('accounts.import')) {
+              Start with a ready-made chart, add an account, or import a chart.
+            }
+          </p>
         }
         @if (session.may('accounts.import')) {
+          <app-starter-chart [empty]="!own(now.accounts).length" (added)="store.refresh()" />
           <app-add-account (added)="store.refresh()" />
         }
-        <details #panel [open]="opened() ?? !own(now.accounts).length" (toggle)="opened.set(panel.open)">
+        <details #panel [open]="opened() ?? (!own(now.accounts).length && !session.may('accounts.import'))" (toggle)="opened.set(panel.open)">
           <summary>Import a chart</summary>
           <form (submit)="check($event, chosen)">
             <label>
