@@ -112,6 +112,7 @@ export const routes = {
   closePlan: 'api/books/closes/plan',
   closeReopen: 'api/books/closes/reopen',
   taxReturns: 'api/tax/returns',
+  taxElsewhere: 'api/tax/filed-elsewhere',
   taxReturn: 'api/tax/returns/:id',
   taxReturnExport: 'api/tax/returns/:id/export',
   taxReturnUntaken: 'api/tax/returns/:id/untaken',
@@ -859,6 +860,11 @@ export type TaxReturnDecision = { outcome: 'accepted' | 'declined'; decidedOn: s
 export type TaxOutcomePlan = { moved?: Moved; rounded?: true };
 
 export type TaxReturns = { returns: TaxReturnRecord[]; next: TaxPeriod | null };
+
+export type TaxElsewherePeriod = TaxPeriod & { entries: number; gst: Money };
+export type TaxElsewhere = { periods: TaxElsewherePeriod[]; next: TaxPeriod | null };
+
+export type TaxElsewhereRequest = { through: string };
 
 export type TaxReturnPreview = {
   id: string;

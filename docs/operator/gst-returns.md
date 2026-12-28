@@ -110,7 +110,22 @@ by default. It leaves purchases whose supply information is not held:
 books tax mark-external --tenant <tenant> --period 2024-09-30
 ```
 
-It cannot yet be undone. `GET /api/tax/returns` lists what is recorded, newest first, and says
+It cannot yet be undone.
+
+The GST return page records several at once. `GET /api/tax/filed-elsewhere`
+(`tax.returns.read`) answers `periods`, the ended periods not yet recorded that
+began on or before the day of the opening balances, earliest first, and `next`,
+the period after them or `null`. Each of `periods` carries `entries` and `gst`:
+how many entries of these books, and how much net GST, the returns through that
+period would take. `POST`
+(`tax.returns.file`) with `through`, the last day of one of them, records every
+period up to it as the command does, or none, and answers as
+`GET /api/tax/returns`. It refuses with `period`, `period_open`, `filed`,
+`unsettled`, `no_role` or `after_opening` (the period began after the opening
+balances, which only the command records). After a lost answer, `filed` means
+the periods are recorded.
+
+`GET /api/tax/returns` lists what is recorded, newest first, and says
 which period is `next`, `null` when the registration has no further one. A
 recorded period is not previewed: asking for it answers `refused` with the code
 `filed`, and without `periodEnd` you get the next one instead.

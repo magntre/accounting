@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { newZealand } from '../countries/nz/index.ts';
 import type { EarlierReturn } from '../countries/tax.ts';
 import { unfiledPeriods } from './filed.ts';
-import { leftOut, lessened, chosenPeriod, previewReturn, type Choice, type TakeableDue } from './return-preview.ts';
+import { leftOut, lessened, chosenPeriod, previewReturn, takenThrough, type Choice, type TakeableDue } from './return-preview.ts';
 import type { Registration } from './settings.ts';
 
 const found: Registration = {
@@ -187,4 +187,13 @@ test('a refunded purchase answered as never claimed is listed with its minus amo
   const refunded = due('standard_purchase', '2028-01-11', -23_000n, -3_000n, 'not_held');
   const result = preview([refunded]);
   assert.deepEqual([lessened(result.unclaimed).map(({ tax }) => tax), result.figures.boxes['11']], [[-3_000n], 0n]);
+});
+
+test('a reversal in a later period does not empty the earlier one of what recording it would take', () => {
+  const first_ = { start: '2027-04-01', end: '2027-09-30', due: '2027-10-28' };
+  const bought = due('standard_sale', '2027-05-10', 11_500n, 1_500n);
+  const undone = { ...due('standard_sale', '2027-11-10', -11_500n, -1_500n), reverses: bought.posting };
+  const through = takenThrough(found, [first_, second], [bought, undone], []);
+  assert.ok(Array.isArray(through));
+  assert.deepEqual(through.map((dues) => dues.map(({ id }) => id)), [[bought.id], [undone.id]]);
 });

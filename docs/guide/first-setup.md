@@ -68,8 +68,8 @@ If you are registered and do not say so, GST is missing from every return.
 Give the real date, even if it is years ago. An invoice or bill dated before it
 takes no GST, so GST on one still unpaid would reach no return, and the date
 cannot be moved earlier afterwards. Periods you filed before these books are then
-recorded as filed elsewhere, on the server, with
-[`tax mark-external`](../operator/gst-returns.md).
+recorded at [Returns filed in your old
+system](gst-return.md#returns-filed-in-your-old-system).
 
 Record this before you code bank lines or enter journals. What was in the books
 before carries no GST and stays so: [take a coded line back](undoing-coding.md)

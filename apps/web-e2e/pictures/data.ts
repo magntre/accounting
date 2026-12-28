@@ -149,6 +149,7 @@ export async function inventedBusiness(page: Page): Promise<void> {
     '/api/bank/lines/b/coding/plan': plan,
     '/api/reports/profit-and-loss': profit,
     '/api/tax/returns': { returns: [], next: taxReturn.period },
+    '/api/tax/filed-elsewhere': { periods: [], next: null },
     '/api/tax/returns/preview': taxReturn,
   };
   await page.route('**/api/**', (route) => {

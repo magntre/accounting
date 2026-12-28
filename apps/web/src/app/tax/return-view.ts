@@ -76,7 +76,7 @@ export function returnView(report: TaxReturnPreview, decimals: number, today: st
       },
       {
         title: `${counted(unfiled.count, 'entry', 'entries')} from earlier periods not recorded as filed`,
-        help: 'They are not in this return. Show the period each one is dated in and record its return. For a period filed before these books, whoever runs the server can mark it as filed elsewhere.',
+        help: 'They are not in this return. Show the period each one is dated in and record its return. Periods filed before these books are recorded here under Returns filed in the old system.',
         entries: unfiled.items.map((item) => entry(item)),
         total: unfiled.count,
       },

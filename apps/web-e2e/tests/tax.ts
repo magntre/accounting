@@ -45,6 +45,7 @@ export async function standInTax(page: Page): Promise<void> {
     returns: [{ period: { start: '2026-01-01', end: '2026-02-28' }, toPay: nzd('147596'), difference: nzd('0'), settled: { date: '2026-03-28', entryId: 'e1' } }],
   };
   await page.route('**/api/tax/account?*', (route) => route.fulfill({ json: account }));
+  await page.route('**/api/tax/filed-elsewhere', (route) => route.fulfill({ json: { periods: [], next: null } }));
   await page.route('**/api/tax/returns/preview', (route) => route.fulfill({ json: preview }));
   const { period, boxes: figures } = preview;
   let recorded: TaxReturns = { returns: [], next: period };
