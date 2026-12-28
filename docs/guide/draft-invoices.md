@@ -37,7 +37,9 @@ brought back.
 1. Open the saved draft and choose **Approve…**, beside **Save changes**.
 2. Read what will happen: the number the invoice gets (the next free one), what is booked (what the
    customer owes, the sales and the GST), the date and the customer. A customer
-   you have not used before is added to your contacts.
+   you have not used before is added to your contacts. The books give the number;
+   you cannot give your own. If you have already sent this invoice under another
+   number, go back and write that number in **Reference**.
 If you are registered for GST and the invoice is more than $1,000, it shows
 your customer's address or email. When your books have neither, the page asks:
 type **Customer's email** or **Or their address**, choose **Continue**, and

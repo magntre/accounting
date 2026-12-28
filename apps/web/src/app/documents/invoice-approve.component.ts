@@ -66,7 +66,7 @@ import { FinalYearComponent } from '../final-year.ts';
           <form aria-label="Customer's address or email" novalidate (submit)="look($event)">
             <div class="fields">
               <label>Customer’s email <input name="email" inputmode="email" maxlength="254" autocomplete="off" [value]="store.email()" (input)="typed('email', $event)" /></label>
-              <label class="wide">Or their address <textarea name="address" rows="3" autocomplete="off" [value]="store.address()" (input)="typed('address', $event)"></textarea></label>
+              <label>Or their address <textarea name="address" rows="3" autocomplete="off" [value]="store.address()" (input)="typed('address', $event)"></textarea></label>
             </div>
             <button type="submit">Continue</button>
           </form>
@@ -97,7 +97,9 @@ import { FinalYearComponent } from '../final-year.ts';
       margin-bottom: var(--s3);
     }
     form .fields {
-      justify-self: stretch;
+      display: grid;
+      gap: var(--s3);
+      width: min(100%, 30rem);
     }
     app-notice,
     app-preview {

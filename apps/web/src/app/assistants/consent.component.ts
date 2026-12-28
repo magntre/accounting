@@ -6,10 +6,11 @@ import { ApiError } from '../api.ts';
 import { API, SESSION } from '../services.ts';
 import { allow, asked, cancel, type AssistantScope } from './assistants-api.ts';
 import { consentProblem, hostOf, offered } from './assistants-texts.ts';
+import { NoAuthenticatorComponent } from '../settings/no-authenticator.component.ts';
 
 @Component({
   selector: 'app-consent',
-  imports: [NoticeComponent, PageComponent, RouterLink],
+  imports: [NoAuthenticatorComponent, NoticeComponent, PageComponent, RouterLink],
   template: `
     @let now = session.state();
     <app-page heading="Allow an assistant?">
@@ -57,7 +58,7 @@ import { consentProblem, hostOf, offered } from './assistants-texts.ts';
           <p>It lasts up to 90 days, and ends sooner if it is not used for 30 days. You can end it any time under Settings, Assistants.</p>
           @if (choices(wanted.scopes).length) {
             <label>Code from your authenticator app <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="12" /></label>
-            <p class="muted">No authenticator yet? <a routerLink="/account">Set one up under Your account</a>, then start again from your assistant.</p>
+            <app-no-authenticator then=", then start again from your assistant" />
           }
           <p class="answers">
             @if (choices(wanted.scopes).length) {

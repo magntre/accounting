@@ -15,6 +15,7 @@ import { booksNeedSentence } from '../missing-role-texts.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { ChartLinkComponent } from '../chart-link.component.ts';
 import { FinalYearComponent } from '../final-year.ts';
+import { lookAgain } from '../look-again.ts';
 
 @Component({
   selector: 'app-opening',
@@ -269,6 +270,13 @@ export class OpeningComponent {
 
   constructor() {
     void this.store.load();
+    lookAgain(
+      () => {
+        const now = this.store.entry();
+        return now.kind === 'ready' ? now.entry?.state === 'pending' : undefined;
+      },
+      () => void this.store.refresh(),
+    );
   }
 
   protected day(date: string): string {

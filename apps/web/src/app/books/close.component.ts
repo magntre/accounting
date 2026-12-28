@@ -9,10 +9,11 @@ import { API } from '../services.ts';
 import { dayBefore } from '../tax/filing-view.ts';
 import { CloseStore } from './close-state.ts';
 import { changeWords, closedWords, closingWords, count, day, reopeningWords } from './close-texts.ts';
+import { NoAuthenticatorComponent } from '../settings/no-authenticator.component.ts';
 
 @Component({
   selector: 'app-close-books',
-  imports: [NoticeComponent, PageComponent, RouterLink],
+  imports: [NoAuthenticatorComponent, NoticeComponent, PageComponent, RouterLink],
   template: `
     @let now = store.state();
     @let step = store.step();
@@ -128,7 +129,8 @@ import { changeWords, closedWords, closingWords, count, day, reopeningWords } fr
                 }
               </section>
             }
-            <p class="muted">Closing and reopening need a code. No authenticator yet? <a routerLink="/account">Set one up under Your account</a>.</p>
+            <p class="muted">Closing and reopening need a code.</p>
+            <app-no-authenticator />
           }
           <section aria-labelledby="history">
             <h2 id="history">History</h2>

@@ -8,7 +8,7 @@ import { BookingComponent } from './booking.component.ts';
 import { ConversionComponent } from './conversion.component.ts';
 import type { AppliedRate } from '../../../../../libs/api/src/routes.ts';
 import type { CodingChoices, CodingPlan } from './coding-api.ts';
-import { claimedQuestion, currencyName, differenceText, exchangeText, againText, codedSideText, filledText, offerText, paidAbroadText, settledText, transferPlanText, waitingSideText } from './coding-texts.ts';
+import { claimedQuestion, currencyName, differenceText, exchangeText, againText, codedSideText, filledText, offerText, paidAbroadText, settledText, taxedText, transferPlanText, waitingSideText } from './coding-texts.ts';
 import { EntryStore, firstAsked, offered, payeeName, transferHints, type Line, type Typed, takesShare } from './entry-state.ts';
 import { billedNote, documentsOf, fitting, found, namesOf, options, payWords, transferOptions, type Option } from './find.ts';
 import { comesBack, foreignDecimals, homePayout, paidOutChange, typedAmount, type Entered } from './parts-draft.ts';
@@ -255,7 +255,7 @@ const firstFields = { pays: '.pays input', tax: '.tax', match: '.match', go: 'bu
               <p class="muted">{{ payeeLabel() }} {{ contact.name }}{{ contact.id === null ? ', who is added to contacts' : '' }}.</p>
             }
             @for (each of plan.transfer ? [] : plan.tax; track $index) {
-              <p class="muted">{{ label(each.code) }}: {{ money(each.tax.amount) }} tax on {{ money(each.net.amount) }}</p>
+              <p class="muted">{{ taxed(each) }}</p>
             }
             @for (each of plan.paid; track $index) {
               <p class="muted">{{ paidText(each, plan, now.parts) }}</p>
@@ -532,6 +532,10 @@ export class EntryComponent implements OnInit {
 
   protected money(amount: string): string {
     return formatFigure(amount, this.line().decimals);
+  }
+
+  protected taxed({ code, tax, net }: CodingPlan['tax'][number]): string {
+    return taxedText(this.label(code), { code, tax: tax.amount, net: net.amount }, this.line().amount < 0n, this.line().decimals);
   }
 
   protected label(code: string): string {
