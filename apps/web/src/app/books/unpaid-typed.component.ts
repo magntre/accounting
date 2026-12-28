@@ -1,10 +1,11 @@
 import { afterNextRender, Component, computed, ElementRef, inject, Injector, input, output, type OnInit } from '@angular/core';
+import type { OpeningItemRemoved } from '../../../../../libs/api/src/routes.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { BillLinesComponent } from '../documents/bill-lines.component.ts';
 import { currenciesFor, typedTotal } from '../documents/bill-draft.ts';
 import { API, SESSION } from '../services.ts';
 import { UnpaidTypedStore } from './unpaid-typed-state.ts';
-import { decimalsOf, lineNumbers, typedChoices } from './unpaid-typed.ts';
+import { decimalsOf, lineNumbers, typedAgain, typedChoices } from './unpaid-typed.ts';
 
 @Component({
   selector: 'app-unpaid-typed',
@@ -108,6 +109,11 @@ export class UnpaidTypedComponent implements OnInit {
 
   clear(): void {
     this.store.clear();
+  }
+
+  fill(removed: OpeningItemRemoved): void {
+    void this.store.fill(typedAgain(removed, { home: this.home(), decimals: this.decimals() }));
+    this.#focus('h2');
   }
 
   mayLeave(): boolean {

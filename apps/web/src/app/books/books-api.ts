@@ -1,8 +1,8 @@
 import { isAccountRole } from '../../../../../libs/api/src/account-roles.ts';
-import { routes, type Account, type AccountRoleChosen, type AccountRoles, type Imported, type Opening, type OpeningEntry, type OpeningGstView, type OpeningItemList, type OpeningItems, type OpeningLine, type OpeningPlan } from '../../../../../libs/api/src/routes.ts';
+import { routes, type Account, type AccountRoleChosen, type AccountRoles, type Imported, type Opening, type OpeningEntry, type OpeningGstView, type OpeningItemList, type OpeningItemRemoved, type OpeningItems, type OpeningLine, type OpeningPlan } from '../../../../../libs/api/src/routes.ts';
 import { ApiError, type Api } from '../api.ts';
 
-export type { Account, Imported, OpeningEntry, OpeningGstView, OpeningItemList, OpeningItems, OpeningLine, OpeningPlan };
+export type { Account, Imported, OpeningEntry, OpeningGstView, OpeningItemList, OpeningItemRemoved, OpeningItems, OpeningLine, OpeningPlan };
 
 export const largestFile = 256 * 1024;
 
@@ -102,8 +102,13 @@ export async function openingItemList(api: Api): Promise<OpeningItemList> {
   return body as OpeningItemList;
 }
 
-export async function removeOpeningItem(api: Api, id: string): Promise<void> {
-  await api.delete(`/${routes.openingItem.replace(':id', encodeURIComponent(id))}`);
+export async function removeOpeningItem(api: Api, id: string): Promise<OpeningItemRemoved | undefined> {
+  const body = (await api.delete(`/${routes.openingItem.replace(':id', encodeURIComponent(id))}`)) as Partial<OpeningItemRemoved> | undefined;
+  const line = (each: Partial<OpeningItemRemoved['lines'][number]> | undefined) =>
+    typeof each?.account === 'string' && isMoney(each.gross) && isMoney(each.tax) && (each.worth === null || isMoney(each.worth));
+  const whole =
+    [body?.number, body?.party, body?.date].every((value) => typeof value === 'string') && Array.isArray(body!.lines) && !!body!.lines.length && body!.lines.every(line);
+  return whole ? (body as OpeningItemRemoved) : undefined;
 }
 
 export type RoleChoice = AccountRoles['roles'][number];

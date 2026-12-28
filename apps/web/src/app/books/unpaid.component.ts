@@ -2,6 +2,7 @@ import { afterNextRender, Component, computed, ElementRef, inject, Injector, sig
 import { RouterLink } from '@angular/router';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
+import type { OpeningItemRemoved } from '../../../../../libs/api/src/routes.ts';
 import { ChartLinkComponent } from '../chart-link.component.ts';
 import { API, SESSION } from '../services.ts';
 import { UnpaidListStore } from './unpaid-list-state.ts';
@@ -108,7 +109,7 @@ import { documents, found, problem, rowProblem } from './unpaid-texts.ts';
           }
         }
       </div>
-      <app-unpaid-list [store]="list" (changed)="store.forget()" />
+      <app-unpaid-list [store]="list" (changed)="store.forget()" (again)="enterAgain($event)" />
     </app-page>
   `,
   styles: `
@@ -191,6 +192,12 @@ export class UnpaidComponent {
   protected type(): void {
     this.store.forget();
     this.typing.set(true);
+  }
+
+  protected enterAgain(removed: OpeningItemRemoved): void {
+    if (this.form() && !this.mayLeave()) return;
+    this.type();
+    afterNextRender(() => this.form()?.fill(removed), { injector: this.#injector });
   }
 
   protected closeTyped(): void {

@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Post, Query, Req } from '@nestjs/common';
-import { routes, type OpeningItemList, type OpeningItems } from '../../../../libs/api/src/routes.ts';
+import { routes, type OpeningItemList, type OpeningItemRemoved, type OpeningItems } from '../../../../libs/api/src/routes.ts';
 import { Database } from '../database/database.ts';
 import { addItems, itemList } from '../documents/add-items.ts';
 import { file, flag } from './books.controller.ts';
@@ -36,11 +36,11 @@ export class OpeningItemsController {
   }
 
   @Delete(routes.openingItem)
-  @HttpCode(204)
   @Needs(removeOpeningItems)
-  async remove(@Param('id') id: string, @Req() request: SignedInRequest): Promise<void> {
+  async remove(@Param('id') id: string, @Req() request: SignedInRequest): Promise<OpeningItemRemoved> {
     const { tenant, user } = request.session!;
-    const refused = await removeItem(this.#database, tenant, id, { by: { user }, now: new Date() });
-    if (refused) throw rejected(refused);
+    const removed = await removeItem(this.#database, tenant, id, { by: { user }, now: new Date() });
+    if ('refused' in removed) throw rejected(removed);
+    return removed;
   }
 }

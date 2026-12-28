@@ -22,6 +22,7 @@ import { recordSupplyInfo, withdrawSupplyInfo } from '../../src/documents/supply
 import { writeOffTax } from '../../src/tax/write-off.ts';
 import { unpaidTax, type UnpaidTax } from '../../src/tax/account-check.ts';
 import { setTax } from '../../src/tax/settings.ts';
+import type { Refused } from '../../src/refusal.ts';
 
 const summed = (documents: UnpaidTax[]) => documents.reduce((sum, { tax }) => sum + tax, 0n);
 
@@ -132,7 +133,7 @@ test('a credit note is booked once, and what is owed is less by it from its date
   assert.deepEqual(detail.credits.map(({ number, amount, tax, booked }) => [number, amount.amount, tax.amount, booked]), [['CN-1', '23000', '3000', 'booked']]);
   assert.deepEqual(detail.history.filter(({ what }) => what === 'credited').map(({ name, amount }) => [name, amount!.amount]), [['CN-1', '23000']]);
   assert.deepEqual((await listItems(server, tenant)).map(({ gross, credited }) => [gross, credited]), [['115000', '23000']]);
-  assert.equal((await removeItem(server, tenant, invoice, { by: { operator: 'test' }, now: context.now }))?.refused[0].code, 'item_credited');
+  assert.equal((await removeItem(server, tenant, invoice, { by: { operator: 'test' }, now: context.now }) as Refused).refused[0]!.code, 'item_credited');
   const listed = await openList(server, tenant);
   assert.ok(!('refused' in listed));
   assert.deepEqual(listed.items.map(({ kept }) => kept), ['credited']);
@@ -335,14 +336,14 @@ test('an open item whose only credit note was not booked can be removed', async 
     VALUES ('${tenant}', 'card', 'p-2', '${item}', '${lost}', '2026-07-12', 115000)`);
   assert.equal(await addCredit(server, tenant, 'invoice', item, { ...note, id: randomUUID(), number: 'CN-4' }, context), 'saved');
   const remove = () => removeItem(server, tenant, item, { by: { operator: 'test' }, now: context.now });
-  assert.equal((await remove())?.refused[0].code, 'item_credited');
+  assert.equal((await remove() as Refused).refused[0]!.code, 'item_credited');
   await inTenant(`UPDATE postings SET state = 'conflicted' WHERE kind = 'credit' AND state = 'pending'`);
   const again = async (number: string) => {
     const answer = await addCredit(server, tenant, 'invoice', item, { ...note, id: randomUUID(), number, lines: [{ line: 1, gross: '115000' }] }, context);
     return typeof answer === 'object' ? answer.refused[0].code : answer;
   };
   assert.deepEqual([await again('CN-4'), await again('CN-5')], ['credit_number', 'credit_amount']);
-  assert.equal((await remove())?.refused, undefined);
+  assert.equal('refused' in (await remove()), false);
 });
 
 test('a paid and credited invoice is refunded from the bank, which takes its tax back', async () => {

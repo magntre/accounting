@@ -5,7 +5,7 @@ import { readCsv } from '../../../../accounting/src/csv.ts';
 import { judgeItems, openItemsFile, type Context } from '../../../../accounting/src/documents/items.ts';
 import { ApiError } from '../api.ts';
 import { accountGroups, type LineText } from '../documents/repeat-draft.ts';
-import { emptyItem, lineNumbers, started, typedChoices, typedFile, typedProblem, typedProblems, type TypedItem } from './unpaid-typed.ts';
+import { emptyItem, lineNumbers, started, typedChoices, typedAgain, typedFile, typedProblem, typedProblems, type TypedItem } from './unpaid-typed.ts';
 
 const context: Context = {
   currency: 'NZD',
@@ -108,4 +108,29 @@ test('an invoice line offers income first, and a bill line costs and assets', ()
 test('an untouched form has nothing to lose', () => {
   assert.equal(started(emptyItem('invoice', 'NZD')), false);
   assert.equal(started({ ...emptyItem('bill', 'NZD'), lines: [line(1, { amount: '5' })] }), true);
+});
+
+test('a removed item fills the form with the figures it was saved with', () => {
+  const nzd = (amount: string) => ({ amount, currency: 'NZD' });
+  const usd = (amount: string) => ({ amount, currency: 'USD' });
+  const removed = { kind: 'bill', number: '31', party: 'Example Supplier', date: '2026-03-12', dueDate: null } as const;
+  const line = { account: '400', code: 'standard_purchase', supplyInfo: 'held', gross: usd('115000'), tax: usd('15000'), worth: nzd('189750') } as const;
+  const bare = { account: '401', code: null, supplyInfo: null, gross: usd('-500'), tax: usd('0'), worth: nzd('-825') } as const;
+  const item = typedAgain({ ...removed, lines: [line, bare] }, { home: 'NZD', decimals: 2 });
+  assert.deepEqual([item.currency, item.dueDate, item.date], ['USD', '', '2026-03-12']);
+  assert.deepEqual(
+    item.lines.map(({ key, account, taxCode, amount, tax, supplyInfo, worth }) => [key, account, taxCode, amount, tax, supplyInfo, worth]),
+    [
+      [1, '400', 'standard_purchase', '1150.00', '150.00', 'held', '1897.50'],
+      [2, '401', '', '-5.00', null, '', '-8.25'],
+    ],
+  );
+});
+
+test('a removed invoice comes back as an invoice, with its due date', () => {
+  const money = { amount: '5000', currency: 'EUR' };
+  const line = { account: '200', code: null, supplyInfo: null, gross: money, tax: { ...money, amount: '0' }, worth: null };
+  const removed = { kind: 'invoice', number: '7', party: 'Example Customer', date: '2026-03-12', dueDate: '2026-04-20', lines: [line] } as const;
+  const item = typedAgain({ ...removed, lines: [line] }, { home: 'NZD', decimals: 2 });
+  assert.deepEqual([item.kind, item.dueDate, item.currency, item.lines[0]!.amount, item.lines[0]!.worth], ['invoice', '2026-04-20', 'EUR', '50.00', '']);
 });

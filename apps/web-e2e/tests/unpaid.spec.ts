@@ -13,8 +13,11 @@ test('a saved item is removed only after asking, and pressing Enter twice does n
   await page.route('**/api/opening/items', (route) => route.fulfill({ json: { items: removed.length ? [paid] : [item, paid] } }));
   await page.route('**/api/opening/items/*', (route) => {
     removed.push(new URL(route.request().url()).pathname);
-    return route.fulfill({ status: 204 });
+    const money = { amount: '11500', currency: 'NZD' };
+    const line = { account: '200', code: 'standard_sale', supplyInfo: null, gross: money, tax: { amount: '1500', currency: 'NZD' }, worth: null };
+    return route.fulfill({ json: { kind: 'invoice', number: '7', party: 'Example Customer', date: '2026-03-12', dueDate: null, lines: [line] } });
   });
+  await page.route('**/api/journals/choices*', (route) => route.fulfill({ json: choices }));
 
   await page.goto('/settings/unpaid');
   await expect(page.getByText('A payment is recorded on it. Undo that to remove it.')).toBeVisible();
@@ -32,6 +35,11 @@ test('a saved item is removed only after asking, and pressing Enter twice does n
   await expect(page.getByRole('heading', { name: 'Saved already' })).toBeFocused();
   await expect(page.getByRole('row', { name: 'Invoice 7 to Example Customer' })).toHaveCount(0);
   expect(removed).toEqual(['/api/opening/items/a1']);
+  await page.getByRole('button', { name: 'Enter it again' }).click();
+  await expect(page.getByLabel('Its number')).toHaveValue('7');
+  await expect(page.getByLabel('Account')).toHaveValue('200');
+  await expect(page.getByLabel('Amount with GST')).toHaveValue('115.00');
+  await expect(page.getByRole('heading', { name: 'Type one by hand' })).toBeFocused();
 });
 
 const choices = {

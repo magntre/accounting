@@ -112,7 +112,8 @@ same way as a file.
 Lower on the page, **Saved already** lists what was unpaid at the start, both what
 you have entered and what your billing system sent, and puts it beside your
 opening balances. If a row is wrong, press **Remove** on it, then enter it
-again, by hand or from a file. One with a payment on it, with a credit note, or that your
+again, by hand or from a file. **Enter it again** fills the form with what was
+removed, so you only change what was wrong. One with a payment on it, with a credit note, or that your
 billing system sent stays. For a paid one, undo the payment first. If a file is refused because a number is saved already
 with other details, **Show the saved one** takes you to it.
 

@@ -120,8 +120,8 @@ const remove: Command = {
   required: ['tenant', 'document'],
   writes: true,
   act: async ({ database }, { tenant, document, by }, output) => {
-    const problem = await removeItem(database, tenant!, document!, { by: { operator: by ?? 'operator' }, now: new Date() });
-    if (problem) return refuse(problem, output);
+    const removed = await removeItem(database, tenant!, document!, { by: { operator: by ?? 'operator' }, now: new Date() });
+    if ('refused' in removed) return refuse(removed, output);
     output.say('the open item is removed');
     return exit.done;
   },

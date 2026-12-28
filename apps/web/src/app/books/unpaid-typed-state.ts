@@ -71,6 +71,12 @@ export class UnpaidTypedStore {
     this.#item.update((item) => ({ ...item, lines: item.lines.filter((line) => line.key !== key) }));
   }
 
+  fill(item: TypedItem): Promise<void> {
+    this.#keys = item.lines.length;
+    this.#item.set(item);
+    return this.load();
+  }
+
   clear(): void {
     const { kind, currency } = this.#item();
     this.#item.set({ ...emptyItem(kind, currency), lines: [emptyLine(++this.#keys)] });

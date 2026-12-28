@@ -23,6 +23,8 @@ import { fxPosition } from '../../src/reports/fx-position.ts';
 import { postingStore } from '../../src/outbox/store.ts';
 import { unpaidTax } from '../../src/tax/account-check.ts';
 import { setTax } from '../../src/tax/settings.ts';
+import type { Refused } from '../../src/refusal.ts';
+import { recordSupplyInfo } from '../../src/documents/supply-info.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
 const at = (user: string, database = name) => ({ connectionString: `postgres://${user}@postgres:5432/${database}` });
@@ -151,9 +153,14 @@ test('open items are stored once, with their tax and no posting, and are only ma
   }
   await owner.close();
 
-  assert.equal((await removeItem(server, theirs, item.id, who))?.refused[0].code, 'no_item');
-  assert.equal(await removeItem(server, mine, item.id, who), undefined);
-  assert.equal((await removeItem(server, mine, item.id, who))?.refused[0].code, 'no_item');
+  assert.equal((await removeItem(server, theirs, item.id, who) as Refused).refused[0]!.code, 'no_item');
+  const held = await recordSupplyInfo(server, mine, { document: item.id, heldOn: '2025-03-02', ...who });
+  assert.ok(held && !('refused' in held), JSON.stringify(held));
+  assert.deepEqual(await removeItem(server, mine, item.id, who), {
+    ...{ kind: 'bill', number: '1', party: 'Someone', date: '2025-03-01', dueDate: null },
+    lines: [{ account: '400', code: 'standard_purchase', supplyInfo: 'held', gross: { amount: '11500', currency: 'NZD' }, tax: { amount: '1500', currency: 'NZD' }, worth: null }],
+  });
+  assert.equal((await removeItem(server, mine, item.id, who) as Refused).refused[0]!.code, 'no_item');
   await assert.rejects(inTenant('UPDATE documents SET removed_at = NULL'), /only marked as removed/);
   const replaced = await saveItems(server, mine, file('116.00'), who);
   assert.ok(!('refused' in replaced));
@@ -228,6 +235,10 @@ test('an open invoice in another currency is stored with its home value and tax,
     position.rows.map(({ kind, balance, carried, value, difference }) => [kind, balance.amount, carried.amount, value.amount, difference.amount]),
     [['receivable', '11500', '20000', '18400', '-1600']],
   );
+  const listed = (await listItems(server, mine)).find(({ number }) => number === 'F1')!;
+  const removed = await removeItem(server, mine, listed.id, who);
+  assert.ok(!('refused' in removed));
+  assert.deepEqual([removed.kind, removed.lines[0]!.gross, removed.lines[0]!.worth], ['invoice', { amount: '11500', currency: 'USD' }, { amount: '20000', currency: 'NZD' }]);
 });
 
 async function booksWithOpening() {
@@ -352,7 +363,7 @@ test('new books get the account for unpaid GST, and the opening GST of open item
   const first = (await listItems(server, fresh)).find(({ number }) => number === '9')!;
   const second = items.replace('9,Someone', '10,Someone').replace('115.00,15.00', '69.00,9.00');
   assert.ok(!('refused' in (await saveItems(server, fresh, Buffer.from(second), who))));
-  assert.equal(await removeItem(server, fresh, first.id, who), undefined);
+  assert.ok(!('refused' in (await removeItem(server, fresh, first.id, who))));
   const back = await planOpeningGst(server, fresh);
   assert.ok(back && !('refused' in back));
   assert.deepEqual([back.difference, back.from, back.to], [-600n, 'GSTUNPAID', '820']);
@@ -393,7 +404,7 @@ test('new books get the account for unpaid GST, and the opening GST of open item
   assert.deepEqual(await planOpeningGst(server, fresh), back);
   assert.deepEqual(await planOpeningGst(server, fresh), back);
   const last = (await listItems(server, fresh)).find(({ number }) => number === '10')!;
-  assert.equal(await removeItem(server, fresh, last.id, who), undefined);
+  assert.ok(!('refused' in (await removeItem(server, fresh, last.id, who))));
   const none = await planOpeningGst(server, fresh);
   assert.ok(none && !('refused' in none));
   assert.equal(none.difference, -1500n);
