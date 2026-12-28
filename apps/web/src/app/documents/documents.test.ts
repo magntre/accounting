@@ -169,7 +169,7 @@ test('another currency is named, unknown decimals are not guessed, and a payment
   ]);
   const other = [{ date: '2026-07-22', amount: money('-800'), from: 'other' as const, booked: 'booked' as const, id: 'p' }];
   const [refund] = paymentLines({ ...row('a'), payments: other }, 'sales', books);
-  assert.deepEqual([refund!.from, refund!.takeBack, refund!.back], ['Refund paid out', 'p', '8.00']);
+  assert.deepEqual([refund!.from, refund!.takeBack, refund!.takenOn, refund!.back], ['Refund paid out', 'p', '2026-07-22', '8.00']);
   const [own] = paymentLines({ ...row('a'), payments: other }, 'purchases', books);
   assert.deepEqual([own!.from, own!.takeBack], ['Paid another way', 'p']);
 });
@@ -375,6 +375,8 @@ test('each credit note says whether the books took it, and one that does not rea
     documentView({ ...detail, credits }, 'sales', books).credits.map(({ state, wrong }) => [state, wrong]),
     [['', false], ['On its way to the ledger', false], [`The ledger did not take it as sent. ${askServer}`, true]],
   );
+  const received = documentView({ ...detail, credits: [credit, { ...credit, received: '2026-08-03' }] }, 'purchases', books).credits;
+  assert.deepEqual(received.map(({ undoOn }) => undoOn), ['2026-07-20', '2026-08-03']);
   const undoing = { ...credit, undoing: true as const };
   assert.deepEqual(
     documentView({ ...detail, credits: [...credits, undoing] }, 'sales', books).credits.map(({ undo }) => undo),

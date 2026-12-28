@@ -144,7 +144,7 @@ const lookAgainAfter = [1000, 2000, 4000, 8000, 16000];
                           <span class="wrong">{{ payment.refusal }}</span>
                         }
                         @if (payment.takeBack && mayTakeBack()) {
-                          <app-take-back [document]="id()" [kind]="kind" [payment]="payment.takeBack" [amount]="payment.back!" [setOff]="!!payment.other" (done)="changedNow()" />
+                          <app-take-back [document]="id()" [kind]="kind" [payment]="payment.takeBack" [amount]="payment.back!" [on]="payment.takenOn!" [setOff]="!!payment.other" (done)="changedNow()" />
                         }
                         @if (heldSaid()[$index]; as held) {
                           <span class="muted">{{ held.words }}</span>
@@ -208,7 +208,7 @@ const lookAgainAfter = [1000, 2000, 4000, 8000, 16000];
                             <span [class]="credit.wrong ? 'wrong' : 'muted'">{{ credit.state }}</span>
                           }
                           @if (credit.undo && mayUndoCredit()) {
-                            <app-undo-credit [document]="id()" [kind]="kind" [credit]="credit.undo" [number]="credit.number" [amount]="credit.amount" [credits]="shown.credits" (done)="changedNow()" />
+                            <app-undo-credit [document]="id()" [kind]="kind" [credit]="credit.undo" [number]="credit.number" [amount]="credit.amount" [on]="credit.undoOn" [credits]="shown.credits" (done)="changedNow()" />
                           }
                           @for (item of credit.tax; track item.id) {
                             <app-write-off [bill]="id()" [item]="item" (done)="changedNow()" />

@@ -18,8 +18,15 @@ test('every screen with a date either warns of a final year or is named here as 
 });
 
 test('each warning is given the day the booking lands on', () => {
-  const given = Object.fromEntries(pages.flatMap(([name, source]) => [...source.matchAll(/<app-final-year \[date\]="([^"]*)"/g)].map((found) => [name, found[1]])));
+  const bound = (source: string) => [...source.matchAll(/<app-final-year \[date\]="([^"]*)"/g)].map((found) => found[1]).join(' and ');
+  const given = Object.fromEntries(pages.map(([name, source]) => [name, bound(source)] as const).filter(([, dates]) => dates));
   assert.deepEqual(given, {
+    'journals/journal.component.ts': 'moved()?.bookedOn ?? shown.journal.date',
+    'documents/undo-credit.component.ts': 'lands()',
+    'documents/take-back.component.ts': 'lands()',
+    'documents/invoice-approve.component.ts': 'plan.moved?.bookedOn ?? plan.date',
+    'documents/approve.component.ts': 'store.moved()?.bookedOn ?? dayOf() ?? \'\'',
+    'bank/coded.component.ts': 'now.moved?.bookedOn ?? line().date',
     'bank/entry.component.ts': 'now.plan?.moved?.bookedOn ?? line().date',
     'books/opening.component.ts': 'asAt()',
     'books/unpaid-typed.component.ts': 'item.date',
