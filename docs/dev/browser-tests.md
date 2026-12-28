@@ -74,7 +74,9 @@ tag, the digest and `@playwright/test` together. A test checks that the tag matc
 whoever reviews the change.
 
 Each checkout builds its own image, `accounting-web-e2e:<number>`, so that two worktrees do not run each other's tests.
-Remove it with `docker image rm` when the checkout goes.
+Its images and the applications' are labelled `accounting.e2e.checkout` with the checkout's path, and after its build a run
+removes the untagged ones with that label, unless a container still uses one. Remove the rest with `docker image rm` when the checkout
+goes: `docker image ls --filter label=accounting.e2e.checkout=<path>` lists them.
 
 Each run makes a new server certificate. Chromium is told to accept that one public key
 (`--ignore-certificate-errors-spki-list`) and checks every other certificate as usual.
