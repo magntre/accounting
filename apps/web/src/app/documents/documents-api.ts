@@ -139,6 +139,8 @@ export async function oneDocument(api: Api, kind: Kind, id: string): Promise<Doc
   if (!Array.isArray(body.credits) || !body.credits.every(credited) || !body.credits.every(({ writeOffs }) => isWriteOffs(writeOffs))) throw badAnswer();
   if (!Array.isArray(body.lines) || !body.lines.every(line) || ![body.net, body.tax].every(isMoney) || !state(body.booking)) throw badAnswer();
   if (body.bookedOn !== undefined && !(text(body.bookedOn) && !Number.isNaN(Date.parse(body.bookedOn)))) throw badAnswer();
+  const heldOn = body.taxInvoice?.heldOn;
+  if (body.taxInvoice !== undefined && !(heldOn === null || (text(heldOn) && !Number.isNaN(Date.parse(heldOn))))) throw badAnswer();
   return body as DocumentDetail;
 }
 
