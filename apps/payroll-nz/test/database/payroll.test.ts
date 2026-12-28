@@ -958,8 +958,14 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
     VALUES ($1, $2, json_build_object('id', $3::text, 'pay_date', '2027-06-16', 'lines', '[]'::json))`, lost.run_id, lost.journal_id);
   await put(`INSERT INTO pay_run_posting_answers (tenant_id, run_id, journal_id, state, reason)
     VALUES ($1, $2, $3, 'NOT_SAVED', 'ID_IN_USE')`, lost.run_id, lost.journal_id);
+  const clashes = async () => {
+    const shown = await readRun(server, one!, lost.run_id as string);
+    return 'refused' in shown ? shown : shown.idInUse;
+  };
+  assert.equal(await clashes(), true);
   assert.equal(await recordLost(server, tenant, lost.run_id as string), true);
   assert.equal(await recordLost(server, tenant, lost.run_id as string), false, 'recorded once');
+  assert.equal(await clashes(), false);
   assert.deepEqual(
     await all(server, tenant, `SELECT number FROM pay_run_journal_ids WHERE run_id = '${lost.run_id as string}' ORDER BY number`),
     [{ number: 1 }, { number: 3 }],

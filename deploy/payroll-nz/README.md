@@ -186,8 +186,14 @@ already:
 
 A run calculated again gets the id the lost one had, so accounting does not book
 it twice. Where its amounts differ, accounting already has this pay run with
-other amounts: `journal send` lists the run as `NOT_SAVED ID_IN_USE`, nothing
-is booked and a correction of it waits. Check which amounts were paid. To have the books take the new ones,
+other amounts: the pay run page says so, `journal send` lists the run as
+`NOT_SAVED ID_IN_USE`, nothing is booked and a correction of it waits.
+
+The same answer comes, and the page says "other amounts", although the amounts
+are equal, in one case: the lost run was a correction, and the run it corrected
+had not been booked when it was sent. It is handled the same way.
+
+Check which amounts were paid. To have the books take the new ones,
 record the lost run, with the run id from that line, and send again. This
 reverses what accounting holds under that id, so first look that it is this
 run's entry: runs calculated again in another order can take each other's ids.

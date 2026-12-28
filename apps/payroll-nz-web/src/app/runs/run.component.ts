@@ -38,6 +38,11 @@ import { belowMinimum, money, paidWithoutOvertime, standingOf, worked, reasonSai
         <p><a routerLink="/pay-runs">All pay runs</a></p>
         <p><strong>{{ day(run.from) }} to {{ day(run.to) }}</strong>, pay date {{ day(run.payDate) }}. {{ standing(run) }}.</p>
         <p class="muted">Calculated by {{ run.calculatedBy }}@if (run.approvedBy !== null) {, approved by {{ run.approvedBy }}}</p>
+        @if (now.view.idInUse) {
+          <app-notice wrong>
+            Accounting already has this pay run with other amounts. It was probably lost here when a backup was restored. Nothing was booked.
+          </app-notice>
+        }
         @if (now.view.withoutHours.length) {
           <p>No hours, so not paid:
             @for (person of now.view.withoutHours; track person.employmentId) {

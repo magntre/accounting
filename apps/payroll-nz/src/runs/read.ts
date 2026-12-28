@@ -63,7 +63,7 @@ export function readRun(
   database: Database,
   actor: Actor,
   id: string,
-): Promise<{ readonly run: StoredRun; readonly pays: readonly StoredPay[]; readonly employerName: string | null } | Refused> {
+): Promise<{ readonly run: StoredRun; readonly pays: readonly StoredPay[]; readonly employerName: string | null; readonly idInUse: boolean } | Refused> {
   return database.withTenant(actor.tenant, async (client) => {
     const forbidden = await notAllowed(client, actor, 'pay.read');
     if (forbidden) return forbidden;
@@ -75,14 +75,19 @@ export function readRun(
        FROM pay_run_pays WHERE tenant_id = $1 AND run_id = $2`,
       [actor.tenant, id],
     );
-    const named = await client.query<{ employerName: string | null }>(
-      'SELECT employer_name AS "employerName" FROM pay_runs WHERE tenant_id = $1 AND id = $2',
+    const named = await client.query<{ employerName: string | null; idInUse: boolean }>(
+      `SELECT r.employer_name AS "employerName", coalesce((
+         SELECT n.state = 'NOT_SAVED' AND n.reason = 'ID_IN_USE' FROM pay_run_posting_answers n
+         WHERE n.tenant_id = r.tenant_id AND n.run_id = r.id AND n.journal_id = (SELECT i.journal_id FROM pay_run_journal_ids i
+           WHERE i.tenant_id = r.tenant_id AND i.run_id = r.id ORDER BY i.number DESC LIMIT 1)
+         ORDER BY n.number DESC LIMIT 1), false) AS "idInUse"
+       FROM pay_runs r WHERE r.tenant_id = $1 AND r.id = $2`,
       [actor.tenant, id],
     );
     return {
       run,
       pays: pays.rows.map(({ pay, ...rest }) => ({ ...rest, pay: readBack<Paid>(pay) })),
-      employerName: named.rows[0]!.employerName,
+      ...named.rows[0]!,
     };
   });
 }

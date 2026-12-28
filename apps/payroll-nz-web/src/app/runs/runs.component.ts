@@ -105,6 +105,11 @@ import { frequencyNames, money, reasonSaid, standingOf, type Runs } from './runs
     </app-page>
   `,
   styles: `
+    form p {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--s3);
+    }
     .pages {
       display: flex;
       gap: var(--s4);
