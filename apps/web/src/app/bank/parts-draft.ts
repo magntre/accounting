@@ -22,8 +22,9 @@ export function sharedAmount(line: bigint, text: string): bigint | 'refused' | u
   if (whole === undefined) return undefined;
   const share = BigInt(`${whole}${fraction}`);
   const full = 100n * 10n ** BigInt(fraction.length);
-  if (share === 0n || share > full) return 'refused';
-  return ((line < 0n ? -line : line) * share * 2n + full) / (full * 2n);
+  const all = line < 0n ? -line : line;
+  const part = (all * share * 2n + full) / (full * 2n);
+  return part === 0n || part >= all ? 'refused' : part;
 }
 
 export function signedAs(line: bigint, typed: bigint): bigint {

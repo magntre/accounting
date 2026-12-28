@@ -30,8 +30,10 @@ test('a line is coded by keyboard, and what was started is marked', async ({ pag
   await expect(pays.first()).toBeFocused();
   const first = page.getByLabel('Amount, or a share such as 70%');
   const whole = await first.inputValue();
-  await first.fill('50%');
+  await first.fill('50');
   await first.press('Tab');
+  await expect(page.getByRole('button', { name: 'Use as a share of the line' })).toBeFocused();
+  await page.keyboard.press('Enter');
   await expect(first).toHaveValue('1207.50');
   await expect(page.getByText('The rest')).toBeVisible();
   await page.getByRole('button', { name: 'Remove part 2' }).click();

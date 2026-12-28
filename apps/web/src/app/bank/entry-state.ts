@@ -168,15 +168,18 @@ export class EntryStore {
     );
   }
 
-  share(): void {
+  share(marked = false): void {
     const now = this.#state();
     if (now.kind !== 'ready' || now.busy) return;
     const [first, rest, more] = now.parts;
     if (!first || !rest || more || !takesShare(first)) return;
-    const amount = sharedAmount(this.#line.amount, first.amount);
-    if (amount === undefined) return;
-    if (amount === 'refused') this.#state.set({ ...now, ...cleared, plan: undefined, problems: [shareRefused] });
-    else this.#edit(() => [{ ...first, amount: wireAmount(amount, this.#line.decimals), typed: true, share: first.amount.trim() }, { ...rest, typed: false }]);
+    if (marked && first.share) return;
+    const typed = first.amount.trim();
+    const text = marked && !typed.endsWith('%') ? `${typed}%` : typed;
+    const amount = sharedAmount(this.#line.amount, text);
+    if (amount === undefined && !marked) return;
+    if (amount === undefined || amount === 'refused') this.#state.set({ ...now, ...cleared, plan: undefined, problems: [shareRefused] });
+    else this.#edit(() => [{ ...first, amount: wireAmount(amount, this.#line.decimals), typed: true, share: text }, { ...rest, typed: false }]);
   }
 
   repeat(): void {

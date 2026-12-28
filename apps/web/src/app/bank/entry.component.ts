@@ -172,6 +172,9 @@ const firstFields = { pays: '.pays input', tax: '.tax', match: '.match', go: 'bu
                   {{ paid ? 'Amount that arrived' : shareable ? shareLabel : amountLabel(part.amount, now.parts.length, currency) }}
                   <input #amount inputmode="decimal" autocomplete="off" [attr.aria-describedby]="note ? listId + '-share-' + index : null" [value]="part.amount" (input)="store.change(index, { amount: amount.value })" (change)="shareable && store.share()" />
                 </label>
+                @if (shareable) {
+                  <button type="button" class="quiet" aria-label="Use as a share of the line" title="Use as a share of the line" (click)="store.share(true)">%</button>
+                }
                 @if (note) {
                   <span class="muted hung" [id]="listId + '-share-' + index">{{ note }}</span>
                 }
@@ -318,6 +321,9 @@ const firstFields = { pays: '.pays input', tax: '.tax', match: '.match', go: 'bu
     }
     .shared {
       position: relative;
+      display: flex;
+      align-items: end;
+      gap: var(--s1);
       max-width: 100%;
     }
     .noted > .shared,
