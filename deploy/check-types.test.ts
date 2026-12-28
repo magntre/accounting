@@ -39,5 +39,5 @@ test('CI checks the types of every tsconfig in the workspace', () => {
 });
 
 test('CI runs the merged type check and every build', () => {
-  assert.match(readFileSync(join(root, 'ci/build.sh'), 'utf8'), /^\.\/dev nx run-many -t check-types test build$/m);
+  assert.match(readFileSync(join(root, 'ci/build.sh'), 'utf8'), /^\.\/dev nx run-many -t check-types test build --output-style=static$/m);
 });

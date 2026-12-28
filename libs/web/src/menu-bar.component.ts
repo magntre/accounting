@@ -1,11 +1,12 @@
 import { Component, computed, input } from '@angular/core';
-import { RouterLink, RouterLinkActive } from '@angular/router';
+import { RouterLink } from '@angular/router';
+import { isWithin } from './is-within.ts';
 import { ScrollRowDirective } from './scroll-row.directive.ts';
 import type { Section } from './sections.ts';
 
 @Component({
   selector: 'app-menu-bar',
-  imports: [RouterLink, RouterLinkActive, ScrollRowDirective],
+  imports: [RouterLink, ScrollRowDirective],
   template: `
     <nav aria-label="Sections">
       <ul class="sections">
@@ -27,7 +28,8 @@ import type { Section } from './sections.ts';
         <ul appScrollRow>
           @for (page of section.pages; track page.path) {
             <li>
-              <a [routerLink]="'/' + page.path" routerLinkActive="current" ariaCurrentWhenActive="page" [class.marked]="page.path === mark()">{{ page.label }}</a>
+              @let here = within(url(), '/' + page.path);
+              <a [routerLink]="'/' + page.path" [class.current]="here" [attr.aria-current]="here ? 'page' : null" [class.marked]="page.path === mark()">{{ page.label }}</a>
             </li>
           }
         </ul>
@@ -125,5 +127,7 @@ export class MenuBarComponent {
   readonly sections = input.required<readonly Section[]>();
   readonly currentId = input<string>();
   readonly mark = input<string>();
+  readonly url = input.required<string>();
+  protected readonly within = isWithin;
   protected readonly current = computed(() => this.sections().find((section) => section.id === this.currentId()));
 }

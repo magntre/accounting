@@ -26,7 +26,7 @@
       "options": { "cwd": "apps/payroll-nz-web", "commands": [
           "ng build",
           "cp ../../node_modules/@fontsource/source-sans-3/LICENSE ../../dist/apps/payroll-nz-web/source-sans-3-licence.txt",
-          "node ../../libs/web/src/check-output.ts ../../dist/apps/payroll-nz-web",
+          "node ../../libs/web/src/check-output.ts ../../dist/apps/payroll-nz-web angular.json",
           "node ../../libs/web/src/compress.ts ../../dist/apps/payroll-nz-web"
         ], "parallel": false }
     }
