@@ -1,4 +1,4 @@
-import type { BankReconciliation, Money, ReconciliationCause, ReconciliationWhy } from '../../../../../libs/api/src/routes.ts';
+import type { BankReconciliation, Money, ReconciliationCause, ReconciliationItem, ReconciliationWhy } from '../../../../../libs/api/src/routes.ts';
 import { formatDay } from '../../../../../libs/web/src/format.ts';
 import { typedAmount } from '../bank/parts-draft.ts';
 import { closedNote, figure, unsettledNotes } from './report-texts.ts';
@@ -32,6 +32,14 @@ export function statementTyped(text: string, decimals: number): { statement: str
   return statement === undefined ? undefined : { statement };
 }
 
+function wayTo({ account, date, statement }: BankReconciliation, why: ReconciliationWhy, item: ReconciliationItem): { path: string; query: Record<string, string> } {
+  if (why === 'refused') return { path: '/overview/refused', query: {} };
+  if (item.lineId) return { path: '/bank/lines', query: { account: account.id, line: item.lineId, show: 'all' } };
+  const typed: Record<string, string> = statement?.from === 'typed' ? { statement: statement.amount.amount } : {};
+  const query = { account: account.code, from: item.date, to: item.date, asOf: date, back: 'bank-reconciliation', bank: account.id, ...typed };
+  return { path: '/reports/account-lines', query };
+}
+
 export function reconciliationView(report: BankReconciliation) {
   const { decimals, currency, statement, difference, unexplained } = report;
   const { refused, waiting } = unsettledNotes(report.unsettled);
@@ -60,7 +68,8 @@ export function reconciliationView(report: BankReconciliation) {
         key: `${item.lineId} ${item.entryId}`,
         date: formatDay(item.date, 0),
         other: item.otherDate ? `${group.why === 'line_later' ? 'bank line' : 'booked'} ${formatDay(item.otherDate, 0)}` : '',
-        description: item.description,
+        description: item.description || 'No description',
+        way: wayTo(report, group.why, item),
         amount: amount(item.amount),
       })),
     })),

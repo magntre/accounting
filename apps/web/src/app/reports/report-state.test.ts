@@ -95,7 +95,7 @@ test('a day in closed books says so instead of saying the figures may change, an
 
 test('trying again is not offered when the same request would be refused again', () => {
   const retry = (status: number, code?: string) => worthRetrying(new ApiError(status, 'refused', '', code ? [{ code }] : []));
-  const hopeless = ['date', 'range', 'before_opening', 'opening_split', 'no_balance_date', 'no_books', 'no_account', 'too_large', 'too_many_months', 'too_large_for_months', 'no_months_in_imported_year'];
+  const hopeless = ['date', 'range', 'before_opening', 'opening_split', 'no_balance_date', 'no_books', 'no_account', 'too_large', 'too_many_months', 'too_large_for_months', 'no_months_in_imported_year', 'imported_year'];
   assert.deepEqual(hopeless.filter((code) => retry(422, code)), []);
   assert.equal(retry(400, 'no_role'), false);
   assert.equal(worthRetrying(new ApiError(503, 'reports_not_set_up', '', [])), false);
