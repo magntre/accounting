@@ -1,5 +1,5 @@
 import { Component, computed, input, output } from '@angular/core';
-import { accountGroups, type Choices, type LineText } from './repeat-draft.ts';
+import { accountGroups, taxed, type Choices, type LineText } from './repeat-draft.ts';
 
 @Component({
   selector: 'app-bill-lines',
@@ -9,10 +9,12 @@ import { accountGroups, type Choices, type LineText } from './repeat-draft.ts';
         <li>
           <fieldset class="fields">
             <legend>Line {{ index + 1 }}</legend>
-            <label class="wide">Description <input #about maxlength="500" autocomplete="off" [attr.data-line]="line.key" [value]="line.description" (input)="changed.emit({ key: line.key, change: { description: about.value } })" /></label>
+            @if (!saved()) {
+              <label class="wide">Description <input #about maxlength="500" autocomplete="off" [attr.data-line]="line.key" [value]="line.description" (input)="changed.emit({ key: line.key, change: { description: about.value } })" /></label>
+            }
             <label class="wide">
               Account
-              <select #account (change)="changed.emit({ key: line.key, change: { account: account.value } })">
+              <select #account [attr.data-line]="saved() ? line.key : null" (change)="changed.emit({ key: line.key, change: { account: account.value } })">
                 <option value="" [selected]="!line.account">Choose…</option>
                 @for (group of groups(); track group.label) {
                   <optgroup [label]="group.label">
@@ -34,7 +36,25 @@ import { accountGroups, type Choices, type LineText } from './repeat-draft.ts';
                 </select>
               </label>
             }
-            <label>Amount <input #amount class="figure" inputmode="decimal" autocomplete="off" [value]="line.amount" (input)="changed.emit({ key: line.key, change: { amount: amount.value } })" /></label>
+            <label>{{ saved() && choices().registered ? 'Amount with GST' : 'Amount' }} <input #amount class="figure" inputmode="decimal" autocomplete="off" [value]="line.amount" (input)="changed.emit({ key: line.key, change: { amount: amount.value } })" /></label>
+            @if (saved(); as item) {
+              @if (choices().registered && taxed(line.taxCode)) {
+                <label>GST in it <input #tax class="figure" inputmode="decimal" autocomplete="off" [value]="line.tax ?? ''" (input)="changed.emit({ key: line.key, change: { tax: tax.value } })" /></label>
+                @if (item.kind === 'bill') {
+                  <label>
+                    Its tax invoice
+                    <select #held (change)="changed.emit({ key: line.key, change: { supplyInfo: held.value } })">
+                      <option value="" [selected]="!line.supplyInfo">Choose…</option>
+                      <option value="held" [selected]="line.supplyInfo === 'held'">I hold it</option>
+                      <option value="not_held" [selected]="line.supplyInfo === 'not_held'">I do not hold it</option>
+                    </select>
+                  </label>
+                }
+              }
+              @if (item.abroad) {
+                <label>Worth in {{ item.abroad }} in your old books <input #worth class="figure" inputmode="decimal" autocomplete="off" [value]="line.worth ?? ''" (input)="changed.emit({ key: line.key, change: { worth: worth.value } })" /></label>
+              }
+            }
             @if (lines().length > 1) {
               <button type="button" class="quiet" [attr.aria-label]="'Remove line ' + (index + 1)" (click)="removed.emit(line.key)">Remove</button>
             }
@@ -77,6 +97,8 @@ export class BillLinesComponent {
   readonly changed = output<{ key: number; change: Partial<LineText> }>();
   readonly added = output();
   readonly removed = output<number>();
+  readonly saved = input<{ readonly kind: 'invoice' | 'bill'; readonly abroad: string | null }>();
 
-  protected readonly groups = computed(() => accountGroups(this.choices().accounts));
+  protected readonly taxed = taxed;
+  protected readonly groups = computed(() => accountGroups(this.choices().accounts, this.saved()?.kind === 'invoice'));
 }

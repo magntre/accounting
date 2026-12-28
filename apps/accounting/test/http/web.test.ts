@@ -338,6 +338,7 @@ test('every route is listed with its permission', () => {
     ['GET /api/purchases/bills', 'purchases.read'],
     ['GET /api/purchases/bills/:id', 'purchases.read'],
     ['POST /api/purchases/bills/:id/void', 'purchases.bills.void'],
+    ['POST /api/purchases/bills/:id/number', 'purchases.drafts.approve'],
     ['GET /api/purchases/drafts', 'purchases.read'],
     ['GET /api/purchases/drafts/:id', 'purchases.read'],
     ['POST /api/purchases/drafts', 'purchases.drafts.write'],
@@ -973,6 +974,18 @@ test('invoices and bills are listed, and one is found only by its own id', async
     assert.deepEqual(codeOf(await send('GET', `${path}/x`, other)), [404, 'not_found']);
     assert.deepEqual(codeOf(await send('GET', `${path}/${tenant}`, other)), [404, 'not_found']);
   }
+});
+
+test('a bill number is refused unless it is a few printable characters for a bill', async () => {
+  let asked = 0;
+  const add = async (id: string, body: string) => {
+    const own = { ...json, cookie: `__Host-session=${`number${asked++}`.padEnd(43, '_')}` };
+    return codeOf(await send('POST', `/api/purchases/bills/${id}/number`, own, body));
+  };
+  for (const body of ['{}', '{"number":7}', '{"number":"  "}', JSON.stringify({ number: 'x'.repeat(51) })]) {
+    assert.deepEqual(await add(tenant, body), [400, 'bad_request'], body);
+  }
+  assert.deepEqual(await add('x', '{"number":"A1"}'), [404, 'not_found']);
 });
 
 test('a repeating bill is stored, changed and stopped, and reading the drafts makes none', async () => {

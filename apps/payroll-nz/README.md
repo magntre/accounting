@@ -634,7 +634,15 @@ The totals of a run that pays one person are that person's pay. What
 is sent is kept before it leaves and is repeated unchanged until the answer is
 `BOOKED` or `REFUSED`, and each new answer is added to the record. A correction
 names the latest earlier posting that accounting saved and did not refuse. A run
-that was never sent, and has an approved correction, is not sent at all.
+corrected before it was sent goes first all the same, so what accounting gets
+does not depend on when the sender ran.
+
+The id accounting gets follows from the tenant, the pay frequency, the period and
+the number of the run among those of that period that were approved, so a run
+lost in a restore and calculated again gets the id it had. Accounting books the
+same id once and refuses it with other amounts. `journal lost --tenant T --run ID`
+then records that accounting holds a lost run, and this one gets the next number
+and replaces it. Until then a correction of it waits.
 
 The totals are kept when a run is approved. `journal keep --tenant T` keeps them
 for runs approved by an earlier version, and `setup` runs it.

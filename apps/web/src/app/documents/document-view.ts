@@ -70,6 +70,7 @@ const happened: Record<DocumentDetail['history'][number]['what'], Said> = {
   tax_written_off: (reason, amount) => `GST of ${amount} not claimed: ${reason}`,
   tax_write_off_undone: (_, amount) => `GST of ${amount} not claimed: undone`,
   voided: () => 'Voided',
+  numbered: () => 'Bill number added',
 };
 
 const credits = {

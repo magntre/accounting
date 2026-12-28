@@ -14,9 +14,11 @@ const most = 100;
 const shown = (longest: number) => new RegExp(`^\\P{Cc}{1,${longest}}$`, 'u');
 const minor = /^(0|-?[1-9][0-9]{0,14})$/;
 
+export const isBillNumber = (value: string) => shown(50).test(value);
+
 const shapes = {
   supplier: (value: string) => shown(200).test(value),
-  number: (value: string) => shown(50).test(value),
+  number: isBillNumber,
   date: isDate,
   dueDate: isDate,
   reference: (value: string) => shown(100).test(value),

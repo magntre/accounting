@@ -33,3 +33,53 @@ test('a saved item is removed only after asking, and pressing Enter twice does n
   await expect(page.getByRole('row', { name: 'Invoice 7 to Example Customer' })).toHaveCount(0);
   expect(removed).toEqual(['/api/opening/items/a1']);
 });
+
+const choices = {
+  registered: true,
+  accounts: [{ code: '200', name: 'Sales', type: 'income', role: null }],
+  taxCodes: [{ code: 'standard_sale', label: 'Sale with GST', direction: 'sale', supplyInfo: false, reasons: [] }],
+};
+const compared = { added: 1, known: 0, contacts: 1, sides: [], gstDiffers: false, gstToMove: false };
+
+test('one typed by hand is checked, saved and the form cleared, and typed text is not dropped unasked', async ({ page }) => {
+  await page.route('**/api/session', (route) => route.fulfill({ json: { ...owner, permissions: [...owner.permissions, 'journals.read'] } }));
+  await page.route('**/api/opening/items', (route) => route.fulfill({ json: route.request().method() === 'GET' ? { items: [] } : compared }));
+  await page.route('**/api/journals/choices*', (route) => route.fulfill({ json: choices }));
+  const sent: string[] = [];
+  await page.route('**/api/opening/items?dryRun=true', (route) => {
+    sent.push(route.request().postData() ?? '');
+    return route.fulfill({ json: compared });
+  });
+
+  await page.goto('/settings/unpaid');
+  await page.getByRole('button', { name: 'Type one by hand' }).press('Enter');
+  await expect(page.getByRole('heading', { name: 'Type one' })).toBeFocused();
+  const form = page.getByRole('form', { name: 'Type one' });
+  await form.getByLabel('Its number').fill('7');
+  await form.getByLabel('Customer').fill('Example Customer');
+  await form.getByLabel('Its date').fill('2026-03-12');
+  await form.getByLabel('Account').selectOption('200');
+  await form.getByLabel('GST code').selectOption('standard_sale');
+  await form.getByLabel('Amount with GST').fill('115');
+  await form.getByLabel('GST in it').fill('15');
+  expect(await accessibilityFaults(page)).toEqual([]);
+
+  let asked = '';
+  page.once('dialog', (dialog) => {
+    asked = dialog.message();
+    return dialog.dismiss();
+  });
+  await form.getByRole('button', { name: 'Back to the file' }).click();
+  expect(asked).toBe('What you typed is not saved. Go on without it?');
+  await expect(form.getByLabel('Its number')).toHaveValue('7');
+  page.once('dialog', (dialog) => dialog.dismiss());
+  await page.getByRole('link', { name: 'Opening balances', exact: true }).click();
+  await expect(form.getByLabel('Its number')).toHaveValue('7');
+
+  await form.getByRole('button', { name: 'Check it' }).click();
+  await expect(page.getByText('1 invoice or bill new. 1 new contact. Nothing is saved yet.')).toBeVisible();
+  expect(sent[0]).toContain('"invoice","7","Example Customer","2026-03-12","200","standard_sale","115.00","15.00"');
+  await page.getByRole('button', { name: 'Save 1 invoice or bill' }).click();
+  await expect(page.getByText('Saved 1 invoice or bill. Nothing was posted to the ledger.')).toBeVisible();
+  await expect(form.getByLabel('Its number')).toHaveValue('');
+});

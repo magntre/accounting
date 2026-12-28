@@ -20,6 +20,7 @@ export const expectedTables: shared.Expected = {
   pay_runs: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
   pay_run_pays: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
   pay_run_approvals: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
+  pay_run_journal_ids: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
   pay_run_journals: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
   pay_run_postings: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
   pay_run_posting_answers: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },

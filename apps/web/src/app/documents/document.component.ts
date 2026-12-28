@@ -17,6 +17,7 @@ import { RefundComponent } from './refund.component.ts';
 import { TaxInvoiceComponent } from './tax-invoice.component.ts';
 import { claimedWhen } from './tax-invoice-state.ts';
 import { TakeBackComponent } from './take-back.component.ts';
+import { AddNumberComponent } from './add-number.component.ts';
 import { BookLeftOutComponent } from './book-left-out.component.ts';
 import { NotHeldComponent } from './not-held.component.ts';
 import { UndoCreditComponent } from './undo-credit.component.ts';
@@ -31,7 +32,7 @@ const lookAgainAfter = [1000, 2000, 4000, 8000, 16000];
 
 @Component({
   selector: 'app-document',
-  imports: [FilePanelComponent, FilesLinkComponent, NotHeldComponent, NoticeComponent, PageComponent, PaidOtherComponent, RefundComponent, RouterLink, SetOffComponent, TakeBackComponent, BookLeftOutComponent, TaxInvoiceComponent, UndoCreditComponent, VoidBillComponent, WriteOffComponent],
+  imports: [FilePanelComponent, FilesLinkComponent, NotHeldComponent, NoticeComponent, PageComponent, PaidOtherComponent, RefundComponent, RouterLink, SetOffComponent, TakeBackComponent, AddNumberComponent, BookLeftOutComponent, TaxInvoiceComponent, UndoCreditComponent, VoidBillComponent, WriteOffComponent],
   template: `
     @let shown = view();
     <app-page [heading]="shown?.title ?? words.one">
@@ -237,6 +238,11 @@ const lookAgainAfter = [1000, 2000, 4000, 8000, 16000];
                 </dd>
               }
             </dl>
+            @if (document.value(); as loaded) {
+              @if (loaded.actions.includes('add_number')) {
+                <app-add-number class="repeat" [id]="loaded.id" (done)="changedNow()" />
+              }
+            }
             @if (repeatable()) {
               <p class="repeat"><a routerLink="/purchases/bills/repeats/new" [queryParams]="{ from: id() }">Make this repeat</a></p>
             }
