@@ -20,9 +20,24 @@ const reasons: Record<string, string> = {
   BEFORE_OPENING_UNMATCHED: 'It is dated before the opening balances and matches no invoice listed in them.',
   PAYMENT_REMOVED: 'A payment already booked is no longer on it.',
   CHANGED: 'It was changed after it was booked.',
+  PERIOD_CLOSED: 'It is dated in a closed period.',
 };
 
 export const reasonWords = (reason: string): string => (Object.hasOwn(reasons, reason) ? reasons[reason]! : `The books do not take it (${reason}).`);
+
+const some = (names: readonly string[]) => names.join(', ');
+
+export function batchWords(booked: readonly string[], held: readonly string[], gone: readonly string[], day: string | null, stopped: string | null, untried: readonly string[]): string {
+  const on = day === null ? '' : ` on ${day}`;
+  const said = [
+    booked.length ? `Taken into the books${on}: ${some(booked)}.` : 'Nothing was taken into the books.',
+    held.length ? `Still held: ${some(held)}.` : '',
+    gone.length ? `Already taken into the books or dismissed: ${some(gone)}.` : '',
+    stopped ?? '',
+    untried.length ? `Not tried: ${some(untried)}.` : '',
+  ];
+  return said.filter(Boolean).join(' ');
+}
 
 export const noteProblem = (note: string): string | null => (note === '' || note.length > 500 ? 'Write a note of 1 to 500 characters first.' : null);
 
