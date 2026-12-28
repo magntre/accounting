@@ -347,7 +347,9 @@ export type FileStorage = { usedBytes: number; quotaBytes: number; nearlyFull: b
 
 export type LineFiles = { files: AttachedFile[]; storage: FileStorage };
 
-export type FileAdded = { id: string; added: boolean; storage: FileStorage };
+export type FileElsewhere = { kind: 'draft' | 'bill' | 'invoice' | 'line' | 'journal'; id: string };
+
+export type FileAdded = { id: string; added: boolean; on?: FileElsewhere; storage: FileStorage };
 
 export type BankLines = { lines: BankLine[]; next: string | null; open: number | null; held: number | null; newer: boolean };
 

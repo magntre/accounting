@@ -1,6 +1,6 @@
 import { draft, draftBill, plan } from './drafts.ts';
 import { journalChoices } from './journals.ts';
-import { expect, test } from './fixtures.ts';
+import { accessibilityFaults, expect, test } from './fixtures.ts';
 
 test.use({ baseURL: 'https://accounting:8443' });
 
@@ -130,6 +130,30 @@ test('a saved draft is changed by keyboard', async ({ page }) => {
 
   await expect(page).toHaveURL(`/purchases/bills/drafts/${draft.id}`);
   expect(changes).toMatchObject([{ revision: draft.revision, supplier: draft.supplier, note: 'Paid by card' }]);
+});
+
+test('receipts are added from their files, each as a draft', async ({ page }) => {
+  await draftBill(page);
+  await page.route('**/api/purchases/bills', (route) => route.fulfill({ json: { documents: [], next: null } }));
+  await page.route('**/api/purchases/drafts', (route) => route.fulfill({ json: draft }));
+  let sent = 0;
+  await page.route('**/api/purchases/drafts/*/files', (route) =>
+    route.fulfill({ json: ++sent === 1 ? { id: 'f', added: true } : { id: 'f', added: false, on: { kind: 'bill', id: 'b' } } }));
+  await page.route('**/api/purchases/drafts/*/discard', (route) => route.fulfill({ json: {} }));
+  await page.goto('/purchases/bills');
+
+  await page.getByRole('link', { name: 'Add receipts or bills' }).press('Enter');
+  await expect(page.getByRole('heading', { name: 'Add receipts or bills' })).toBeFocused();
+  const choosing = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Choose files' }).press('Enter');
+  const pdf = { mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7') };
+  await (await choosing).setFiles([{ ...pdf, name: 'fuel.pdf' }, { ...pdf, name: 'fuel-again.pdf' }]);
+  await expect(page.getByText('2 added.')).toBeVisible();
+  await expect(page.getByText('This file is already on a bill.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Write them up in Drafts (2)' })).toBeVisible();
+  expect(await accessibilityFaults(page)).toEqual([]);
+  await page.getByRole('button', { name: 'Remove the new draft' }).press('Enter');
+  await expect(page.getByRole('link', { name: 'Write them up in Drafts (1)' })).toBeVisible();
 });
 
 test('a draft bill is approved and then voided by keyboard', async ({ page }) => {

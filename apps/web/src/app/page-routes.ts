@@ -99,6 +99,11 @@ export const pageRoutes: Routes = [
     loadComponent: () => import('./documents/bill-form.component.ts').then((file) => file.BillFormComponent),
   },
   {
+    path: 'purchases/bills/add',
+    title: titled('Add receipts or bills'),
+    loadComponent: () => import('./documents/receipts.component.ts').then((file) => file.ReceiptsComponent),
+  },
+  {
     path: 'purchases/bills/drafts/:id',
     title: titled('Draft bill'),
     loadComponent: () => import('./documents/draft.component.ts').then((file) => file.DraftComponent),

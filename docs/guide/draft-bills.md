@@ -31,6 +31,18 @@ still needs before it can be approved.
 For a bill in US dollars or euros, choose **Purchase with GST** only if the bill
 charges New Zealand GST.
 
+## Adding receipts or bills from files
+
+1. Choose **Purchases**, then **Bills**, then **Add receipts or bills**.
+2. Choose **Choose files** and pick the PDF, JPEG or PNG files. You can pick
+   several. Each one becomes a draft bill with the file attached, and nothing
+   else written on it. Stay on the page until they are all added.
+3. When the books already hold a file that is on something else, the page says
+   what it is on, if your role lets you see files. Choose **Remove the new draft** if it is the same one, or
+   leave it.
+4. Choose **Write them up in Drafts**, then open each draft and choose
+   **Change it** to write the bill.
+
 ## Looking at drafts
 
 1. Choose **Purchases**, then **Bills**.

@@ -6,7 +6,7 @@ import { addFile, detachFile, fileParts, findFile, linkedFiles, usedBytes, type 
 import { file } from './books.controller.ts';
 import { ApiError } from './errors.ts';
 import { Needs } from './needs.ts';
-import { addDocumentFiles, addLineFiles, readFiles, removeDocumentFiles, removeLineFiles, writeDrafts } from './permissions.ts';
+import { addDocumentFiles, addLineFiles, allowed, readFiles, removeDocumentFiles, removeLineFiles, writeDrafts } from './permissions.ts';
 import { noteFailure, type Response } from './response.ts';
 import type { SignedInRequest } from './session.controller.ts';
 import { fileRefused, leavePlace, TakesFile } from './uploads.ts';
@@ -60,13 +60,13 @@ export class FilesController {
 
   async #add(request: SignedInRequest, target: Target, header: unknown, body: unknown): Promise<FileAdded> {
     try {
-      const { tenant, user } = request.session!;
+      const { tenant, user, role } = request.session!;
       const context = { by: { user }, now: new Date() };
       const given = { name: named(header), content: file(body) };
       await this.#linked(tenant, target);
       const added = await addFile(this.#database, tenant, given, this.#quota, context, target);
       if ('refused' in added) throw added.refused === 'unknown_target' ? new ApiError('not_found') : fileRefused(added.refused);
-      return { id: added.id, added: added.added, storage: await this.#storage(tenant) };
+      return { id: added.id, added: added.added, ...(added.on && allowed(role, readFiles) && { on: added.on }), storage: await this.#storage(tenant) };
     } finally {
       leavePlace(request);
     }

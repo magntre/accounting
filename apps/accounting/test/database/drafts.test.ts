@@ -150,6 +150,22 @@ test('a file is attached to a draft, and no more once it is discarded', async ()
   assert.deepEqual(await attachFile(server, mine, added.id, draft, context), { refused: 'unknown_target' });
 });
 
+test('a file held already says which waiting draft has it, and not a discarded one', async () => {
+  const [first, second, third] = [randomUUID(), randomUUID(), randomUUID()];
+  const content = Buffer.from('%PDF-1.7\na receipt added again');
+  const addTo = async (id: string) => {
+    await createDraft(server, mine, id, typed, context);
+    const added = await addFile(server, mine, { name: 'receipt.pdf', content }, 1_000_000, context, { kind: 'draft', id });
+    return 'on' in added ? added.on : undefined;
+  };
+  assert.equal(await addTo(first), undefined);
+  assert.deepEqual(await addTo(second), { kind: 'draft', id: first });
+  await discardDraft(server, mine, first, context);
+  await discardDraft(server, mine, second, context);
+  assert.equal(await addTo(third), undefined);
+  await discardDraft(server, mine, third, context);
+});
+
 test('the newest drafts come first, a hundred at a time', async () => {
   const ids = Array.from({ length: 101 }, () => randomUUID());
   for (const [index, id] of ids.entries())
@@ -208,6 +224,11 @@ test('an approved draft becomes a bill once, with its posting and its file, and 
   await detachFile(server, mine, added.id, { kind: 'bill', id }, context);
   assert.deepEqual(await files(true), ['file_added Olive b7.pdf', 'file_removed Olive b7.pdf']);
   await attachFile(server, mine, added.id, { kind: 'bill', id }, context);
+  const later = randomUUID();
+  await createDraft(server, mine, later, fields, context);
+  const held = await addFile(server, mine, { name: 'b7.pdf', content: Buffer.from('%PDF-1.7\nbill seven') }, 1_000_000, context, { kind: 'draft', id: later });
+  assert.deepEqual('on' in held && held.on, { kind: 'bill', id });
+  await discardDraft(server, mine, later, context);
   await server.withTenant(mine, async (client) => {
     const { rows } = await client.query('SELECT p.kind, l.side, l.amount::int AS amount FROM postings p JOIN posting_lines l ON l.posting_id = p.id ORDER BY l.position');
     assert.deepEqual(rows, [{ kind: 'bill', side: 'debit', amount: 11500 }, { kind: 'bill', side: 'credit', amount: 11500 }]);

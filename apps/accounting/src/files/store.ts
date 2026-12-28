@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
-import { maxUploadBytes, type AttachedFile } from '../../../../libs/api/src/routes.ts';
+import { maxUploadBytes, type AttachedFile, type FileElsewhere } from '../../../../libs/api/src/routes.ts';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
 import { record, type Actor } from '../users/events.ts';
 
@@ -83,7 +83,7 @@ export async function* fileParts(database: Database, tenant: string, id: string,
 export const lockFiles = (client: PoolClient, tenant: string) =>
   client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`files ${tenant}`]);
 
-export type Added = { id: string; added: boolean } | { refused: 'file_empty' | 'too_large' | 'file_type' | 'file_quota' };
+export type Added = { id: string; added: boolean; on?: FileElsewhere } | { refused: 'file_empty' | 'too_large' | 'file_type' | 'file_quota' };
 
 export async function addFile(
   database: Database,
@@ -105,8 +105,9 @@ export async function addFile(
     if (to && !(await holds(client, tenant, to))) return { refused: 'unknown_target' as const };
     const { rows: same } = await client.query<{ id: string }>('SELECT id FROM files WHERE tenant_id = $1 AND sha256 = $2', [tenant, sha256]);
     if (same[0]) {
+      const on = to && (await elsewhere(client, tenant, same[0].id, to));
       if (to) await link(client, tenant, same[0].id, to, context);
-      return { id: same[0].id, added: false };
+      return { id: same[0].id, added: false, ...(on && { on }) };
     }
     if ((await heldBytes(client, tenant)) + content.byteLength > quota) return { refused: 'file_quota' as const };
     const id = randomUUID();
@@ -119,6 +120,22 @@ export async function addFile(
     if (to) await link(client, tenant, id, to, context);
     return { id, added: true };
   });
+}
+
+async function elsewhere(client: PoolClient, tenant: string, file: string, to: Target): Promise<FileElsewhere | undefined> {
+  const { rows } = await client.query<FileElsewhere>(
+    `SELECT CASE WHEN l.draft_id IS NOT NULL THEN 'draft' WHEN l.bank_line_id IS NOT NULL THEN 'line' WHEN l.journal_id IS NOT NULL THEN 'journal' ELSE d.kind END AS kind,
+       coalesce(l.draft_id, l.document_id, l.bank_line_id, l.journal_id) AS id
+     FROM file_links l
+     LEFT JOIN documents d ON d.tenant_id = l.tenant_id AND d.id = l.document_id
+     LEFT JOIN bill_drafts b ON b.tenant_id = l.tenant_id AND b.id = l.draft_id
+     LEFT JOIN bank_lines n ON n.tenant_id = l.tenant_id AND n.id = l.bank_line_id
+     WHERE l.tenant_id = $1 AND l.file_id = $2 AND l.removed_at IS NULL AND coalesce(l.draft_id, l.document_id, l.bank_line_id, l.journal_id) <> $3
+       AND d.removed_at IS NULL AND b.discarded_at IS NULL AND b.approved_at IS NULL AND n.removed_at IS NULL
+     ORDER BY l.linked_at, l.id LIMIT 1`,
+    [tenant, file, to.id],
+  );
+  return rows[0];
 }
 
 export type Linked = { changed: boolean } | { refused: 'unknown_file' | 'unknown_target' };
