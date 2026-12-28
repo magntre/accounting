@@ -50,7 +50,21 @@ test('a failed import says so and still reads the list, which may have changed',
   await store.confirm();
   const now = store.importing();
   assert.equal(now.kind === 'failed' && `${now.step} ${now.error.status}`, 'import 500');
-  assert.equal(calls.at(-1), 'GET /api/accounts');
+  assert.deepEqual(calls.slice(-2), ['GET /api/accounts', 'POST /api/accounts/import?dryRun=true']);
+});
+
+test('an import whose answer was lost is said as done once the file changes nothing any more', async () => {
+  let taken = false;
+  const api = new Api(async (path, init) => {
+    if (init.method === 'GET') return Response.json({ accounts: [bank] });
+    if (path.endsWith('dryRun=true')) return Response.json(taken ? { added: 0, renamed: 0, unchanged: 1 } : counts);
+    taken = true;
+    throw new TypeError('lost');
+  });
+  const store = new ChartStore(api);
+  await store.check(new Blob(['x']));
+  await store.confirm();
+  assert.deepEqual(store.importing(), { kind: 'imported', result: counts });
 });
 
 test('a file that can no longer be read is not sent', async () => {
@@ -92,4 +106,16 @@ test('an answer that is not a chart or a count is a failure, not a list', async 
   await store.check(new Blob(['x']));
   const now = store.importing();
   assert.equal(now.kind === 'failed' && now.error.code, 'bad_answer');
+});
+
+test('an import whose answer was lost stays failed while the file would still change something', async () => {
+  const api = new Api(async (path, init) => {
+    if (init.method === 'GET') return Response.json({ accounts: [bank] });
+    if (path.endsWith('dryRun=true')) return Response.json(counts);
+    throw new TypeError('lost');
+  });
+  const store = new ChartStore(api);
+  await store.check(new Blob(['x']));
+  await store.confirm();
+  assert.equal(store.importing().kind, 'failed');
 });

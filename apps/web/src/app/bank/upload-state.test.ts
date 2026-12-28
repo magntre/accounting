@@ -147,3 +147,34 @@ test('a refused file names its rows, and a missing permission says so', async ()
   await uploads.check(file);
   assert.match(problem('check', (uploads.upload() as typeof failed).error), /permission/);
 });
+
+test('lines taken in behind a lost answer are said to be in the account, and only then', async () => {
+  for (const [arrives, kind] of [[true, 'arrived'], [false, 'failed']] as const) {
+    let taken = false;
+    const held = { ...preview, lines: preview.lines.map((each) => (each.verdict === 'new' ? { ...each, verdict: 'stored', chosen: false } : each)) };
+    const { uploads } = store((path) => {
+      if (path.includes('dryRun')) return { body: taken && arrives ? held : preview };
+      taken = true;
+      return { status: 500, body: { error: { code: 'internal' } } };
+    });
+    await uploads.load();
+    await uploads.check(file);
+    await uploads.take();
+    assert.equal(uploads.upload().kind, kind);
+  }
+});
+
+test('lines only partly in the account after a lost answer are not said to be in', async () => {
+  let taken = false;
+  const two = { ...preview, lines: [line(2, 'new'), line(3, 'new')] };
+  const half = { ...preview, lines: [line(2, 'stored'), line(3, 'new')] };
+  const { uploads } = store((path) => {
+    if (path.includes('dryRun')) return { body: taken ? half : two };
+    taken = true;
+    return { status: 500, body: { error: { code: 'internal' } } };
+  });
+  await uploads.load();
+  await uploads.check(file);
+  await uploads.take();
+  assert.equal(uploads.upload().kind, 'failed');
+});

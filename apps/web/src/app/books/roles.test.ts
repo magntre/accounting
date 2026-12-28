@@ -80,3 +80,11 @@ test('the roles stand open only while one is missing or they cannot be read', ()
   assert.equal(missingRole({ kind: 'ready', used: [], roles: [{ role: 'tax', code: '2200' }] }), false);
   assert.equal(missingRole({ kind: 'ready', used: [], roles: [{ role: 'tax', code: '2200' }, { role: 'sales', code: null }] }), true);
 });
+
+test('a choice whose answer was lost is saved once the list reads it back', async () => {
+  for (const [code, kind] of [['200', 'saved'], [null, 'failed']] as const) {
+    const store = new RolesStore(new Api(async (path, init) => (init.method === 'POST' ? json({ error: { code: 'internal' } }, 500) : json({ roles: [{ role: 'sales', code }], used: [] }))));
+    await store.choose('sales', '200');
+    assert.equal(store.saving().kind, kind);
+  }
+});

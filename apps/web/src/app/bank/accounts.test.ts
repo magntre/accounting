@@ -142,3 +142,23 @@ test('saved columns are sent for that account, close the form and read the list 
   await store.change('a', mapping);
   assert.deepEqual([store.form().kind, store.save(), lists()], ['closed', { kind: 'done', words: 'Saved the columns of its files.' }, 2]);
 });
+
+test('an account whose answer was lost is said as added only when it is a new one on the list', async () => {
+  for (const [had, later, kind] of [[[], [view], 'done'], [[view], [view], 'failed'], [[], [], 'failed'], [[], [{ ...view, code: '1010' }], 'failed']] as const) {
+    let sent = false;
+    const store = new AccountsStore(
+      api((path, init) => {
+        if (init.method !== 'GET') {
+          sent = true;
+          return json({ error: { code: 'internal' } }, 500);
+        }
+        if (path.includes('balances')) return json({ accounts: [] });
+        if (path === '/api/accounts') return json({ accounts: [] });
+        return json({ accounts: sent ? later : had });
+      }),
+    );
+    await store.load();
+    await store.add({ code: '1000', label: view.label, mapping });
+    assert.equal(store.save().kind, kind);
+  }
+});

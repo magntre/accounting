@@ -143,3 +143,22 @@ test('yesterday can be asked about, and a plan that cannot be read is not shown'
   assert.equal(store.step().kind, 'choosing');
   assert.notEqual(store.problem(), '');
 });
+
+test('a close whose answer was lost is said as done only when the books are closed through that day', async () => {
+  for (const [closed, done] of [['2026-03-31', true], [null, false]] as const) {
+    const { store } = await loaded([200, books(null)], [200, plan()], [500, { error: { code: 'internal' } }], [200, books(closed)]);
+    await store.look('2026-03-31');
+    assert.equal(await store.close('123456'), done);
+    assert.equal(store.said() !== '', done);
+    assert.equal(store.problem() === '', done);
+  }
+});
+
+test('a reopening whose answer was lost is said as done only when the books read as open', async () => {
+  for (const [closed, done] of [[null, true], ['2026-03-31', false], ['2026-01-31', false]] as const) {
+    const { store } = await loaded([200, books('2026-03-31')], [500, { error: { code: 'internal' } }], [200, books(closed)]);
+    store.askReopen();
+    assert.equal(await store.reopen(null, '123456'), done);
+    assert.equal(store.said() !== '', done);
+  }
+});

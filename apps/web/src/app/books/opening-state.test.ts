@@ -172,3 +172,37 @@ test('a refusal for unsettled GST links to the opening page only', () => {
   assert.equal(pointsToOpening(openingGstSentence), true);
   assert.equal(pointsToChart(openingGstSentence), false);
 });
+
+test('a booking whose answer was lost is called booked only once the books hold it', async () => {
+  const other = { ...opening, lines: opening.lines.map((line) => ({ ...line, amount: money('1') })) };
+  for (const [holds, kind] of [[opening, 'booked'], [null, 'failed'], [other, 'failed']] as const) {
+    let booked = false;
+    const api = new Api(async (path, init) => {
+      if (path === '/api/accounts') return Response.json({ accounts: [] });
+      if (init.method === 'GET') return Response.json({ opening: booked ? holds : null, sends: true });
+      if (path.endsWith('dryRun=true')) return Response.json(plan);
+      booked = true;
+      throw new TypeError('lost');
+    });
+    const store = new OpeningStore(api);
+    await store.check(new Blob(['x']), plan.date);
+    await store.confirm();
+    assert.equal(store.booking().kind, kind);
+  }
+});
+
+test('a settlement whose answer was lost is done only once nothing is left to settle', async () => {
+  for (const [left, kind] of [[undefined, 'done'], [{ needs: 'tax' }, 'failed']] as const) {
+    let sent = false;
+    const api = new Api(async (path, init) => {
+      if (path === '/api/accounts') return Response.json({ accounts: [] });
+      if (init.method === 'GET') return Response.json({ opening, sends: true, gst: sent ? left : { needs: 'tax' } });
+      sent = true;
+      throw new TypeError('lost');
+    });
+    const store = new OpeningStore(api);
+    await store.load();
+    await store.settle('100');
+    assert.equal(store.settling().kind, kind);
+  }
+});

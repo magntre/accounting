@@ -111,3 +111,32 @@ test('periods, history and the account for unpaid GST in words', () => {
   assert.match(registrationProblem(new ApiError(503, 'unavailable', '')), /may or may not/);
   assert.match(registrationProblem(new ApiError(403, 'forbidden', '')), /not allowed/);
 });
+
+test('a lost answer is settled by what the books hold, and only by what was asked', async () => {
+  const other = { ...registered, history: [{ ...registered.history[0]!, filingMonths: 6 }] };
+  for (const [read, kind] of [[registered, 'choosing'], [other, 'filling'], [none, 'filling']] as const) {
+    const { store } = await loaded([200, none], [500, { error: { code: 'internal' } }], [200, read]);
+    store.check(asked);
+    await store.register();
+    assert.equal(store.step().kind, kind);
+    assert.equal(store.problem() === '', kind === 'choosing');
+  }
+});
+
+test('a lost "not registered" is settled by what the books hold', async () => {
+  for (const [declined, problem] of [[true, false], [false, true]] as const) {
+    const { store } = await loaded([200, none], [500, { error: { code: 'internal' } }], [200, { ...none, declined }]);
+    await store.decline();
+    assert.equal(store.problem() !== '', problem);
+  }
+});
+
+test('a lost take back is settled once the registration is gone', async () => {
+  for (const [read, gone] of [[none, true], [registered, false]] as const) {
+    const { store } = await loaded([200, registered], [500, { error: { code: 'internal' } }], [200, read]);
+    store.askTakeBack();
+    await store.takeBack();
+    assert.equal(store.problem() === '', gone);
+    assert.equal(store.step().kind, 'choosing');
+  }
+});

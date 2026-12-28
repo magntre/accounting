@@ -58,6 +58,10 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
                   <app-notice>{{ takenWords(step.result, step.shown) }}</app-notice>
                   <p><a routerLink="/bank/lines">Code the lines</a></p>
                 }
+                @case ('arrived') {
+                  <app-notice>The lines were taken in: the account holds them now.</app-notice>
+                  <p><a routerLink="/bank/lines">Code the lines</a></p>
+                }
                 @case ('failed') {
                   <app-notice wrong>
                     {{ problem(step.step, step.error) }}
@@ -186,7 +190,8 @@ export class BankUploadComponent {
 
   protected readonly takenUpload = computed(() => {
     const step = this.store.upload();
-    return step.kind === 'taken' ? step.result.upload : null;
+    if (step.kind === 'taken') return step.result.upload;
+    return step.kind === 'arrived' || (step.kind === 'failed' && step.step === 'take') ? 'unsure' : null;
   });
 
   constructor() {

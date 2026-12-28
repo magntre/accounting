@@ -93,3 +93,33 @@ test('older rates that could not be read are said, and the newer ones stay', asy
   assert.equal(store.olderFailed(), true);
   assert.deepEqual(days(store), ['2026-07-01']);
 });
+
+test('a rate whose answer was lost is said as added only when it appears on the list', async () => {
+  for (const [held, later, said] of [[[], ['1.620000'], true], [['1.62'], ['1.62'], false], [[], ['1.63'], false]] as const) {
+    let sent = false;
+    const store = new RatesStore(
+      new Api(async (path, init) => {
+        if (init.method !== 'POST') return answer({ rates: (sent ? later : held).map((rate) => ({ ...entry, rate })), next: null });
+        sent = true;
+        return answer({ error: { code: 'internal' } }, 500);
+      }),
+    );
+    await store.load();
+    assert.equal(await store.add(entry), said);
+    assert.equal(store.problem() === '', said);
+  }
+});
+
+test('a correction whose answer was lost is said as replacing the rate', async () => {
+  let sent = false;
+  const store = new RatesStore(
+    new Api(async (path, init) => {
+      if (init.method !== 'POST') return answer({ rates: [{ ...entry, rate: sent ? entry.rate : '1.5' }], next: null });
+      sent = true;
+      return answer({ error: { code: 'internal' } }, 500);
+    }),
+  );
+  await store.load();
+  assert.equal(await store.add(entry, true), true);
+  assert.match(store.said(), /replaces/);
+});

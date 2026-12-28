@@ -1,6 +1,7 @@
 import { signal } from '@angular/core';
-import type { Api, ApiError } from '../api.ts';
+import { unanswered, type Api, type ApiError } from '../api.ts';
 import { bookOpening, chart, checkOpening, failure, readFile, readOpening, settleOpeningGst, type OpeningEntry, type OpeningGstView, type OpeningPlan } from './books-api.ts';
+import { mayEnter } from './opening-texts.ts';
 
 export type EntryState =
   | { readonly kind: 'loading' }
@@ -15,6 +16,9 @@ export type BookingState =
   | { readonly kind: 'booked' }
   | { readonly kind: 'failed'; readonly step: 'check' | 'book'; readonly error: ApiError };
 
+const said = ({ date, lines }: Pick<OpeningPlan, 'date' | 'lines'>) =>
+  [date, ...lines.map(({ code, side, amount, home }) => [code, side, amount.amount, amount.currency, home?.amount].join(' ')).sort()].join();
+
 export type SettleState = { readonly kind: 'idle' | 'sending' | 'done' } | { readonly kind: 'failed'; readonly error: ApiError };
 
 export class OpeningStore {
@@ -25,6 +29,7 @@ export class OpeningStore {
   readonly booking = this.#booking.asReadonly();
   readonly #settling = signal<SettleState>({ kind: 'idle' });
   readonly settling = this.#settling.asReadonly();
+  #sent: OpeningPlan | null = null;
   #turn = 0;
   #reads = 0;
 
@@ -59,6 +64,7 @@ export class OpeningStore {
     if (checked.kind !== 'checked') return;
     const turn = ++this.#turn;
     this.#booking.set({ kind: 'booking' });
+    this.#sent = checked.plan;
     try {
       await bookOpening(this.#api, checked.file, checked.plan);
       if (turn === this.#turn) this.#booking.set({ kind: 'booked' });
@@ -77,13 +83,29 @@ export class OpeningStore {
     );
     await this.#read();
     this.#settling.set(outcome);
+    this.#settled();
+  }
+
+  #settled(): void {
+    const read = this.#entry();
+    if (read.kind !== 'ready') return;
+    const booking = this.#booking();
+    if (booking.kind === 'failed' && booking.step === 'book' && unanswered(booking.error) && this.#holdsSent(read.entry)) this.#booking.set({ kind: 'booked' });
+    const settling = this.#settling();
+    if (settling.kind === 'failed' && unanswered(settling.error) && !read.gst) this.#settling.set({ kind: 'done' });
+  }
+
+  #holdsSent(entry: OpeningEntry | null): boolean {
+    return !!entry && !mayEnter(entry) && !!this.#sent && said(entry) === said(this.#sent);
   }
 
   async #read(): Promise<void> {
     const read = ++this.#reads;
     try {
       const [{ opening: entry, sends, gst = null }, accounts] = await Promise.all([readOpening(this.#api), chart(this.#api)]);
-      if (read === this.#reads) this.#entry.set({ kind: 'ready', entry, sends, gst, names: new Map(accounts.map(({ code, name }) => [code, name])) });
+      if (read !== this.#reads) return;
+      this.#entry.set({ kind: 'ready', entry, sends, gst, names: new Map(accounts.map(({ code, name }) => [code, name])) });
+      this.#settled();
     } catch (error) {
       if (read === this.#reads) this.#entry.set({ kind: 'failed', error: failure(error) });
     }

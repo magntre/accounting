@@ -103,3 +103,20 @@ test('an answer that is not the list offers nothing', async () => {
   const { store } = await loaded([200, { periods: 'no' }]);
   assert.equal(store.choices(), undefined);
 });
+
+test('a lost answer is settled by whether the periods are recorded now', async () => {
+  const lost = { error: { code: 'internal' } };
+  for (const [before, after, back, settled] of [
+    [choices, done, false, true],
+    [choices, choices, false, false],
+    [done, choices, true, true],
+    [done, done, true, false],
+  ] as const) {
+    const { store } = await loaded([200, before], [500, lost], [200, after]);
+    if (back) store.askBack('2025-11-30');
+    else store.ask('2026-01-31');
+    assert.equal(await store.record(), settled);
+    assert.equal(store.problem() === '', settled);
+    assert.equal(store.done() !== '', settled);
+  }
+});
