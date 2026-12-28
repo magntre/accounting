@@ -54,9 +54,12 @@ and again for accounts you add.
 
 1. Open **Settings**, then **Report lines**. Accounts with no line are listed
    first.
-2. Choose a line in the list beside each account. Choose one even where the
-   general line is right. Where the account's name points to a line, a **Use**
-   button picks it for you.
+2. Choose a line for each account, also where the general line it is counted in
+   is right. Where the account's name points to a line, a **Use** button picks
+   that one. Elsewhere a **Keep** button picks the line it is counted in now.
+   After either, the cursor moves to the next account, so you can go down the
+   list with **Enter**. For another line, choose it in the list beside the
+   account.
 3. Press **Save**. Nothing is saved before that.
 
 An account whose line comes from what it is, such as a bank account or GST,

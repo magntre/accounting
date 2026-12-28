@@ -5,7 +5,7 @@ import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { journalSession } from '../journals/session.ts';
 import { API } from '../services.ts';
-import { ReportLinesStore, stored, without } from './report-lines-state.ts';
+import { offered, ReportLinesStore, stored, without } from './report-lines-state.ts';
 import { emptyLabel, labelOf, lineLabel, lineProblem, savedWords, saveLabel, withoutWords } from './report-lines-texts.ts';
 
 @Component({
@@ -16,7 +16,7 @@ import { emptyLabel, labelOf, lineLabel, lineProblem, savedWords, saveLabel, wit
     @let step = store.saving();
     @let picks = store.picks();
     <app-page heading="Report lines">
-      <p say class="muted">The line each account is counted on in the profit and loss or balance sheet, and so the IR10 box it fills. Choose one for every account that has none, even where the one it is counted in now is right.</p>
+      <p say class="muted">The line each account is counted on in the profit and loss or balance sheet, and so the IR10 box it fills. Every account needs one chosen, also where the line it is counted in now is right: press Keep there.</p>
       @switch (now.kind) {
         @case ('loading') {
           <p class="muted" role="status">Loading…</p>
@@ -49,8 +49,9 @@ import { emptyLabel, labelOf, lineLabel, lineProblem, savedWords, saveLabel, wit
                       @if (without(account) && !picks.has(account.code)) {
                         <span class="muted">Counted in {{ labelOf(now.lines, account.line) }} until you choose</span>
                       }
-                      @if (session.may('reports.lines.update') && account.suggested && !picks.has(account.code) && without(account)) {
-                        <button type="button" class="quiet" (click)="chosen.focus(); store.pick(account.code, account.suggested)">Use {{ labelOf(now.lines, account.suggested) }}</button>
+                      @let offer = offered(account);
+                      @if (session.may('reports.lines.update') && offer && !picks.has(account.code)) {
+                        <button type="button" class="quiet" [disabled]="step.kind === 'saving'" (keydown.enter)="once($event)" (click)="accept($event, account.code, offer.line)">{{ offer.verb }} {{ labelOf(now.lines, offer.line) }}</button>
                       }
                       @if (picks.has(account.code)) {
                         <span class="muted">Not saved yet</span>
@@ -149,6 +150,7 @@ export class ReportLinesComponent {
   });
   protected readonly stored = stored;
   protected readonly without = without;
+  protected readonly offered = offered;
   protected readonly emptyLabel = emptyLabel;
   protected readonly labelOf = labelOf;
   protected readonly lineLabel = lineLabel;
@@ -163,6 +165,17 @@ export class ReportLinesComponent {
 
   mayLeave(): boolean {
     return !this.store.picks().size || confirm('The lines you picked are not saved. Leave without saving them?');
+  }
+
+  protected once(event: Event): void {
+    if ((event as KeyboardEvent).repeat) event.preventDefault();
+  }
+
+  protected accept(event: Event, code: string, line: string): void {
+    const row = (event.target as HTMLElement).closest('li')!;
+    const next = row.nextElementSibling;
+    (next?.querySelector('button') ?? (next ?? row).querySelector('select'))?.focus();
+    this.store.pick(code, line);
   }
 
   protected async save(event: Event): Promise<void> {

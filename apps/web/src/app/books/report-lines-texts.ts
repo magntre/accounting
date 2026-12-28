@@ -22,7 +22,7 @@ export function withoutWords(count: number): string {
   return count === 1 ? '1 account has no line chosen. It is listed first.' : `${count} accounts have no line chosen. They are listed first.`;
 }
 
-export const saveLabel = (count: number) => (count === 1 ? 'Save 1 line' : `Save ${count} lines`);
+export const saveLabel = (count: number) => (count === 0 ? 'Save' : count === 1 ? 'Save 1 line' : `Save ${count} lines`);
 
 export const savedWords = (count: number) => (count === 1 ? 'Saved 1 line.' : `Saved ${count} lines.`);
 

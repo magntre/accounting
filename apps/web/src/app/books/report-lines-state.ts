@@ -16,6 +16,9 @@ export const without = (account: Held) => !account.chosen && !account.given;
 
 export const stored = (account: Held) => (account.chosen ? account.line : '');
 
+export const offered = (account: Held) =>
+  !without(account) ? null : account.suggested ? { verb: 'Use', line: account.suggested } : { verb: 'Keep', line: account.line };
+
 export class ReportLinesStore {
   readonly #api: Api;
   readonly #shown = signal<ReportLinesState>({ kind: 'loading' });

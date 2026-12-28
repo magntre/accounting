@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Api, ApiError } from '../api.ts';
-import { ReportLinesStore } from './report-lines-state.ts';
-import { emptyLabel, lineProblem, withoutWords } from './report-lines-texts.ts';
+import { offered, ReportLinesStore } from './report-lines-state.ts';
+import { emptyLabel, lineProblem, saveLabel, withoutWords } from './report-lines-texts.ts';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
@@ -81,7 +81,15 @@ test('a save whose answer was lost counts as saved when the books show it', asyn
   assert.deepEqual(store.saving(), { kind: 'saved', count: 1 });
 });
 
+test('an account without a line is offered the suggestion, or else the line it is counted in', () => {
+  assert.deepEqual(offered(account('500', { suggested: 'insurance' })), { verb: 'Use', line: 'insurance' });
+  assert.deepEqual(offered(account('600')), { verb: 'Keep', line: 'other_expenses' });
+  assert.equal(offered(account('400', { chosen: true })), null);
+  assert.equal(offered(account('100', { given: true })), null);
+});
+
 test('the lines are said in words', () => {
+  assert.deepEqual([0, 1, 2].map(saveLabel), ['Save', 'Save 1 line', 'Save 2 lines']);
   assert.equal(emptyLabel(account('500'), lines), 'Not chosen');
   assert.equal(emptyLabel(account('100', { line: 'bank', given: true }), lines), 'By its use: Cash and deposits, box 31');
   assert.equal(emptyLabel(account('400', { chosen: true }), lines), 'Take the choice off');
