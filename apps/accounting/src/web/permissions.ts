@@ -87,6 +87,7 @@ export const changePayrollAccounts = 'payroll.accounts.update';
 export const readPayrollRuns = 'payroll.runs.read';
 export const readCloses = 'books.closes.read';
 export const closeTheBooks = 'books.close';
+export const markRefusedDealt = 'postings.refused.dealt';
 export const readPostedJournals = 'journals.read';
 export const bookJournals = 'journals.book';
 export const undoJournals = 'journals.undo';
@@ -121,6 +122,7 @@ const owner = [
   recordTaxRegistration,
   declineTaxRegistration,
   readPostings,
+  markRefusedDealt,
   readBank,
   addBankAccounts,
   changeBankAccounts,

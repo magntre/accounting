@@ -57,6 +57,7 @@ export const expectedTables: shared.Expected = {
   return_items: { policies: [tenantPolicy], triggers: ['empty', 'keep'], deletes: true },
   return_decisions: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
   return_previews: { policies: [tenantPolicy], triggers: ['empty', 'keep'], deletes: true },
+  refused_dealt: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
   set_aside_payments: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
   sent_invoices: { policies: [tenantPolicy], triggers: [] },
   sessions: { policies: lookedUp.sessions, triggers: [], deletes: true },

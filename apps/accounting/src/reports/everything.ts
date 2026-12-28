@@ -59,6 +59,7 @@ export const exportedTables = [
   'return_previews',
   'sent_invoices',
   'set_aside_payments',
+  'refused_dealt',
   'summary_layouts',
   'supply_information',
   'coding_supply_information',

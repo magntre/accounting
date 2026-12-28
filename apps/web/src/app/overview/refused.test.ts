@@ -1,0 +1,46 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { Api } from '../api.ts';
+import type { RefusedBooking } from './figures-api.ts';
+import { RefusedStore } from './refused-state.ts';
+
+const line = { posting: 'one', step: 'journal' } as RefusedBooking;
+
+function store(...answers: Response[]) {
+  const sent: [string, unknown][] = [];
+  let reads = 0;
+  const api = new Api(async (path, init) => {
+    sent.push([path, JSON.parse(String(init.body))]);
+    return answers.shift()!;
+  });
+  return { refused: new RefusedStore(api, () => reads++), sent, reads: () => reads };
+}
+
+const refusal = (code: string, value?: string) =>
+  new Response(JSON.stringify({ error: { code: 'refused', requestId: 'r', details: [{ code, value }] } }), { status: 422 });
+const done = () => new Response('{}', { status: 200 });
+
+test('a line in a closed period is booked only after the first open day is named', async () => {
+  const { refused, sent, reads } = store(refusal('period_locked', '2026-05-01'), done());
+  assert.equal(await refused.again(line), false);
+  assert.deepEqual(refused.state().line, { posting: 'one', moved: '2026-05-01' });
+  assert.equal(await refused.again(line, '2026-05-01'), true);
+  assert.equal(sent[1]![0], '/api/postings/refused/one/journal?bookOn=2026-05-01');
+  assert.equal(reads(), 1);
+});
+
+test('a note is asked for, and a line already dealt with reads the list again', async () => {
+  const { refused, sent, reads } = store(refusal('dealt_already'));
+  assert.equal(await refused.dealt(line, '  '), false);
+  assert.match(refused.state().line!.problem!, /^Write a note/);
+  assert.equal(sent.length, 0);
+  assert.equal(await refused.dealt(line, ' by hand '), false);
+  assert.deepEqual(sent[0], ['/api/postings/refused/one/dealt', { note: 'by hand' }]);
+  assert.equal(reads(), 1);
+});
+
+test('an answer that was lost is not told as refused', async () => {
+  const { refused } = store(new Response(null, { status: 503 }));
+  await refused.again(line);
+  assert.match(refused.state().line!.problem!, /^It is not known/);
+});

@@ -1,6 +1,7 @@
-import { routes, type MenuFigures, type RefusedBooking, type RefusedBookings } from '../../../../../libs/api/src/routes.ts';
+import { routes, type RefusedStep, type MenuFigures, type RefusedBooking, type RefusedBookings } from '../../../../../libs/api/src/routes.ts';
 import { badAnswer } from '../../../../../libs/web/src/api.ts';
 import type { Api } from '../api.ts';
+import { onDay } from '../moved-words.ts';
 
 export type { MenuFigures, RefusedBooking, RefusedBookings };
 
@@ -15,8 +16,25 @@ const isFigures = ({ bankAccounts, heldInvoices, draftBills, refusedBookings, pa
   (payRuns === undefined || (isCount(payRuns?.held) && isCount(payRuns.notBooked))) &&
   (!gstReturn || (isText(gstReturn.start) && isText(gstReturn.end) && isText(gstReturn.due) && Number.isSafeInteger(gstReturn.days)));
 
+const stepRoutes: Record<RefusedStep, string> = {
+  journal: routes.refusedJournal,
+  invoice_credit: routes.refusedInvoiceCredit,
+  bill_credit: routes.refusedBillCredit,
+};
+
+const onLine = (route: string, posting: string) => `/${route.replace(':posting', encodeURIComponent(posting))}`;
+
+export async function bookAgain(api: Api, step: RefusedStep, posting: string, bookOn?: string): Promise<void> {
+  await api.post(`${onLine(stepRoutes[step], posting)}${onDay(bookOn)}`, {});
+}
+
+export async function markDealt(api: Api, posting: string, note: string): Promise<void> {
+  await api.post(onLine(routes.refusedDealt, posting), { note });
+}
+
 const isBooking = (value: RefusedBooking) =>
-  [value?.key, value?.date, value?.what, value?.reason, value?.action].every(isText) &&
+  [value?.posting, value?.key, value?.date, value?.what, value?.reason, value?.action].every(isText) &&
+  (value.step === undefined || Object.hasOwn(stepRoutes, value.step)) &&
   Array.isArray(value.amounts) &&
   value.amounts.every(({ total, decimals }) => /^-?\d{1,30}$/.test(total?.amount) && isText(total.currency) && (decimals === null || isCount(decimals)));
 
