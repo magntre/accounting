@@ -39,11 +39,11 @@ test('the digest of a plan changes with anything that was shown or would be book
     { paid: [{ position: 1, document: 'one', kind: 'bill', number: '1', amount: 1n, currency: 'NZD', tax: 0n, taxCurrency: 'NZD', dues: [], warnings: [] }] },
   ];
   for (const change of changed) assert.notEqual(planDigest('line', { ...planned, ...change }), digest);
-  const to = (other: string, answers?: string) => {
+  const to = (other: string, answers?: string, name = 'Card', otherSide?: string) => {
     const account = { id: 'through', code: '850', role: 'transfers', bank: false };
-    return planDigest('line', { ...planned, transfer: { named: '120', to: account, other, answers } });
+    return planDigest('line', { ...planned, transfer: { named: '120', to: account, other, answers, shown: { code: '120', name, otherSide } } });
   };
-  assert.equal(new Set([digest, to('card'), to('savings'), to('card', 'posting')]).size, 4);
+  assert.equal(new Set([digest, to('card'), to('savings'), to('card', 'posting'), to('card', undefined, 'Visa'), to('card', undefined, 'Card', '2025-05-01')]).size, 6);
   assert.notEqual(planDigest('other', planned), digest);
   assert.equal(planDigest('line', { ...planned, booked: planned.date }), digest);
   assert.equal(proposedDigest('line', { ...planned, booked: '2030-01-01' }), digest);

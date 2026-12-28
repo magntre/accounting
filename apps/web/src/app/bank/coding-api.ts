@@ -30,6 +30,13 @@ const isDocument = (document: CodingChoices['documents'][number]) => texts(docum
 const isBilled = (invoice: NonNullable<CodingChoices['billed']>[number]) =>
   texts(invoice, ['id', 'number', 'party']) && isMoney(invoice.total) && (invoice.account === undefined || typeof invoice.account === 'string') && (invoice.usedBefore === undefined || invoice.usedBefore === true) && (invoice.refundedFrom === undefined || typeof invoice.refundedFrom === 'string');
 
+type Suggestions = NonNullable<CodingChoices['transfers']>;
+
+const isSuggestions = ({ accounts, waiting, coded }: Suggestions) =>
+  all(accounts, (each) => texts(each, ['code', 'name', 'currency'])) &&
+  all(waiting, (each) => texts(each, ['line', 'account', 'date'])) &&
+  all(coded, (each) => texts(each, ['line', 'account', 'date']) && texts(each.coded, ['code', 'name']));
+
 export async function codingChoices(api: Api, line: string): Promise<CodingChoices> {
   const body = (await api.get(linePath(routes.codingChoices, line))) as CodingChoices | undefined;
   const whole =
@@ -39,7 +46,8 @@ export async function codingChoices(api: Api, line: string): Promise<CodingChoic
     [body.again, body.alike].every((earlier) => earlier === undefined || texts(earlier, ['account', 'date', 'text'])) &&
     all(body.documents, isDocument) &&
     (body.foreignDocuments === undefined || all(body.foreignDocuments, isDocument)) &&
-    (body.billed === undefined || all(body.billed, isBilled));
+    (body.billed === undefined || all(body.billed, isBilled)) &&
+    (body.transfers === undefined || isSuggestions(body.transfers));
   if (!whole) throw badAnswer();
   return body;
 }
@@ -58,6 +66,7 @@ function isPlan(body: CodingPlan | undefined): boolean {
     all(body!.tax, (each) => texts(each, ['code']) && isMoney(each.net) && isMoney(each.tax) && isMoney(each.gross)) &&
     all(body!.paid, (each) => texts(each, ['kind', 'number']) && isMoney(each.amount) && isMoney(each.tax) && isMoneyIfSaid(each.exchange)) &&
     isMoneyIfSaid(body!.exchange) &&
+    (body!.transfer === undefined || (texts(body!.transfer, ['code', 'name']) && ['string', 'undefined'].includes(typeof body!.transfer.otherSide))) &&
     all(body!.warnings, (each) => typeof each === 'string') &&
     all(body!.hints, (each) => typeof each === 'string') &&
     isMoved(body!.moved) &&

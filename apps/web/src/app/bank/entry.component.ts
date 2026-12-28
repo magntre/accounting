@@ -6,13 +6,15 @@ import { movedDay, movedWords } from '../moved-words.ts';
 import { API } from '../services.ts';
 import { BookingComponent } from './booking.component.ts';
 import type { AppliedRate } from '../../../../../libs/api/src/routes.ts';
-import type { CodingPlan } from './coding-api.ts';
-import { claimedQuestion, currencyName, differenceText, exchangeText, againText, filledText, offerText, paidAbroadText, settledText } from './coding-texts.ts';
-import { EntryStore, firstAsked, offered, payeeName, type Line, type Typed } from './entry-state.ts';
-import { billedNote, documentsOf, fitting, found, namesOf, options, payWords, type Option } from './find.ts';
+import type { CodingChoices, CodingPlan } from './coding-api.ts';
+import { claimedQuestion, currencyName, differenceText, exchangeText, againText, codedSideText, filledText, offerText, paidAbroadText, settledText, transferPlanText, waitingSideText } from './coding-texts.ts';
+import { EntryStore, firstAsked, offered, payeeName, transferHints, type Line, type Typed } from './entry-state.ts';
+import { billedNote, documentsOf, fitting, found, namesOf, options, payWords, transferOptions, type Option } from './find.ts';
 import { comesBack, foreignDecimals, homePayout, paidOutChange, typedAmount, type Entered } from './parts-draft.ts';
 import { RateLinkComponent } from '../rates/rate-link.component.ts';
 import { ChartLinkComponent } from '../chart-link.component.ts';
+
+type Transfers = NonNullable<CodingChoices['transfers']>;
 
 let entries = 0;
 
@@ -57,6 +59,18 @@ const firstFields = { pays: '.pays input', tax: '.tax', match: '.match', go: 'bu
             </app-notice>
             @if (now.parts.length === 1 && billed.account; as account) {
               <p><button type="button" [disabled]="now.busy" (click)="clear(account)">Use {{ account.label }}</button></p>
+            }
+          }
+          @if (now.choices.transfers; as transfers) {
+            @let hinted = hints(now.parts);
+            @for (side of hinted.waiting; track side.line) {
+              <app-notice>
+                <span>{{ waitingWords(transfers, side) }}</span>
+                <button type="button" [disabled]="now.busy" (click)="move(side)">Use this transfer</button>
+              </app-notice>
+            }
+            @for (side of hinted.coded; track side.line) {
+              <app-notice>{{ codedWords(transfers, side) }}</app-notice>
             }
           }
           <datalist [id]="listId">
@@ -108,7 +122,7 @@ const firstFields = { pays: '.pays input', tax: '.tax', match: '.match', go: 'bu
                   </label>
                 }
               }
-              @let coded = now.choices.registered && !isPaying(part.pays) && (!paid || part.fee.trim());
+              @let coded = now.choices.registered && !isPaying(part.pays) && !moves(part.pays) && (!paid || part.fee.trim());
               @if (coded) {
                 <label>
                   {{ paid ? 'GST code of the fee' : 'GST code' }}
@@ -204,6 +218,9 @@ const firstFields = { pays: '.pays input', tax: '.tax', match: '.match', go: 'bu
             <app-booking caption="What will be booked" [entry]="plan.entry" [decimals]="line().decimals" aria-live="polite" />
             @if (plan.rate; as rate) {
               <p class="muted">{{ rateText(rate, plan) }}</p>
+            }
+            @if (plan.transfer; as transfer) {
+              <p class="muted">{{ transferWords(transfer) }}</p>
             }
             @if (plan.contact; as contact) {
               <p class="muted">{{ payeeLabel() }} {{ contact.name }}{{ contact.id === null ? ', who is added to contacts' : '' }}.</p>
@@ -442,6 +459,35 @@ export class EntryComponent implements OnInit {
     const { label, pays } = this.choices().options.find(({ pays }) => 'document' in pays && pays.document === id)!;
     this.store.change(0, { find: label, pays });
     this.#focus('button[type="submit"]');
+  }
+
+  protected moves(pays: Entered['pays']): boolean {
+    return pays !== undefined && 'transfer' in pays;
+  }
+
+  protected hints(parts: readonly Entered[]) {
+    const now = this.store.state();
+    return now.kind === 'ready' ? transferHints(now.choices, this.line(), parts) : { waiting: [], coded: [] };
+  }
+
+  protected move({ account, line }: { readonly account: string; readonly line: string }): void {
+    const now = this.store.state();
+    if (now.kind !== 'ready') return;
+    const { label } = transferOptions(now.choices, this.line().amount).find(({ code }) => code === account)!;
+    this.store.change(0, { find: label, pays: { transfer: account, other: line } });
+    this.#focus('button[type="submit"]');
+  }
+
+  protected waitingWords(transfers: Transfers, side: Transfers['waiting'][number]): string {
+    return waitingSideText(transfers, side, this.line().amount, new Date().getFullYear());
+  }
+
+  protected codedWords(transfers: Transfers, side: Transfers['coded'][number]): string {
+    return codedSideText(transfers, side, new Date().getFullYear());
+  }
+
+  protected transferWords(transfer: NonNullable<CodingPlan['transfer']>): string {
+    return transferPlanText(transfer, new Date().getFullYear());
   }
 
   protected billed(parts: readonly Entered[]) {
