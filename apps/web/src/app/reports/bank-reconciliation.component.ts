@@ -1,0 +1,236 @@
+import { Component, computed, inject, input, signal, type OnChanges } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
+import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
+import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
+import { ApiError } from '../api.ts';
+import { bankAccounts, type BankAccount } from '../bank/bank-api.ts';
+import { wireAmount } from '../bank/parts-draft.ts';
+import { API, SESSION } from '../services.ts';
+import { BusinessNameComponent } from './business-name.component.ts';
+import { reconciliationView, statementGiven, statementTyped } from './reconciliation-view.ts';
+import { ReportStore } from './report-state.ts';
+import { dayAsked, lastMonthEnd, reportProblem, today, worthRetrying } from './report-texts.ts';
+import { bankReconciliation, bankReconciliationExport, type ReconciliationAsked } from './reports-api.ts';
+
+@Component({
+  selector: 'app-bank-reconciliation',
+  imports: [RouterLink, BusinessNameComponent, NoticeComponent, PageComponent],
+  template: `
+    @let now = store.state();
+    @let held = accounts();
+    <app-page heading="Bank reconciliation">
+      <app-business-name />
+      @if (held?.length) {
+        <form bar class="bar no-print" (submit)="show($event, account.value, date.value, statement.value)">
+          <label>
+            Bank account
+            <select #account>
+              @for (each of held; track each.id) {
+                <option [value]="each.id" [selected]="each.id === asked()?.account">{{ each.label }}</option>
+              }
+            </select>
+          </label>
+          <label>
+            At the end of
+            <input #date type="date" required [value]="asked()?.date" />
+          </label>
+          <label>
+            Balance on the statement
+            <input #statement inputmode="decimal" autocomplete="off" [value]="typed()" aria-describedby="statement-hint" />
+          </label>
+          <button type="submit">Show</button>
+        </form>
+      }
+      @if (held?.length) {
+        <p id="statement-hint" class="muted no-print">Type a minus sign when the bank is owed. Leave it empty to use the bank feed's balance, when it has one for that day.</p>
+        @if (unreadable()) {
+          <app-notice wrong>The balance on the statement is not an amount. Write it like 1,253.00.</app-notice>
+        }
+      }
+      @if (failed(); as error) {
+        <app-notice wrong>{{ problem(error) }}</app-notice>
+        <p><button type="button" (click)="reload()">Try again</button></p>
+      } @else if (held && !held.length) {
+        <p>There is no bank account yet. <a routerLink="/bank/accounts">Add one under Bank accounts</a>.</p>
+      } @else if (now.kind === 'loading') {
+        <p class="muted" role="status">Adding up…</p>
+      } @else if (now.kind === 'failed') {
+        <app-notice wrong>
+          {{ problem(now.error) }}
+          @if (now.error.requestId && worthRetrying(now.error)) {
+            Reference: {{ now.error.requestId }}
+          }
+        </app-notice>
+        @if (worthRetrying(now.error)) {
+          <p><button type="button" (click)="store.load(asked()!)">Try again</button></p>
+        }
+      } @else {
+        @let view = shown()!;
+        <p>{{ view.title }}</p>
+        @for (warning of view.warnings; track warning) {
+          <app-notice wrong>{{ warning }}</app-notice>
+        }
+        @if (view.waiting) {
+          <p>{{ view.waiting }}</p>
+        }
+        @if (view.closed) {
+          <p>{{ view.closed }}</p>
+        }
+        <dl>
+          @for (balance of view.balances; track balance.key) {
+            <div>
+              <dt>{{ balance.label }}</dt>
+              <dd class="amount">{{ balance.value }}</dd>
+            </div>
+          }
+        </dl>
+        @if (view.agreed) {
+          <p>{{ view.agreed }}</p>
+        }
+        @if (view.ask) {
+          <p>{{ view.ask }}</p>
+        }
+        @for (group of view.groups; track group.why) {
+          <h2>{{ group.heading }}</h2>
+          <table class="rows" role="table">
+            <caption class="hidden">{{ group.heading }}, with what each adds to the difference</caption>
+            <thead>
+              <tr role="row">
+                <th scope="col" role="columnheader" class="day">Date</th>
+                <th scope="col" role="columnheader" class="details">Details</th>
+                <th scope="col" role="columnheader" class="amount">Adds to the difference</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (item of group.items; track item.key) {
+                <tr role="row">
+                  <td role="cell" class="day">{{ item.date }}</td>
+                  <td role="cell" class="details">{{ item.description }} <span class="muted">{{ item.other }}</span></td>
+                  <td role="cell" class="amount">{{ item.amount }}</td>
+                </tr>
+              }
+            </tbody>
+            <tfoot>
+              <tr role="row">
+                <th scope="row" role="rowheader" colspan="2">Total</th>
+                <td role="cell" class="amount">{{ group.total }}</td>
+              </tr>
+            </tfoot>
+          </table>
+        }
+        @if (view.unexplained) {
+          <p class="left">Not explained: <span class="amount">{{ view.unexplained }}</span></p>
+          @if (view.causes) {
+            <app-notice wrong>{{ view.causes }}</app-notice>
+          }
+        }
+        @if (view.opening) {
+          <p class="muted">{{ view.opening }}</p>
+        }
+        <p class="actions no-print">
+          <button type="button" (click)="print()">Print</button>
+          <a [href]="file(asked()!)" download>Download CSV</a>
+        </p>
+      }
+    </app-page>
+  `,
+  styleUrl: './reports.css',
+  styles: `
+    dl {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--s4);
+      margin: 0;
+    }
+    dt {
+      font-size: var(--label);
+      color: var(--ink-2);
+    }
+    dd {
+      margin: 0;
+      font-weight: var(--strong);
+    }
+    .day {
+      white-space: nowrap;
+    }
+    .left {
+      font-weight: var(--strong);
+    }
+    .hidden {
+      position: absolute;
+      clip-path: inset(50%);
+    }
+    @media screen and (max-width: 700px) {
+      table {
+        display: block;
+      }
+      tr > .amount {
+        flex-basis: 100%;
+        text-align: right;
+      }
+    }
+  `,
+})
+export class BankReconciliationComponent implements OnChanges {
+  readonly account = input<string>();
+  readonly date = input<string>();
+  readonly statement = input<string>();
+  readonly #api = inject(API);
+  readonly #router = inject(Router);
+  readonly #session = inject(SESSION);
+  protected readonly store = new ReportStore((asked: ReconciliationAsked) => bankReconciliation(this.#api, asked));
+  protected readonly accounts = signal<readonly BankAccount[] | undefined>(undefined);
+  protected readonly failed = signal<ApiError | undefined>(undefined);
+  protected readonly asked = signal<ReconciliationAsked | undefined>(undefined);
+  protected readonly typed = signal('');
+  protected readonly unreadable = signal(false);
+  protected readonly shown = computed(() => {
+    const now = this.store.state();
+    return now.kind === 'ready' ? reconciliationView(now.report) : undefined;
+  });
+  protected readonly problem = reportProblem;
+  protected readonly worthRetrying = worthRetrying;
+  protected readonly file = bankReconciliationExport;
+
+  ngOnChanges(): void {
+    void this.reload();
+  }
+
+  protected async reload(): Promise<void> {
+    this.failed.set(undefined);
+    try {
+      if (!this.accounts()) this.accounts.set(await bankAccounts(this.#api));
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error;
+      this.failed.set(error);
+      return;
+    }
+    const accounts = this.accounts()!;
+    const account = accounts.find((each) => each.id === this.account()) ?? accounts[0];
+    if (!account) return;
+    const now = this.#session.state();
+    const date = dayAsked(this.date()) ?? lastMonthEnd(today(now.kind === 'signed-in' ? now.session.timeZone : 'UTC'));
+    const statement = statementGiven(this.statement());
+    this.typed.set(statement === undefined ? '' : wireAmount(BigInt(statement), account.decimals));
+    this.unreadable.set(false);
+    this.asked.set({ account: account.id, date, statement });
+    await this.store.load(this.asked()!);
+  }
+
+  protected show(event: Event, id: string, date: string, text: string): void {
+    event.preventDefault();
+    const account = this.accounts()?.find((each) => each.id === id);
+    if (!account || !date) return;
+    const read = statementTyped(text, account.decimals);
+    this.unreadable.set(!read);
+    if (!read) return;
+    const { statement } = read;
+    const asked = this.asked();
+    if (asked?.account === id && asked.date === date && asked.statement === statement) void this.store.load(asked);
+    else void this.#router.navigate([], { queryParams: { account: id, date, statement } });
+  }
+
+  protected print(): void {
+    window.print();
+  }
+}

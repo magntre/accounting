@@ -9,6 +9,7 @@ and saved with **Download CSV**, which a spreadsheet can open.
 | Balance sheet | What the business has and owes, on one day |
 | Trial balance | Every account's balance on one day, debits against credits |
 | Owed by age | Who owes you and whom you owe, by how late |
+| Bank reconciliation | One bank account on one day: the books against the statement, and why they differ |
 | Year-end figures | The boxes of the IR10 for one financial year, from the books |
 | Currency position | What you hold and owe in other currencies, and the gain or loss at a day's rate |
 
@@ -196,6 +197,32 @@ exchange rate of the day with its own date and source, what it is worth at that
 rate, and the gain or loss between the two. Nothing is booked and no tax is
 worked out. A currency with no rate for the day or the few days before it stops
 the whole report. [Add the rate](exchange-rates.md), or choose another day.
+
+## Bank reconciliation
+
+Do this at the end of a month, with the bank's statement beside you.
+
+1. Open **Bank reconciliation** and choose the bank account.
+2. Set **At the end of** to the last day of the statement.
+3. Type the **Balance on the statement**, with a minus sign when the bank is owed,
+   and press **Show**.
+
+Left empty, the balance is the bank feed's, when the feed gave one for that very
+day, and the page says so. An account in another currency is compared in that
+currency.
+
+The page shows the balance on the statement, the balance in the books and the
+difference, then each thing that makes up the difference, such as a bank line not
+coded yet, or a journal on the account that the bank never saw. **Adds to the
+difference** is what the item adds to the statement's balance less the books'.
+
+**Not explained** is what is left. When it is not 0, the page says what may cause
+it, such as days missing from the bank lines or a wrong opening balance. A
+transfer between two of your accounts in one currency is booked on each side on
+that side's own date, so one that crosses the end of a month is in neither
+account's list.
+
+Nothing is stored or booked: the report is worked out each time you open it.
 
 ## Check what is not in them
 

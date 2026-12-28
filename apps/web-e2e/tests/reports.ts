@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import type { AccountLinesPage, BalanceSheet, FxPosition, ProfitAndLoss, TrialBalance, TrialBalanceAccount } from '../../../libs/api/src/routes.ts';
+import type { AccountLinesPage, BalanceSheet, FxPosition, ProfitAndLoss, TrialBalance, TrialBalanceAccount, BankReconciliation } from '../../../libs/api/src/routes.ts';
 
 const money = (amount: string) => ({ amount, currency: 'NZD' });
 
@@ -128,7 +128,31 @@ const position = (date: string): FxPosition => {
   };
 };
 
+const reconciliation = (account: string, date: string): BankReconciliation => ({
+  date,
+  account: { id: account, code: '1000', label: 'Everyday account' },
+  currency: 'NZD',
+  decimals: 2,
+  books: money('89900'),
+  statement: { amount: money('125300'), from: 'typed' },
+  difference: money('35400'),
+  groups: [
+    { why: 'uncoded', total: money('-4600'), items: [{ date: '2026-03-30', otherDate: null, description: 'HARBOUR HARDWARE 4471', amount: money('-4600'), lineId: 'l1', entryId: null }] },
+    { why: 'line_later', total: money('30000'), items: [{ date: '2026-03-31', otherDate: '2026-04-02', description: 'TRANSFER TO SAVINGS', amount: money('30000'), lineId: 'l2', entryId: 'e2' }] },
+  ],
+  unexplained: money('10000'),
+  causes: ['opening', 'missing_lines'],
+  opening: { date: '2025-04-01', amount: money('100000') },
+  newestLine: '2026-03-31',
+  unsettled: { count: 0, postings: [] },
+  closedThrough: null,
+});
+
 export async function standInReports(page: Page): Promise<void> {
+  await page.route('**/api/reports/bank-reconciliation?*', (route) => {
+    const asked = new URL(route.request().url()).searchParams;
+    return route.fulfill({ json: reconciliation(asked.get('account')!, asked.get('date')!) });
+  });
   await page.route('**/api/reports/compare', (route) => route.fulfill({ json: { matching: null, accounts: [{ code: '1000', name: 'Everyday account' }] } }));
   await page.route('**/api/reports/compare/gst-return', (route) => route.fulfill({ json: { periods: [{ start: '2025-04-01', end: '2025-05-31' }] } }));
   await page.route('**/api/reports/account-lines?*', (route) => {
