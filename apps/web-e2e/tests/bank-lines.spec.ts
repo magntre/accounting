@@ -18,8 +18,9 @@ test('a line is coded by keyboard, then all lines are walked and older ones aske
   await expect(rows.nth(1)).toContainText('Held as a possible duplicate, not counted');
   await rows.first().focus();
   await page.keyboard.press('Enter');
-  const pays = page.getByLabel('Account or document');
+  const pays = page.getByLabel('Account, invoice or bill');
   await expect(pays).toBeFocused();
+  await expect(page.getByText('One unpaid invoice or bill fits this line:')).toBeVisible();
   await page.getByRole('button', { name: 'Match this invoice' }).press('Enter');
   await expect(pays).toHaveValue(/INV-0042/);
   await expect(page.getByRole('button', { name: 'Show what will be booked' })).toBeFocused();
@@ -35,9 +36,9 @@ test('a line is coded by keyboard, then all lines are walked and older ones aske
   await page.keyboard.press('Enter');
   await expect(page.getByRole('link', { name: 'gate hinges.pdf' })).toBeVisible();
   await pays.pressSequentially('4000');
-  await page.getByLabel('Tax code').selectOption('standard_sale');
+  await page.getByLabel('GST code').selectOption('standard_sale');
   await page.getByLabel('Received from').fill('Kowhai Cafe');
-  await page.getByLabel('Tax code').press('Enter');
+  await page.getByLabel('GST code').press('Enter');
   await expect(page.getByRole('table', { name: 'What will be booked' })).toContainText('2,100.00');
   await expect(page.getByRole('button', { name: 'Book', exact: true })).toBeFocused();
   const booked = page.waitForRequest('**/api/bank/lines/b/coding');
@@ -202,7 +203,7 @@ test('an invoice in US dollars is received into the NZ dollar account with both 
   await page.goto('/bank/lines');
   await page.locator('tbody tr.line').first().focus();
   await page.keyboard.press('Enter');
-  await page.getByLabel('Account or document').fill('INV-0051');
+  await page.getByLabel('Account, invoice or bill').fill('INV-0051');
   await page.keyboard.press('Tab');
   await expect(page.getByLabel('Amount in NZD')).toHaveValue('2415.00');
   await expect(page.getByLabel('Pays in USD, 1,460.00 open')).toHaveValue('1460.00');
@@ -223,13 +224,13 @@ test('a gateway payout of US dollars into the NZ dollar account is planned with 
   await page.route('**/api/bank/lines/b/coding/plan', (route) => route.fulfill({ json: { plan: 'seen', date: '2026-03-12', amount: money('241500'), rate: null, entry: [], tax: [], paid: [], warnings: [], hints: [], contact: null, note: null } }));
   await page.goto('/bank/lines');
   await page.locator('tbody tr.line').first().press('Enter');
-  await page.getByLabel('Account or document').fill('620');
-  await page.getByLabel('Account or document').blur();
+  await page.getByLabel('Account, invoice or bill').fill('620');
+  await page.getByLabel('Account, invoice or bill').blur();
   await page.getByLabel('What did the gateway pay out?').selectOption('USD');
   await page.getByLabel('Taken out of the gateway, USD, fee included').fill('1,500.00');
   await page.getByLabel('Fee kept, USD, if any').fill('45');
   await page.getByLabel('Account for the fee').selectOption('404');
-  await page.getByLabel('Tax code of the fee').selectOption('exempt');
+  await page.getByLabel('GST code of the fee').selectOption('exempt');
   const planned = page.waitForRequest('**/api/bank/lines/b/coding/plan');
   await page.getByRole('button', { name: 'Show what will be booked' }).click();
   expect((await planned).postDataJSON().parts).toEqual([{ account: '620', amount: '2415.00', currency: 'USD', taken: '1500.00', fee: '45.00', feeAccount: '404', tax: 'exempt' }]);

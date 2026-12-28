@@ -37,7 +37,7 @@ const firstFields = { pays: '.pays input', invoice: '.invoice', go: 'button[type
         @let choice = choices();
         <form (submit)="$event.preventDefault(); go()" aria-label="Code this line" (keydown)="enter($event)">
           @if (choice.fits.length === 1) {
-            <p class="muted">One open document fits this line: {{ choice.names.get(choice.fits[0]!.id) }}.</p>
+            <p class="muted">One unpaid invoice or bill fits this line: {{ choice.names.get(choice.fits[0]!.id) }}.</p>
             @if (now.parts.length === 1 && !isPaying(now.parts[0]!.pays)) {
               <p><button type="button" [disabled]="now.busy" (click)="pay(choice.fits[0]!.id)">{{ payWords(choice.fits[0]!.kind) }}</button></p>
             }
@@ -61,7 +61,7 @@ const firstFields = { pays: '.pays input', invoice: '.invoice', go: 'button[type
                 <legend>Part {{ index + 1 }}</legend>
               }
               <label class="pays">
-                Account or document
+                Account, invoice or bill
                 <input #pays [attr.list]="listId" autocomplete="off" placeholder="Code or name" [value]="part.find" (input)="find(index, pays.value)" (change)="settle(index, part.find)" />
               </label>
               @let held = holds(part.pays);
@@ -101,7 +101,7 @@ const firstFields = { pays: '.pays input', invoice: '.invoice', go: 'button[type
               }
               @if (now.choices.registered && !isPaying(part.pays) && (!paid || part.fee.trim())) {
                 <label>
-                  {{ paid ? 'Tax code of the fee' : 'Tax code' }}
+                  {{ paid ? 'GST code of the fee' : 'GST code' }}
                   <select #tax (change)="store.change(index, { tax: tax.value, reason: '', supplyInfo: '' })">
                     <option value="" [selected]="!part.tax">Choose…</option>
                     @for (each of taxCodes(paid); track each.code) {
