@@ -138,8 +138,8 @@ A refused file answers 400, 409 or 413 with `error.details`, each a `code` with
 its `row` and `column` where it has them, the first 20 only. Rows and columns are those of the file.
 The codes are `no_books`, `too_large`, `not_utf8`, `bad_quotes`, `bad_header`,
 `too_many_rows`, `field_count`, `bad_code`, `repeated_code`, `bad_name`,
-`bad_type`, `type_changed`, `bad_amount`, `unknown_account`, `both_sides`,
-`bad_date`, `future_date`, `long_description`, `bad_add`, `nothing_to_book`,
+`bad_type`, `type_changed`, `bad_amount`, `both_amounts`, `neither_amount`, `signed_money_in`, `mixed_minus`, `unknown_account`,
+`both_sides`, `bad_date`, `future_date`, `long_description`, `bad_add`, `nothing_to_book`,
 `difference`, `opening_exists`, `opening_added` (an
 [added entry](chart-and-opening-balances.md#add-money-in-eur-or-usd-later) stands), `reversal_pending`, `bank_first_date`, `pay_run_date`,
 `journal_before_opening` and `history_covers` (an [imported year](earlier-years.md#earlier-years)

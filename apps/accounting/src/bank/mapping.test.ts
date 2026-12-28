@@ -34,3 +34,11 @@ test('a mapping that is incomplete, or says more, is refused', () => {
     assert.equal(result.refused[0].code, 'bad_mapping');
   }
 });
+
+test('amounts may be two different columns, money in and money out', () => {
+  const two = { ...good, amount: { in: 'Deposits', out: 'Withdrawals' } };
+  assert.deepEqual(judge(two), { skip: 0, ...two });
+  for (const amount of [{ in: 'A' }, { in: 'A', out: 'A' }, { in: 'A', out: '' }, { in: 'A', out: 'B', sign: 'C' }, ['A', 'B']]) {
+    assert.ok('refused' in judge({ ...good, amount }), JSON.stringify(amount));
+  }
+});

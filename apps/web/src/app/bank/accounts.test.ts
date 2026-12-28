@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Account } from '../../../../../libs/api/src/routes.ts';
 import { Api, ApiError } from '../api.ts';
-import { accountViews, addAccount, balances, readMapping, type BankAccountView, type BankBalance, type BankMapping } from './accounts-api.ts';
+import { accountViews, addAccount, balances, readMapping, saveMapping, type BankAccountView, type BankBalance, type BankMapping } from './accounts-api.ts';
 import { AccountsStore } from './accounts-state.ts';
 import { accountOf, accountRows, freeAccounts, mappingOf, saveProblem } from './accounts-texts.ts';
 
@@ -32,6 +32,10 @@ test('what is missing from the form is said before anything is sent', () => {
   ] as const) {
     assert.match(accountOf(fields(more)) as string, said);
   }
+  const two = fields().set('amounts', 'two').set('moneyIn', ' Credit ').set('moneyOut', 'Debit');
+  assert.deepEqual(mappingOf(two), { ...mapping, amount: { in: 'Credit', out: 'Debit' } });
+  assert.match(mappingOf(two.set('moneyOut', '')) as string, /money out/);
+  assert.match(mappingOf(two.set('moneyOut', 'Credit')) as string, /different/);
   assert.deepEqual(mappingOf(fields({ skip: '3', format: 'YYYY-MM-DD' })), { ...mapping, skip: 3, date: { column: 'Date', format: 'YYYY-MM-DD' } });
 });
 
@@ -68,6 +72,9 @@ test('answers not as agreed are refused', async () => {
   assert.deepEqual(await accountViews(answering({ accounts: [view] })), [view]);
   assert.deepEqual(await balances(answering({ date: '2026-03-12', balances: [balance] })), [balance]);
   assert.deepEqual(await readMapping(answering({ mapping }), 'a'), mapping);
+  const two = { ...mapping, amount: { in: 'Deposit', out: 'Withdrawal' } };
+  assert.deepEqual(await readMapping(answering({ mapping: two }), 'a'), two);
+  await saveMapping(answering({ mapping: two }), 'a', two);
   for (const bad of [
     accountViews(answering({ accounts: [{ ...view, firstDate: 'soon' }] })),
     balances(answering({ balances: [{ ...balance, books: 1 }] })),
@@ -75,6 +82,8 @@ test('answers not as agreed are refused', async () => {
     accountViews(answering({ accounts: [{ ...view, decimals: 7 }] })),
     balances(answering({ balances: [{ ...balance, bank: { amount: null, at: balance.bank!.at } }] })),
     readMapping(answering({ mapping: { ...mapping, date: undefined } }), 'a'),
+    readMapping(answering({ mapping: { ...mapping, amount: undefined } }), 'a'),
+    readMapping(answering({ mapping: { ...mapping, amount: { in: 'Deposit' } } }), 'a'),
     addAccount(answering({ id: 'a' }), { code: '1000', label: 'x', mapping }),
   ]) {
     await assert.rejects(bad, { code: 'bad_answer' });

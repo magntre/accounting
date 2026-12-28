@@ -1,7 +1,7 @@
 import { Component, computed, input, linkedSignal, signal } from '@angular/core';
 import { largestFile } from '../books/books-api.ts';
 import type { BankMapping } from './accounts-api.ts';
-import { columnsAt, fileRows, headingAt, headings, isLine, isUtf8, mostColumns, shownForWidth, type FileRow } from './file-columns.ts';
+import { columnsAt, fileRows, headingAt, headingRows, headings, isLine, isUtf8, mostColumns, rowsRead, signsMixed, type FileRow } from './file-columns.ts';
 
 @Component({
   selector: 'app-mapping-fields',
@@ -10,7 +10,7 @@ import { columnsAt, fileRows, headingAt, headings, isLine, isUtf8, mostColumns, 
     @let view = shown();
     <label>
       Pick the columns from one of the bank’s CSV files
-      <input #chooser type="file" accept=".csv,text/csv" (change)="read($event)" />
+      <input #chooser type="file" accept=".csv,text/csv" (change)="choose($event)" />
     </label>
     <p class="muted">The file is read here in your browser. It is not sent or kept.</p>
     @if (unread() === 'not-utf-8') {
@@ -54,6 +54,17 @@ import { columnsAt, fileRows, headingAt, headings, isLine, isUtf8, mostColumns, 
     } @else {
       <p class="muted">Or write each heading as the file has it.</p>
     }
+    <fieldset>
+      <legend>Amounts</legend>
+      <label class="tick check">
+        <input type="radio" name="amounts" value="one" [checked]="!two()" (change)="columns(false)" />
+        In one column
+      </label>
+      <label class="tick check">
+        <input type="radio" name="amounts" value="two" [checked]="two()" (change)="columns(true)" />
+        Money in and money out in two columns
+      </label>
+    </fieldset>
     <div class="pair">
       <label>
         Date column
@@ -71,24 +82,75 @@ import { columnsAt, fileRows, headingAt, headings, isLine, isUtf8, mostColumns, 
       <label>
         Dates are written
         <select name="format" (change)="set({ date: { column: now.date.column, format: value($event) === 'YYYY-MM-DD' ? 'YYYY-MM-DD' : 'DD/MM/YYYY' } })">
-          <option value="DD/MM/YYYY" [selected]="now.date.format !== 'YYYY-MM-DD'">DD/MM/YYYY</option>
+          <option value="DD/MM/YYYY" [selected]="now.date.format !== 'YYYY-MM-DD'">DD/MM/YYYY or DD/MM/YY</option>
           <option value="YYYY-MM-DD" [selected]="now.date.format === 'YYYY-MM-DD'">YYYY-MM-DD</option>
         </select>
       </label>
+      @if (two(); as pair) {
+      <label>
+        Money in column
+        @if (view) {
+          <select name="moneyIn" (change)="set({ amount: { in: value($event), out: pair.out } })">
+            <option value="">Choose one</option>
+            @for (name of view.names; track name) {
+              <option [value]="name" [selected]="name === pair.in">{{ name }}</option>
+            }
+          </select>
+        } @else {
+          <input name="moneyIn" autocomplete="off" [value]="pair.in" (input)="set({ amount: { in: value($event), out: pair.out } })" />
+        }
+      </label>
+      <label>
+        Money out column
+        @if (view) {
+          <select name="moneyOut" (change)="set({ amount: { in: pair.in, out: value($event) } })">
+            <option value="">Choose one</option>
+            @for (name of view.names; track name) {
+              <option [value]="name" [selected]="name === pair.out">{{ name }}</option>
+            }
+          </select>
+        } @else {
+          <input name="moneyOut" autocomplete="off" [value]="pair.out" (input)="set({ amount: { in: pair.in, out: value($event) } })" />
+        }
+      </label>
+      } @else {
       <label>
         Amount column, money out with a minus sign
         @if (view) {
           <select name="amount" (change)="set({ amount: value($event) })">
             <option value="">Choose one</option>
             @for (name of view.names; track name) {
-              <option [value]="name" [selected]="name === now.amount">{{ name }}</option>
+              <option [value]="name" [selected]="name === one()">{{ name }}</option>
             }
           </select>
         } @else {
-          <input name="amount" autocomplete="off" [value]="now.amount" (input)="set({ amount: value($event) })" />
+          <input name="amount" autocomplete="off" [value]="one()" (input)="set({ amount: value($event) })" />
         }
       </label>
+      }
     </div>
+    @if (mixed()) {
+      <p role="alert">Money out has a minus on some lines of this file and not on others, so the file will be refused.</p>
+    }
+    @if (read().length) {
+      <table class="rows read">
+        <caption class="muted">How the first rows are read. A year of two digits is read as 20yy.</caption>
+        <thead>
+          <tr>
+            <th scope="col">Date</th>
+            <th scope="col" class="amount">Money in (+) or out (−)</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (each of read(); track each.skip) {
+            <tr>
+              <td>{{ each.day }}</td>
+              <td class="amount">{{ each.amount }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    }
     @if (view) {
       <fieldset>
         <legend>Details columns, joined in the order ticked</legend>
@@ -127,6 +189,9 @@ import { columnsAt, fileRows, headingAt, headings, isLine, isUtf8, mostColumns, 
     fieldset,
     .sample {
       align-self: stretch;
+    }
+    .read {
+      width: min(24rem, 100%);
     }
     .sample {
       overflow-x: auto;
@@ -172,8 +237,25 @@ export class MappingFieldsComponent {
     if (!rows) return null;
     const at = this.at();
     const row = rows[at]!;
-    return { row, first: rows.slice(0, shownForWidth), sample: rows.slice(at + 1, at + 3), names: headings(row), line: isLine(row) };
+    return { row, first: headingRows(rows), sample: rows.slice(at + 1, at + 3), names: headings(row), line: isLine(row) };
   });
+  protected readonly two = computed(() => {
+    const { amount } = this.chosen();
+    return typeof amount === 'string' ? null : amount;
+  });
+  protected readonly one = computed(() => {
+    const { amount } = this.chosen();
+    return typeof amount === 'string' ? amount : '';
+  });
+  protected readonly read = computed(() => {
+    const rows = this.rows();
+    return rows ? rowsRead(rows, this.at(), this.chosen()) : [];
+  });
+  protected readonly mixed = computed(() => {
+    const rows = this.rows();
+    return rows != null && signsMixed(rows, this.at(), this.chosen());
+  });
+  #other: BankMapping['amount'] | undefined;
   protected readonly widest = mostColumns;
   protected readonly size = largestFile / 1024;
 
@@ -185,6 +267,12 @@ export class MappingFieldsComponent {
     this.chosen.update((now) => ({ ...now, ...part }));
   }
 
+  protected columns(two: boolean): void {
+    const left = this.chosen().amount;
+    this.set({ amount: this.#other ?? (two ? { in: '', out: '' } : '') });
+    this.#other = left;
+  }
+
   protected tick(name: string): void {
     const { description } = this.chosen();
     this.set({ description: description.includes(name) ? description.filter((each) => each !== name) : [...description, name] });
@@ -194,9 +282,10 @@ export class MappingFieldsComponent {
     const at = this.rows()!.findIndex((row) => row.skip === skip);
     this.at.set(at);
     this.chosen.set(columnsAt(this.rows()!, at, this.chosen()));
+    this.#other = undefined;
   }
 
-  protected async read(event: Event): Promise<void> {
+  protected async choose(event: Event): Promise<void> {
     const chooser = event.target as HTMLInputElement;
     const file = chooser.files?.[0];
     if (!file) return;
