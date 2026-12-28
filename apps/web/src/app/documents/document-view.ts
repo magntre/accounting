@@ -12,7 +12,8 @@ const sides = {
 };
 
 const whyNot = (refusal: string | null) => {
-  const why = refusal ? `Why: ${refusalWords(refusal)}.` : '';
+  const named = refusal && refusalWords(refusal) !== refusalWords('');
+  const why = named ? `Why: ${refusalWords(refusal)}.` : '';
   return closedFor(refusal) ? why : [why, codeToTell(refusal) || askServer].filter(Boolean).join(' ');
 };
 
