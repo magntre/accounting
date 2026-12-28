@@ -7,7 +7,7 @@ export type PayAccountsState = { readonly kind: 'loading' | 'failed' } | ({ read
 
 export type PayAccountSave =
   | { readonly kind: 'idle' }
-  | { readonly kind: 'saving' | 'saved'; readonly role: PayrollRole }
+  | { readonly kind: 'unchosen' | 'saving' | 'saved'; readonly role: PayrollRole }
   | { readonly kind: 'failed'; readonly role: PayrollRole; readonly error: ApiError };
 
 export class PayAccountsStore {
@@ -26,8 +26,16 @@ export class PayAccountsStore {
     await this.#read();
   }
 
-  async save(role: PayrollRole, code: string): Promise<boolean> {
+  chosen(): void {
+    if (this.#save().kind === 'unchosen') this.#save.set({ kind: 'idle' });
+  }
+
+  async save(role: PayrollRole, code: string | null): Promise<boolean> {
     if (this.#save().kind === 'saving') return false;
+    if (!code) {
+      this.#save.set({ kind: 'unchosen', role });
+      return false;
+    }
     this.#save.set({ kind: 'saving', role });
     let outcome: PayAccountSave = { kind: 'saved', role };
     try {

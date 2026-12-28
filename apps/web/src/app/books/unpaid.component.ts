@@ -87,7 +87,7 @@ import { documents, found, problem, rowProblem } from './unpaid-texts.ts';
             </app-notice>
             <ul>
               @if (typed()) {
-                @for (words of typedProblems(step.error.details, lineNumbers()); track words) {
+                @for (words of typedProblems(step.error.details, lineNumbers(), typedDate()); track words) {
                   <li>{{ words }} <app-chart-link [said]="words" /></li>
                 }
                 @for (detail of step.error.details; track $index) {
@@ -192,6 +192,10 @@ export class UnpaidComponent {
 
   protected lineNumbers(): readonly number[] {
     return this.form()?.lineNumbers() ?? [];
+  }
+
+  protected typedDate(): string {
+    return this.form()?.date() ?? '';
   }
 
   protected type(): void {

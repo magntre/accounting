@@ -35,7 +35,7 @@ import { payLabels, payOptions, payProblem, stillMissing } from './pay-accounts-
             <form novalidate (submit)="save($event, each.role, picked()[each.role] ?? each.code)">
               <label>
                 {{ labels[each.role] }}
-                <select [disabled]="!session.may('payroll.accounts.update')" (change)="pick(each.role, account.value)" #account>
+                <select [disabled]="!session.may('payroll.accounts.update')" (change)="pick(each.role, account.value)" [attr.aria-describedby]="step.kind === 'unchosen' && step.role === each.role ? 'unchosen-' + each.role : null" #account>
                   @if (!each.code) {
                     <option value="" [selected]="!picked()[each.role]">Not chosen</option>
                   }
@@ -49,6 +49,9 @@ import { payLabels, payOptions, payProblem, stillMissing } from './pay-accounts-
               }
               @if (step.kind !== 'idle' && step.role === each.role) {
                 @switch (step.kind) {
+                  @case ('unchosen') {
+                    <app-notice wrong [id]="'unchosen-' + each.role">Choose an account first.</app-notice>
+                  }
                   @case ('saving') {
                     <p class="muted" role="status">Saving…</p>
                   }
@@ -103,12 +106,12 @@ export class PayAccountsComponent {
   }
 
   protected pick(role: PayrollRole, code: string): void {
+    this.store.chosen();
     this.picked.update((picked) => ({ ...picked, [role]: code }));
   }
 
   protected async save(event: Event, role: PayrollRole, code: string | null): Promise<void> {
     event.preventDefault();
-    if (!code) return;
     if (await this.store.save(role, code)) this.picked.update((picked) => ({ ...picked, [role]: undefined }));
   }
 }

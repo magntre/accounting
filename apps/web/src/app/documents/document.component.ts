@@ -117,7 +117,7 @@ const lookAgainAfter = [1000, 2000, 4000, 8000, 16000];
               <dd>{{ shown.net }}</dd>
               <dt>GST</dt>
               <dd>{{ shown.tax }}</dd>
-              <dt class="strong">Total {{ shown.currency }}</dt>
+              <dt class="strong">{{ shown.totalName }}</dt>
               <dd class="strong">{{ shown.total }}</dd>
             </dl>
           </section>
@@ -269,7 +269,7 @@ const lookAgainAfter = [1000, 2000, 4000, 8000, 16000];
           }
           @if (document.value(); as loaded) {
             @if (loaded.actions.includes('void')) {
-              <app-void-document [kind]="kind" [id]="loaded.id" [total]="shown.total + ' ' + shown.currency" [day]="shown.day" [bookedOn]="shown.bookedOn" [kept]="shown.voided?.reason ?? ''" [unbooked]="loaded.booking.state === 'refused'" (done)="changedNow()" />
+              <app-void-document [kind]="kind" [id]="loaded.id" [total]="shown.namedTotal" [day]="shown.day" [bookedOn]="shown.bookedOn" [kept]="shown.voided?.reason ?? ''" [unbooked]="loaded.booking.state === 'refused'" (done)="changedNow()" />
             }
           }
           </div>

@@ -73,12 +73,16 @@ test('what is wrong is said by the line it is typed on, without the columns of a
   const refused = judged(item);
   assert.ok('refused' in refused);
   const details = refused.refused.map((each) => ({ ...each }));
-  const words = typedProblems(details, lineNumbers(item));
+  const words = typedProblems(details, lineNumbers(item), item.date);
   assert.equal(words.filter((each) => each === 'Enter the invoice or bill number, at most 50 characters.').length, 1);
   assert.ok(words.includes('Line 3: Enter the amount, such as 1234.50.'), words.join());
   assert.ok(words.includes('Line 4: Choose an account.'), words.join());
   assert.ok(words.includes('Line 5: Enter the GST in it as an amount, such as 150.00.'), words.join());
-  assert.deepEqual(typedProblems([{ code: 'account', row: 2, column: 'account' }], lineNumbers(typed({}))), ['Choose an account.']);
+  assert.deepEqual(typedProblems([{ code: 'account', row: 2, column: 'account' }], lineNumbers(typed({})), ''), ['Choose an account.']);
+  const dated = (column: string, date: string) => typedProblems([{ code: 'bad_date', row: 2, column }], [], date)[0];
+  assert.equal(dated('date', ''), 'Give the date.');
+  assert.equal(dated('date', '2026-05-01'), 'Give a date that is not after the opening date.');
+  assert.equal(dated('due_date', '2026-03-01'), 'Give a due date that is not before the date, or leave it empty.');
 });
 
 test('a refusal says nothing was done, and a lost save says to check again', () => {
