@@ -34,9 +34,11 @@ const firstFields = { pays: '.pays input', tax: '.tax', match: '.match', go: 'bu
           <button type="button" class="quiet" (click)="closed.emit()">Close</button>
         </p>
       }
-      @case ('ready') {
-        @let choice = choices();
-        <form (submit)="$event.preventDefault(); go()" aria-label="Code this line" (keydown)="enter($event)">
+    }
+        <form (submit)="$event.preventDefault(); go()" [attr.aria-label]="now.kind === 'ready' ? 'Code this line' : null" (keydown)="enter($event)">
+          @if (now.kind === 'ready') {
+          @let choice = choices();
+          <div class="entered">
           @if (choice.fits.length === 1) {
             <p class="muted">One invoice or bill fits this line: {{ choice.names.get(choice.fits[0]!.id) }}.</p>
             @if (now.parts.length === 1 && !isPaying(now.parts[0]!.pays)) {
@@ -216,14 +218,17 @@ const firstFields = { pays: '.pays input', tax: '.tax', match: '.match', go: 'bu
               <p class="muted">{{ each }}</p>
             }
           }
+          </div>
+          }
+          <ng-content />
+          @if (now.kind === 'ready') {
           <div class="actions">
             <button type="submit" class="go" [disabled]="now.busy">{{ !now.plan ? 'Show what will be booked' : now.plan.moved ? 'Book on ' + movedDay(now.plan.moved.bookedOn) : 'Book' }}</button>
             <button type="button" [disabled]="now.busy" (click)="split()">Split</button>
             <button type="button" class="quiet" (click)="closed.emit()">Close</button>
           </div>
+          }
         </form>
-      }
-    }
   `,
   styles: `
     :host {
@@ -231,7 +236,17 @@ const firstFields = { pays: '.pays input', tax: '.tax', match: '.match', go: 'bu
       padding-block: var(--s3);
       font-weight: 400;
     }
-    form,
+    form {
+      display: grid;
+      grid-template-columns: minmax(0, 3fr);
+      grid-template-rows: auto 1fr;
+      grid-auto-columns: minmax(0, 2fr);
+      gap: var(--s3) var(--s6);
+    }
+    form > * {
+      grid-column: 1;
+    }
+    .entered,
     app-notice span {
       display: flex;
       flex-direction: column;
@@ -275,6 +290,7 @@ const firstFields = { pays: '.pays input', tax: '.tax', match: '.match', go: 'bu
       display: flex;
       flex-wrap: wrap;
       align-items: center;
+      align-self: start;
       gap: var(--s3);
     }
   `,
@@ -331,7 +347,7 @@ export class EntryComponent implements OnInit {
   }
 
   protected enter(event: KeyboardEvent): void {
-    if (event.key !== 'Enter') return;
+    if (event.key !== 'Enter' || !(event.target as Element).closest('.entered, .actions')) return;
     const chosen = event.target instanceof HTMLSelectElement && !(event.shiftKey || event.ctrlKey || event.altKey || event.metaKey);
     if (!event.repeat && !chosen) return;
     event.preventDefault();

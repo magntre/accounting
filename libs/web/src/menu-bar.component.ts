@@ -1,10 +1,11 @@
 import { Component, computed, input } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
+import { ScrollRowDirective } from './scroll-row.directive.ts';
 import type { Section } from './sections.ts';
 
 @Component({
   selector: 'app-menu-bar',
-  imports: [RouterLink, RouterLinkActive],
+  imports: [RouterLink, RouterLinkActive, ScrollRowDirective],
   template: `
     <nav aria-label="Sections">
       <ul class="sections">
@@ -23,7 +24,7 @@ import type { Section } from './sections.ts';
     </nav>
     @if (current(); as section) {
       <nav class="sub" [attr.aria-label]="section.label" [attr.data-section]="section.id">
-        <ul>
+        <ul appScrollRow>
           @for (page of section.pages; track page.path) {
             <li>
               <a [routerLink]="'/' + page.path" routerLinkActive="current" ariaCurrentWhenActive="page" [class.marked]="page.path === mark()">{{ page.label }}</a>
@@ -80,9 +81,13 @@ import type { Section } from './sections.ts';
       outline-offset: -3px;
     }
     .sub ul {
+      --fade: linear-gradient(to right, transparent, #000 var(--before, 0px), #000 calc(100% - var(--after, 0px)), transparent);
+      position: relative;
       display: flex;
-      gap: var(--s6);
+      gap: var(--s4);
       overflow-x: auto;
+      -webkit-mask-image: var(--fade);
+      mask-image: var(--fade);
     }
     .sub a {
       height: var(--sub);
@@ -107,13 +112,6 @@ import type { Section } from './sections.ts';
       }
       .sections a {
         padding: 0 2px 0 var(--s3);
-      }
-      .sub ul {
-        flex-wrap: wrap;
-        gap: var(--s1) var(--s3);
-      }
-      .sub a {
-        height: calc(var(--sub) - var(--s2));
       }
     }
     @media (max-width: 700px) {

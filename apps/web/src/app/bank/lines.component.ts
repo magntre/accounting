@@ -128,12 +128,16 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
                               <app-coded [line]="entryLine(line, now.account.decimals)" [reopened]="reopened" (closed)="close(line.id)" (keydown.escape)="close(line.id)" />
                             } @else {
                               @if (line.excluded === null) {
-                                <app-entry [line]="entryLine(line, now.account.decimals)" [typed]="typed" [booked]="booked" [gone]="gone" (closed)="close(line.id)" (keydown.escape)="close(line.id)" />
+                                <app-entry [line]="entryLine(line, now.account.decimals)" [typed]="typed" [booked]="booked" [gone]="gone" (closed)="close(line.id)" (keydown.escape)="close(line.id)">
+                                  <app-line-files [line]="line.id" [date]="line.date" />
+                                </app-entry>
                               }
                               <app-leave-out [line]="line" [marked]="marked" [gone]="gone" (closed)="close(line.id)" (keydown.escape)="close(line.id)" />
                             }
                           </div>
-                          <app-line-files [line]="line.id" [date]="line.date" (keydown.escape)="close(line.id)" />
+                          @if (line.held || line.coding || line.excluded !== null) {
+                            <app-line-files [line]="line.id" [date]="line.date" (keydown.escape)="close(line.id)" />
+                          }
                         </div>
                       </td>
                     </tr>
@@ -167,6 +171,19 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
     .with-files > div {
       flex: 3 1 24rem;
       min-width: 0;
+    }
+    app-entry app-line-files {
+      grid-column: 1;
+    }
+    app-entry app-line-files:empty {
+      display: none;
+    }
+    @media (min-width: 900px) {
+      app-entry app-line-files.beside {
+        grid-column: 2;
+        grid-row: 1 / span 2;
+        align-content: flex-start;
+      }
     }
     .refused {
       color: var(--late);

@@ -13,7 +13,8 @@ twice.
 
 1. Open **Settings**, then **Payment gateways**.
 2. Under **Add a gateway, or move one**, give the **Code the billing system
-   sends**, the **Currency** and the **Account**.
+   sends**, the **Currency** and the **Account**. The code is 1 to 32 of the
+   small letters a to z, digits and -.
 3. Press **Save**. Where the page asks a question, read it, then press **Yes,
    save it** or **No**.
 

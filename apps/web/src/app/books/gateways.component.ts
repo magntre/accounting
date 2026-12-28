@@ -33,7 +33,7 @@ import { beforeSaving, gatewayProblem, inAccount } from './gateways-texts.ts';
               </thead>
               <tbody>
                 @for (each of now.gateways; track each.gateway + each.currency) {
-                  <tr>
+                  <tr tabindex="-1" [attr.data-row]="each.gateway + ' ' + each.currency">
                     <td>{{ each.gateway }}</td>
                     <td>{{ each.currency }}</td>
                     <td>{{ each.code }} {{ name(now.accounts, each.code) }}</td>
@@ -51,7 +51,10 @@ import { beforeSaving, gatewayProblem, inAccount } from './gateways-texts.ts';
               <h2 id="set">Add a gateway, or move one</h2>
               <p class="muted">If the billing system reports bank transfers too, give their code an account here as well: an invoice the billing system has sent cannot be paid from a bank line.</p>
               <div class="fields">
-                <label>Code the billing system sends <input #gateway maxlength="32" autocomplete="off" [value]="asked.get('gateway') ?? ''" /></label>
+                <div class="field">
+                  <label>Code the billing system sends <input #gateway maxlength="32" autocomplete="off" aria-describedby="gateway-rule" [value]="asked.get('gateway') ?? ''" /></label>
+                  <span id="gateway-rule" class="muted">1 to 32 of the small letters a to z, digits and -.</span>
+                </div>
                 <label>
                   Currency
                   <select #currency>
@@ -109,8 +112,10 @@ import { beforeSaving, gatewayProblem, inAccount } from './gateways-texts.ts';
       gap: var(--s3);
       grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
     }
-    label {
+    label,
+    .field {
       display: grid;
+      align-content: start;
       gap: var(--s1);
       min-width: 0;
     }
@@ -157,6 +162,11 @@ export class GatewaysComponent {
 
   protected async choose(choice: Choice): Promise<void> {
     this.asking.set(undefined);
-    await this.store.save(choice);
+    if (!(await this.store.save(choice))) return;
+    afterNextRender(() => {
+      const host = this.#host.nativeElement;
+      if (document.activeElement !== document.body && !host.querySelector('form')?.contains(document.activeElement)) return;
+      host.querySelector<HTMLElement>(`[data-row="${choice.gateway} ${choice.currency}"]`)?.focus();
+    }, { injector: this.#injector });
   }
 }
