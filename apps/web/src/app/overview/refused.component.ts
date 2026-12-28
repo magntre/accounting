@@ -66,7 +66,7 @@ import { RefusedStore } from './refused-state.ts';
                     </form>
                   } @else {
                     <p class="steps">
-                      <button type="button" class="go" [disabled]="waiting" (click)="store.again(booking, line?.moved)">
+                      <button type="button" [disabled]="waiting" (click)="store.again(booking, line?.moved)">
                         {{ line?.moved ? 'Book it on ' + movedTo(line!.moved!) : booking.step === 'payment' ? 'Try to book it' : 'Book it again' }}
                       </button>
                       @if (booking.canDeal) {
