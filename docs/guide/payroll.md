@@ -126,6 +126,9 @@ worked?** for that day with **Yes** and choose how the rest is paid:
 - **Leave the rest unpaid.** Only the hours worked are paid. Where the person has
   sick leave to take, it is their entitlement to ask for it, so ask them first.
 
+The hours and overtime asked for on that page are then those of the whole day,
+with the ones already worked, not only the rest of it.
+
 The payslip says which was chosen, and so does the Leave page to those who may
 approve leave. A run is refused until you have answered.
 

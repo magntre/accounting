@@ -62,7 +62,10 @@ export function listLeave(
     const seesAll = !(await notAllowed(client, actor, 'leave.sensitive'));
     const seesChoice = !(await notAllowed(client, actor, 'leave.approve'));
     const { rows } = await client.query<Row & { partDay: PartDay | null }>(
-      `SELECT CASE WHEN $4 AND l.kind = 'sick' THEN (SELECT d.part_day FROM working_day_answers d
+      `SELECT CASE WHEN $4 AND l.kind = 'sick' AND EXISTS (SELECT FROM hours h
+           WHERE h.tenant_id = l.tenant_id AND h.employment_id = l.employment_id AND h.worked_on = l.taken_on
+             AND h.ordinary_hundredths + h.overtime_hundredths > 0
+             AND NOT EXISTS (SELECT FROM hours n WHERE n.tenant_id = h.tenant_id AND n.replaces = h.id)) THEN (SELECT d.part_day FROM working_day_answers d
            WHERE d.tenant_id = l.tenant_id AND d.employment_id = l.employment_id AND d.day = l.taken_on
              AND NOT EXISTS (SELECT FROM working_day_answers n WHERE n.tenant_id = d.tenant_id AND n.replaces = d.id)) END AS "partDay",
          l.id, l.employment_id AS "employmentId", e.code AS employee, m.role, l.taken_on::text AS date, l.kind,

@@ -5,7 +5,7 @@ import { completedOn } from '../../../../libs/payroll-nz/src/nz/calc/leave-timin
 import { nzd } from '../../../../libs/payroll-nz/src/run/money.ts';
 import { Refusal } from '../../../../libs/payroll-nz/src/nz/refusals.ts';
 import type { Away, Employed, Taken } from './assemble.ts';
-import { dayNotWorked, hasHoursWorked, hoursOfTheDay, otherwiseWorking, overtimeRateAt, rateAt, timingOf, type Paying } from './day-pay.ts';
+import { dayNotWorked, hasHoursWorked, hoursOfTheDay, longerThanADay, otherwiseWorking, overtimeRateAt, rateAt, timingOf, type Paying } from './day-pay.ts';
 import type { Holidays } from './holidays.ts';
 import { minutesOf } from './minutes.ts';
 
@@ -100,9 +100,12 @@ function restOfTheDay(employed: Employed, date: CalendarDate, paying: Paying): E
   if (!partDay) return `${date} has hours worked and sick leave: say under “Would the day have been worked?” how the rest of the day is paid`;
   const minutes = hoursOfTheDay(employed, date);
   if (typeof minutes === 'string') return minutes;
+  const wholeDay = minutes + minutesOf(employed.answers.get(date)?.overtimeHundredths ?? 0n);
+  const tooLong = longerThanADay(date, wholeDay);
+  if (tooLong) return tooLong;
   const worked = workedPay(employed, date);
-  if (worked.minutes >= minutes) return `${date} has sick leave and the hours of a whole day worked: correct the hours or the leave`;
-  const line = { kind: 'leave', leave: 'sick', takenOn: date, partDay, minutes: minutes - worked.minutes } as const;
+  if (worked.minutes >= wholeDay) return `${date} has sick leave and the hours of a whole day worked: correct the hours or the leave`;
+  const line = { kind: 'leave', leave: 'sick', takenOn: date, partDay, minutes: wholeDay - worked.minutes } as const;
   if (partDay === 'unpaid') return { ...line, amount: nzd(0n) };
   const day = dayNotWorked(employed, date, minutes, paying);
   if (typeof day === 'string') return day;

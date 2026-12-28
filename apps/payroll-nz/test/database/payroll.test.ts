@@ -594,6 +594,13 @@ test('a confirmed working day is kept, changed only by another answer, and no ot
   assert.deepEqual(await inLeave(actor), ['paid']);
   const [{ id: bookkeeper }] = await all(server, mine, "INSERT INTO users (tenant_id, id, name, role) VALUES ($1, gen_random_uuid(), 'Kiri', 'clerk') RETURNING id", [mine]);
   assert.deepEqual(await inLeave({ tenant: mine, user: bookkeeper }), [undefined]);
+  await all(server, mine, `INSERT INTO hours (tenant_id, id, employment_id, worked_on, replaces, ordinary_hundredths, overtime_hundredths, entered_by)
+    SELECT tenant_id, gen_random_uuid(), employment_id, worked_on, id, 0, 0, entered_by FROM hours WHERE employment_id = $1 AND worked_on = '2025-06-23'`, [employmentId]);
+  assert.deepEqual(await inLeave(actor), [undefined]);
+  await all(server, mine, `INSERT INTO hours (tenant_id, id, employment_id, worked_on, replaces, ordinary_hundredths, overtime_hundredths, entered_by)
+    SELECT h.tenant_id, gen_random_uuid(), h.employment_id, h.worked_on, h.id, 0, 100, h.entered_by FROM hours h WHERE h.employment_id = $1 AND h.worked_on = '2025-06-23'
+      AND NOT EXISTS (SELECT FROM hours n WHERE n.replaces = h.id)`, [employmentId]);
+  assert.deepEqual(await inLeave(actor), ['paid']);
 
   const [{ id: stranger }] = await all(server, theirs, "SELECT id FROM users WHERE role = 'owner' LIMIT 1");
   const elsewhere = await workingDay(server, { tenant: theirs, user: stranger }, monday);

@@ -6,7 +6,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { showHours } from '../days.ts';
 import { API } from '../services.ts';
 import { WorkingDayStore } from './working-day-state.ts';
-import { offered, said, suggestion } from './working-day.ts';
+import { hoursLabels, offered, said, suggestion } from './working-day.ts';
 
 @Component({
   selector: 'app-working-day',
@@ -58,12 +58,13 @@ import { offered, said, suggestion } from './working-day.ts';
               <label class="check"><input type="radio" name="working" value="yes" [checked]="found.answer?.working === true" /> Yes</label>
               <label class="check"><input type="radio" name="working" value="no" [checked]="found.answer?.working === false" /> No</label>
             </fieldset>
+            @let labels = hoursLabels(!!found.partWorked, found.proposal);
             <label>
-              If yes but not actually worked: the hours it would have had
+              {{ labels.hours }}
               <input name="hours" inputmode="decimal" autocomplete="off" [value]="found.answer?.payHundredths ? hours(found.answer!.payHundredths!) : ''" />
             </label>
             <label>
-              Overtime hours it would have had
+              {{ labels.overtime }}
               <input name="overtime" inputmode="decimal" autocomplete="off" [value]="found.answer?.overtimeHundredths ? hours(found.answer!.overtimeHundredths!) : ''" />
             </label>
             <label class="check"><input type="checkbox" name="average" [checked]="found.answer?.averagePay === true" /> Pay average daily pay instead</label>
@@ -109,6 +110,7 @@ export class WorkingDayComponent {
   protected readonly suggestion = suggestion;
   protected readonly said = said;
   protected readonly offered = offered;
+  protected readonly hoursLabels = hoursLabels;
   readonly #router = inject(Router);
   readonly #year = new Date().getFullYear();
 

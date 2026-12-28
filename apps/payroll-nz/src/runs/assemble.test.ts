@@ -508,6 +508,19 @@ test('hours worked that already come to the day leave nothing more to pay for it
   assert.deepEqual(pay.lines.flatMap((line) => (line.kind === 'leave' ? [line.amount.minor] : [])), [0n]);
 });
 
+test('a part day is compared with the day and the overtime it would have had', () => {
+  const terms = [{ ...sinceLastYear.terms[0]!, overtimeRateCents: 6000n }];
+  for (const [partDay, rest] of [['sick-day', 12_000n], ['paid', 12_000n], ['unpaid', 0n]] as const) {
+    const answers = new Map([[day('2027-03-04'), { working: true, partDay, overtimeHundredths: 200n }]]);
+    const pay = paid(halfDay(partDay, { terms, hours: [...cook.hours, shift('2027-03-04')], answers }));
+    assert.deepEqual(pay.lines.flatMap((line) => (line.kind === 'leave' ? [[line.minutes, line.amount.minor]] : [])), [[120n, rest]]);
+  }
+  const all = { ...shift('2027-03-04'), overtimeHundredths: 200n };
+  const answered = (overtimeHundredths: bigint) => new Map([[day('2027-03-04'), { working: true, partDay: 'unpaid' as const, overtimeHundredths }]]);
+  assert.match(refusal(halfDay('unpaid', { terms, hours: [...cook.hours, all], answers: answered(200n) })), /hours of a whole day worked/);
+  assert.match(refusal(halfDay('unpaid', { terms, answers: answered(1700n) })), /more than 24 hours/);
+});
+
 test('only a part day counted as sick leave comes off the balance in later runs', () => {
   for (const [partDay, days] of [['sick-day', 1], ['paid', 0], ['unpaid', 0]] as const) {
     const taken = paid(halfDay(partDay)).lines.flatMap((line) => takenBy(line, week.from, week.to));

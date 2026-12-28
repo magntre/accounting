@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { Api } from '../api.ts';
 import type { Screen } from '../screen-state.ts';
 import { WorkingDayStore, type WorkingDayView } from './working-day-state.ts';
-import { offered, said, suggestion } from './working-day.ts';
+import { hoursLabels, offered, said, suggestion } from './working-day.ts';
 
 type Ready = Extract<Screen<WorkingDayView, object>, { kind: 'ready' }>;
 
@@ -99,4 +99,13 @@ test('the choices for a part day offer a day of sick leave only when there is on
   assert.doesNotMatch(offered(false)[1]!.note, /ask for sick leave/);
   assert.deepEqual(offered(true).map(({ choice }) => choice), ['sick-day', 'paid', 'unpaid']);
   assert.match(offered(true)[2]!.note, /may ask for sick leave/);
+});
+
+test('on a part day the hours asked for are those of the whole day', () => {
+  const terms = { from: 'terms', working: true } as const;
+  assert.match(hoursLabels(false, terms).hours, /not actually worked/);
+  assert.match(hoursLabels(true, { from: 'nothing' }).hours, /whole day .* already worked$/);
+  assert.match(hoursLabels(true, terms).hours, /May be left empty/);
+  assert.match(hoursLabels(true, { from: 'terms', working: false }).hours, /already worked$/);
+  assert.match(hoursLabels(true, terms).overtime, /whole day/);
 });

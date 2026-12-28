@@ -39,6 +39,15 @@ export function answerOf(asked: Asked, replaces: string | undefined, { working, 
   return answer;
 }
 
+export function hoursLabels(partWorked: boolean, proposal: Found['proposal']) {
+  if (!partWorked) return { hours: 'If yes but not actually worked: the hours it would have had', overtime: 'Overtime hours it would have had' };
+  const fromTerms = 'working' in proposal && !('worked' in proposal) && proposal.working;
+  return {
+    hours: `Hours the whole day would have had, with those already worked${fromTerms ? '. May be left empty: the terms set them' : ''}`,
+    overtime: 'Overtime hours the whole day would have had, with those already worked',
+  };
+}
+
 export const partDayChoices = {
   'sick-day': 'Count it as a day of sick leave',
   paid: 'Pay the rest without taking leave',
