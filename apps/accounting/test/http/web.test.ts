@@ -651,7 +651,7 @@ test('a journal and its undo are judged by the ledger’s lock and the day named
     taxing = true;
     const outcome = `/api/tax/returns/${randomUUID()}/outcome`;
     const owned = { ...json, cookie: `__Host-session=${'r'.repeat(43)}` };
-    assert.deepEqual(JSON.parse((await send('GET', `${outcome}/plan`, owned)).body), { moved: { ...moved, years: { counts: '2027-03-31', not: '2026-03-31' } } });
+    assert.deepEqual(JSON.parse((await send('GET', `${outcome}/plan`, owned)).body), { moved: { ...moved, years: { counts: '2027-03-31', not: '2026-03-31' } }, rounded: true });
     const accepted = (letter: string, bookOn?: string) =>
       send('POST', outcome, { ...json, cookie: `__Host-session=${letter.repeat(43)}` }, JSON.stringify({ outcome: 'accepted', decidedOn: '2026-04-03', bookOn }));
     assert.deepEqual(details(await accepted('r')), [{ code: 'period_locked', value: '2026-04-01' }]);
@@ -667,6 +667,11 @@ test('a journal and its undo are judged by the ledger’s lock and the day named
     assert.deepEqual(codeOf(await asked('y', '/api/tax/returns', filing)), [400, 'bad_request']);
     const registering = { from: '2026-04-01', filingMonths: 2, cycleEndMonth: '3' };
     assert.deepEqual(codeOf(await asked('v', '/api/tax/registration', registering)), [400, 'bad_request']);
+    const noSuchDay = await asked('v', '/api/tax/registration', { ...registering, from: '2026-02-30', filingMonths: '2' });
+    assert.deepEqual(details(noSuchDay), [{ code: 'date' }]);
+    const chosen = { ...registering, filingMonths: '2' };
+    assert.deepEqual(details(await asked('w', '/api/tax/registration', { ...chosen, basis: 'invoice' })), [{ code: 'field' }]);
+    assert.deepEqual(details(await asked('u', '/api/tax/registration', { ...chosen, from: '2027-04-01' })), [{ code: 'registered' }]);
     amendment.outcome = 'accepted';
     assert.deepEqual(details(await send('GET', `${outcome}/plan`, { ...json, cookie: `__Host-session=${'z'.repeat(43)}` })), [{ code: 'decided' }]);
     amendment.state = 'filed';

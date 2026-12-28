@@ -60,7 +60,7 @@ export function daysWithoutOvertime({ past, hours, answers }: Employed, lines: r
   ];
   return lines
     .flatMap((line) => {
-      if (line.kind !== 'leave' || line.worked || !line.takenOn) return [];
+      if (line.kind !== 'leave' || line.worked || line.partDay === 'unpaid' || !line.takenOn) return [];
       const answer = answers.get(line.takenOn);
       if (answer?.average || answer?.overtimeHundredths !== undefined) return [];
       const [date, from] = [line.takenOn, addDays(line.takenOn, -daysLookedBackForOvertime)];
@@ -75,12 +75,17 @@ export function hoursOfTheDay(employed: Employed, date: CalendarDate, worked?: b
   return `${date} would be a working day but the terms set no hours for it: say first what its hours would be`;
 }
 
+export function longerThanADay(date: CalendarDate, minutes: bigint): string | undefined {
+  if (minutes > minutesInADay) return `${date} would have had more than 24 hours with its overtime: change the answer about that day`;
+}
+
 export function dayNotWorked(employed: Employed, date: CalendarDate, minutes: bigint, { request, switchesOn }: Paying): Money | string {
   if (employed.answers.get(date)?.average) return averageOf(employed.past, { starts: employed.starts, switchesOn, from: request.from });
   const overtime = employed.answers.get(date)?.overtimeHundredths ?? 0n;
   if (overtime && !termsAt(employed, date)!.overtimeRateCents) {
     return `${date} would have had overtime and the terms of that day give no overtime rate: import terms that give one, dated after those on record`;
   }
-  if (minutes + minutesOf(overtime) > minutesInADay) return `${date} would have had more than 24 hours with its overtime: change the answer about that day`;
+  const tooLong = longerThanADay(date, minutes + minutesOf(overtime));
+  if (tooLong) return tooLong;
   return relevantDailyPay(timingOf(employed, request), dayAt(employed, date, minutes, minutesOf(overtime)), nzd(0n));
 }

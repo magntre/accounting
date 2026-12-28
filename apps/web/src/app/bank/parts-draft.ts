@@ -31,6 +31,7 @@ export type Filled = { readonly tax: string; readonly reason?: string; readonly 
 
 export type Entered = {
   readonly filled?: { readonly date: string; readonly text: string } | undefined;
+  readonly again?: { readonly date: string; readonly text: string } | undefined;
   readonly find: string;
   readonly pays: { readonly account: string } | { readonly document: string; readonly currency?: string } | undefined;
   readonly tax: string;

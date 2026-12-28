@@ -1,7 +1,7 @@
 import { addDays, addMonths, type CalendarDate } from '../../../../libs/payroll-nz/src/run/dates.ts';
 import { InvalidInput } from '../../../../libs/payroll-nz/src/run/invalid-input.ts';
 import { nzd } from '../../../../libs/payroll-nz/src/run/money.ts';
-import { calculatePay, type CalculatedPay, type Earning, type LeaveKind, type PayRun } from '../../../../libs/payroll-nz/src/nz/calc/pay-run.ts';
+import { calculatePay, type CalculatedPay, type Earning, type LeaveKind, type PartDay, type PayRun } from '../../../../libs/payroll-nz/src/nz/calc/pay-run.ts';
 import { parseTaxCode } from '../../../../libs/payroll-nz/src/nz/calc/tax-code.ts';
 import type { DeductionNotice, Membership } from '../../../../libs/payroll-nz/src/nz/calc/kiwisaver.ts';
 import { Refusal } from '../../../../libs/payroll-nz/src/nz/refusals.ts';
@@ -62,7 +62,7 @@ export type Away = {
   readonly approved: boolean;
 };
 
-export type Confirmed = { readonly working: boolean; readonly hundredths?: bigint; readonly average?: boolean; readonly overtimeHundredths?: bigint };
+export type Confirmed = { readonly working: boolean; readonly hundredths?: bigint; readonly average?: boolean; readonly overtimeHundredths?: bigint; readonly partDay?: PartDay };
 
 export type Taken =
   | { readonly kind: PaidByTheDay; readonly date: CalendarDate }

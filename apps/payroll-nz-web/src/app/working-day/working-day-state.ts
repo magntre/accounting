@@ -26,7 +26,7 @@ export class WorkingDayStore extends ScreenStore<WorkingDayView, object> {
     const now = this.state();
     if (now.kind !== 'ready' || !now.view.found) return;
     const { employmentId, date, answer } = now.view.found;
-    const stated = answerOf({ employmentId, date }, answer?.id, typed);
+    const stated = answerOf({ employmentId, date }, answer?.id, typed, Boolean(now.view.found.partWorked));
     if (typeof stated === 'string') this.put({ problem: stated });
     else await this.send(() => this.#api.answerWorkingDay(stated));
   }

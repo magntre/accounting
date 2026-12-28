@@ -23,11 +23,15 @@ import type { Moved, TaxReturnFiling } from '../../../../../libs/api/src/routes.
         Note (optional)
         <textarea #note rows="2" maxlength="500"></textarea>
       </label>
-      @if (moved(); as late) {
+      @if (moved() || rounded()) {
         <app-notice>
-          <span>{{ booked }}</span>
-          @for (words of movedWords(late, end()); track $index) {
-            <span>{{ words }}</span>
+          @if (rounded()) {
+            <span>{{ booked }}</span>
+          }
+          @if (moved(); as late) {
+            @for (words of movedWords(late, end()); track $index) {
+              <span>{{ words }}</span>
+            }
           }
         </app-notice>
       }
@@ -66,6 +70,7 @@ export class FilingFormComponent {
   readonly today = input.required<string>();
   readonly sending = input(false);
   readonly moved = input<Moved>();
+  readonly rounded = input(false);
   readonly filing = output<TaxReturnFiling>();
   protected readonly booked = roundingBooked;
   protected readonly movedWords = movedWords;

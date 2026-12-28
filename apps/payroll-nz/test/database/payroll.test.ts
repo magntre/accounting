@@ -540,7 +540,7 @@ test('a confirmed working day is kept, changed only by another answer, and no ot
     assert.ok(!('refused' in day), JSON.stringify(day));
     return day;
   };
-  assert.deepEqual(await read(), { proposal: { from: 'terms', working: true }, answer: null, working: true });
+  assert.deepEqual(await read(), { proposal: { from: 'terms', working: true }, answer: null, working: true, partWorked: null });
   await all(server, mine, `INSERT INTO terms (tenant_id, employment_id, dated, import_id, pay_fixed_by, rate_cents, rate_per, pay_cycle,
       work_pattern, holiday_region)
     SELECT tenant_id, employment_id, '2025-06-03', import_id, pay_fixed_by, rate_cents, rate_per, pay_cycle, 'tue=8', holiday_region
@@ -561,12 +561,46 @@ test('a confirmed working day is kept, changed only by another answer, and no ot
   assert.deepEqual([answer?.reason, answer?.confirmedBy, working], ['not swapped', 'Wiremu', true]);
   assert.deepEqual([answer?.payHundredths, answer?.averagePay], ['750', true]);
   assert.deepEqual((await readable(mine, '7-working-days')).map((row) => row.slice(3)), [
-    ['2025-06-02', 'yes', 'not swapped', 'Wiremu', '7.5', 'yes', ''],
+    ['2025-06-02', 'yes', 'not swapped', 'Wiremu', '7.5', 'yes', '', ''],
   ]);
   const over = await answerWorkingDay(server, actor, { ...worked, replaces: changed.id, payHundredths: 750n, overtimeHundredths: 200n });
   assert.ok('id' in over, JSON.stringify(over));
   assert.equal((await read()).answer?.overtimeHundredths, '200');
-  assert.deepEqual((await readable(mine, '7-working-days')).map((row) => row.slice(7)), [['7.5', 'no', '2']]);
+  assert.deepEqual((await readable(mine, '7-working-days')).map((row) => row.slice(7)), [['7.5', 'no', '2', '']]);
+
+  const partly = { employmentId, date: parseDate('2025-06-23') };
+  for (const [table, day, columns, values] of [
+    ['hours', 'worked_on', 'ordinary_hundredths, overtime_hundredths', '300, 0'],
+    ['leave', 'taken_on', 'kind, hours_hundredths', "'sick', 500"],
+  ]) {
+    await all(server, mine, `INSERT INTO ${table} (tenant_id, id, employment_id, ${day}, ${columns}, entered_by)
+      VALUES ($1, gen_random_uuid(), $2, '2025-06-23', ${values}, $3)`, [mine, employmentId, id]);
+  }
+  const part = await workingDay(server, actor, partly);
+  assert.ok(!('refused' in part), JSON.stringify(part));
+  assert.deepEqual(part.partWorked, { sickDay: false });
+  const asSick = await answerWorkingDay(server, actor, { ...partly, working: true, partDay: 'sick-day', reason: 'went home ill' });
+  assert.equal('refused' in asSick && asSick.refused[0]!.code, 'no_sick_day');
+  const paidAs = await answerWorkingDay(server, actor, { ...partly, working: true, partDay: 'paid', reason: 'went home ill' });
+  assert.ok('id' in paidAs, JSON.stringify(paidAs));
+  const told = await workingDay(server, actor, partly);
+  assert.equal('refused' in told ? told : told.answer?.partDay, 'paid');
+  assert.equal((await readable(mine, '7-working-days')).find((row) => row[3] === '2025-06-23')?.at(-1), 'paid');
+  const inLeave = async (who: typeof actor) => {
+    const list = await listLeave(server, who, { from: partly.date, to: partly.date });
+    assert.ok(Array.isArray(list));
+    return list.map((record) => record.kind !== 'for-owner' && record.partDay);
+  };
+  assert.deepEqual(await inLeave(actor), ['paid']);
+  const [{ id: bookkeeper }] = await all(server, mine, "INSERT INTO users (tenant_id, id, name, role) VALUES ($1, gen_random_uuid(), 'Kiri', 'clerk') RETURNING id", [mine]);
+  assert.deepEqual(await inLeave({ tenant: mine, user: bookkeeper }), [undefined]);
+  await all(server, mine, `INSERT INTO hours (tenant_id, id, employment_id, worked_on, replaces, ordinary_hundredths, overtime_hundredths, entered_by)
+    SELECT tenant_id, gen_random_uuid(), employment_id, worked_on, id, 0, 0, entered_by FROM hours WHERE employment_id = $1 AND worked_on = '2025-06-23'`, [employmentId]);
+  assert.deepEqual(await inLeave(actor), [undefined]);
+  await all(server, mine, `INSERT INTO hours (tenant_id, id, employment_id, worked_on, replaces, ordinary_hundredths, overtime_hundredths, entered_by)
+    SELECT h.tenant_id, gen_random_uuid(), h.employment_id, h.worked_on, h.id, 0, 100, h.entered_by FROM hours h WHERE h.employment_id = $1 AND h.worked_on = '2025-06-23'
+      AND NOT EXISTS (SELECT FROM hours n WHERE n.replaces = h.id)`, [employmentId]);
+  assert.deepEqual(await inLeave(actor), ['paid']);
 
   const [{ id: stranger }] = await all(server, theirs, "SELECT id FROM users WHERE role = 'owner' LIMIT 1");
   const elsewhere = await workingDay(server, { tenant: theirs, user: stranger }, monday);

@@ -36,20 +36,22 @@ import { askedOf, frequencies, historyWords, monthNames, periodWords, unpaidWord
             @if (now.declined) {
               <p class="now">Recorded: the business is not registered for GST.</p>
             } @else {
-              <p>Say whether the business is registered for GST. Books of a registered business kept without it leave GST out of every return.</p>
+              <p>If you are registered and do not say so here, GST is missing from every return.</p>
             }
+            <p class="muted">This only records it here. Registering is done with Inland Revenue.</p>
             @if (session.may('tax.registration.record')) {
               @if (step.kind === 'choosing') {
                 <p class="actions">
-                  <button type="button" class="go" (click)="fill()">Register for GST…</button>
+                  <button type="button" class="go" (click)="fill()">Registered for GST…</button>
                   @if (!now.declined && session.may('tax.registration.decline')) {
                     <button type="button" [disabled]="store.busy()" (click)="store.decline()">Not registered for GST</button>
                   }
                 </p>
               } @else if (step.kind === 'filling') {
-                <form novalidate (submit)="check($event)" aria-label="Register for GST">
-                  <h2 tabindex="-1">Register for GST</h2>
-                  <label>Registered from <input name="from" type="date" [value]="step.asked?.from ?? ''" /></label>
+                <form novalidate (submit)="check($event)" aria-label="Your GST registration">
+                  <h2 tabindex="-1">Your GST registration</h2>
+                  <label>Registered from <input name="from" type="date" aria-describedby="from-rule" [value]="step.asked?.from ?? ''" /></label>
+                  <p class="muted" id="from-rule">Give the date your registration really started, even years ago: an invoice or bill dated before it takes no GST.</p>
                   <label>
                     How often you file
                     <select #often name="filingMonths" (change)="chosen.set(often.value)">
@@ -84,12 +86,13 @@ import { askedOf, frequencies, historyWords, monthNames, periodWords, unpaidWord
                 </form>
               } @else {
                 <section aria-labelledby="confirm">
-                  <h2 id="confirm">Register for GST from {{ day(step.asked.from) }}?</h2>
+                  <h2 id="confirm">Record that you are registered for GST from {{ day(step.asked.from) }}?</h2>
                   <p>Returns {{ period(step.asked.filingMonths, step.asked.cycleEndMonth) }}, on the payments basis.</p>
-                  <p>Once saved this cannot be taken back. A later change can be added, but this start stays.</p>
+                  <p>Once saved this cannot be taken back. The person running the server can add a later change, but this start stays.</p>
+                  <p>What is already in the books carries no GST and stays so. Take a coded bank line back and code it again to count its GST.</p>
                   <p class="actions">
                     <button type="button" class="cancel" (click)="back(step.asked)">Cancel</button>
-                    <button type="button" class="go" [disabled]="store.busy()" (click)="store.register()">Register</button>
+                    <button type="button" class="go" [disabled]="store.busy()" (click)="store.register()">Record</button>
                   </p>
                 </section>
               }
@@ -144,7 +147,7 @@ export class TaxRegistrationComponent {
   }
 
   protected day(date: string): string {
-    return formatDay(date, Number(this.session.today().slice(0, 4)));
+    return formatDay(date, 0);
   }
 
   protected history(setting: Parameters<typeof historyWords>[0]): string {

@@ -7,12 +7,16 @@ import { postingStore } from './store.ts';
 
 export function sender(database: Database, ledger: LedgerCalls, log: (line: string) => void): Send {
   return async (tenant) => {
-    const delivered = await deliverPending({
-      tenant,
-      store: postingStore(database, tenant),
-      ledger: (posting) => logged(ledger, `command=serve posting=${posting}`, log),
-      clock: patient,
-    });
-    for (const { id, why } of delivered) if (why) log(`posting=${id} tenant=${tenant} stays pending: ${why}`);
+    try {
+      const delivered = await deliverPending({
+        tenant,
+        store: postingStore(database, tenant),
+        ledger: (posting) => logged(ledger, `command=serve posting=${posting}`, log),
+        clock: patient,
+      });
+      for (const { id, why } of delivered) if (why) log(`posting=${id} tenant=${tenant} stays pending: ${why}`);
+    } catch (error) {
+      log(`tenant=${tenant} nothing more was sent: ${(error as Error).message}`);
+    }
   };
 }

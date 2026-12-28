@@ -62,7 +62,8 @@ export class TaxController {
   @Needs(recordTaxRegistration)
   async register(@Req() request: SignedInRequest, @Body() body: unknown): Promise<TaxRegistrationState> {
     const { tenant, user } = request.session!;
-    const { from, filingMonths, cycleEndMonth } = (body ?? {}) as Record<string, unknown>;
+    const { from, filingMonths, cycleEndMonth, ...unknown } = (body ?? {}) as Record<string, unknown>;
+    if (Object.keys(unknown).length) throw new ApiError('bad_request', { details: [{ code: 'field' }] });
     if (typeof from !== 'string' || typeof filingMonths !== 'string' || typeof cycleEndMonth !== 'string') throw new ApiError('bad_request');
     const given = { from, basis: 'payments', filingMonths, cycleEndMonth };
     const done = await setTax(this.#database, tenant, given, { by: { user }, now: new Date(), onlyFirst: true });
@@ -164,7 +165,7 @@ export class TaxController {
     const found = await acceptedRounding(this.#database, tenant, id);
     if (!found) throw new ApiError('not_found');
     if ('refused' in found) throw rejected(found);
-    return this.#moved(request, found.end, found.rounding);
+    return { ...(await this.#moved(request, found.end, found.rounding)), ...(found.rounding !== 0n && { rounded: true as const }) };
   }
 
   @Post(routes.billSupplyInfo)

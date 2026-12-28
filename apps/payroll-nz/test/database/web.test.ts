@@ -212,7 +212,7 @@ test('a clerk enters hours and leave, an owner approves them, and no answer to a
   assert.equal((await asClerk(asked)).status, 403);
   assert.equal((await asClerk('/api/working-days', { method: 'POST', body: confirmed })).status, 403);
   const suggested = (await ask(asked, { cookie: owner })).body;
-  assert.deepEqual(suggested, { proposal: { from: 'history', working: false, worked: 2, weeks: 13 }, answer: null, working: null });
+  assert.deepEqual(suggested, { proposal: { from: 'history', working: false, worked: 2, weeks: 13 }, answer: null, working: null, partWorked: null });
   const answered = await ask('/api/working-days', { method: 'POST', cookie: owner, body: confirmed });
   assert.equal(answered.status, 201);
   for (const body of [{ ...confirmed, working: 'yes' }, { ...confirmed, reason: undefined }, { ...confirmed, date: 'monday' }]) {
@@ -223,7 +223,7 @@ test('a clerk enters hours and leave, an owner approves them, and no answer to a
   const { answer, working } = (await ask(asked, { cookie: owner })).body;
   assert.deepEqual([answer.id, answer.confirmedBy, working], [answered.body.id, 'Ari', true]);
   const change = { ...confirmed, replaces: answer.id };
-  for (const body of [{ ...change, payHundredths: 750 }, { ...change, payHundredths: '7.5' }, { ...change, payHundredths: '2405' }, { ...change, overtimeHundredths: 100 }, { ...change, overtimeHundredths: '2405' }, { ...change, averagePay: 'yes' }]) {
+  for (const body of [{ ...change, payHundredths: 750 }, { ...change, payHundredths: '7.5' }, { ...change, payHundredths: '2405' }, { ...change, overtimeHundredths: 100 }, { ...change, overtimeHundredths: '2405' }, { ...change, averagePay: 'yes' }, { ...change, partDay: 'half' }, { ...change, partDay: 1 }]) {
     assert.equal((await ask('/api/working-days', { method: 'POST', cookie: owner, body })).status, 400, JSON.stringify(body));
   }
   await done('/api/working-days', owner, { ...change, payHundredths: '750', averagePay: true });

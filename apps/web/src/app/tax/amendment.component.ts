@@ -27,12 +27,16 @@ const most = 1000;
           Date of the answer
           <input #on type="date" required [min]="record().requestedOn" [max]="today()" />
         </label>
-        @if (store.moved(); as late) {
+        @if (store.moved() || store.rounded()) {
           <app-notice>
             <span>If it is accepted:</span>
-            <span>{{ booked }}</span>
-            @for (words of movedWords(late, record().period.end); track $index) {
-              <span>{{ words }}</span>
+            @if (store.rounded()) {
+              <span>{{ booked }}</span>
+            }
+            @if (store.moved(); as late) {
+              @for (words of movedWords(late, record().period.end); track $index) {
+                <span>{{ words }}</span>
+              }
             }
           </app-notice>
         }

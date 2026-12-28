@@ -33,6 +33,7 @@ export async function codingChoices(api: Api, line: string): Promise<CodingChoic
     typeof body?.registered === 'boolean' &&
     all(body.taxCodes, (code) => texts(code, ['code', 'label']) && typeof code.supplyInfo === 'boolean' && all(code.reasons, (reason) => texts(reason, ['code', 'label']))) &&
     all(body.accounts, (account) => texts(account, ['code', 'name']) && (account.last === undefined || texts(account.last, ['tax', 'date', 'text']))) &&
+    (body.again === undefined || texts(body.again, ['account', 'date', 'text'])) &&
     all(body.documents, isDocument) &&
     (body.foreignDocuments === undefined || all(body.foreignDocuments, isDocument));
   if (!whole) throw badAnswer();

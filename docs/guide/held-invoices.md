@@ -12,7 +12,8 @@ When another system sends a sales invoice that the books cannot take, it is
    - **Try to book it**, once the person who runs the server has added what was
      missing, such as an account for a payment service.
    - **Dismiss**, to leave it out of the books. A changed version of it is looked
-     at again.
+     at again and can be booked, so if you record the sale some other way, it can
+     end up in your books twice.
 
 An invoice in US dollars or euro is held while there is no exchange rate for the
 day it was billed or paid, or for one of the few days before it. Once an owner has added the rate

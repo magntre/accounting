@@ -76,7 +76,7 @@ import { changeWords, closedWords, closingWords, count, day, reopeningWords } fr
                 <h2 id="before" tabindex="-1">Before closing through {{ day(step.through) }}</h2>
                 @if (plan.lineCount) {
                   <details>
-                    <summary>{{ count(plan.lineCount, 'bank line is', 'bank lines are') }} not coded or excluded</summary>
+                    <summary>{{ count(plan.lineCount, 'bank line is', 'bank lines are') }} not coded or left out</summary>
                     <ul>
                       @for (line of plan.lines; track line.id) {
                         <li><a routerLink="/bank/lines" [queryParams]="{ account: line.bankAccount, line: line.id, show: 'all' }">{{ day(line.date) }} {{ line.description }}</a> <span class="num">{{ amount(line.amount) }} {{ line.currency }}</span></li>
