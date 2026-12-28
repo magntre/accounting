@@ -54,6 +54,8 @@ export function badDetail({ name, email, country: code, addressLines, taxNumber:
 const values = ({ name, email, country, addressLines, taxNumber }: Contact) =>
   JSON.stringify([name, email, country, addressLines, taxNumber]);
 
+export const looksLikeEmail = (email: string) => /^[^\s@]+@[^\s@]+$/.test(email);
+
 export const tidyName = (name: string) => name.trim().replace(/\s+/g, ' ');
 
 export const sameName = (column: string) => `lower(btrim(regexp_replace(${column}, '\\s+', ' ', 'g')))`;

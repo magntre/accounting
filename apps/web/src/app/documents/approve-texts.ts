@@ -5,12 +5,12 @@ import type { BillPlan } from './drafts-api.ts';
 import { booksNeedSentence } from '../missing-role-texts.ts';
 
 export type Twice = { text: string; bill?: string; invoice?: string };
-export type NotApproved = { changed: boolean; said: string[]; twice: Twice[]; unrated?: true };
+export type NotApproved = { changed: boolean; said: string[]; twice: Twice[]; unrated?: true; asks?: true };
 export type Looked = { readonly currency: string | null; readonly dated: string; readonly invoice?: true };
 export type Preview<Plan extends BillPlan = BillPlan> =
   | { readonly kind: 'asking' | 'changed' }
   | { readonly kind: 'failed'; readonly reference: string }
-  | { readonly kind: 'refused'; readonly said: string[]; readonly unrated?: true }
+  | { readonly kind: 'refused'; readonly said: string[]; readonly unrated?: true; readonly asks?: true }
   | { readonly kind: 'ready'; readonly plan: Plan };
 
 const words: Readonly<Record<string, readonly [whole: string, line?: string]>> = {
@@ -46,7 +46,9 @@ const invoiceWords: typeof words = {
   before_opening: ['The invoice is dated on or before the opening date of the books. An invoice from before then that is still unpaid belongs in Settings, Unpaid invoices and bills.'],
   due_date: ['The due date is before the invoice date.'],
   total: ['An invoice must total more than zero.'],
-  buyer_contact: ['A tax invoice this large shows the customer\u2019s address or email. Add one to the customer under Contacts.'],
+  buyer_contact: ['A tax invoice this large shows the customer\u2019s address or email. Give one below.'],
+  email_form: ['This does not look like an email address.'],
+  address_lines: ['An address is at most six lines of 200 characters.'],
   account: ['A line has no account an invoice can use.', 'has no account an invoice can use.'],
   'not-registered': ['The business is not registered for tax on the invoice date.', 'has a GST code or tax, but the business is not registered for tax on the invoice date.'],
   tax_code: ['A line needs a GST code for a sale.', 'needs a GST code for a sale.'],
@@ -56,6 +58,8 @@ const invoiceWords: typeof words = {
   'filing-months': ['The GST settings cannot be used on the invoice date. Ask the person who runs the server.'],
   month: ['The GST settings cannot be used on the invoice date. Ask the person who runs the server.'],
 };
+
+const buyerAsked = ({ code, value }: ErrorDetail) => (code === 'buyer_contact' && value !== 'from_sender') || code === 'email_form' || code === 'address_lines';
 
 const likely: Readonly<Record<string, string>> = {
   likely_invoice: 'This customer has another invoice for the same amount.',
@@ -70,6 +74,7 @@ function twice(found: readonly { code: string; value?: string; on?: string; text
 
 function sentence({ code, row, column, value }: ErrorDetail, { currency, dated, invoice }: Looked): string {
   if (code === 'no_role' || code === 'no_chart') return booksNeedSentence(value);
+  if (code === 'buyer_contact' && value === 'from_sender') return 'A tax invoice this large shows the customer\u2019s address or email. This customer comes from another system: add one there, then approve.';
   if (code === 'no_rate') return `There is no exchange rate for ${currency} on ${dated}. Add the rate in Settings, Exchange rates.`;
   if (code === 'not-built' && column === 'currency' && !invoice) {
     return `A bill in ${currency} cannot be booked. Bills in EUR, USD and the currency of your books can.`;
@@ -88,7 +93,12 @@ export function notApproved(error: ApiError, looked: Looked): NotApproved {
       return { ...nothing, twice: twice(error.details.map((detail) => ({ ...detail, text: likely[detail.code]! }))) };
     }
     const said = [...new Set(error.details.filter((detail) => !asks(detail)).map((detail) => sentence(detail, looked)))];
-    return { ...nothing, said, ...(error.details.some(({ code }) => code === 'no_rate') && { unrated: true as const }) };
+    return {
+      ...nothing,
+      said,
+      ...(error.details.some(({ code }) => code === 'no_rate') && { unrated: true as const }),
+      ...(error.details.some(buyerAsked) && { asks: true as const }),
+    };
   }
   if (error.code === 'conflict') return { ...nothing, changed: true };
   if (error.code === 'too_large') return { ...nothing, said: [words['too_large']![0]] };
@@ -108,8 +118,8 @@ export const rateToAdd = (unrated: boolean, { currency, date }: { currency: stri
 export function unplanned(error: ApiError, looked: Looked): Exclude<Preview, { kind: 'ready' }> {
   if (!error.details.length && error.code === 'conflict') return { kind: 'changed' };
   if (!error.details.length && error.code !== 'too_large' && error.status !== 403) return { kind: 'failed', reference: error.requestId };
-  const { said, unrated } = notApproved(error, looked);
-  return { kind: 'refused', said, ...(unrated && { unrated }) };
+  const { said, unrated, asks } = notApproved(error, looked);
+  return { kind: 'refused', said, ...(unrated && { unrated }), ...(asks && { asks }) };
 }
 
 export function taxed({ net, tax }: BillPlan['tax'][number], home: string, decimals: number): string {

@@ -90,6 +90,10 @@ export function accountCheckView(check: TaxAccountCheck) {
     ...(outside ? [{ label: 'Not from these books', amount: said({ amount: String(outside), currency: check.balance.currency }) }] : []),
   ];
   const { pending, bookedLater } = check;
+  const amendmentWords = (end: string, index: number) => {
+    if (check.returns.slice(0, index).some(({ period }) => period.end === end)) return 'Amendment: the difference from the return above.';
+    return check.returns.slice(index + 1).some(({ period }) => period.end === end) ? 'Superseded by the amendment below; this amount still counts.' : '';
+  };
   return {
     title: `As at the end of ${day(check.date)}.`,
     account: `Account ${check.account.code} ${check.account.name}`,
@@ -116,6 +120,7 @@ export function accountCheckView(check: TaxAccountCheck) {
       key: index,
       period: `${day(row.period.start)} to ${day(row.period.end)}`,
       toPay: said(row.toPay),
+      amendment: amendmentWords(row.period.end, index),
       paid: paid(row),
       bankLine: lineOf(check.movements.find(({ entryId }) => entryId === row.settled?.entryId)),
     })),

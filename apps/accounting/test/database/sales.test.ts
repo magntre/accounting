@@ -14,8 +14,9 @@ import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import { codingChoices } from '../../src/bank/choices.ts';
 import { payableFromBank, saveCoding } from '../../src/bank/coding.ts';
+import { keepContact } from '../../src/invoices/contacts.ts';
 import { approveInvoice, planInvoice } from '../../src/documents/approve-invoice.ts';
-import { voidDocument } from '../../src/documents/void.ts';
+import { voidDocument, withClosedReversalDay } from '../../src/documents/void.ts';
 import { changeInvoiceDraft, createInvoiceDraft, discardInvoiceDraft, listInvoiceDrafts, readInvoiceFields } from '../../src/documents/invoice-drafts.ts';
 import { addCredit } from '../../src/documents/credits.ts';
 import { undoCredit } from '../../src/documents/credit-undo.ts';
@@ -1214,6 +1215,9 @@ test('a sent invoice or payment dated in a closed period is held, and booked on 
     const done = await releaseHeld(server, tenant, invoice, held, 'paid late', { by: 'test', now }, 4, { bookOn });
     return 'refused' in done ? done : done.outcome === 'HELD' ? done.reason : done.outcome;
   };
+  const voidable = { actions: ['void'], booking: { state: 'booked' }, date: '2026-07-02' };
+  assert.deepEqual(await withClosedReversalDay(server, tenant, voidable), { ...voidable, voidOn: '2026-07-11' });
+  assert.deepEqual(await withClosedReversalDay(server, tenant, { ...voidable, date: '2026-07-12' }), { ...voidable, date: '2026-07-12' });
   assert.equal(await release(), 'PERIOD_CLOSED');
   assert.equal(await release('2026-07-12'), 'PERIOD_CLOSED');
   const said: string[] = [];
@@ -1957,6 +1961,47 @@ test('typed invoices are numbered without a gap, never taken over by a billing o
   assert.match(given.number, /^JOB-\d{4}$/);
   assert.deepEqual(await inTenant(`SELECT number FROM documents WHERE id = '${renamed.id}'`), [{ number: given.number }]);
   await setInvoiceSettings(server, tenant, usualSettings, context);
+});
+
+test('an address or email given at approval is saved on a customer who has neither, and on nobody else', async () => {
+  const context = { by: { operator: 'test' }, now };
+  const large = async (customer: string, amount = '120000') => {
+    const id = randomUUID();
+    const lines = [{ account: '210', amount, taxCode: 'standard_sale' }];
+    await createInvoiceDraft(server, tenant, id, readInvoiceFields({ customer, date: '2026-07-19', lines })!, context);
+    return { id, revision: 1 };
+  };
+  const contact = () => inTenant(`SELECT email, address_lines AS address FROM contacts WHERE name = 'Large Buyer Ltd'`);
+  const approve = (asked: { id: string; revision: number }, email?: string) =>
+    approveInvoice(server, null, tenant, { ...asked, ...(email !== undefined && { buyer: { email, addressLines: [] } }) }, context);
+  const first = await large('Large Buyer Ltd');
+  assert.equal(((await approve(first)) as Refused).refused[0]!.code, 'buyer_contact');
+  assert.deepEqual(await contact(), []);
+  const planned = await planInvoice(server, tenant, { ...first, buyer: { email: 'accounts@large.example', addressLines: [] } }, {});
+  assert.ok(!('refused' in planned) && !('stale' in planned));
+  assert.ok('number' in (await approve(first, 'accounts@large.example')));
+  assert.deepEqual(await contact(), [{ email: 'accounts@large.example', address: [] }]);
+  assert.ok('number' in (await approve(await large('Large Buyer Ltd'), 'other@large.example')));
+  assert.deepEqual(await contact(), [{ email: 'accounts@large.example', address: [] }]);
+  await inTenant(`UPDATE contacts SET email = '' WHERE name = 'Large Buyer Ltd'`);
+  assert.ok('number' in (await approve(await large('Large Buyer Ltd'), 'new@large.example')));
+  assert.deepEqual(await contact(), [{ email: 'new@large.example', address: [] }]);
+  assert.deepEqual(
+    await inTenant(`SELECT action FROM events WHERE subject = (SELECT id FROM contacts WHERE name = 'Large Buyer Ltd') ORDER BY action`),
+    [{ action: 'contact_added' }, { action: 'contact_changed' }],
+  );
+
+  await inTenant(`UPDATE contacts SET email = '' WHERE name = 'Large Buyer Ltd'`);
+  assert.ok('number' in (await approve(await large('Large Buyer Ltd', '2000'), 'small@large.example')));
+  assert.deepEqual(await contact(), [{ email: '', address: [] }]);
+  const lines = ['1 Example Quay', 'Harbourtown'];
+  assert.ok('number' in (await approveInvoice(server, null, tenant, { ...(await large('Large Buyer Ltd')), buyer: { email: '', addressLines: lines } }, context)));
+  assert.deepEqual(await contact(), [{ email: '', address: lines }]);
+
+  await server.withTenant(tenant, (client) => keepContact(client, tenant, { sourceId: 'large-1', changedAt: 1n, name: 'Sent Buyer Ltd', email: '', country: 'NZ', addressLines: [], taxNumber: '' }));
+  const refused = (await approve(await large('Sent Buyer Ltd'), 'typed@large.example')) as Refused;
+  assert.deepEqual([refused.refused[0]!.code, refused.refused[0]!.value], ['buyer_contact', 'from_sender']);
+  assert.deepEqual(await inTenant(`SELECT email FROM contacts WHERE name = 'Sent Buyer Ltd'`), [{ email: '' }]);
 });
 
 test('a typed invoice paid from the bank and credited moves its GST, and a refund takes it out of the return', async () => {

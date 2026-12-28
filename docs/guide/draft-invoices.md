@@ -38,6 +38,12 @@ brought back.
 2. Read what will happen: the number the invoice gets (the next free one), what is booked (what the
    customer owes, the sales and the GST), the date and the customer. A customer
    you have not used before is added to your contacts.
+If you are registered for GST and the invoice is more than $1,000, it shows
+your customer's address or email. When your books have neither, the page asks:
+type **Customer's email** or **Or their address**, choose **Continue**, and
+approving saves it on the customer under Contacts. For a customer another
+system sends to the books, add it in that system.
+
 3. Choose **Approve**. When the books are closed on the invoice's date, the
    button also names the day it is booked on instead. When the GST return for
    the invoice's date is recorded as filed, the page says that it does not

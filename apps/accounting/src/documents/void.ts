@@ -1,7 +1,7 @@
 import type { PoolClient } from 'pg';
-import { bookingDay, type Late } from '../books/first-open-day.ts';
+import { bookingDay, dayToName, type Late } from '../books/first-open-day.ts';
 import { lockPostings } from '../books/opening-balances.ts';
-import { laterLock } from '../books/closes.ts';
+import { closedThrough, laterLock } from '../books/closes.ts';
 import { insertReversal, reversalKey, type Original } from '../books/reversal.ts';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
 import { billKey, typedKey } from '../invoices/booking.ts';
@@ -11,6 +11,20 @@ import { record, type Actor } from '../users/events.ts';
 import { creditsHeld } from './credited.ts';
 
 type Booked = Pick<Original, 'id' | 'key' | 'date' | 'state'> & { lockedThrough: string | null; reversed: boolean };
+
+type Reversible = { actions: readonly string[]; booking: { state: string }; date: string; bookedOn?: string; voided?: unknown };
+
+export const reversible = ({ actions, booking, voided }: Reversible) => actions.includes('void') && booking.state === 'booked' && !voided;
+
+export const reversalDay = (document: Reversible, late: Late) =>
+  reversible(document) ? dayToName(document.bookedOn ?? document.date, late) : undefined;
+
+export async function withClosedReversalDay<T extends Reversible>(database: Database, tenant: string, document: T): Promise<T & { voidOn?: string }> {
+  if (!reversible(document)) return document;
+  const lockedThrough = await database.withTenant(tenant, (client) => closedThrough(client, tenant));
+  const voidOn = reversalDay(document, { lockedThrough });
+  return { ...document, ...(voidOn && { voidOn }) };
+}
 
 export const paidAlready = `SELECT FROM allocations a
   JOIN bank_matches m ON m.tenant_id = a.tenant_id AND m.id = a.match_id AND m.released_at IS NULL

@@ -304,6 +304,16 @@ test('voiding asks for a reason, and names the first open day only after the boo
   assert.deepEqual(sent, [[path, { reason: 'Entered twice' }], [path, { reason: 'Entered twice', bookOn: '2026-04-01' }]]);
 });
 
+test('a first open day the page already knows is named the first time', async () => {
+  const sent: unknown[] = [];
+  const api = new Api(async (_path, init) => {
+    sent.push(JSON.parse(String(init?.body)));
+    return new Response('{}', { headers: { 'content-type': 'application/json' } });
+  });
+  assert.equal(await new VoidStore(api).send('sales', 'i', 2026, 'Entered twice', '2026-04-01'), 'done');
+  assert.deepEqual(sent, [{ reason: 'Entered twice', bookOn: '2026-04-01' }]);
+});
+
 test('each refusal to void says what to do', () => {
   const said = (code: string, status = 400) => notVoided(new ApiError(status, 'refused', 'r', code ? [{ code }] : []), 2026, 'purchases').said;
   assert.equal(said('bill_paid'), 'A payment is recorded on this bill: press Take back beside it first.');

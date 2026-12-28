@@ -28,6 +28,11 @@ test('each kind that waits is one row with its count and where to go', () => {
   ]);
 });
 
+test('a return for a period from before the books says how to get past it', () => {
+  const [row] = waitingRows({ gstReturn: { ...period, days: -5, beforeBooks: true } }, '2026-04-02');
+  assert.deepEqual([row?.detail, row?.late, row?.path], ['Late: was due 28 Mar, and starts before these books. Once it is filed, open this and record it under Returns filed in the old system.', true, '/tax/return']);
+});
+
 test('more than one refused booking is said in the plural', () => {
   assert.equal(waitingRows({ refusedBookings: 2 }, '2026-04-02')[0]!.label, 'Refused bookings');
 });
