@@ -76,7 +76,7 @@ const workedOut: Record<string, string> = { documents: 'settled_on' };
 
 export type NewIds = { books: string; accounts: ReadonlyMap<string, string>; entries: ReadonlyMap<string, string> };
 export type Restoring = { tenant: string; operator: string; at: Date; ledger: NewIds | 'rehearse' };
-export type Restored = { withoutSignIn: { id: string; name: string }[]; someoneCanSignIn: boolean; toBook?: ToBook };
+export type Restored = { withoutSignIn: { id: string; name: string; addAgain?: true }[]; someoneCanSignIn: boolean; toBook?: ToBook };
 export type Booked = {
   id: string;
   key: string;
@@ -232,12 +232,15 @@ async function load(client: ClientBase, archive: Archive, restoring: Restoring):
   );
   if (armed.rowCount !== guarded.length) throw new Error('the rule that lines come with their posting is still off');
   if (restoring.ledger !== 'rehearse') await moveSequences(client, tenant);
-  const { rows: users } = await client.query<{ id: string; name: string; linked: boolean }>(
-    `SELECT id, name, EXISTS (SELECT FROM identities i WHERE i.tenant_id = u.tenant_id AND i.user_id = u.id AND i.unlinked_at IS NULL) AS linked
+  const { rows: users } = await client.query<{ id: string; name: string; linked: boolean; known: boolean }>(
+    `SELECT id, name, EXISTS (SELECT FROM identities i WHERE i.tenant_id = u.tenant_id AND i.user_id = u.id AND i.unlinked_at IS NULL) AS linked,
+       EXISTS (SELECT FROM identities i WHERE i.tenant_id = u.tenant_id AND i.user_id = u.id) AS known
      FROM users u WHERE tenant_id = $1 AND disabled_at IS NULL ORDER BY name, id`,
     [tenant],
   );
-  const withoutSignIn = users.filter(({ linked }) => !linked).map(({ id, name }) => ({ id, name }));
+  const withoutSignIn = users
+    .filter(({ linked }) => !linked)
+    .map(({ id, name, known }) => ({ id, name, ...(!known && { addAgain: true as const }) }));
   await record(client, { tenant, at, by: { operator }, action: 'restored', withoutSignIn: withoutSignIn.length });
   const restored = { withoutSignIn, someoneCanSignIn: withoutSignIn.length < users.length };
   return restoring.ledger === 'rehearse' ? { ...restored, toBook: await toBook(client, tenant) } : restored;
