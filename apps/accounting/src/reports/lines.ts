@@ -27,6 +27,9 @@ export function placed(account: Placed & { name: string }, country: ReportLines)
   return { line: lineOf(account, country), chosen, given, suggested: hint?.[0] ?? null };
 }
 
+export const askedAbout = (account: Placed & { unused: boolean }, country: ReportLines) =>
+  !account.unused && (account.role !== 'opening_balances' || (account.reportLine !== null && !general(account, country)));
+
 export const accountsWithLines = `SELECT a.id, a.code, a.name, a.type, a.role, a.report_line AS "reportLine",
   a.ledger_account_id AS "ledgerAccount",
   EXISTS (SELECT FROM bank_accounts b WHERE b.tenant_id = a.tenant_id AND b.account_id = a.id) AS bank,
@@ -64,7 +67,7 @@ export async function reportLineAccounts(database: Database, tenant: string): Pr
   if ('refused' in held) return held;
   const accounts = await database.withTenant(tenant, async (client) => {
     const { rows } = await client.query<Placed & { code: string; name: string; unused: boolean }>(accountsWithLines, [tenant]);
-    return rows.filter(({ unused }) => !unused);
+    return rows.filter((row) => askedAbout(row, held));
   });
   return {
     lines: held.lines.map(({ key, name, type, box }) => ({ key, name, type, box: box ?? null })),

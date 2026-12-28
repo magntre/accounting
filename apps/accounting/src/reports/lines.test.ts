@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import type { Database } from '../database/database.ts';
 import { reportLines } from '../countries/nz/report-lines.ts';
-import { placed, type Placed } from './lines.ts';
+import { askedAbout, placed, reportLineAccounts, type Placed } from './lines.ts';
 
 const account = (name: string, type: string, more: Partial<Placed> = {}) => ({ name, type, role: null, bank: false, reportLine: null, ...more });
 
@@ -28,6 +29,25 @@ test('a chosen line and one that comes from what the account is are not suggeste
   assert.deepEqual(found('Car account', 'asset', { bank: true }), ['bank', false, true, null]);
   assert.deepEqual(found('Trade debtors', 'asset', { role: 'receivable' }), ['receivables', false, true, null]);
   assert.deepEqual(found('Plant hire clearing', 'asset', { role: 'gateway_clearing' }), ['other_current_assets', false, false, 'plant']);
+});
+
+test('the opening balances account counts by its use and is not asked about', () => {
+  const opening = account('Opening balances', 'equity', { role: 'opening_balances' });
+  assert.deepEqual(found('Opening balances', 'equity', { role: 'opening_balances' }), ['equity', false, true, null]);
+  const asked = (more: Partial<Placed & { unused: boolean }> = {}) => askedAbout({ ...opening, unused: false, ...more }, reportLines);
+  assert.deepEqual([asked(), asked({ reportLine: 'equity' }), asked({ reportLine: 'drawings' })], [false, false, true]);
+  assert.deepEqual([asked({ role: null }), asked({ role: null, unused: true })], [true, false]);
+});
+
+test('the list to choose report lines from leaves the opening balances account out', async () => {
+  const rows = [
+    { ...account('Opening balances', 'equity', { role: 'opening_balances' }), code: 'OPENING', unused: false },
+    { ...account('Sundries', 'expense'), code: '500', unused: false },
+  ];
+  const query = async (text: string) => ({ rows: /^SELECT country/.test(text) ? [{ country: 'NZ' }] : rows });
+  const books = { withTenant: async (_: string, work: (client: object) => unknown) => work({ query }) } as unknown as Database;
+  const listed = await reportLineAccounts(books, 't');
+  assert.deepEqual('accounts' in listed && listed.accounts.map(({ code }) => code), ['500']);
 });
 
 test('every hint names a line of the country', () => {

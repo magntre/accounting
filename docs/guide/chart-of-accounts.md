@@ -42,7 +42,8 @@ including those a spreadsheet saves as `,,`, are skipped.
    no button and nothing to do.
 
 The list also shows an account called **Opening balances**. The books add it
-themselves, for [opening balances](opening-balances.md).
+themselves, for [opening balances](opening-balances.md). It is counted in
+owners' equity and needs no report line.
 
 ## Give each account its report line
 

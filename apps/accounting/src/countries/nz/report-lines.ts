@@ -124,6 +124,7 @@ export const reportLines: ReportLines = {
     { key: 'income_tax', name: 'Income tax expense', type: 'expense', section: 'income_tax' },
   ],
   roleDefaults: {
+    opening_balances: { equity: 'equity' },
     receivable: { asset: 'receivables' },
     payable: { liability: 'payables' },
     bank: { asset: 'bank', liability: 'current_loans' },
