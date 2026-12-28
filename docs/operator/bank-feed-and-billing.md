@@ -220,7 +220,8 @@ The browser API offers the same three:
   time, so after a lost answer read the invoice: the payment is under `payments` if
   it was booked. An unknown invoice answers 404 `not_found`, as does one left out
   of the books, though its `paymentsLeftOut` still lists the payment. A later copy of the invoice that carries the payment unchanged does not
-  book it again, and one that no longer carries it is not held.
+  book it again. One that no longer carries it is `HELD` as `PAYMENT_REMOVED`, as
+  for any booked payment.
 
 A release or dismiss of an invoice with nothing held, also one sent a second time,
 answers 409 `conflict` with the detail `not_held`, and with `held_changed` when a

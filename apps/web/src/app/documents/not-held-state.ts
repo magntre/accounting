@@ -7,6 +7,7 @@ const words: Record<string, string> = {
   held_at_coding: 'The line was coded with the tax invoice held. Take the coding back instead.',
   no_tax: 'There is no GST here that needs a tax invoice. Load the page again.',
   not_coded: 'This line is not coded any more. Load the page again.',
+  entry_refused: 'The books do not hold this bill. See on the bill how its booking stands.',
 };
 
 export function notWithdrawn(error: ApiError): string {

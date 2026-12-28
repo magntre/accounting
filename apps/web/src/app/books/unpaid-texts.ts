@@ -12,6 +12,8 @@ const words: Words = {
   too_many_rows: 'The file has more than 1,000 rows. Split it.',
   too_large: 'The file is over 256 KiB. Split it.',
   nothing: 'The file has no rows.',
+  no_item: 'It is removed already.',
+  item_booked: 'It is an approved bill, so its booking stands.',
   item_exists: 'An invoice or bill with this number is saved already with other details.',
   kind: 'Write invoice or bill.',
   number: 'Enter a number of at most 50 characters.',
@@ -52,7 +54,7 @@ export function found({ added, known, contacts }: OpeningItems): string {
   return `${added ? documents(added) : 'Nothing'} new${stored}.${made}`;
 }
 
-export function sideRows({ sides }: OpeningItems, decimals: number) {
+export function sideRows({ sides }: Pick<OpeningItems, 'sides'>, decimals: number) {
   return sides.map(({ side, file, opening, difference, atHome }) => {
     const owed = side === 'receivable' ? 'Owed to you' : 'You owe';
     const figure = (money: { amount: string }, home?: { amount: string }) =>
@@ -65,3 +67,23 @@ export function sideRows({ sides }: OpeningItems, decimals: number) {
     };
   });
 }
+
+export const itemName = ({ kind, number, party }: { kind: 'invoice' | 'bill'; number: string; party: string }) =>
+  kind === 'invoice' ? `Invoice ${number} to ${party}` : `Bill ${number} from ${party}`;
+
+export const keptWords = {
+  paid: 'A payment is recorded on it. Undo that to remove it.',
+  credited: 'A credit note is on it, so it stays.',
+  sent: 'Your billing system sent it, so it stays.',
+};
+
+const whyKept: Words = {
+  item_sent: keptWords.sent,
+  item_paid: 'A payment is recorded on it, so it stays. Undo that first.',
+  item_credited: keptWords.credited,
+};
+
+export const removalProblem = (error: ApiError) =>
+  error.details.length
+    ? error.details.map((detail) => whyKept[detail.code] ?? rowProblem(detail)).join(' ')
+    : fileProblem(error, true, { done: 'removed', unsure: 'We could not tell whether it was removed. Look at the list again.' });

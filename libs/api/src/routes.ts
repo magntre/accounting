@@ -21,6 +21,7 @@ export const routes = {
   opening: 'api/opening',
   openingGst: 'api/opening/gst',
   openingItems: 'api/opening/items',
+  openingItem: 'api/opening/items/:id',
   taxRegistration: 'api/tax/registration',
   taxNotRegistered: 'api/tax/not-registered',
   taxRegistrationTakeBack: 'api/tax/registration/take-back',
@@ -48,6 +49,7 @@ export const routes = {
   bankLineReceipts: 'api/bank/lines/:line/receipts',
   bankLineFiles: 'api/bank/lines/:line/files',
   bankLineFileRemove: 'api/bank/lines/:line/files/:file/remove',
+  bankLineFileKeep: 'api/bank/lines/:line/files/:file/keep',
   fileContent: 'api/files/:id',
   bankUploads: 'api/bank/accounts/:id/uploads',
   bankUploadRemove: 'api/bank/uploads/:upload/remove',
@@ -295,6 +297,18 @@ export type ItemSide = {
 
 export type OpeningItems = { added: number; known: number; contacts: number; sides: ItemSide[]; gstDiffers: boolean; gstToMove: boolean };
 
+export type OpenItemSaved = {
+  id: string;
+  kind: 'invoice' | 'bill';
+  number: string;
+  party: string;
+  date: string;
+  gross: Money;
+  kept: 'paid' | 'credited' | 'sent' | null;
+};
+
+export type OpeningItemList = { items: OpenItemSaved[]; compared?: Pick<OpeningItems, 'sides' | 'gstDiffers' | 'gstToMove'> };
+
 export type WaitingPostings = { count: number; minutes: number };
 
 export type BankAccountView = {
@@ -365,7 +379,7 @@ export type FileStorage = { usedBytes: number; quotaBytes: number; nearlyFull: b
 
 export type LineFiles = { files: AttachedFile[]; storage: FileStorage };
 
-export type WaitingReceipt = { draft: string; file: string; name: string; addedAt: string };
+export type WaitingReceipt = { draft: string; file: string; name: string; type: string; addedAt: string };
 export type WaitingReceipts = { receipts: WaitingReceipt[]; more: boolean };
 
 export type FileElsewhere = { kind: 'draft' | 'bill' | 'invoice' | 'line' | 'journal'; id: string };
@@ -693,6 +707,12 @@ export type YearEndBox = {
   accounts: { code: string; name: string; amount: Money }[];
 };
 
+export type YearEndLook = {
+  key: 'no_report_line' | 'netted' | 'credited' | 'earlier_reversed' | 'other_currency' | 'opened_in_year' | 'imported_year' | 'no_closing_value';
+  account: { code: string; name: string } | null;
+  why?: string;
+};
+
 export type YearEnd = {
   imported?: ImportedFigures;
   form: { name: string; edition: string };
@@ -702,6 +722,8 @@ export type YearEnd = {
   decimals: number | null;
   boxes: YearEndBox[];
   checks: { key: 'profit' | 'balance'; difference: Money }[];
+  look: YearEndLook[];
+  foreign: FxPositionRow[] | null;
   unconverted: Unconverted[];
   oneMoment: boolean;
   final: boolean;

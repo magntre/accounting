@@ -32,8 +32,18 @@ const homeValue: Words = {
   bad_amount: "A row with a foreign amount needs its worth here, in your books' currency and above zero. Leave this empty on a row without one.",
 };
 
-export const rowProblem = (detail: ErrorDetail) =>
-  detail.code === 'no_role' ? booksNeedSentence(detail.value) : describe(detail, detail.column === 'home_value' ? { ...words, ...homeValue } : words);
+const currencyNames: Words = { USD: 'US dollar', EUR: 'euro' };
+
+const bankFirst = (currency = '') => {
+  const name = currencyNames[currency] ?? currency;
+  return `Add the ${name} bank account first, in Bank, Bank accounts. If this account does not hold ${name}s, leave the currency empty.`;
+};
+
+export function rowProblem(detail: ErrorDetail): string {
+  if (detail.code === 'no_role') return booksNeedSentence(detail.value);
+  if (detail.code === 'foreign_bank_first') return describe(detail, { ...words, foreign_bank_first: bankFirst(detail.value) });
+  return describe(detail, detail.column === 'home_value' ? { ...words, ...homeValue } : words);
+}
 
 export const problem = (step: 'check' | 'book', error: ApiError) =>
   fileProblem(error, step === 'book', { done: 'booked', unsure: 'We could not tell whether the balances were booked. Reload the page to see what the books hold.' });

@@ -1,4 +1,4 @@
-import { Component, computed, inject, Injector, input } from '@angular/core';
+import { Component, computed, inject, Injector, input, viewChild } from '@angular/core';
 import type { WaitingReceipt } from '../../../../../libs/api/src/routes.ts';
 import { FilePanelComponent } from '../documents/file-panel.component.ts';
 import { ChooseFileComponent, FilesNewsComponent, focusFiles, pageFiles } from '../documents/files-parts.ts';
@@ -8,7 +8,7 @@ import { WaitingReceiptsComponent } from './waiting-receipts.component.ts';
 @Component({
   selector: 'app-line-files',
   imports: [ChooseFileComponent, FilePanelComponent, FilesNewsComponent, WaitingReceiptsComponent],
-  host: { '[class.beside]': '!!files.chosen() && files.open()' },
+  host: { '[class.beside]': '(!!files.chosen() && files.open()) || !!waiting()?.shown()' },
   template: `
     @if (files.may().read) {
       @if (files.chosen()) {
@@ -23,7 +23,7 @@ import { WaitingReceiptsComponent } from './waiting-receipts.component.ts';
         }
         <app-files-news [files]="files" />
         @if (files.may().add && writesDrafts()) {
-          <app-waiting-receipts [line]="line()" (used)="used($event)" />
+          <app-waiting-receipts [line]="line()" [date]="date()" (used)="used($event)" />
         }
       }
       <app-file-panel [files]="files" />
@@ -34,7 +34,7 @@ import { WaitingReceiptsComponent } from './waiting-receipts.component.ts';
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 0 var(--s4);
+      gap: var(--s2) var(--s4);
       flex: 1 1 100%;
       min-width: 0;
     }
@@ -48,6 +48,8 @@ import { WaitingReceiptsComponent } from './waiting-receipts.component.ts';
 })
 export class LineFilesComponent {
   readonly line = input.required<string>();
+  readonly date = input.required<string>();
+  protected readonly waiting = viewChild(WaitingReceiptsComponent);
   readonly #injector = inject(Injector);
   protected readonly files = pageFiles('line', () => this.line());
 

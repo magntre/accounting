@@ -1,4 +1,4 @@
-import { afterNextRender, Component, effect, inject, type Injector, input, output, untracked } from '@angular/core';
+import { afterNextRender, Component, effect, inject, Injector, input, output, untracked } from '@angular/core';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { API, SESSION } from '../services.ts';
 import { PageFiles, type FilesOf } from './file-panel.ts';
@@ -17,7 +17,7 @@ export function pageFiles(of: FilesOf, id: () => string): PageFiles {
   return files;
 }
 
-export function focusFiles(injector: Injector, ...wanted: readonly ('toggle' | 'attach' | 'remove' | 'keep')[]): void {
+export function focusFiles(injector: Injector, ...wanted: readonly ('toggle' | 'attach' | 'remove' | 'keep' | 'back')[]): void {
   afterNextRender(() => {
     if (document.activeElement !== document.body && !document.activeElement?.hasAttribute('data-files')) return;
     for (const name of wanted) {
@@ -59,6 +59,9 @@ export class ChooseFileComponent {
       <p class="muted">The room for files is nearly full.</p>
     }
     <p class="muted" role="status">{{ files().ready()?.busy === 'attaching' ? 'Attaching…' : files().ready()?.said }}</p>
+    @if (files().may().keep && files().ready()?.off) {
+      <p><button type="button" data-files="back" [disabled]="!!files().ready()?.busy" (click)="keep()">Keep it as a waiting receipt</button></p>
+    }
     @if (files().ready()?.problem; as problem) {
       <app-notice wrong>{{ problem }}</app-notice>
     }
@@ -76,4 +79,12 @@ export class ChooseFileComponent {
 })
 export class FilesNewsComponent {
   readonly files = input.required<PageFiles>();
+  readonly #injector = inject(Injector);
+
+  protected keep(): void {
+    void this.files()
+      .store()
+      .keep()
+      .then(() => focusFiles(this.#injector, 'back', 'attach'));
+  }
 }

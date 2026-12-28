@@ -64,6 +64,7 @@ const faults: Record<string, string> = {
   unknown_account: 'no account has this code',
   account: 'this account cannot be used here. Choose another',
   unknown_document: 'this invoice or bill is no longer open',
+  entry_refused: 'the books do not hold this bill. See on the bill how its booking stands',
   twice: 'the same invoice or bill is in two parts',
   bad_amount: 'enter an amount such as 1234.50, not zero, with no more decimals than the currency has',
   outstanding: 'this is more than is still owed on the invoice or bill, or the wrong way round. Change the amount',

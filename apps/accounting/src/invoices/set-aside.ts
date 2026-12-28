@@ -6,7 +6,7 @@ const unbooked = `FROM set_aside_payments a
   JOIN sent_invoices s ON s.tenant_id = a.tenant_id AND s.source_id = a.source_id
   WHERE a.tenant_id = $1 AND a.source_id = $2 AND NOT coalesce(s.accepted->'payments' ? a.payment_key, false)`;
 
-const notInBooks = `AND NOT EXISTS (SELECT FROM invoice_payments p JOIN documents x ON x.tenant_id = p.tenant_id AND x.id = p.document_id
+const inBooks = `EXISTS (SELECT FROM invoice_payments p JOIN documents x ON x.tenant_id = p.tenant_id AND x.id = p.document_id
   WHERE p.tenant_id = a.tenant_id AND x.source_id = a.source_id AND jsonb_build_array(p.gateway, p.payment_id) = a.payment_key::jsonb)`;
 
 export async function readSetAside(client: PoolClient, tenant: string, invoiceId: string): Promise<SetAside> {
@@ -15,6 +15,12 @@ export async function readSetAside(client: PoolClient, tenant: string, invoiceId
     [tenant, invoiceId],
   );
   return Object.fromEntries(rows.map(({ key, terms }) => [key, terms]));
+}
+
+export async function readBookedAfter(client: PoolClient, tenant: string, invoiceId: string, setAside: SetAside): Promise<string[]> {
+  if (!Object.keys(setAside).length) return [];
+  const { rows } = await client.query<{ key: string }>(`SELECT DISTINCT a.payment_key AS key ${unbooked} AND ${inBooks}`, [tenant, invoiceId]);
+  return rows.map(({ key }) => key);
 }
 
 export async function setAsidePayments(
@@ -75,7 +81,7 @@ export async function paymentsLeftOut(client: PoolClient, tenant: string, invoic
     `SELECT payment, terms, amount, currency, date, at, note,
        coalesce((SELECT u.name FROM users u WHERE u.tenant_id = $1 AND u.id::text = latest.by), latest.by) AS by
      FROM (
-       SELECT DISTINCT ON (a.payment_key) a.seq, a.payment_key AS payment, a.terms_sha256 AS terms, a.amount, a.currency, a.paid_on::text AS date, a.by, a.at, a.note ${unbooked} ${notInBooks}
+       SELECT DISTINCT ON (a.payment_key) a.seq, a.payment_key AS payment, a.terms_sha256 AS terms, a.amount, a.currency, a.paid_on::text AS date, a.by, a.at, a.note ${unbooked} AND NOT ${inBooks}
        ORDER BY a.payment_key, a.seq DESC) latest
      ORDER BY seq`,
     [tenant, invoiceId],

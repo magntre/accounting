@@ -242,13 +242,19 @@ one, as a PDF, JPEG or PNG of at most 20 MB. It works on a line that is coded or
 not, and the file stays on the line when a coding is taken back. The file shows
 beside the line, or under it on a narrow screen, so you can read the receipt
 while you code; **Hide file** closes it. Choose the file's name to download it,
-or **Remove this file** to take it off the line; the books keep the file.
+or **Remove this file** to take it off the line; the books keep the file. Right
+after removing it you can choose **Keep it as a waiting receipt**: it becomes a
+new draft with that file and nothing written on it, ready for another line. It
+is refused when the file is already on a draft with something written on it, or
+on another record.
 
 A photo is kept as it is, with anything it says about where it was taken.
 
 If you added the receipt earlier, under **Add receipts or bills**, open a line
 with no file yet and choose **Use a waiting receipt**. It lists the draft bills
 that have one file and nothing written on them, with the file's name and the day
-it was added.
-Choose one: its file goes on the line and the draft is discarded. You see this
-if your role lets you change drafts and files on lines.
+it was added. Those added within three days of the line's date come first.
+Choose one to look at it; nothing changes yet. **Use this one** puts its file on
+the line and discards the draft. By keyboard, the arrow keys move through the
+list, Enter shows a receipt and Enter again uses it. You see this if your role
+lets you change drafts and files on lines.

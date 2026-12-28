@@ -53,6 +53,7 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
                 <tr>
                   <th scope="rowgroup" colspan="3" class="details">
                     {{ reason(group.invoices) }} ({{ group.invoices.length }})
+                    <app-chart-link [said]="reason(group.invoices)" />
                     @if (group.reason === 'NO_RATE') {
                       <app-rate-link />
                     }
@@ -67,14 +68,14 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
                         @if (group.reason === 'PERIOD_CLOSED') {
                           <p class="muted">{{ lateDay(day(on), ready.length) }}</p>
                         } @else {
-                          <p>{{ neverHad }}</p>
+                          <p>{{ neverHad }} <app-chart-link [said]="neverHad" /></p>
                           <p class="muted">{{ batchDay(day(on), ready.length) }}</p>
                           @if (ready.length < group.invoices.length) {
                             <p class="muted">{{ aside(group.invoices.length - ready.length) }}</p>
                           }
                         }
                         <label>
-                          Note
+                          Note for all of these
                           <input name="note" autocomplete="off" maxlength="500" [value]="startingNote(group.reason)" />
                         </label>
                         <p class="actions">
@@ -113,12 +114,12 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
                           <p class="muted" id="note-help">Say what you checked or why. It is kept with your name.</p>
                           @let chosenDay = dayFor(chosen!, now);
                           @if (chosen!.alike.length) {
-                            <app-notice wrong>{{ alike(chosen!.alike, chosen!.number) }}</app-notice>
+                            <app-notice wrong>{{ alike(chosen!.alike, chosen!.number) }} <app-chart-link [said]="alike(chosen!.alike, chosen!.number)" /></app-notice>
                           }
                           @if (chosenDay && chosen!.reason === 'PERIOD_CLOSED') {
                             <p class="muted">{{ lateEntry(chosen!, day(chosenDay)) }}{{ chosen!.dismissable && !chosen!.leavesOut ? ' ' + dismiss : '' }}{{ chosen!.leavable ? leaveOutWords : '' }}</p>
                           } @else if (chosenDay) {
-                            <p>{{ neverHad }}</p>
+                            <p>{{ neverHad }} <app-chart-link [said]="neverHad" /></p>
                             <p class="muted">It is booked on {{ day(chosenDay) }}, so the sale counts from that day. Only payments dated after the opening day are booked, and GST falls due with each. Dismiss it if its payment is already in the books some other way.</p>
                           } @else if (chosen!.leftBefore.length) {
                             <p class="muted">{{ leftAgain(chosen!.leftBefore.length, chosen!.leavesOut) }}</p>

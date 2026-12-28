@@ -49,6 +49,7 @@ const words: Record<Kind, Record<string, string>> = {
     credit_date: 'Pick a day from the invoice date on, after your opening date, and not after today.',
     credit_number: 'A credit note has this number already. If it is this one, it is listed on the invoice. If not, use a different number.',
     credit_lines: 'The lines of this invoice do not match. Load the page again.',
+    entry_refused: 'The books do not hold this invoice. See on the invoice how its booking stands.',
     'not-built': tooMuch,
   },
   purchases: {
@@ -59,7 +60,8 @@ const words: Record<Kind, Record<string, string>> = {
     credit_lines: 'The lines of this bill do not match. Load the page again.',
     'not-built': tooMuch,
     received_date: 'Pick a day received from the credit note’s date to today.',
-    not_booked: 'The books do not hold this bill. See on the bill how its booking stands.',
+    not_booked: 'The books have not booked a payment of this bill yet. Try again shortly.',
+    entry_refused: 'The books do not hold this bill. See on the bill how its booking stands.',
   },
 };
 

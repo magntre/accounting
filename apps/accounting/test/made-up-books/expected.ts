@@ -21,9 +21,10 @@ const sum = (amounts: bigint[]) => sumOf(amounts, (amount) => amount);
 export const gstOn = (net: bigint) => (net * 15n + 50n) / 100n;
 export const gstWithin = (gross: bigint) => (gross * 3n + 11n) / 23n;
 export const partOf = (tax: bigint, paid: bigint, whole: bigint) => (2n * tax * paid + whole - 1n) / (2n * whole);
-export const total = ({ lines }: Invoice) => sum(lines.map((line) => line.net + line.tax));
-export const credited = ({ lines }: Invoice) => sum(lines.map((line) => line.credited));
+export const total = ({ lines }: Pick<Invoice, 'lines'>) => sum(lines.map((line) => line.net + line.tax));
+export const credited = ({ lines }: Pick<Invoice, 'lines'>) => sum(lines.map((line) => line.credited));
 export const owing = (invoice: Invoice) => total(invoice) - credited(invoice) - invoice.paid;
+export type Bill = Pick<Invoice, 'number' | 'contact' | 'lines' | 'paid' | 'unbooked'>;
 
 const daysFrom = (from: string) => (Date.parse(lastDay) - Date.parse(from)) / dayLength + 1;
 export const everyDayFrom = (from: string) => Array.from({ length: daysFrom(from) }, (_, chosen) => dayFrom(from, chosen));
@@ -92,7 +93,7 @@ export function atHome(invoice: Invoice): Invoice {
   return { ...invoice, currency: 'NZD', lines, paid: released(invoice) };
 }
 
-export function taxRange(invoice: Invoice) {
+export function taxRange(invoice: Pick<Invoice, 'lines'>) {
   const lines = invoice.lines.map(({ net, tax, credited, credits }) => {
     if (!credits) return { tax, off: 0n };
     const gross = net + tax - credited;
@@ -101,7 +102,7 @@ export function taxRange(invoice: Invoice) {
   return { tax: sum(lines.map((line) => line.tax)), off: sum(lines.map((line) => line.off)) };
 }
 
-export function dueRange(invoice: Invoice) {
+export function dueRange(invoice: Pick<Invoice, 'lines' | 'paid'>) {
   const credits = sum(invoice.lines.map((line) => line.credits));
   if (!invoice.paid) return { tax: 0n, off: 0n };
   if (!credits && invoice.paid === total(invoice)) return { tax: sum(invoice.lines.map((line) => line.tax)), off: 0n };

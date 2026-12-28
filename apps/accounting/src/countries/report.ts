@@ -18,6 +18,9 @@ export type YearEndForm = {
   name: string;
   edition: string;
   boxes: readonly FormBox[];
+  additions: { box: string; of: readonly string[] };
+  paid: readonly string[];
+  owners: string;
   checks: { profit: string; assets: string; liabilities: string; equity: string };
 };
 

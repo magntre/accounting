@@ -48,7 +48,7 @@ export function judgeDelivery({ newestSentAt, accepted, held, dismissed, leftOut
   }
   if (sentAt === undefined || !delivery.contact) return hold('BAD_VALUE');
   if (accepted?.hash === content.hash) return { outcome: 'UNCHANGED' };
-  const reason = (accepted && difference(accepted, content)) ?? delivery.held ?? (delivery.again && 'DISMISSED_BEFORE');
+  const reason = (accepted && (delivery.removed ? 'PAYMENT_REMOVED' : difference(accepted, content))) ?? delivery.held ?? (delivery.again && 'DISMISSED_BEFORE');
   if (reason) return hold(reason);
   const payments = Object.keys(content.payments).filter((key) => !(accepted && key in accepted.payments));
   return { outcome: 'ACCEPTED', payments };

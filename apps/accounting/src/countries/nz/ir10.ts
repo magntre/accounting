@@ -37,5 +37,8 @@ export const ir10: YearEndForm = {
     unfilled('59', 'Tax-deductible loss on disposal of fixed assets'),
     unfilled('60', 'Total value of Investment Boost assets being claimed'),
   ],
+  additions: { box: '54', of: numbers(33, 38) },
+  paid: ['56', '57'],
+  owners: '58',
   checks: { profit: '27', assets: '43', liabilities: '50', equity: '51' },
 };

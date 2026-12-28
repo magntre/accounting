@@ -319,7 +319,7 @@ test('a release stopped by a differing open invoice says which and how, and a ba
   const differs: [number, unknown] = [400, { error: { code: 'refused', requestId: 'r', details: [{ code: 'open_item_differs', value }] } }];
   const { store, words } = await opened(differs);
   await store.decide('release', 'billed in March');
-  assert.equal(words(), `It was not booked: open invoice A has this number ${value}. Ask the person who runs the server to correct it, then press again.`);
+  assert.equal(words(), `It was not booked: open invoice A has this number ${value}. Remove it in Settings, Unpaid invoices and bills, add it again as it should be, then press again.`);
 
   const batch = await answered([differs, released], closedList('2026-07-11', 'c', 'd'), closedList('2026-07-11', 'c'));
   await batch.store.bookAll('PERIOD_CLOSED', 'paid late', (day) => day);

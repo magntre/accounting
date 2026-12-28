@@ -277,7 +277,9 @@ test('every route is listed with its permission', () => {
     ['POST /api/opening/gst', 'opening.book'],
     ['GET /api/postings/waiting', 'postings.read'],
     ['POST /api/opening', 'opening.book'],
+    ['GET /api/opening/items', 'opening.items.read'],
     ['POST /api/opening/items', 'opening.items.add'],
+    ['DELETE /api/opening/items/:id', 'opening.items.remove'],
     ['GET /api/books/closes', 'books.closes.read'],
     ['POST /api/books/closes/plan', 'books.close'],
     ['POST /api/books/closes', 'books.close'],
@@ -356,6 +358,7 @@ test('every route is listed with its permission', () => {
     ['GET /api/bank/lines/:line/files', 'files.read'],
     ['POST /api/bank/lines/:line/files', 'bank.lines.files.add'],
     ['POST /api/bank/lines/:line/files/:file/remove', 'bank.lines.files.remove'],
+    ['POST /api/bank/lines/:line/files/:file/keep', 'bank.lines.files.remove'],
     ['GET /api/purchases/drafts/:id/files', 'files.read'],
     ['POST /api/purchases/drafts/:id/files', 'purchases.drafts.write'],
     ['POST /api/purchases/drafts/:id/files/:file/remove', 'purchases.drafts.write'],
@@ -772,6 +775,7 @@ test('a dry run of unpaid items answers what saving would store, and writes noth
   const answers: [string, object[]][] = [
     ['SELECT country', [{ country: 'NZ' }]],
     ['tax_registrations', []],
+    ['items.carried', [{ currency: 'NZD', carried: '0', held: '0', taxed: false }]],
     ['home_currency', [{ currency: 'NZD' }]],
     ["p.kind = 'opening'", [{ date: '2026-03-31', entry: 'e', account: 'a', role: 'payable', side: 'credit', amount: '11500', currency: 'NZD' }]],
     ['FROM bank_accounts b', [{ id: 'a400', code: '400', role: null, bank: false }]],
@@ -804,6 +808,12 @@ test('a dry run of unpaid items answers what saving would store, and writes noth
       gstDiffers: false,
       gstToMove: false,
     });
+    const cookie = { cookie: `__Host-session=${'7'.repeat(42)}2` };
+    const listed = await send('GET', '/api/opening/items', cookie);
+    assert.equal(listed.status, 200, listed.body);
+    assert.deepEqual(JSON.parse(listed.body).items, []);
+    const unknown = await send('DELETE', '/api/opening/items/nothing', { ...json, ...cookie });
+    assert.deepEqual([unknown.status, JSON.parse(unknown.body).error.details[0].code], [400, 'no_item']);
     assert.deepEqual(written, []);
   } finally {
     await web.close();
@@ -825,6 +835,31 @@ test('a signed-in person whose role does not hold a route’s permission is forb
     assert.deepEqual(codeOf(answer), [403, 'forbidden']);
     const items = await send('POST', '/api/opening/items', { ...json, ...cookie, 'content-type': 'text/csv' }, 'kind\n');
     assert.deepEqual(codeOf(items), [403, 'forbidden']);
+    const another = { cookie: `__Host-session=${'n'.repeat(42)}2` };
+    assert.deepEqual(codeOf(await send('GET', '/api/opening/items', another)), [403, 'forbidden']);
+    assert.deepEqual(codeOf(await send('DELETE', '/api/opening/items/nothing', { ...json, ...another })), [403, 'forbidden']);
+  } finally {
+    await web.close();
+    web = first;
+  }
+});
+
+test('keeping a removed file answers not found for another file and conflict when something else holds it', async () => {
+  const held = {
+    ...client,
+    query: async (text: string, values?: unknown[]) => {
+      if (text.startsWith('SELECT u.id')) return client.query(text, values);
+      const rows = (text.includes('HAVING') || text.includes('AS kind') ? [{}] : []) as never[];
+      return { rows, rowCount: rows.length };
+    },
+  };
+  const first = web;
+  web = await start({ ...database, withTenant: async (_tenant: string, work: (given: typeof client) => unknown) => work(held) });
+  try {
+    const headers = { ...json, cookie: `__Host-session=${'n'.repeat(43)}` };
+    const keep = async (line: string) => codeOf(await send('POST', `/api/bank/lines/${line}/files/${user}/keep`, headers, '{}'));
+    assert.deepEqual(await keep('none'), [404, 'not_found']);
+    assert.deepEqual(await keep(tenant), [409, 'conflict']);
   } finally {
     await web.close();
     web = first;

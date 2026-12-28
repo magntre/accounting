@@ -6,6 +6,7 @@ const words: Record<string, string> = {
   bad_date: 'Give the day you got it: today or earlier.',
   held_already: 'A tax invoice is recorded for this already, or it has no GST to claim. Load the page again.',
   not_coded: 'This line is not coded any more. Load the page again.',
+  entry_refused: 'The books do not hold this bill. See on the bill how its booking stands.',
 };
 
 export function claimedWhen(heldOn: string, year: number): string {

@@ -7,7 +7,7 @@ import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import { documentDetail } from '../../src/documents/pages.ts';
 import { changeDraft, createDraft } from '../../src/documents/drafts.ts';
-import { addFile, attachFile, detachFile, findFile, linkedFiles, type Target, useReceipt, waitingReceipts } from '../../src/files/store.ts';
+import { addFile, attachFile, detachFile, findFile, linkedFiles, type Target, useReceipt, keepReceipt, waitingReceipts } from '../../src/files/store.ts';
 import { snapshot } from '../../src/reports/everything.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
@@ -314,4 +314,28 @@ test('a waiting receipt moves to a line and its draft is discarded, both or neit
   for (const _ of ['sent', 'sent again']) assert.equal(await useReceipt(server, mine, waiting, bankLine, context), 'used');
   assert.ok((await linkedFiles(server, mine, { kind: 'bank_line', id: bankLine }))!.some(({ name }) => name === 'waiting.pdf'));
   assert.deepEqual((await waitingReceipts(server, mine)).receipts, []);
+
+  const file = (await linkedFiles(server, mine, { kind: 'bank_line', id: bankLine }))!.find(({ name }) => name === 'waiting.pdf')!.id;
+  assert.equal(await keepReceipt(server, mine, file, bankLine, context), 'unknown_target');
+  await detachFile(server, mine, file, { kind: 'bank_line', id: bankLine }, context);
+  assert.equal(await keepReceipt(server, theirs, file, bankLine, context), 'unknown_target');
+  const drafts = async () => {
+    let n = 0;
+    await connected('postgres', async (client) => {
+      n = (await client.query<{ n: number }>('SELECT count(*)::int AS n FROM bill_drafts')).rows[0]!.n;
+    });
+    return n;
+  };
+  const before = await drafts();
+  await ddl(`CREATE FUNCTION fail_link() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE 'no link'; END $$;
+    CREATE TRIGGER fail_link BEFORE INSERT ON file_links FOR EACH ROW EXECUTE FUNCTION fail_link()`);
+  await assert.rejects(keepReceipt(server, mine, file, bankLine, context), /no link/).finally(() => ddl('DROP TRIGGER fail_link ON file_links; DROP FUNCTION fail_link()'));
+  assert.equal(await drafts(), before);
+  for (const _ of ['sent', 'sent again']) assert.equal(await keepReceipt(server, mine, file, bankLine, context), 'kept');
+  assert.equal(await drafts(), before + 1);
+  assert.deepEqual((await waitingReceipts(server, mine)).receipts.map(({ name, type }) => [name, type]), [['waiting.pdf', 'application/pdf']]);
+
+  await ddl("UPDATE bill_drafts SET note = 'taxi' WHERE discarded_at IS NULL AND id IN (SELECT draft_id FROM file_links WHERE removed_at IS NULL)");
+  assert.equal(await keepReceipt(server, mine, file, bankLine, context), 'elsewhere');
+  assert.equal(await drafts(), before + 1);
 });

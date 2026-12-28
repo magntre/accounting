@@ -133,7 +133,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
                               <app-leave-out [line]="line" [marked]="marked" [gone]="gone" (closed)="close(line.id)" (keydown.escape)="close(line.id)" />
                             }
                           </div>
-                          <app-line-files [line]="line.id" (keydown.escape)="close(line.id)" />
+                          <app-line-files [line]="line.id" [date]="line.date" (keydown.escape)="close(line.id)" />
                         </div>
                       </td>
                     </tr>

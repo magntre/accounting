@@ -11,7 +11,7 @@ const held: Record<FilesOf, Omit<Holder, 'id'>> = {
   sales: { list: routes.salesInvoiceFiles, remove: routes.salesInvoiceFileRemove, noun: 'invoice' },
   purchases: { list: routes.purchaseBillFiles, remove: routes.purchaseBillFileRemove, noun: 'bill' },
   draft: { list: routes.purchaseDraftFiles, remove: routes.purchaseDraftFileRemove, noun: 'draft' },
-  line: { list: routes.bankLineFiles, remove: routes.bankLineFileRemove, noun: 'line' },
+  line: { list: routes.bankLineFiles, remove: routes.bankLineFileRemove, keep: routes.bankLineFileKeep, noun: 'line' },
 };
 
 const documents = { add: 'documents.files.add', remove: 'documents.files.remove' } as const;
@@ -32,10 +32,11 @@ export function mayWithFiles(of: FilesOf, permissions: readonly ShownPermission[
     read,
     add: read && has(changing[of].add),
     remove: read && has(changing[of].remove),
+    keep: of === 'line' && read && has(changing[of].remove) && has('purchases.drafts.write'),
   };
 }
 
-export const isImage = ({ type }: AttachedFile) => type === 'image/jpeg' || type === 'image/png';
+export const isImage = ({ type }: { readonly type: string }) => type === 'image/jpeg' || type === 'image/png';
 
 const key = (person: string) => `accounting.files-panel:${person}`;
 
