@@ -58,7 +58,9 @@ Money out that holds such an invoice's number, on a line or in that field, is
 taken for its refund. The page asks you to [record the refund on the
 invoice](credit-notes.md#money-paid-back-through-a-payment-gateway) and then to
 code the line to the same clearing account, and links to the invoice. It books
-nothing by itself.
+nothing by itself. Once a refund of the line's amount is recorded on the invoice,
+the page says so and, if the line is that refund, only asks you to code it to the
+account the refund came out of.
 
 ## GST codes
 

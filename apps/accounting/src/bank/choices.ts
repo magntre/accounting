@@ -38,7 +38,7 @@ async function documentsFor(
 
 async function billedFor(client: PoolClient, tenant: string, line: string, { amount, currency }: Offered, home: string): Promise<NonNullable<CodingChoices['billed']>> {
   if (!amount) return [];
-  const { rows } = await client.query<{ id: string; number: string; party: string; total: string; currency: string; account: string | null; used: boolean }>(
+  const { rows } = await client.query<{ id: string; number: string; party: string; total: string; currency: string; account: string | null; used: boolean; refunded: string | null }>(
     `WITH newest AS (
        SELECT tenant_id, id, number, party, currency, document_date FROM documents
        WHERE tenant_id = $1 AND kind = 'invoice' AND removed_at IS NULL AND source_id IS NOT NULL AND (currency = $3 OR ($3 = $7 AND $2::bigint > 0))
@@ -52,7 +52,15 @@ async function billedFor(client: PoolClient, tenant: string, line: string, { amo
          d.currency <> $3 OR sum(l.gross) <> abs($2::bigint), d.document_date DESC, d.number DESC
        LIMIT $5)
      SELECT id, number, party, total::text AS total, currency, used IS NOT NULL AS used, coalesce(used,
-       (SELECT min(code) FROM accounts WHERE tenant_id = $1 AND role = 'gateway_clearing' HAVING count(*) = 1)) AS account
+       (SELECT min(code) FROM accounts WHERE tenant_id = $1 AND role = 'gateway_clearing' HAVING count(*) = 1)) AS account,
+       (SELECT a.code FROM allocations r
+          JOIN bank_matches m ON m.tenant_id = r.tenant_id AND m.id = r.match_id AND m.released_at IS NULL
+          JOIN postings p ON p.tenant_id = m.tenant_id AND p.id = m.posting_id AND p.kind = 'refund' AND p.state NOT IN ('refused', 'conflicted')
+          JOIN posting_lines l ON l.tenant_id = p.tenant_id AND l.posting_id = p.id AND l.side = 'credit'
+          JOIN accounts a ON a.tenant_id = l.tenant_id AND a.id = l.account_id AND a.role = 'gateway_clearing'
+        WHERE r.tenant_id = n.tenant_id AND r.document_id = n.id AND abs(r.amount) = -$2::bigint
+          AND NOT EXISTS (SELECT FROM postings u WHERE u.tenant_id = p.tenant_id AND u.reverses_posting_id = p.id AND u.state NOT IN ('refused', 'conflicted'))
+        ORDER BY p.posting_date DESC, a.code LIMIT 1) AS refunded
      FROM (SELECT d.*, (SELECT a.code FROM invoice_payments i
           JOIN posting_lines p ON p.tenant_id = i.tenant_id AND p.posting_id = i.posting_id AND p.side = 'debit'
           JOIN accounts a ON a.tenant_id = p.tenant_id AND a.id = p.account_id AND a.role = 'gateway_clearing'
@@ -61,13 +69,14 @@ async function billedFor(client: PoolClient, tenant: string, line: string, { amo
        FROM named d) n`,
     [tenant, String(amount), currency, line, mostDocuments, mostSearched, home],
   );
-  return rows.map(({ id, number, party, total, currency, account, used }) => ({
+  return rows.map(({ id, number, party, total, currency, account, used, refunded }) => ({
     id,
     number,
     party,
     total: { amount: total, currency },
     ...(account !== null && { account }),
     ...(used && { usedBefore: true as const }),
+    ...(refunded !== null && { refundedFrom: refunded }),
   }));
 }
 
