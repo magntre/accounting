@@ -4,7 +4,9 @@ When another system sends a sales invoice that the books cannot take, it is
 **held**: it is not in your figures until it is booked or dismissed.
 
 1. Open **Sales**, then **Held**.
-2. Invoices are listed under the reason they are held. Press **Decide** on one.
+2. Invoices are listed under the reason they are held. Where a payment gateway
+   has no account, the reason names its code and currency, and its link opens
+   **Payment gateways** with both filled in. Press **Decide** on one.
 3. Write a **Note** of one line saying what you checked. Both choices need it,
    and it is kept with your name. For an invoice dated in a closed period the note
    is already filled in, and you can change it.

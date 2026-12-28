@@ -8,7 +8,7 @@ const none = { startDay: null, leftOut: { count: 0, invoices: [] } };
 
 type Ready = Extract<HeldList, { kind: 'ready' }>;
 
-const invoice = (invoiceId: string) => ({ invoiceId, content: 'f'.repeat(64), number: invoiceId.toUpperCase(), customer: 'Example Ltd', date: '2026-07-01', total: { amount: '11500', currency: 'NZD' }, decimals: 2, reason: 'LINES_TOTAL', alike: [] as string[], leftBefore: [] as string[], leavesOut: 0, dismissable: true, booked: false, leavable: false });
+const invoice = (invoiceId: string) => ({ invoiceId, content: 'f'.repeat(64), number: invoiceId.toUpperCase(), customer: 'Example Ltd', date: '2026-07-01', total: { amount: '11500', currency: 'NZD' }, decimals: 2, reason: 'LINES_TOTAL', alike: [] as string[], leftBefore: [] as string[], leavesOut: 0, dismissable: true, booked: false, leavable: false, gateways: [] as { gateway: string; currency: string }[] });
 const listed: [number, unknown] = [200, { invoices: [invoice('a'), invoice('b')], next: null, openDay: null, ...none }];
 const refusal = (code: string): [number, unknown] => [409, { error: { code: 'conflict', requestId: 'r', details: [{ code }] } }];
 

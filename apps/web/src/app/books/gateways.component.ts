@@ -1,5 +1,5 @@
 import { afterNextRender, Component, ElementRef, inject, Injector, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { currenciesFor } from '../documents/bill-draft.ts';
@@ -51,12 +51,12 @@ import { beforeSaving, gatewayProblem, inAccount } from './gateways-texts.ts';
               <h2 id="set">Add a gateway, or move one</h2>
               <p class="muted">If the billing system reports bank transfers too, give their code an account here as well: an invoice the billing system has sent cannot be paid from a bank line.</p>
               <div class="fields">
-                <label>Code the billing system sends <input #gateway maxlength="32" autocomplete="off" /></label>
+                <label>Code the billing system sends <input #gateway maxlength="32" autocomplete="off" [value]="asked.get('gateway') ?? ''" /></label>
                 <label>
                   Currency
                   <select #currency>
                     @for (each of currencies; track each) {
-                      <option [value]="each">{{ each }}</option>
+                      <option [value]="each" [selected]="each === asked.get('currency')">{{ each }}</option>
                     }
                   </select>
                 </label>
@@ -127,6 +127,7 @@ export class GatewaysComponent {
   readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly #injector = inject(Injector);
   protected readonly session = journalSession();
+  protected readonly asked = inject(ActivatedRoute).snapshot.queryParamMap;
   protected readonly store = new GatewaysStore(inject(API));
   protected readonly currencies = currenciesFor(this.session.currency());
   protected readonly asking = signal<{ readonly choice: Choice; readonly words: string } | undefined>(undefined);

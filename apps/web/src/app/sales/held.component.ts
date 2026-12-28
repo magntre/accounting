@@ -4,7 +4,7 @@ import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts
 import { API, SESSION } from '../services.ts';
 import type { HeldInvoice } from './held-api.ts';
 import { bookDay, byReason, HeldInvoicesStore, unlike, type Decision } from './held-state.ts';
-import { alikeWords, asideWords, batchDayWords, bookAllWords, dismissWords, lateDayWords, leavesOutWords, leftAgainWords, leftBeforeWords, leftWords, neverHadWords, leaveOutWords, listProblem, heldWords, lateEntryWords, startingNote } from './held-texts.ts';
+import { alikeWords, asideWords, batchDayWords, bookAllWords, dismissWords, lateDayWords, leavesOutWords, leftAgainWords, leftBeforeWords, leftWords, neverHadWords, leaveOutWords, listProblem, heldWords, gatewaysNeeded, lateEntryWords, startingNote } from './held-texts.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { RateLinkComponent } from '../rates/rate-link.component.ts';
 import { ChartLinkComponent } from '../chart-link.component.ts';
@@ -53,7 +53,7 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
                 <tr>
                   <th scope="rowgroup" colspan="3" class="details">
                     {{ reason(group.invoices) }} ({{ group.invoices.length }})
-                    <app-chart-link [said]="reason(group.invoices)" />
+                    <app-chart-link [said]="reason(group.invoices)" [needed]="needed(group.invoices)" />
                     @if (group.reason === 'NO_RATE') {
                       <app-rate-link />
                     }
@@ -223,6 +223,7 @@ export class HeldInvoicesComponent {
   readonly #injector = inject(Injector);
   readonly #year = new Date().getFullYear();
   protected readonly reason = ([first, ...rest]: readonly HeldInvoice[]) => heldWords(first!, ...rest);
+  protected readonly needed = gatewaysNeeded;
   protected readonly lateEntry = lateEntryWords;
   protected readonly problem = listProblem;
   protected readonly groups = byReason;

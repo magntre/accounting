@@ -11,8 +11,10 @@ const isTotal = ({ total, decimals }: Partial<HeldInvoice>) =>
 
 const isShown = (value: Partial<LeftInvoice>) => [value?.number, value?.customer, value?.date].every(text) && isTotal(value);
 
+const isNeeded = (list: unknown) => Array.isArray(list) && list.every((one) => text(one?.gateway) && text(one.currency));
+
 const isHeld = (value: Partial<HeldInvoice>) =>
-  isShown(value) && [value.invoiceId, value.content, value.reason].every(text) && [value.alike, value.leftBefore].every((list) => Array.isArray(list) && list.every(text)) && Number.isSafeInteger(value.leavesOut) && typeof value.dismissable === 'boolean' && typeof value.booked === 'boolean' && typeof value.leavable === 'boolean';
+  isShown(value) && [value.invoiceId, value.content, value.reason].every(text) && [value.alike, value.leftBefore].every((list) => Array.isArray(list) && list.every(text)) && Number.isSafeInteger(value.leavesOut) && typeof value.dismissable === 'boolean' && typeof value.booked === 'boolean' && typeof value.leavable === 'boolean' && isNeeded(value.gateways);
 
 const isDay = (value: unknown) => value === null || (text(value) && /^\d{4}-\d\d-\d\d$/.test(value));
 

@@ -59,8 +59,8 @@ test('moving a paid gateway code waits for a yes', async ({ page }) => {
     const books = { gateways: [{ gateway: 'card', currency: 'NZD', code: '610', paid: true }], accounts: [account('610'), account('620')] };
     return route.fulfill({ json: route.request().method() === 'POST' ? { changed: true } : books });
   });
-  await page.goto('/settings/gateways');
-  await page.getByLabel('Code the billing system sends').fill('card');
+  await page.goto('/settings/gateways?gateway=card&currency=NZD');
+  await expect(page.getByLabel('Code the billing system sends')).toHaveValue('card');
   await page.getByLabel('Account').selectOption('620');
   const save = page.getByRole('button', { name: 'Save', exact: true });
   await save.press('Enter');

@@ -215,6 +215,7 @@ async function code(lines: data.Line[]) {
 async function books() {
   await cli('setup --country NZ --currency NZD --time-zone Pacific/Auckland', '', ['--name', data.businessName]);
   await cli('accounts import', data.chart);
+  await cli(`accounts role --code ${data.roles.tax_pending} --role tax_pending`);
   await cli(`tax set --from ${dates.registeredFrom} --basis payments --filing-months 2 --cycle-end 3`);
   await cli(`opening-balances --date ${dates.opening} --book`, data.openingBalances(dates.opening));
   await cli('open-items import --book', data.openItemsFile(dates.opening));

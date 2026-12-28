@@ -7,7 +7,7 @@ import { knownCurrency } from '../money.ts';
 import { refused, type Refused } from '../refusal.ts';
 import type { By } from '../tax/settings.ts';
 import { sameName } from './contacts.ts';
-import { readDelivery, type Delivery, type DeliveryRequest } from './delivery.ts';
+import { gatewayCode, readDelivery, type Delivery, type DeliveryRequest } from './delivery.ts';
 import type { IntakeReason, Verdict } from './intake.ts';
 import { NoRoleAccount, NotBookable, recordSale, untouched } from './record.ts';
 import { latestDate } from './service.ts';
@@ -31,7 +31,10 @@ export type Held = {
   leftBefore: string[];
   leavesOut: number;
   leavable: boolean;
+  gateways: GatewayNeeded[];
 };
+
+type GatewayNeeded = { gateway: string; currency: string };
 
 export type LeftOut = Pick<Held, 'number' | 'customer' | 'date' | 'total' | 'currency'>;
 
@@ -245,6 +248,17 @@ async function leftToOldSystem(client: PoolClient, tenant: string): Promise<{ co
   return { count: rows[0]?.count ?? 0, invoices: rows.map(({ body }) => shown(body)) };
 }
 
+export function unmapped(body: string, mapped: ReadonlySet<string>): GatewayNeeded[] {
+  const { invoice, payments = [] } = JSON.parse(body) as DeliveryRequest;
+  const needed = new Map<string, GatewayNeeded>();
+  for (const { gateway, amount, applied_amount } of payments) {
+    const currency = (applied_amount ?? amount)?.currency;
+    const key = `${gateway} ${currency}`;
+    if (currency && currency === invoice?.total?.currency && gatewayCode.test(gateway) && !mapped.has(key)) needed.set(key, { gateway, currency });
+  }
+  return [...needed.values()];
+}
+
 export async function listHeld(
   database: Database,
   tenant: string,
@@ -274,11 +288,14 @@ export async function listHeld(
     const page = rows.slice(0, limit).map(({ id, content, reason, body, booked }) => ({ invoiceId: id, content, ...shown(body), reason: heldFor(reason, body, openedOn), dismissable: !bookedOnly.has(id), booked, leavable: leavable.has(id) }));
     const alike = await alikeOpenItems(client, tenant, openedOn, page.filter(({ reason }) => reason === 'BEFORE_OPENING_UNMATCHED'));
     const unbooked = await unbookedPayments(client, tenant, rows.slice(0, limit).map(({ id, body }) => ({ invoiceId: id, body })));
+    const accounts = await client.query<{ key: string }>("SELECT DISTINCT gateway || ' ' || currency AS key FROM gateways WHERE tenant_id = $1", [tenant]);
+    const mapped = new Set(accounts.rows.map(({ key }) => key));
+    const needed = new Map(rows.slice(0, limit).map(({ id, body }) => [id, unmapped(body, mapped)]));
     const invoices: Held[] = page.map((one) => {
       const found = unbooked.get(one.invoiceId);
       const leftBefore = one.reason === 'DISMISSED_BEFORE' ? (found?.changed ?? []) : [];
       const reason = leftBefore.length ? 'PAYMENT_LEFT_OUT_BEFORE' : one.reason;
-      return { ...one, reason, alike: alike.get(one.invoiceId) ?? [], leftBefore, leavesOut: found?.notBooked ?? 0 };
+      return { ...one, reason, alike: alike.get(one.invoiceId) ?? [], leftBefore, leavesOut: found?.notBooked ?? 0, gateways: needed.get(one.invoiceId)! };
     });
     return {
       invoices,
