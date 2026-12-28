@@ -179,7 +179,8 @@ To work out the change, open the run.
 - **An approved run.** Press **Calculate a correction**, then **Make the
   correction**. The correction is made beside the approved run, which stays in
   force, on the payslips and in the books, until the correction is approved. The
-  correction shows for each person what differs.
+  correction shows for each person what differs. Someone the approved run paid
+  who has no hours or leave left in the period is in it with a pay of nothing.
   **Throw this correction away** removes it and leaves the approved run as it was.
 
 **Still to pay** is what to pay a person on top of what the approved run gave

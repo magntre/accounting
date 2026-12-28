@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { again, belowMinimum, calculationOf, changedSaid, money, paidWithoutOvertime, payProblem, reasonSaid, bringUpToDate, changeSaid, correctionNote, settlingSaid, keptSaid, standingOf, worked, type Summary } from './runs.ts';
+import { again, belowMinimum, calculationOf, changedSaid, money, paidWithoutOvertime, payProblem, reasonSaid, bringUpToDate, changeSaid, correctionNote, settlingSaid, keptSaid, keptOnSlip, standingOf, worked, type Summary } from './runs.ts';
 
 const asked = { frequency: 'weekly', from: '2027-03-01', payDate: '2027-03-10', anniversaryDayInPeriod: false };
 
@@ -77,6 +77,10 @@ test('a correction says what is still to pay and what was paid too much', () => 
     ],
   );
   assert.equal(keptSaid({ minor: '4000' }), 'Paid $40.00 more than worked out. It still counts as pay for tax.');
+  assert.equal(
+    keptOnSlip({ minor: '9734' }),
+    'After deductions $97.34 more reached your account than was worked out. It still counts as pay for tax.',
+  );
   assert.match(bringUpToDate(true), /calculate a correction\. It is made beside this run, and nothing changes until you approve it/);
   assert.match(bringUpToDate(false), /Calculate it again/);
   assert.deepEqual(
