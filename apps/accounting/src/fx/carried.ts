@@ -22,6 +22,10 @@ export function moneyIn(held: Held, amount: bigint, value: bigint): Movement {
   return moved(held, amount, value);
 }
 
+export function putInto(balances: Held[], amount: bigint, value: bigint): bigint | 'unvalued' {
+  return value < 0n ? 'unvalued' : moneyIn(balances[balances.length - 1]!, amount, value).home;
+}
+
 export function moneyOut(held: Held, amount: bigint, valueExcess?: (excess: bigint) => bigint): Movement | 'overdrawn' {
   checked(amount);
   if (amount < held.foreign) return moved(held, -amount, -share(held.home, amount, held.foreign));

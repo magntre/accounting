@@ -33,7 +33,7 @@ test('lines to code, and what will be booked', async ({ page }) => {
   await page.getByLabel('Tax code').selectOption('standard_sale');
   await page.getByLabel('Tax code').press('Enter');
   await expect(page.getByRole('table', { name: 'What will be booked' })).toContainText('2,100.00');
-  await picture(page, 'what-will-be-booked', page.getByRole('button', { name: 'Book' }));
+  await picture(page, 'what-will-be-booked', page.getByRole('button', { name: 'Book', exact: true }));
 });
 
 test('GST return', async ({ page }) => {

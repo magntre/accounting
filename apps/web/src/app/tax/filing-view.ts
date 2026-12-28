@@ -34,7 +34,7 @@ export function filingProblem(error: ApiError): string {
   if (error.status === 403) return 'You are not allowed to record a return.';
   if (error.status === 401) return 'Sign in again, then record it.';
   if (error.status === 0 || error.status >= 500) return 'No clear answer, so it may or may not be recorded. Press Record as filed again: a period is only recorded once.';
-  return 'The return was not recorded. Press Record as filed again.';
+  return 'The return was not recorded. Show the period again and look at it before you record it.';
 }
 
 const amendmentRefusals: Record<string, string> = {

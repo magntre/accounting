@@ -349,6 +349,17 @@ test('a missing rate names the currency to add, until something is changed', asy
   assert.equal(ready().unrated, undefined);
 });
 
+test('choosing another account forgets what was said about a gateway payout', async () => {
+  const { entry, ready } = await opened();
+  entry.change(0, { pays: { account: '620' } });
+  entry.change(0, { payout: 'USD', taken: '10', fee: '1', feeAccount: '404' });
+  entry.change(0, { pays: { account: '620' } });
+  assert.equal(ready().parts[0]!.payout, 'USD');
+  entry.change(0, { pays: { account: '200' } });
+  const { payout, taken, fee, feeAccount } = ready().parts[0]!;
+  assert.deepEqual({ payout, taken, fee, feeAccount }, { payout: '', taken: '', fee: '', feeAccount: '' });
+});
+
 test('a line starts as the last two alike were coded, marked so, and a change of account takes the mark away', async () => {
   const again = { account: '4000', tax: 'standard_sale', date: '2026-02-01', text: 'RENT 0201' };
   const registered = { ...choices, registered: true, taxCodes: [{ code: 'standard_sale', direction: 'sale', label: 'GST', supplyInfo: false, reasons: [] }] };
@@ -358,6 +369,13 @@ test('a line starts as the last two alike were coded, marked so, and a change of
   assert.equal(sent.some(([path]) => path.endsWith('/coding')), false);
   entry.change(0, { pays: undefined, find: '' });
   assert.equal(ready().parts[0]!.again, undefined);
+});
+
+test('a line filled with a gateway account that holds foreign money still asks what was paid out', async () => {
+  const again = { account: '620', date: '2026-02-01', text: 'PAYOUT' };
+  const accounts = [{ code: '620', name: 'Card clearing', type: 'asset', role: 'gateway_clearing', holds: ['USD'] }];
+  const { ready } = await opened((path) => (path.endsWith('choices') ? [200, { ...choices, accounts, again }] : undefined));
+  assert.deepEqual([ready().parts[0]!.pays, firstAsked(ready())], [{ account: '620' }, 'pays']);
 });
 
 test('a line that fits an open document is not filled in from last time', async () => {

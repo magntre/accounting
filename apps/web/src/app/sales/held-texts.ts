@@ -20,6 +20,7 @@ const reasons: Record<string, string> = {
   UNKNOWN_GATEWAY: 'A payment came through a gateway that has no account here yet. Ask the person who runs the server to add one, then press Try to book it.',
   NO_RATE: 'There is no exchange rate for it yet, or a payment on it is in another currency. An owner adds rates in Settings, Exchange rates.',
   BEFORE_OPENING_UNMATCHED: 'It is dated before the opening balances and matches no invoice listed in them.',
+  PAID_BEFORE_OPENING: 'Part of it was paid before these books start, and what is left matches no open invoice. It is not booked, so nothing is counted twice. Ask the person who runs the server to add what is still owing as an open invoice with the same number, then press Try to book it.',
   PAYMENT_REMOVED: 'A payment already booked is no longer on it. The books still hold the first version. If the sale was cancelled and the money went back, enter a credit note for the whole invoice and record the refund on it, unless they are there already, then Dismiss this.',
   CHANGED: 'It was changed after it was booked. The books still hold the first version. If only its total went down, enter a credit note for the difference on the invoice, unless it is there already, then Dismiss this.',
   PERIOD_CLOSED: 'It is dated in a closed period.',
@@ -27,12 +28,23 @@ const reasons: Record<string, string> = {
 
 export const reasonWords = (reason: string): string => (Object.hasOwn(reasons, reason) ? reasons[reason]! : `The books do not take it. Tell the person who runs the server this code: ${reason}.`);
 
+export const alikeWords = (numbers: readonly string[], own: string) =>
+  `Check first: open invoice ${numbers.join(', ')} has the same customer and amount, or almost the same number. If it is this sale, ask the person who runs the server to give it the number ${own} and the amount still owing, then press the button here.`;
+
+export const neverHadWords = 'Book only sales your old system never had. One it did count is in your opening balances already: ask the person who runs the server to list it as an open invoice with the same number, then press the button here. Its payment is then taken against that invoice and no sale is booked again.';
+
+export const leftWords = (count: number) =>
+  count === 1
+    ? '1 invoice from before your books started was left to the old system'
+    : `${count} invoices from before your books started were left to the old system`;
+
 const some = (names: readonly string[]) => names.join(', ');
 
-export function batchWords(booked: readonly string[], held: readonly string[], gone: readonly string[], day: string | null, stopped: string | null, untried: readonly string[]): string {
+export function batchWords(booked: readonly string[], held: readonly string[], gone: readonly string[], day: string | null, stopped: string | null, untried: readonly string[], matched: readonly string[] = []): string {
   const on = day === null ? '' : ` on ${day}`;
   const said = [
-    booked.length ? `Taken into the books${on}: ${some(booked)}.` : 'Nothing was taken into the books.',
+    booked.length ? `Taken into the books${on}: ${some(booked)}.` : matched.length ? '' : 'Nothing was taken into the books.',
+    matched.length ? `Matched to open invoices already entered, with no sale booked again: ${some(matched)}.` : '',
     held.length ? `Still held: ${some(held)}.` : '',
     gone.length ? `Already taken into the books or dismissed: ${some(gone)}.` : '',
     stopped ?? '',
@@ -49,6 +61,9 @@ export function decideProblem(error: ApiError): string {
   if (error.details.some(({ code }) => code === 'note')) return 'A note is 1 to 500 characters on one line.';
   const role = error.details.find(({ code }) => code === 'no_role');
   if (role) return `It was not booked: ${booksNeed(role.value)}, then try again.`;
+  if (error.details.some(({ code }) => code === 'gst_before_books')) {
+    return 'It was not booked: its GST would belong to a period before these books, as the GST basis for its date is not the payments basis.';
+  }
   if (error.status === 403) return 'You are not allowed to decide on held invoices.';
   if (error.retryable) return 'It is not known whether that was saved. Press the button again: an invoice is never booked twice.';
   return 'That could not be done. Try again.';

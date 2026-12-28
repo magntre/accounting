@@ -11,11 +11,12 @@ const held = {
   total: { amount: '23000', currency: 'NZD' },
   decimals: 2,
   reason: 'LINES_TOTAL',
+  alike: [],
 };
 
 test('a held invoice is dismissed with a note, by keyboard', async ({ page }) => {
   await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
-  await page.route('**/api/invoices/held', (route) => route.fulfill({ json: { invoices: [held], next: null, openDay: null } }));
+  await page.route('**/api/invoices/held', (route) => route.fulfill({ json: { invoices: [held], next: null, openDay: null, startDay: null, leftOut: { count: 0, invoices: [] } } }));
   await page.route('**/api/invoices/held/dismiss', (route) => route.fulfill({ json: { dismissed: true } }));
   await page.goto('/sales/held');
 
@@ -36,7 +37,7 @@ test('invoices dated in a closed period are booked together, each named', async 
   const closed = (invoiceId: string, number: string) => ({ ...held, invoiceId, number, reason: 'PERIOD_CLOSED' });
   const invoices = [closed('inv-2', 'INV-1043'), held, closed('inv-3', 'INV-1044')];
   await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
-  await page.route('**/api/invoices/held', (route) => route.fulfill({ json: { invoices, next: null, openDay: '2026-07-11' } }));
+  await page.route('**/api/invoices/held', (route) => route.fulfill({ json: { invoices, next: null, openDay: '2026-07-11', startDay: null, leftOut: { count: 0, invoices: [] } } }));
   await page.route('**/api/invoices/held/release', (route) => route.fulfill({ json: { outcome: 'released', reason: null } }));
   await page.goto('/sales/held');
 

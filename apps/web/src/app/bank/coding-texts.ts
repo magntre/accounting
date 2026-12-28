@@ -21,7 +21,20 @@ export const notTakenBack = (refusal: string | null) => refusal?.startsWith('ALR
   ? 'The ledger already has the opposite entry, but the line still shows as coded. An administrator has to sort this out.'
   : [`It could not be taken back: ${refusalWords(refusal ?? '')}. The line is still coded.`, codeToTell(refusal)].filter(Boolean).join(' ');
 
-const missing = { pays: 'choose an account or a document', amount: 'enter an amount', settles: 'enter how much of the document this pays, in its own currency', tax: 'choose a tax code' };
+const missing = {
+  pays: 'choose an account or a document',
+  amount: 'enter an amount',
+  settles: 'enter how much of the document this pays, in its own currency',
+  tax: 'choose a tax code',
+  payout: 'choose what the gateway paid out',
+  taken: 'enter how much was taken out of the gateway',
+  fee: 'enter the fee as an amount, or leave it empty',
+  feeAccount: 'choose the account for the fee',
+};
+
+const currencies: Record<string, string> = { USD: 'US dollars', EUR: 'euros' };
+
+export const currencyName = (code: string) => currencies[code] ?? code;
 
 const sentence = (words: string, row: number | undefined) => (row === undefined ? `${words[0]!.toUpperCase()}${words.slice(1)}.` : `Part ${row}: ${words}.`);
 

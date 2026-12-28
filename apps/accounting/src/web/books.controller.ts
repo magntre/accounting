@@ -7,7 +7,7 @@ import { listAccounts, openingEntry } from '../books/views.ts';
 import { openingGstView, saveOpeningGst } from '../documents/opening-gst.ts';
 import { Database } from '../database/database.ts';
 import { refused } from '../refusal.ts';
-import { chosenRoles, setRole } from '../tax/roles.ts';
+import { chosenRoles, setRole, usedCodes } from '../tax/roles.ts';
 import { overdueMinutes, overduePostings } from '../outbox/store.ts';
 import { ApiError, rejected } from './errors.ts';
 import { Needs } from './needs.ts';
@@ -57,7 +57,8 @@ export class BooksController {
   @Get(routes.accountRoles)
   @Needs(readAccounts)
   async roles(@Req() request: SignedInRequest): Promise<AccountRoles> {
-    return { roles: await chosenRoles(this.#database, request.session!.tenant) };
+    const { tenant } = request.session!;
+    return { roles: await chosenRoles(this.#database, tenant), used: await usedCodes(this.#database, tenant) };
   }
 
   @Post(routes.accountRoles)

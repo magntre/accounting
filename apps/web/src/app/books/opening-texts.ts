@@ -94,9 +94,16 @@ export function gstMove({ date, from, to, carried, held, difference }: GstMove, 
   };
 }
 
+export function gstShut({ date, closed }: GstMove): string {
+  if (!closed) return '';
+  return `The books are closed through ${formatDay(closed, 0)}, and this is booked as at the end of ${formatDay(date, 0)}. Open them again to before that day in Settings, Close the books, move it, then close them again.`;
+}
+
 export function gstProblem({ status, retryable, details }: ApiError): string {
   if (details.some(({ code }) => code === 'difference')) return 'The amounts have changed since they were shown. Look at them again.';
   if (details.some(({ code }) => code === 'settled')) return 'This is settled already.';
+  const closed = details.find(({ code }) => code === 'closed_books');
+  if (closed) return `The books are closed through ${formatDay(closed.value!, 0)}, so nothing was booked. Open them again in Settings, Close the books.`;
   if (status === 403) return 'You are not allowed to do this. Ask an owner of the books.';
   return retryable ? 'We could not tell whether it was booked. Reload the page to see what the books hold.' : 'Nothing was booked.';
 }
