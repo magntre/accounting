@@ -25,11 +25,15 @@ For a short list you need no file:
    and expenses**.
 4. A US dollar or euro bank account also has a box for what the money was
    [worth in New Zealand dollars](#money-in-us-dollars-or-euros).
-5. Press **Check balances**, compare what is shown, then press **Book opening
+5. As you type, the debits and credits are added up under the boxes, with a
+   foreign amount counted at what it was worth. Commas between thousands are
+   fine.
+6. Press **Check balances**, compare what is shown, then press **Book opening
    balances**, as [for a file](#check-and-book).
 
 Money in another currency on any other account, such as money owed to you, goes
-in by file. What you type is not kept if you leave the page before booking.
+in by file. What you type is not kept if you leave the page before booking, so
+you are asked before it is dropped.
 
 ## Make the file
 

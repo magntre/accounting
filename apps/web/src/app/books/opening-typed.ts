@@ -1,5 +1,7 @@
+import { formatFigure } from '../../../../../libs/web/src/format.ts';
 import type { ErrorDetail } from '../../../../../libs/api/src/errors.ts';
 import type { Account } from './books-api.ts';
+import { foreignDecimals, typedAmount } from '../bank/parts-draft.ts';
 import { rowProblem } from './opening-texts.ts';
 
 export type Box = 'debit' | 'credit' | 'home';
@@ -11,17 +13,49 @@ export function typedAccounts(accounts: readonly Account[]) {
   return { held: open.filter((account) => !earned(account)), earned: open.filter(earned) };
 }
 
+const grouped = /^\d{1,3}(,\d{3})+(\.\d+)?$/;
+const plain = (value = '') => (grouped.test(value.trim()) ? value.trim().replaceAll(',', '') : value.trim());
+
+const sendable = (written: string, decimals: number) => {
+  const sent = plain(written);
+  return /^\d+(\.\d+)?$/.test(sent) ? typedAmount(sent, decimals) : undefined;
+};
+
 const quoted = (value: string) => `"${value.replaceAll('"', '""')}"`;
 
 export function typedFile(accounts: readonly Account[], typed: Typed, foreign: ReadonlyMap<string, string>) {
   const { held, earned } = typedAccounts(accounts);
   const filled = [...held, ...earned].flatMap(({ code }) => {
-    const { debit = '', credit = '', home = '' } = typed.get(code) ?? {};
-    const boxes = [debit.trim(), credit.trim(), home.trim()];
+    const { debit, credit, home } = typed.get(code) ?? {};
+    const boxes = [plain(debit), plain(credit), plain(home)];
     return boxes.some(Boolean) ? [{ code, boxes }] : [];
   });
   const rows = filled.map(({ code, boxes: [debit, credit, home] }) => [code, debit, credit, foreign.get(code) ?? '', home].map(quoted).join());
   return { codes: filled.map(({ code }) => code), text: ['code,debit,credit,currency,home_value', ...rows, ''].join('\n') };
+}
+
+export const anyTyped = (typed: Typed) => [...typed.values()].some((boxes) => Object.values(boxes).some((value) => value.trim()));
+
+export function typedTotals(accounts: readonly Account[], typed: Typed, foreign: ReadonlyMap<string, string>, decimals: number): string {
+  const { held, earned } = typedAccounts(accounts);
+  const total = { debit: 0n, credit: 0n };
+  let left = 0;
+  for (const { code } of [...held, ...earned]) {
+    const boxes = typed.get(code) ?? {};
+    for (const side of ['debit', 'credit'] as const) {
+      const written = boxes[side]?.trim();
+      if (!written) continue;
+      const own = sendable(written, foreign.has(code) ? foreignDecimals : decimals);
+      const counted = foreign.has(code) ? sendable(boxes.home ?? '', decimals) : own;
+      if (own === undefined || (own && !counted)) left += 1;
+      else if (own) total[side] += counted!;
+    }
+  }
+  const figure = (minor: bigint) => formatFigure(String(minor), decimals);
+  const apart = total.debit - total.credit;
+  const more = apart === 0n ? '' : `, ${figure(apart < 0n ? -apart : apart)} more in ${apart < 0n ? 'credits' : 'debits'}`;
+  const missed = left === 0 ? '' : ` Not counted yet: ${left === 1 ? '1 amount that is' : `${left} amounts that are`} unfinished.`;
+  return `Debits ${figure(total.debit)}, credits ${figure(total.credit)}${more}.${missed}`;
 }
 
 export const typedWords = (said: string) => said.replace('Correct the file and check it again.', 'Correct the boxes and check again.');

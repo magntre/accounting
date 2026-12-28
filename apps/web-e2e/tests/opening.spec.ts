@@ -21,6 +21,18 @@ test('opening balances are checked, then booked', async ({ page }) => {
   });
   await page.goto('/settings/opening');
   await expect(page.getByText('saved and never sent to the ledger')).toBeVisible();
+  await page.getByText('Type the balances here instead').click();
+  await page.getByRole('group', { name: '1000' }).getByLabel('Debit').fill('12,500');
+  await expect(page.getByText('Debits 12,500.00, credits 0.00, 12,500.00 more in debits.')).toBeVisible();
+  let asked = '';
+  page.once('dialog', (dialog) => {
+    asked = dialog.message();
+    void dialog.dismiss();
+  });
+  await page.getByRole('link', { name: 'Overview' }).first().click();
+  await expect.poll(() => asked).toBe('What you typed is not saved. Go on without it?');
+  await expect(page).toHaveURL(/settings\/opening/);
+  await page.getByRole('group', { name: '1000' }).getByLabel('Debit').fill('');
   await page.getByRole('button', { name: 'Check file' }).click();
   await expect(page.getByText('Give the day the balances are at first.')).toBeVisible();
   await page.getByLabel('Balances as at the end of').fill(openingEntry.date);

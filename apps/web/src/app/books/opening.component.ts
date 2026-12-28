@@ -1,4 +1,4 @@
-import { afterNextRender, Component, computed, ElementRef, inject, signal, Injector } from '@angular/core';
+import { afterNextRender, Component, computed, ElementRef, inject, signal, Injector, viewChild } from '@angular/core';
 import { formatDay } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import type { ApiError } from '../api.ts';
@@ -17,6 +17,7 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
 
 @Component({
   selector: 'app-opening',
+  host: { '(window:beforeunload)': 'unload($event)' },
   imports: [NoticeComponent, OpeningLinesComponent, OpeningTypedComponent, PageComponent, ChartLinkComponent],
   template: `
     @let now = store.entry();
@@ -252,6 +253,16 @@ export class OpeningComponent {
   });
   readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly #injector = inject(Injector);
+
+  private readonly typing = viewChild(OpeningTypedComponent);
+
+  mayLeave(): boolean {
+    return !this.typing()?.unsaved() || confirm('What you typed is not saved. Go on without it?');
+  }
+
+  protected unload(event: Event): void {
+    if (this.typing()?.unsaved()) event.preventDefault();
+  }
 
   constructor() {
     void this.store.load();

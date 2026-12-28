@@ -1,5 +1,8 @@
 import { headings, type FileRow } from '../bank/file-columns.ts';
+import { largestFile } from '../books/books-api.ts';
 import type { CompareEntryColumns } from './compare-api.ts';
+
+export const largestEntries = 8 * largestFile;
 
 export type EntryDraft = {
   readonly skip: number;
@@ -43,6 +46,26 @@ export function entryDraft(rows: readonly FileRow[], row: FileRow, held: Compare
 }
 
 export const entriesReady = (draft: EntryDraft) => Boolean(draft.date && draft.account && (draft.sides ? draft.debit && draft.credit : draft.amount));
+
+const written = { 'DD/MM/YYYY': /^\d{1,2}\/\d{1,2}\/\d{4}$/, 'YYYY-MM-DD': /^\d{4}-\d{2}-\d{2}$/ };
+
+export function entriesFit(rows: readonly FileRow[], draft: EntryDraft): boolean {
+  const names = rows.find(({ skip }) => skip === draft.skip)?.cells ?? [];
+  const first = rows.find(({ skip, cells }) => skip > draft.skip && cells.some((cell) => cell.trim()));
+  const cell = (name: string) => first?.cells[names.indexOf(name)]?.trim() ?? '';
+  const date = cell(draft.date);
+  const amounts = draft.sides ? [draft.debit, draft.credit] : [draft.amount];
+  return (
+    entriesReady(draft) &&
+    Boolean(!draft.totalText || draft.totalColumn) &&
+    (written[draft.format].test(date) || /^\d{1,2} [A-Za-z]{3,9} \d{4}$/.test(date)) &&
+    Boolean(cell(draft.account)) &&
+    amounts.some((name) => /\d/.test(cell(name)))
+  );
+}
+
+export const readAs = (draft: EntryDraft) =>
+  [`${draft.date} (${draft.format === 'YYYY-MM-DD' ? 'year' : 'day'} first)`, draft.account, draft.sides ? `${draft.debit} and ${draft.credit}` : draft.amount, draft.description, draft.reference].filter(Boolean).join(', ');
 
 export function entryColumns(draft: EntryDraft): CompareEntryColumns {
   return {

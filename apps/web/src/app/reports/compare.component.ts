@@ -5,8 +5,9 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { fileRows, headingAt, headings, shownForWidth, type FileRow } from '../bank/file-columns.ts';
 import { largestFile } from '../books/books-api.ts';
 import { API, SESSION } from '../services.ts';
+import { CompareEntriesComponent } from './compare-entries.component.ts';
 import { CompareGstComponent } from './compare-gst.component.ts';
-import { keep, keptFor, type Chosen } from './compare-kept.ts';
+import { keep, keptFor, type Chosen, type Kept } from './compare-kept.ts';
 import { CompareMatchingComponent } from './compare-matching.component.ts';
 import { changedSince, draftFor, matchingOf, ready, theirAccounts, unmatched, type Draft } from './compare-matching.ts';
 import { CompareStore } from './compare-state.ts';
@@ -18,7 +19,7 @@ import { RateLinkComponent } from '../rates/rate-link.component.ts';
 
 @Component({
   selector: 'app-compare',
-  imports: [CompareGstComponent, CompareMatchingComponent, NoticeComponent, PageComponent, RateLinkComponent, RouterLink],
+  imports: [CompareEntriesComponent, CompareGstComponent, CompareMatchingComponent, NoticeComponent, PageComponent, RateLinkComponent, RouterLink],
   template: `
     @let now = store.setup();
     @let step = store.run();
@@ -115,7 +116,7 @@ import { RateLinkComponent } from '../rates/rate-link.component.ts';
                 }
                 @if (view.causes.length) {
                   <h2>Causes found: {{ view.causes.length }}</h2>
-                  <p class="muted">Likely causes: the old system’s entries are not read.</p>
+                  <p class="muted">Likely causes, found without the old system’s entries.</p>
                   <ul class="causes">
                     @for (cause of view.causes; track $index) {
                       <li>
@@ -186,6 +187,9 @@ import { RateLinkComponent } from '../rates/rate-link.component.ts';
                 @for (pair of view.pairs; track pair) {
                   <p>{{ pair }}</p>
                 }
+                @if (view.differences.length) {
+                  <app-compare-entries [store]="store" [date]="compared()" [lines]="step.answer.differences" [accounts]="now.setup.accounts" [before]="month()" (kept)="keepMonth($event)" />
+                }
                 @if (view.unmatched.length) {
                   <h2>Rows with no account here</h2>
                   <ul>
@@ -221,6 +225,7 @@ export class CompareComponent {
   readonly #injector = inject(Injector);
   protected asked: string;
   protected readonly again = signal('');
+  protected readonly month = signal<Kept['month']>(undefined);
   readonly #session: object | null;
 
   protected readonly names = computed(() => {
@@ -253,6 +258,7 @@ export class CompareComponent {
     const before = keptFor(this.#session);
     if (before) {
       this.asked = before.date;
+      this.month.set(before.month);
       this.chosen.set(before.chosen);
       this.draft.set(before.draft);
       this.folded.set(true);
@@ -279,6 +285,7 @@ export class CompareComponent {
     this.store.forget();
     keep(this.#session, null);
     this.again.set('');
+    this.month.set(undefined);
     this.chosen.set(null);
     this.unread.set(false);
     if (!file) return;
@@ -317,19 +324,29 @@ export class CompareComponent {
     afterNextRender(() => this.#host.nativeElement.querySelector<HTMLElement>('.outcome')?.focus(), { injector: this.#injector });
   }
 
+  protected keepMonth(month: NonNullable<Kept['month']>): void {
+    this.month.set(month);
+    const held = keptFor(this.#session);
+    if (held) keep(this.#session, { ...held, month });
+  }
+
   async #run(date: string): Promise<void> {
     const file = this.chosen();
     const draft = this.draft();
     const now = this.store.setup();
     if (!file || !draft || now.kind !== 'ready' || !date || !ready(draft)) return;
+    if (date !== keptFor(this.#session)?.date) this.month.set(undefined);
     const left = unmatched(this.theirs(), this.#codes(now.setup.accounts), draft).map(({ code }) => code);
     this.compared.set(date);
     await this.store.compare(file.file, date, matchingOf({ ...draft, left }));
     const compared = this.store.run().kind === 'compared';
     if (compared) {
       this.notes.set([]);
-      keep(this.#session, { chosen: file, draft, date });
+      keep(this.#session, { chosen: file, draft, date, month: this.month() });
     }
     this.folded.set(compared);
+    const step = this.store.run();
+    const chooser = this.#host.nativeElement.querySelector<HTMLInputElement>('input[type=file]');
+    if (step.kind === 'failed' && step.error.code === 'unreadable' && chooser) chooser.value = '';
   }
 }

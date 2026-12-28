@@ -13,6 +13,8 @@ import {
   type TrialBalance,
   type YearEnd,
   type YearEndLine,
+  type YearEndPage,
+  type YearEndVersion,
 } from '../../../../libs/api/src/routes.ts';
 import { Database } from '../database/database.ts';
 import type { RateSettings } from '../fx/settings.ts';
@@ -26,6 +28,7 @@ import { owedSummary } from '../reports/owed-summary.ts';
 import { reportLineAccounts, setReportLine } from '../reports/lines.ts';
 import { profitAndLoss } from '../reports/profit-and-loss.ts';
 import { yearEndPack } from '../reports/year-end.ts';
+import { keptFigures, keptYearEnd, markFinal, takeBackFinal } from '../reports/year-end-kept.ts';
 import { addTypedLine, removeTypedLine } from '../reports/year-end-typed.ts';
 import { accountLines, trialBalance, type LinesAsked } from '../reports/reports.ts';
 import type { Reads } from '../reports/trial-balance.ts';
@@ -40,6 +43,7 @@ import {
   exportAccountLines,
   exportBalanceSheet,
   exportYearEnd,
+  finaliseYearEnd,
   exportFxPosition,
   exportGeneralLedger,
   exportOwed,
@@ -230,6 +234,27 @@ export class ReportsController {
     return answered(await removeTypedLine(this.#database, tenant, text(id), { by: { user }, now: new Date() }));
   }
 
+  @Post(routes.yearEndVersions)
+  @HttpCode(200)
+  @Needs(finaliseYearEnd)
+  async markYearEndFinal(@Req() request: SignedInRequest, @Body() body: unknown): Promise<YearEndVersion> {
+    const { tenant, user } = request.session!;
+    const { id, to, note } = (body ?? {}) as Params;
+    const asked = { id: text(id), to: asDate(to), ...(note !== undefined && note !== null && note !== '' && { note: text(note) }) };
+    const now = new Date();
+    const pack = (year: string) => this.#read((ledger) => yearEndPack(this.#database, ledger, tenant, { to: year, maxAgeDays: this.#rates.maxAgeDays, now }));
+    return answered(await markFinal(this.#database, tenant, asked, { by: { user }, now, pack }));
+  }
+
+  @Post(routes.yearEndTakeBacks)
+  @HttpCode(200)
+  @Needs(finaliseYearEnd)
+  async takeBackYearEndFinal(@Req() request: SignedInRequest, @Body() body: unknown): Promise<{ changed: boolean }> {
+    const { tenant, user } = request.session!;
+    const { id } = (body ?? {}) as Params;
+    return answered(await takeBackFinal(this.#database, tenant, text(id), { by: { user }, now: new Date() }));
+  }
+
   @Get(routes.profitAndLoss)
   @Needs(readProfitAndLoss)
   @Offered({
@@ -284,7 +309,12 @@ export class ReportsController {
 
   @Get(routes.yearEnd)
   @Needs(readYearEnd)
-  yearEnd(@Req() request: SignedInRequest, @Query() query: Params): Promise<YearEnd> {
+  async yearEnd(@Req() request: SignedInRequest, @Query() query: Params): Promise<YearEndPage> {
+    const pack = await this.#yearEndNow(request, query);
+    return { ...pack, kept: await keptYearEnd(this.#database, request.session!.tenant, pack) };
+  }
+
+  #yearEndNow(request: SignedInRequest, query: Params): Promise<YearEnd> {
     const to = query.to === undefined ? undefined : asDate(query.to);
     const asked = { to, maxAgeDays: this.#rates.maxAgeDays, now: new Date() };
     return this.#read((ledger) => yearEndPack(this.#database, ledger, request.session!.tenant, asked));
@@ -297,7 +327,9 @@ export class ReportsController {
     @Query() query: Params,
     @Res({ passthrough: true }) response: Response,
   ): Promise<string> {
-    const found = await this.yearEnd(request, query);
+    const found = query.version === undefined
+      ? await this.#yearEndNow(request, query)
+      : answered(await keptFigures(this.#database, request.session!.tenant, text(query.version)));
     return download(response, 'year-end.csv', yearEndCsv(found));
   }
 

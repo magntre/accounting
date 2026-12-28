@@ -54,8 +54,8 @@ export async function importChart(api: Api, file: Blob, dryRun: boolean): Promis
   return body as Imported;
 }
 
-export async function readFile(chosen: Blob): Promise<Blob> {
-  if (chosen.size > largestFile) throw new ApiError(413, 'too_large', '');
+export async function readFile(chosen: Blob, largest = largestFile): Promise<Blob> {
+  if (chosen.size > largest) throw new ApiError(413, 'too_large', '');
   const bytes = await chosen.arrayBuffer().catch(() => {
     throw new ApiError(0, 'unreadable', '');
   });

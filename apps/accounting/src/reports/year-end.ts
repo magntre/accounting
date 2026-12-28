@@ -88,13 +88,16 @@ export function buildChecks({ checks }: YearEndForm, currency: string, boxes: Ye
 
 const nothingMoved = { boxes: new Map<string, Pick<YearEndBox, 'amount' | 'accounts'>>(), look: [] as YearEndLook[] };
 
+export function lineOf(reportLines: ReportLines, { type, role, bank, reportLine }: Chart[number]) {
+  const held = bank ? 'bank' : role;
+  return reportLine ?? (held ? reportLines.roleDefaults[held]?.[type as AccountType] : undefined) ?? null;
+}
+
 export function unplaced(reportLines: ReportLines, chart: Chart, boxes: YearEndBox[]): YearEndLook[] {
   const used = new Set(boxes.flatMap(({ accounts }) => accounts.flatMap(({ code, amount }) => (amount.amount === '0' ? [] : [code]))));
   return chart.flatMap((account): YearEndLook[] => {
-    const { code, name, type, role, bank, reportLine } = account;
-    const held = bank ? 'bank' : role;
-    const given = reportLine ?? (held ? reportLines.roleDefaults[held]?.[type as AccountType] : undefined);
-    const key = !given ? 'no_report_line' : bank && general(account, reportLines) ? 'general_line' : undefined;
+    const { code, name, bank } = account;
+    const key = !lineOf(reportLines, account) ? 'no_report_line' : bank && general(account, reportLines) ? 'general_line' : undefined;
     return key && used.has(code) ? [{ key, account: { code, name } }] : [];
   });
 }

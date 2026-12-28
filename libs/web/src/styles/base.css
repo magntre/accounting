@@ -22,6 +22,17 @@ h1 {
   font-weight: var(--strong);
 }
 
+h1,
+h2,
+h3,
+caption,
+label,
+li,
+dd,
+.holds-names {
+  overflow-wrap: anywhere;
+}
+
 h2 {
   font-size: 1.0625rem;
   font-weight: var(--strong);
@@ -161,6 +172,8 @@ textarea {
 }
 
 label.check {
+  color: var(--ink);
+  font-size: var(--body);
   flex-direction: row;
   align-items: center;
   gap: var(--s2);
@@ -173,6 +186,12 @@ label.check > input {
   height: 1rem;
   min-height: 0;
   margin: 0;
+}
+
+@media (min-width: 701px) {
+  fieldset > label.check {
+    min-height: 1.5rem;
+  }
 }
 
 input[type='file'] {

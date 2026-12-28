@@ -55,7 +55,7 @@ import { contactsProblem, ContactsStore } from './contacts-state.ts';
                         <span class="muted small">From another system</span>
                       }
                     </td>
-                    <td class="wide email">{{ contact.email }}</td>
+                    <td class="wide email holds-names">{{ contact.email }}</td>
                     <td class="wide muted">{{ contact.fromSender ? 'From another system' : '' }}</td>
                   </tr>
                 }

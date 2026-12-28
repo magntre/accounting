@@ -76,12 +76,25 @@ test('a trial balance of the old system is compared and its causes lead to their
   await expect(page.getByText('Invoice INV-1043 of 12 Mar 2026 may not be in the other system')).toBeVisible();
   await expect(page.getByText(', with a payment on 3 Apr 2026, after this day')).toBeVisible();
   expect(await accessibilityFaults(page)).toEqual([]);
+  await page.route('**/api/reports/compare/entries?*', (route) => route.fulfill({ json: entries }));
+  await page.getByRole('button', { name: 'Find the entries' }).click();
+  await expect(page.getByText('Choose a file first.')).toBeVisible();
+  await page.getByLabel('Their entries of the month').setInputFiles({ name: 'entries.csv', mimeType: 'text/csv', buffer: Buffer.from(theirEntries) });
+  await expect(page.getByText('Read as: Date (day first), Account Code, Debit and Credit, Description, Reference.')).toBeVisible();
+  await expect(page.getByText('Choose a file first.')).toBeHidden();
+  await page.getByRole('button', { name: 'Find the entries' }).click();
+  await expect(page.getByText('These explain 200.00 of 230.00.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Invoice INV-1042', exact: true })).toHaveAttribute('href', '/sales/invoices/i1');
+  await page.getByRole('button', { name: 'Change', exact: true }).click();
+  await expect(page.getByLabel('Account code column of the entries')).toBeVisible();
+  expect(await accessibilityFaults(page)).toEqual([]);
   await page.route('**/api/reports/account-lines?*', (route) => route.fulfill({ json: lines }));
   await page.getByRole('link', { name: '1100 Accounts receivable' }).click();
   await expect(page.getByLabel('From')).toHaveValue('2026-03-01');
   await page.getByRole('main').getByRole('link', { name: 'Compare with old system' }).click();
   await expect(page.getByText('Compared again with trial-balance.csv, chosen before.')).toBeVisible();
   await expect(page.getByRole('row', { name: /1100 Accounts receivable/ })).toContainText('229.00');
+  await expect(page.getByText('These explain 200.00 of 229.00.')).toBeVisible();
   await page.getByLabel('Their trial balance').setInputFiles({ name: 'next-month.csv', mimeType: 'text/csv', buffer: Buffer.from(file) });
   await expect(page.getByText('Read with the remembered matching.')).toBeVisible();
   await expect(page.getByText(/^Compared again/)).toBeHidden();
@@ -100,6 +113,32 @@ test('a trial balance of the old system is compared and its causes lead to their
   await expect(page.getByRole('button', { name: 'Compare', exact: true })).toBeHidden();
   expect(compared).toBe(2);
 });
+
+const side = (code: string, day: string, amount: string, description: string) => ({ code, day, amount, description });
+const entries = {
+  from: '2026-03-01',
+  to: '2026-03-31',
+  currency: 'NZD',
+  decimals: 2,
+  daysSummed: 3,
+  waiting: 2,
+  outside: 0,
+  unmatched: [],
+  foreign: [],
+  accounts: [
+    {
+      code: '1100',
+      explained: '20000',
+      items: [
+        { kind: 'not_there', ours: { ...side('1100', '2026-03-02', '11500', 'Harbour Cafe'), entryId: 'e1', documents: [{ id: 'i1', kind: 'invoice', number: 'INV-1042' }] } },
+        { kind: 'not_there', ours: { ...side('1100', '2026-03-12', '8500', 'Rent received'), entryId: 'e2', documents: [] } },
+        { kind: 'other_day', theirs: { ...side('1100', '2026-03-19', '-4600', 'Totara Builders'), row: 14, reference: 'INV-1038' }, ours: { ...side('1100', '2026-03-21', '-4600', 'Totara Builders'), entryId: 'e3', documents: [{ id: 'i3', kind: 'invoice', number: 'INV-1038' }] } },
+      ],
+    },
+  ],
+};
+
+const theirEntries = ['Date,Account Code,Description,Reference,Debit,Credit', '19 Mar 2026,1100,Totara Builders,INV-1038,,46.00'].join('\n');
 
 const corrected = { ...answer, differences: [line('1100', 'Accounts receivable', '100', '23000', '0')] };
 

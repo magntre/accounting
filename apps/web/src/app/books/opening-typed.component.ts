@@ -4,34 +4,23 @@ import { bankAccounts } from '../bank/bank-api.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { API, SESSION } from '../services.ts';
 import type { Account } from './books-api.ts';
-import { typedAccounts, typedFile, type Box, type Typed } from './opening-typed.ts';
+import { anyTyped, typedAccounts, typedFile, typedTotals, type Box, type Typed } from './opening-typed.ts';
+
+let rows = 0;
 
 @Component({
   selector: 'app-opening-row',
   template: `
-    <fieldset [disabled]="busy()">
-      <legend>{{ account().code }} {{ account().name }}{{ currency() ? ', in ' + currency() : '' }}</legend>
-      <label>Debit <input #debit inputmode="decimal" autocomplete="off" (input)="typed.emit({ box: 'debit', value: debit.value })" /></label>
-      <label>Credit <input #credit inputmode="decimal" autocomplete="off" (input)="typed.emit({ box: 'credit', value: credit.value })" /></label>
+    <div class="line" role="group" [attr.aria-labelledby]="named">
+      <span class="name" [id]="named">{{ account().code }} {{ account().name }}{{ currency() ? ', in ' + currency() : '' }}</span>
+      <label class="debit"><span class="word">Debit</span> <input #debit inputmode="decimal" autocomplete="off" [disabled]="busy()" (input)="typed.emit({ box: 'debit', value: debit.value })" /></label>
+      <label class="credit"><span class="word">Credit</span> <input #credit inputmode="decimal" autocomplete="off" [disabled]="busy()" (input)="typed.emit({ box: 'credit', value: credit.value })" /></label>
       @if (currency()) {
-        <label>Worth in {{ home() }} <input #worth inputmode="decimal" autocomplete="off" (input)="typed.emit({ box: 'home', value: worth.value })" /></label>
+        <label class="worth"><span class="word">Worth in {{ home() }}</span> <input #worth inputmode="decimal" autocomplete="off" [disabled]="busy()" (input)="typed.emit({ box: 'home', value: worth.value })" /></label>
       }
-    </fieldset>
+    </div>
   `,
-  styles: `
-    fieldset {
-      display: flex;
-      flex-wrap: wrap;
-      gap: var(--s3);
-      margin: 0;
-      padding: var(--s3) 0;
-      border: 0;
-      border-bottom: 1px solid var(--line);
-    }
-    input {
-      width: 10rem;
-    }
-  `,
+  styleUrl: './opening-typed.css',
 })
 export class OpeningRowComponent {
   readonly account = input.required<Account>();
@@ -39,6 +28,7 @@ export class OpeningRowComponent {
   readonly home = input('');
   readonly busy = input(false);
   readonly typed = output<{ box: Box; value: string }>();
+  protected readonly named = `opening-account-${(rows += 1)}`;
 }
 
 @Component({
@@ -54,6 +44,13 @@ export class OpeningRowComponent {
         @if (unread()) {
           <app-notice wrong>The bank accounts could not be read, so a US dollar or euro account has no box for its home value. Reload the page.</app-notice>
         }
+        <div class="line heads" aria-hidden="true">
+          <span class="debit">Debit</span>
+          <span class="credit">Credit</span>
+          @if (foreign().size) {
+            <span class="worth">Worth in {{ home() }}</span>
+          }
+        </div>
         @for (account of groups().held; track account.code) {
           <app-opening-row [account]="account" [currency]="foreign().get(account.code)" [home]="home()" [busy]="busy()" (typed)="type(account.code, $event)" />
         }
@@ -63,26 +60,15 @@ export class OpeningRowComponent {
             <app-opening-row [account]="account" [currency]="foreign().get(account.code)" [home]="home()" [busy]="busy()" (typed)="type(account.code, $event)" />
           }
         </details>
+        @if (totals()) {
+          <p role="status">{{ totals() }}</p>
+        }
         <button type="submit" [disabled]="busy()">Check balances</button>
       </form>
     </details>
   `,
   imports: [NoticeComponent, OpeningRowComponent],
-  styles: `
-    summary {
-      min-height: var(--control);
-      cursor: pointer;
-      color: var(--act);
-    }
-    form {
-      display: flex;
-      flex-direction: column;
-      gap: var(--s3);
-    }
-    button {
-      align-self: start;
-    }
-  `,
+  styleUrl: './opening-typed.css',
 })
 export class OpeningTypedComponent {
   readonly accounts = input.required<readonly Account[]>();
@@ -98,7 +84,12 @@ export class OpeningTypedComponent {
   readonly #banks = signal<readonly Partial<BankAccountView>[]>([]);
   protected readonly foreign = computed(() => new Map(this.#banks().flatMap(({ code, currency }) => (code && currency && currency !== this.home() ? [[code, currency] as const] : []))));
   protected readonly unread = signal(false);
-  #typed: Typed = new Map();
+  readonly #typed = signal<Typed>(new Map());
+  readonly #decimals = computed(() => {
+    const now = this.#session.state();
+    return now.kind === 'signed-in' ? now.session.decimals : 0;
+  });
+  protected readonly totals = computed(() => (anyTyped(this.#typed()) ? typedTotals(this.accounts(), this.#typed(), this.foreign(), this.#decimals()) : ''));
 
   constructor() {
     void bankAccounts(inject(API)).then(
@@ -108,13 +99,17 @@ export class OpeningTypedComponent {
   }
 
   protected type(code: string, { box, value }: { box: Box; value: string }): void {
-    this.#typed = new Map(this.#typed).set(code, { ...this.#typed.get(code), [box]: value });
+    this.#typed.update((typed) => new Map(typed).set(code, { ...typed.get(code), [box]: value }));
     this.changed.emit();
+  }
+
+  unsaved(): boolean {
+    return anyTyped(this.#typed());
   }
 
   protected send(event: Event): void {
     event.preventDefault();
-    const { codes, text } = typedFile(this.accounts(), this.#typed, this.foreign());
+    const { codes, text } = typedFile(this.accounts(), this.#typed(), this.foreign());
     this.checked.emit({ file: new Blob([text], { type: 'text/csv' }), codes });
   }
 }
