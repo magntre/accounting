@@ -9,7 +9,7 @@ import { EntryComponent } from './entry.component.ts';
 import { HeldComponent } from './held.component.ts';
 import { LeaveOutComponent } from './leave-out.component.ts';
 import { LineFilesComponent } from './line-files.component.ts';
-import { LinesStore } from './lines-state.ts';
+import { LinesStore, nextToCode } from './lines-state.ts';
 import type { BankLine } from './bank-api.ts';
 import { rowInHand } from '../../../../../libs/web/src/row-in-hand.ts';
 import type { Line, Typed } from './entry-state.ts';
@@ -329,7 +329,7 @@ export class BankLinesComponent {
     const now = this.store.state();
     if (!inHand || now.kind !== 'ready') return;
     this.open.set('');
-    const after = now.lines.findIndex((line, at) => at >= index && this.codable(line));
+    const after = nextToCode(now.lines, index, (line) => this.codable(line));
     const next = now.lines[after];
     if (!next) return this.#focus('h1');
     this.held.set(after);

@@ -19,13 +19,16 @@ test('a line is coded by keyboard, then all lines are walked and older ones aske
   await rows.first().focus();
   await page.keyboard.press('Enter');
   const pays = page.getByLabel('Account, invoice or bill');
-  await expect(pays).toBeFocused();
   await expect(page.getByText('One invoice or bill fits this line:')).toBeVisible();
-  await page.getByRole('button', { name: 'Match this invoice' }).press('Enter');
+  await expect(page.getByRole('button', { name: 'Match this invoice' })).toBeFocused();
+  await page.keyboard.press('Enter');
   await expect(pays).toHaveValue(/INV-0042/);
   await expect(page.getByRole('button', { name: 'Show what will be booked' })).toBeFocused();
   await expect(page.getByRole('button', { name: 'Match this invoice' })).toHaveCount(0);
   await expect(page.getByRole('table', { name: 'What will be booked' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Split' }).press('Enter');
+  await expect(pays.first()).toBeFocused();
+  await page.getByRole('button', { name: 'Remove part 2' }).click();
   await pays.clear();
   const chooser = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: 'Attach a file' }).click();

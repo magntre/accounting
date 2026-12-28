@@ -38,6 +38,7 @@ export type Entered = {
   readonly reason: string;
   readonly supplyInfo: SupplyInfo | '';
   readonly amount: string;
+  readonly typed?: boolean;
   readonly settles: string;
   readonly payout: string;
   readonly taken: string;
@@ -67,6 +68,8 @@ export function paidOutChange(before: string, payout: string): Partial<Entered> 
   return { payout, ...(!home && { tax: '', reason: '', supplyInfo: '' }) };
 }
 
+export const typedFields = ['amount', 'settles', 'taken', 'fee'] as const;
+
 export function entered(amount: bigint, decimals: number): Entered {
   return { find: '', pays: undefined, tax: '', reason: '', supplyInfo: '', amount: wireAmount(amount, decimals), settles: '', payout: '', taken: '', fee: '', feeAccount: '' };
 }
@@ -82,6 +85,14 @@ export function split(line: bigint, parts: readonly Entered[], decimals: number)
   if (parts.length >= mostParts) return parts;
   const left = remaining(line, amounts(line, parts, decimals)) ?? 0n;
   return [...parts, entered(signedAs(line, left), decimals)];
+}
+
+export function restInLast(line: bigint, parts: readonly Entered[], decimals: number): readonly Entered[] {
+  const last = parts.at(-1);
+  if (!last || last.typed) return parts;
+  const others = parts.slice(0, -1);
+  const left = remaining(line, amounts(line, others, decimals));
+  return left === undefined ? parts : [...others, { ...last, amount: wireAmount(signedAs(line, left), decimals) }];
 }
 
 export function sent(line: bigint, parts: readonly Entered[], decimals: number, registered: boolean, holding: ReadonlySet<string> = new Set()): SentPart[] | Unfinished {

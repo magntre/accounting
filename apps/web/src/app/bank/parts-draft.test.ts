@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { comesBack, entered, mostParts, remaining, paidOutChange, sent, signedAs, split, typedAmount, wireAmount } from './parts-draft.ts';
+import { comesBack, entered, mostParts, remaining, paidOutChange, sent, signedAs, restInLast, split, typedAmount, wireAmount } from './parts-draft.ts';
 
 test('a typed amount is read with the decimals of the currency', () => {
   assert.equal(typedAmount(' 1,234.5 ', 2), 123450n);
@@ -112,4 +112,15 @@ test('the tax code stays only while the payout stays in the home currency', () =
   assert.deepEqual(paidOutChange('', 'home'), { payout: 'home' });
   assert.deepEqual(paidOutChange('', 'USD'), { payout: 'USD', ...cleared });
   assert.deepEqual(paidOutChange('USD', 'home'), { payout: 'home', ...cleared });
+});
+
+test('the last part takes what is left until someone types in it', () => {
+  const part = (amount: string, typed?: boolean) => ({ ...entered(0n, 2), amount, ...(typed && { typed }) });
+  const rest = (parts: ReturnType<typeof part>[]) => restInLast(-13800n, parts, 2).map(({ amount }) => amount);
+  assert.deepEqual(rest([part('100', true), part('0.00')]), ['100', '38.00']);
+  assert.deepEqual(rest([part('150', true), part('0.00')]), ['150', '-12.00']);
+  assert.deepEqual(rest([part('100', true), part('20', true)]), ['100', '20']);
+  assert.deepEqual(rest([part('', true), part('38.00')]), ['', '38.00']);
+  assert.deepEqual(rest([part('100', true)]), ['100']);
+  assert.deepEqual(rest([part('100')]), ['138.00']);
 });
