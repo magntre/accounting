@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { Api, ApiError } from '../api.ts';
 import { fileRows, headingAt } from '../bank/file-columns.ts';
 import { entriesProblem, entriesView } from './compare-entries-view.ts';
-import { entriesReady, entryColumns, entryDraft } from './compare-entries.ts';
+import { entriesFit, entriesReady, entryColumns, entryDraft, readAs } from './compare-entries.ts';
 import { CompareStore } from './compare-state.ts';
 import type { CompareEntries, CompareMatching } from './compare-api.ts';
 
@@ -69,6 +69,37 @@ test('accounts counted together link to the lines of each', () => {
   const together = { ...answer, accounts: [{ code: '1100 + 1200', explained: '500', items: [{ kind: 'not_there' as const, ours }] }] };
   const { links } = entriesView(together, new Map(), new Map()).accounts[0]!.groups[0]!.items[0]!;
   assert.deepEqual(links.map(({ label, query }) => [label, 'account' in query && query.account]), [['Open the lines of 1100', '1100'], ['Open the lines of 1200', '1200']]);
+});
+
+test('the columns are shown as one line only when the first row fits them', () => {
+  const draft = entryDraft(rows, heading, undefined);
+  assert.ok(entriesFit(rows, draft));
+  assert.equal(readAs(draft), 'Date (year first), Account Code, Debit and Credit, Description, Reference');
+  assert.ok(!entriesFit(rows, { ...draft, format: 'DD/MM/YYYY' }));
+  assert.ok(!entriesFit(rows, { ...draft, credit: '' }));
+  assert.ok(!entriesFit(rows, { ...draft, account: 'Debit' }));
+  assert.ok(!entriesFit(rows, { ...draft, totalText: 'Total' }));
+});
+
+test('a file of entries may be larger than the other files', async () => {
+  const sent: string[] = [];
+  const api = new Api(async (url) => {
+    sent.push(url);
+    return new Response(JSON.stringify(url.includes('entries') ? answer : url.includes('matching') ? {} : { matching: { code: 'Code', amount: 'Amount' }, accounts: [] }), { headers: { 'content-type': 'application/json' } });
+  });
+  const store = new CompareStore(api);
+  await store.load();
+  await store.compareMonth(new Blob(['x'.repeat(300 * 1024)]), '2026-03-31', ['4000'], entryColumns(entryDraft(rows, heading, undefined)));
+  assert.ok(sent.some((url) => url.includes('entries')));
+});
+
+test('an account with lines in another currency is not said to miss entries', () => {
+  const view = entriesView({ ...answer, foreign: [answer.accounts[0]!.code] }, new Map(), new Map());
+  assert.match(view.accounts[0]!.sum, /another currency/);
+});
+
+test('a file that can no longer be read says to choose it again', () => {
+  assert.match(entriesProblem(new ApiError(0, 'unreadable', '')).text, /Choose it again/);
 });
 
 test('a refused file says why', () => {

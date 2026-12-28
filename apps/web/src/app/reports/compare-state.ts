@@ -2,6 +2,7 @@ import { signal } from '@angular/core';
 import type { Api } from '../api.ts';
 import type { ApiError } from '../api.ts';
 import { failure, readFile } from '../books/books-api.ts';
+import { largestEntries } from './compare-entries.ts';
 import { compareSetup, runComparison, runEntries, saveMatching, type CompareEntries, type CompareEntryColumns, type Comparison, type CompareMatching, type CompareSetup } from './compare-api.ts';
 
 export type SetupState =
@@ -77,7 +78,7 @@ export class CompareStore {
     const turn = ++this.#monthTurn;
     this.#month.set({ kind: 'comparing' });
     try {
-      const file = await readFile(chosen);
+      const file = await readFile(chosen, largestEntries);
       await this.#remember({ ...matching, entries: columns });
       const answer = await runEntries(this.#api, date, codes, file);
       if (turn === this.#monthTurn) this.#month.set({ kind: 'compared', answer });

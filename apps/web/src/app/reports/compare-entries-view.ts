@@ -12,7 +12,7 @@ type Ours = NonNullable<CompareEntryItem['ours']>;
 const kinds: Record<Kind, { readonly heading: string; readonly advice: string }> = {
   not_there: { heading: 'Here, not in the old system', advice: 'Enter it in the old system, or undo it here if it was entered twice or by mistake.' },
   not_here: { heading: 'In the old system, not here', advice: 'Enter it here, or correct the old system if it is wrong there.' },
-  other_account: { heading: 'On another account', advice: 'Decide which account is right and move it on the other side.' },
+  other_account: { heading: 'On another account', advice: 'Decide which account is right, and correct the side that has it wrong.' },
   other_amount: { heading: 'With another amount', advice: 'Check the document or the bank line: one of the two amounts is wrong.' },
   other_day: { heading: 'On another day', advice: 'The same amount on both sides. Check which day is right: it matters when one is in another month.' },
 };
@@ -80,7 +80,9 @@ export function entriesView(answer: CompareEntries, differences: ReadonlyMap<str
     const shown = sorted.slice(0, mostShown);
     return {
       account: named(code),
-      sum: beyond
+      sum: answer.foreign.includes(code)
+        ? 'This account has lines in another currency, which are not paired: some entries below may have their partner among them, and the rate can be part of the difference.'
+        : beyond
         ? `These come to ${figure(explained)}, where the difference is ${figure(difference)}. A difference from before this month can be the reason (compare the month before).`
         : [
           !items.length ? 'Every entry of the month has a partner.' : left ? `These explain ${figure(explained)} of ${figure(difference)}.` : `These explain all of ${figure(difference)}.`,
