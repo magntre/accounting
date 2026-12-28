@@ -12,6 +12,7 @@ import { isTenant as isUuid, type Database } from '../database/database.ts';
 import { isDate, today } from '../dates.ts';
 import { formatAmount } from '../money.ts';
 import { refused, type Refused } from '../refusal.ts';
+import { namesUnheldBill, notHeld } from './unheld.ts';
 import { sameName } from '../invoices/contacts.ts';
 import { missingRoles, noRole } from '../tax/missing-role.ts';
 import { record } from '../users/events.ts';
@@ -94,8 +95,9 @@ async function judged(client: PoolClient, tenant: string, bill: string, asked: S
   const named = [bill, asked.from].map((document) => ({ document, amount: asked.amount }));
   const open = await openDocuments(client, tenant, named);
   const paying = open.find(({ id, kind }) => id === bill && kind === 'bill');
-  if (!paying) return undefined;
   const credited = open.find(({ id, kind }) => id === asked.from && kind === 'bill');
+  if ((!paying || !credited) && (await namesUnheldBill(client, tenant, [bill, asked.from]))) return notHeld('bill');
+  if (!paying) return undefined;
   if (!credited || asked.from === bill) {
     return refused({ code: 'unknown_document', column: 'from', message: 'there is no other bill with this id' });
   }

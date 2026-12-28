@@ -15,6 +15,7 @@ import { addDocumentFiles, recordSupply, removeDocumentFiles, readFiles, undoCod
 import type { Kind } from './items.ts';
 import { adjustedBy } from '../tax/adjustment.ts';
 import { writeOffStands } from '../tax/written-off.ts';
+import { notInBooks } from './unheld.ts';
 import { writeOffsOf } from '../tax/write-off.ts';
 import { supplyClaimed, supplyHeld, supplyWanted, taxGivenBack } from '../tax/supply.ts';
 import { paymentsLeftOut } from '../invoices/set-aside.ts';
@@ -115,9 +116,9 @@ const booked = `CASE
 const facts = `SELECT d.id, d.kind, d.number, d.party, d.document_date::text AS date, coalesce(s.due_date, d.due_date)::text AS "dueDate",
     d.currency, d.source_id AS "sourceId", d.source_id IS NOT NULL AS sent, coalesce(sum(l.gross), 0)::text AS total,
     ${creditedOn('d')}::text AS credited,
-    d.kind = 'bill'
+    d.kind = 'bill' AND NOT ${notInBooks('d')}
       AND ${supplyWanted('d')} AS "supplyWanted",
-    d.kind = 'bill' AND ${supplyHeld('d')} AND NOT ${supplyClaimed('d')} AND NOT ${taxGivenBack('d')} AS "supplyWithdrawable",
+    d.kind = 'bill' AND NOT ${notInBooks('d')} AND ${supplyHeld('d')} AND NOT ${supplyClaimed('d')} AND NOT ${taxGivenBack('d')} AS "supplyWithdrawable",
     d.kind = 'bill' AND ${supplyHeld('d')} AND NOT ${supplyWanted('d')} AS "supplyHeld",
     (SELECT h.held_on::text FROM supply_information h WHERE h.tenant_id = d.tenant_id AND h.document_id = d.id
       ORDER BY h.version DESC LIMIT 1) AS "heldOn",

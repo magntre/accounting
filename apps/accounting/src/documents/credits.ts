@@ -11,13 +11,13 @@ import { isDate, today } from '../dates.ts';
 import { share as carriedShare } from '../fx/carried.ts';
 import { formatAmount } from '../money.ts';
 import { refused, type Refused } from '../refusal.ts';
-import { billKey } from '../invoices/booking.ts';
 import { dueAtHome, openingGstRefusal } from '../bank/allocation.ts';
 import { missingRoles, noRole } from '../tax/missing-role.ts';
 import { clamped, claimedTax, reducing, share, type Claim } from '../tax/adjustment.ts';
 import type { TaxAmounts, TaxRules } from '../countries/tax.ts';
 import { registration } from '../tax/settings.ts';
 import { counted, notTakenBack, writeOffStands } from '../tax/written-off.ts';
+import { notHeld, notInBooks } from './unheld.ts';
 import { record, type Actor } from '../users/events.ts';
 import { creditsHeld } from './credited.ts';
 import { latestSupply, supplyInfoNow } from '../tax/supply.ts';
@@ -276,12 +276,7 @@ export async function standing(client: PoolClient, tenant: string, document: str
   const { rows } = await client.query<Record<'currency' | 'home' | 'date' | 'paid' | 'fromBank' | 'fromSender' | 'unvalued', string> & Record<'openingDay' | 'unbooked', boolean>>(
     `SELECT d.currency, b.home_currency AS home, d.document_date::text AS date,
        ${atTheStart} AS "openingDay",
-       d.kind = 'bill' AND EXISTS (SELECT FROM bill_drafts a
-         WHERE a.tenant_id = d.tenant_id AND a.id = d.id AND a.approved_at IS NOT NULL) AND NOT EXISTS (SELECT FROM postings k
-         WHERE k.tenant_id = d.tenant_id AND k.external_id = $4 AND k.state IN ('pending', 'booked'))
-         OR coalesce((SELECT bool_and(k.state IN ('refused', 'conflicted')) FROM sent_invoices v
-           JOIN postings k ON k.tenant_id = v.tenant_id AND k.external_id = v.sale_key
-           WHERE v.tenant_id = d.tenant_id AND v.source_id = d.source_id), false) AS unbooked,
+       ${notInBooks('d')} AS unbooked,
        (SELECT coalesce(sum(a.home_released), 0) FROM allocations a
           JOIN bank_matches m ON m.tenant_id = a.tenant_id AND m.id = a.match_id AND m.released_at IS NULL
           WHERE a.tenant_id = d.tenant_id AND a.document_id = d.id)::text AS "fromBank",
@@ -296,10 +291,10 @@ export async function standing(client: PoolClient, tenant: string, document: str
           WHERE i.tenant_id = d.tenant_id AND i.document_id = d.id AND ${collected}))::text AS paid
      FROM documents d JOIN books b ON b.tenant_id = d.tenant_id
      WHERE d.tenant_id = $1 AND d.id = $2 AND d.kind = $3 AND d.removed_at IS NULL`,
-    [tenant, document, of, billKey(document)],
+    [tenant, document, of],
   );
   if (!rows.length) return undefined;
-  if (rows[0]!.unbooked) return refused({ code: 'not_booked', message: `the books do not hold this ${of}: see how its booking stands` });
+  if (rows[0]!.unbooked) return notHeld(of);
   if ((await unsettledItems(client, tenant, [document])).length) return refused(openingGstRefusal);
   const lines = await client.query<Record<'account' | 'code' | 'tax' | 'gross' | 'creditedTax' | 'creditedGross' | 'dueGross' | 'dueTax', string>
     & Record<'homeTax' | 'homeGross', string | null> & Record<'homeCreditedTax' | 'homeCreditedGross' | 'homeDueGross' | 'homeDueTax', string>

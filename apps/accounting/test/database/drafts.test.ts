@@ -993,7 +993,24 @@ test('a supplier credit takes the unpaid part of a bill, so later payments claim
   const fresh = { id: randomUUID(), number: 'CR-9' };
   await sql(`UPDATE postings SET state = 'refused', refusal = 'UNBALANCED' WHERE external_id = $1`, `acc:bill/${unheld}/1`);
   assert.deepEqual(await codeOf(add(unheld, fresh)), ['not_booked', undefined]);
-  assert.ok(!(await documentDetail(server, mine, 'bill', unheld, () => true))!.actions.includes('credit'));
+  const shut = (await documentDetail(server, mine, 'bill', unheld, () => true))!;
+  assert.deepEqual(shut.actions, ['void', 'add_file']);
+  assert.equal(shut.setOffs, undefined);
+  const money = { id: randomUUID(), date: '2027-04-02', account: '900', amount: '100' };
+  await command('bank import --account 100 --save', 'Date,Amount,Payee\n03/12/2026,-1.00,Books do not hold');
+  const line = await server.withTenant(mine, async (client) => (await client.query<{ id: string }>(
+    "SELECT line_id AS id FROM bank_line_versions WHERE description = 'Books do not hold'")).rows[0]!.id);
+  for (const answer of [
+    await payOther(server, null, mine, unheld, money, who),
+    await setOff(server, null, mine, bill, { id: randomUUID(), from: unheld, date: money.date, amount: '100' }, who),
+    await setOff(server, null, mine, unheld, { id: randomUUID(), from: bill, date: money.date, amount: '100' }, who),
+    await saveCoding(server, mine, line, [{ document: unheld, amount: '-1.00' }], { ...who, maxAgeDays: 4 }),
+    await recordSupplyInfo(server, mine, { document: unheld, heldOn: '2026-12-01', ...who }),
+    await withdrawSupplyInfo(server, mine, { document: unheld, ...who }),
+  ]) {
+    assert.deepEqual(answer && 'refused' in answer && answer.refused.map(({ code, message }) => [code, message]),
+      [['not_booked', 'the books do not hold this bill: see how its booking stands']]);
+  }
   const again = { id: randomUUID(), number: ' cr-1' };
   assert.deepEqual(await codeOf(add(second, again)), ['credit_number', undefined]);
   assert.equal(await add(another, again), 'saved');
