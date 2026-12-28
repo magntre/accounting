@@ -16,6 +16,11 @@ export const pointsToChart = pointsTo(place);
 
 export const pointsToTransfers = pointsTo(accountRoles.transfers.account);
 
+const exchange = [accountRoles.fx_clearing.account, accountRoles.fx_result.account].map(pointsTo);
+
+export const pointsToExchange = (said: string | readonly (string | null | undefined)[] | null | undefined) =>
+  exchange.some((points) => points(said));
+
 const openingPlace = 'Settings, Opening balances';
 
 export const openingGstWords = `the GST of the unpaid invoices and bills at the start is not settled. Settle it in ${openingPlace}`;

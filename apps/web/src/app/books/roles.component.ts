@@ -4,12 +4,13 @@ import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts
 import { API } from '../services.ts';
 import type { Account, RoleChoice } from './books-api.ts';
 import { RolesStore } from './roles-state.ts';
+import { AddExchangeComponent } from './add-exchange.component.ts';
 import { AddTransfersComponent } from './add-transfers.component.ts';
-import { eligible, forGood, forGoodWords, missingRole, roleLabel, saveProblem } from './roles-texts.ts';
+import { eligible, firstMissingExchange, forGood, forGoodWords, missingRole, roleLabel, saveProblem } from './roles-texts.ts';
 
 @Component({
   selector: 'app-chart-roles',
-  imports: [AddTransfersComponent, NoticeComponent],
+  imports: [AddExchangeComponent, AddTransfersComponent, NoticeComponent],
   template: `
     @let now = store.roles();
     @let step = store.saving();
@@ -41,6 +42,9 @@ import { eligible, forGood, forGoodWords, missingRole, roleLabel, saveProblem } 
           <button #saveButton type="submit" [attr.aria-label]="'Save ' + label(each.role)" [disabled]="step.kind === 'saving' && step.role !== each.role">Save</button>
           @if (each.role === 'transfers' && each.code === null) {
             <app-add-transfers (added)="reload()" />
+          }
+          @if (each.role === missingExchange(now.roles)) {
+            <app-add-exchange (added)="reload()" />
           }
           @if (asking(); as asked) {
             @if (asked.role === each.role) {
@@ -105,6 +109,7 @@ export class ChartRolesComponent {
   protected readonly options = eligible;
   protected readonly problem = saveProblem;
   protected readonly missing = missingRole;
+  protected readonly missingExchange = firstMissingExchange;
   protected readonly warning = forGoodWords;
   protected readonly opened = signal<boolean | undefined>(undefined);
   protected readonly asking = signal<{ role: AccountRole; code: string } | undefined>(undefined);
