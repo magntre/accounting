@@ -12,8 +12,7 @@ const refunds = (kind: Document['kind'], line: bigint) => (kind === 'invoice') =
 
 export const openWords = (kind: Document['kind'], line: bigint) => (!refunds(kind, line) ? 'open' : kind === 'invoice' ? 'to refund' : 'due back to you');
 
-export const payWords = (kind: Document['kind'], line: bigint) =>
-  !refunds(kind, line) ? (kind === 'bill' ? 'Pay this bill' : 'Match this invoice') : kind === 'invoice' ? 'Refund this invoice' : 'Match this bill';
+export const payWords = (kind: Document['kind']) => (kind === 'bill' ? 'Match this bill' : 'Match this invoice');
 
 function inText(text: string, number: string): boolean {
   const escaped = number.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&');

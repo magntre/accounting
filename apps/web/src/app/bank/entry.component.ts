@@ -37,7 +37,7 @@ let entries = 0;
           @if (choice.fits.length === 1) {
             <p class="muted">One open document fits this line: {{ named(choice.fits[0]!) }}.</p>
             @if (now.parts.length === 1 && !isPaying(now.parts[0]!.pays)) {
-              <p><button type="button" [disabled]="now.busy" (click)="pay(choice.fits[0]!.id)">{{ payWords(choice.fits[0]!.kind, line().amount) }}</button></p>
+              <p><button type="button" [disabled]="now.busy" (click)="pay(choice.fits[0]!.id)">{{ payWords(choice.fits[0]!.kind) }}</button></p>
             }
           }
           <datalist [id]="listId">

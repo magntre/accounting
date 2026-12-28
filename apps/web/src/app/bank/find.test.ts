@@ -57,9 +57,6 @@ test('money to give back is named so, not open', () => {
   assert.deepEqual(labels(900n), ['Invoice INV-7 Kowhai Cafe, 25.00 open', 'Bill B-4 Kowhai Cafe, 9.00 due back to you']);
 });
 
-test('the button on a line that one document fits says what it will do', () => {
-  assert.deepEqual(
-    [payWords('bill', -1n), payWords('invoice', 1n), payWords('invoice', -1n), payWords('bill', 1n)],
-    ['Pay this bill', 'Match this invoice', 'Refund this invoice', 'Match this bill'],
-  );
+test('the button on a line that one document fits names what it matches, not a payment', () => {
+  assert.deepEqual([payWords('bill'), payWords('invoice')], ['Match this bill', 'Match this invoice']);
 });

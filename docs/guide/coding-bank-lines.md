@@ -13,7 +13,7 @@ the top of **Lines to code** leads there.
 2. Choose a line.
 3. In **Account or document**, type an account's code or name, such as `500` or
    `Rent`, and pick it. When one open invoice or bill fits the line, a button
-   such as **Pay this bill** or **Match this invoice** picks it for you.
+   such as **Match this bill** or **Match this invoice** picks it for you.
 4. If you are registered for GST, choose the **Tax code**. When you have coded
    a line to that account before, with money going the same way, the page fills
    in the tax code you used then
