@@ -118,6 +118,9 @@ import { beforeSaving, gatewayProblem, inAccount } from './gateways-texts.ts';
       display: flex;
       gap: var(--s3);
     }
+    th.amount {
+      white-space: normal;
+    }
   `,
 })
 export class GatewaysComponent {
