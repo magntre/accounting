@@ -48,6 +48,10 @@ instead, and says that the year has not ended. To see another, give its last day
 **Show**. Nothing is booked, no tax is worked out and nothing is sent to Inland
 Revenue: you copy the figures yourself, or give them to your accountant.
 
+Before you trust the boxes, [give each account its report line](chart-of-accounts.md#give-each-account-its-report-line).
+An account with none is counted in a general box, so another box can read 0.00
+when it should not.
+
 **Empty is not zero.** A box that reads **Not filled** is one the books cannot
 work out, and the page names them all at the top. Work those out yourself:
 

@@ -7,9 +7,21 @@ import { record, type Actor } from '../users/events.ts';
 
 export type Placed = { type: string; role: string | null; bank: boolean; reportLine: string | null };
 
-export function lineOf({ type, role, bank, reportLine }: Placed, { defaults, roleDefaults }: ReportLines): string {
+const byUse = ({ type, role, bank }: Placed, { roleDefaults }: ReportLines) => {
   const held = bank ? 'bank' : role;
-  return reportLine ?? (held ? roleDefaults[held]?.[type as AccountType] : undefined) ?? defaults[type as AccountType];
+  return held ? roleDefaults[held]?.[type as AccountType] : undefined;
+};
+
+export function lineOf(account: Placed, country: ReportLines): string {
+  return account.reportLine ?? byUse(account, country) ?? country.defaults[account.type as AccountType];
+}
+
+export function placed(account: Placed & { name: string }, country: ReportLines) {
+  const chosen = account.reportLine !== null;
+  const given = !chosen && byUse(account, country) !== undefined;
+  const fits = new Set(country.lines.filter(({ type }) => type === account.type).map(({ key }) => key));
+  const hint = chosen || given ? undefined : country.hints.find(([key, name]) => fits.has(key) && name.test(account.name));
+  return { line: lineOf(account, country), chosen, given, suggested: hint?.[0] ?? null };
 }
 
 export const accountsWithLines = `SELECT a.id, a.code, a.name, a.type, a.role, a.report_line AS "reportLine",
@@ -39,8 +51,7 @@ export async function reportLineAccounts(database: Database, tenant: string): Pr
       code: account.code,
       name: account.name,
       type: account.type,
-      line: lineOf(account, held),
-      chosen: account.reportLine !== null,
+      ...placed(account, held),
     })),
   };
 }

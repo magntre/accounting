@@ -76,7 +76,43 @@ const rows: Record<AccountType, Row[]> = {
   ],
 };
 
+const hints: ReportLines['hints'] = [
+  ['sales', /\bsales\b/i],
+  ['interest_received', /interest/i],
+  ['dividends_received', /dividend/i],
+  ['rental_income', /\brent/i],
+  ['opening_stock', /opening stock/i],
+  ['purchases', /purchases|cost of (goods|sales)/i],
+  ['closing_stock', /closing stock/i],
+  ['bad_debts', /bad debt/i],
+  ['depreciation', /depreciat|amorti[sz]/i],
+  ['insurance', /insurance/i],
+  ['interest_expense', /interest/i],
+  ['professional_fees', /accounting|accountan|legal|consult|professional/i],
+  ['rates', /\b(council|water) rates\b|^rates\b/i],
+  ['rental_payments', /\b(rent|lease)\b/i],
+  ['repairs', /repair|maintenance/i],
+  ['research', /research/i],
+  ['associated_remuneration', /shareholder.*(salar|wage|remuneration)/i],
+  ['salaries', /salar|wages/i],
+  ['contractors', /contractor/i],
+  ['vehicles', /vehicle|\bcars?\b|\bvans?\b/i],
+  ['plant', /plant|machinery|equipment/i],
+  ['furniture', /furniture|fitting/i],
+  ['land', /\bland\b/i],
+  ['buildings', /building/i],
+  ['intangibles', /goodwill|intangible|software/i],
+  ['term_deposits', /term deposit/i],
+  ['shares', /\bshares\b/i],
+  ['provisions', /provision/i],
+  ['current_loans', /overdraft|credit card/i],
+  ['non_current_liabilities', /mortgage|term loan/i],
+  ['dividends_paid', /dividend/i],
+  ['drawings', /drawing/i],
+];
+
 export const reportLines: ReportLines = {
+  hints,
   lines: [
     ...Object.entries(rows).flatMap(([type, list]) =>
       list.map(([key, box, name, more]) => {

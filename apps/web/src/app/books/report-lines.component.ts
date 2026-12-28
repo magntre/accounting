@@ -1,0 +1,173 @@
+import { Component, computed, ElementRef, inject, Injector } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { focusAfterRender } from '../../../../../libs/web/src/focus.ts';
+import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
+import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
+import { journalSession } from '../journals/session.ts';
+import { API } from '../services.ts';
+import { ReportLinesStore, stored, without } from './report-lines-state.ts';
+import { emptyLabel, labelOf, lineLabel, lineProblem, savedWords, saveLabel, withoutWords } from './report-lines-texts.ts';
+
+@Component({
+  selector: 'app-report-lines',
+  imports: [NoticeComponent, PageComponent, RouterLink],
+  template: `
+    @let now = store.shown();
+    @let step = store.saving();
+    @let picks = store.picks();
+    <app-page heading="Report lines">
+      <p say class="muted">The line each account is counted on in the profit and loss or balance sheet, and so the IR10 box it fills. Choose one for every account that has none, even where the one it is counted in now is right.</p>
+      @switch (now.kind) {
+        @case ('loading') {
+          <p class="muted" role="status">Loading…</p>
+        }
+        @case ('failed') {
+          <app-notice wrong>The accounts could not be loaded.</app-notice>
+          <p><button type="button" (click)="store.load()">Try again</button></p>
+        }
+        @case ('ready') {
+          @if (!now.accounts.length) {
+            <p class="muted">No accounts yet. <a routerLink="/settings/chart">Import a chart</a> to start.</p>
+          } @else {
+            <p>{{ withoutWords(waiting()) }}</p>
+            <form (submit)="save($event)">
+              <ul>
+                @for (account of now.accounts; track account.code) {
+                  <li>
+                    <label [for]="'line-' + account.code">
+                      {{ account.code }} {{ account.name }} <span class="muted type">{{ account.type }}</span>
+                    </label>
+                    <div>
+                      <select [id]="'line-' + account.code" [disabled]="!session.may('reports.lines.update') || step.kind === 'saving'" (change)="store.pick(account.code, chosen.value)" #chosen>
+                        <option value="" [selected]="(picks.get(account.code) ?? stored(account)) === ''">{{ emptyLabel(account, now.lines) }}</option>
+                        @for (line of now.lines; track line.key) {
+                          @if (line.type === account.type) {
+                            <option [value]="line.key" [selected]="(picks.get(account.code) ?? stored(account)) === line.key">{{ lineLabel(line) }}</option>
+                          }
+                        }
+                      </select>
+                      @if (without(account) && !picks.has(account.code)) {
+                        <span class="muted">Counted in {{ labelOf(now.lines, account.line) }} until you choose</span>
+                      }
+                      @if (session.may('reports.lines.update') && account.suggested && !picks.has(account.code) && without(account)) {
+                        <button type="button" class="quiet" (click)="chosen.focus(); store.pick(account.code, account.suggested)">Use {{ labelOf(now.lines, account.suggested) }}</button>
+                      }
+                      @if (picks.has(account.code)) {
+                        <span class="muted">Not saved yet</span>
+                      }
+                    </div>
+                  </li>
+                }
+              </ul>
+              @if (session.may('reports.lines.update')) {
+                <div class="actions">
+                  @if (step.kind === 'failed') {
+                    <app-notice wrong>{{ problem(step.code, step.error) }}</app-notice>
+                  }
+                  <p class="outcome muted" role="status" tabindex="-1">
+                    @if (step.kind === 'saving') {
+                      Saving…
+                    } @else if (step.kind === 'saved') {
+                      {{ savedWords(step.count) }}
+                    }
+                  </p>
+                  <button type="submit" class="go" [disabled]="!picks.size || step.kind === 'saving'">{{ saveLabel(picks.size) }}</button>
+                </div>
+              }
+            </form>
+          }
+        }
+      }
+    </app-page>
+  `,
+  styles: `
+    ul {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    li {
+      display: grid;
+      gap: var(--s2);
+      grid-template-columns: minmax(0, 1fr) minmax(0, 26rem);
+      align-items: start;
+      padding-block: var(--s2);
+      border-bottom: 1px solid var(--line);
+    }
+    li > div {
+      display: grid;
+      gap: var(--s1);
+      justify-items: start;
+    }
+    label {
+      display: block;
+      font-size: var(--body);
+      color: var(--ink);
+    }
+    select {
+      width: 100%;
+    }
+    select,
+    li button {
+      scroll-margin-bottom: 5rem;
+    }
+    .type {
+      text-transform: capitalize;
+    }
+    .actions {
+      position: sticky;
+      bottom: 0;
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--s3);
+      align-items: center;
+      justify-content: flex-end;
+      padding-block: var(--s3);
+      background: var(--face);
+    }
+    p {
+      margin: 0;
+    }
+    form {
+      margin-top: var(--s3);
+    }
+    @media (max-width: 700px) {
+      li {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+  `,
+})
+export class ReportLinesComponent {
+  readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
+  readonly #injector = inject(Injector);
+  protected readonly store = new ReportLinesStore(inject(API));
+  protected readonly session = journalSession();
+  protected readonly waiting = computed(() => {
+    const now = this.store.shown();
+    return now.kind === 'ready' ? now.accounts.filter(without).length : 0;
+  });
+  protected readonly stored = stored;
+  protected readonly without = without;
+  protected readonly emptyLabel = emptyLabel;
+  protected readonly labelOf = labelOf;
+  protected readonly lineLabel = lineLabel;
+  protected readonly withoutWords = withoutWords;
+  protected readonly saveLabel = saveLabel;
+  protected readonly savedWords = savedWords;
+  protected readonly problem = lineProblem;
+
+  constructor() {
+    void this.store.load();
+  }
+
+  mayLeave(): boolean {
+    return !this.store.picks().size || confirm('The lines you picked are not saved. Leave without saving them?');
+  }
+
+  protected async save(event: Event): Promise<void> {
+    event.preventDefault();
+    await this.store.save();
+    focusAfterRender(this.#host.nativeElement, '.outcome', this.#injector);
+  }
+}

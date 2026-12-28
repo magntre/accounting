@@ -139,7 +139,7 @@ export function notUndone(error: ApiError, year: number, credits: readonly { id:
 const leftOutWords: Record<string, string> = {
   not_left_out: 'This payment is not left out any more. Load the page again.',
   overpaid: 'That is more than this invoice still owes, so it stays left out.',
-  unknown_gateway: 'No account is chosen for the gateway it came through. Choose one in the settings, then press again.',
+  unknown_gateway: 'No account is chosen for the gateway it came through. Choose one in Settings, Payment gateways, then press again.',
   no_rate: 'There is no exchange rate for that day. Add the rate in Settings, Exchange rates.',
   payment_id_in_use: 'A payment with this id is booked already, so this one stays left out.',
   before_opening_unmatched: 'It was paid before these books start, so it cannot be booked here.',

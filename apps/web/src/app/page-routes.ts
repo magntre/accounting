@@ -4,6 +4,7 @@ import { NotFoundComponent } from './pages.component.ts';
 import { titled } from './routes.ts';
 import type { BillFormComponent } from './documents/bill-form.component.ts';
 import type { ReceiptsComponent } from './documents/receipts.component.ts';
+import type { ReportLinesComponent } from './books/report-lines.component.ts';
 import type { UnpaidComponent } from './books/unpaid.component.ts';
 
 const contactPages = ['sales', 'purchases'].flatMap((section) =>
@@ -22,6 +23,10 @@ const built: Record<string, Pick<Route, 'loadComponent' | 'data' | 'canDeactivat
   'sales/contacts': { loadComponent: () => import('./contacts/contacts.component.ts').then((file) => file.ContactsComponent) },
   'purchases/contacts': { loadComponent: () => import('./contacts/contacts.component.ts').then((file) => file.ContactsComponent) },
   'settings/chart': { loadComponent: () => import('./books/chart.component.ts').then((file) => file.ChartComponent) },
+  'settings/report-lines': {
+    loadComponent: () => import('./books/report-lines.component.ts').then((file) => file.ReportLinesComponent),
+    canDeactivate: [(page: ReportLinesComponent | null) => page?.mayLeave() ?? true],
+  },
   'settings/opening': { loadComponent: () => import('./books/opening.component.ts').then((file) => file.OpeningComponent) },
   'settings/unpaid': {
     loadComponent: () => import('./books/unpaid.component.ts').then((file) => file.UnpaidComponent),

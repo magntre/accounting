@@ -236,8 +236,8 @@ test('a report line is kept for an account, and the profit and loss asks the boo
   const listed = await reportLineAccounts(server, mine);
   assert.ok('accounts' in listed);
   assert.deepEqual(
-    listed.accounts.map(({ code, line, chosen }) => [code, line, chosen]),
-    [['100', 'bank', false], ['400', 'purchases', true], ['820', 'tax_payable', false], ['GSTUNPAID', 'tax_unpaid_credit', false]],
+    listed.accounts.map(({ code, line, chosen, given, suggested }) => [code, line, chosen, given, suggested]),
+    [['100', 'bank', false, true, null], ['400', 'purchases', true, false, null], ['820', 'tax_payable', false, true, null], ['GSTUNPAID', 'tax_unpaid_credit', false, true, null]],
   );
   const theirChoice = await setReportLine(server, theirs, { code: '400', line: null }, { by: { operator: 'tester' }, now: new Date() });
   assert.equal('refused' in theirChoice && theirChoice.refused[0].code, 'no_books');
