@@ -69,6 +69,7 @@ test('an invoice opens from its row by keyboard, to its lines and payments', asy
   await page.getByRole('searchbox').fill('1042');
   await page.getByRole('searchbox').press('Enter');
   await expect(page).toHaveURL('/sales/invoices?show=all&search=1042');
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
   await page.getByRole('link', { name: 'Harbour Cafe' }).press('Enter');
   await expect(page.getByRole('heading', { name: 'Invoice INV-1042 Harbour Cafe' })).toBeVisible();
   await expect(page.getByText('115.00 NZD still owed to you, of 230.00.')).toBeVisible();
@@ -97,7 +98,7 @@ test('a bill in US dollars is entered by keyboard and saved as a draft', async (
   await page.goto('/purchases/bills');
 
   await page.getByRole('link', { name: 'New bill' }).press('Enter');
-  await expect(page.getByRole('heading', { name: 'New bill' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'New bill' })).toBeFocused();
   await page.getByLabel('Supplier', { exact: true }).pressSequentially('Cloud Tools');
   await page.getByLabel('Bill number').fill('CT-7');
   await page.getByLabel('Bill date').fill('2026-07-03');
@@ -123,7 +124,7 @@ test('a saved draft is changed by keyboard', async ({ page }) => {
   await page.goto(`/purchases/bills/drafts/${draft.id}`);
 
   await page.getByRole('link', { name: 'Change it' }).press('Enter');
-  await expect(page.getByRole('heading', { name: 'Change a draft bill' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Change a draft bill' })).toBeFocused();
   await page.getByLabel('Note').fill('Paid by card');
   await page.getByLabel('Note').press('Enter');
 

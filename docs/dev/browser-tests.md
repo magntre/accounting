@@ -44,6 +44,9 @@ makes a page hard to use, so a screen's test also checks that its important valu
 Specs are `tests/**/*.spec.ts` and take `test` from `tests/fixtures.ts`. Nothing under `tests/` may skip a test, soften an
 assertion or leave part of a page out of an accessibility check. `./dev nx test web-e2e` looks for both.
 
+After a press that moves the focus or loads something, wait for where the focus lands, or for something that was not
+there before, and only then press or type again: an address or a heading can be true before the page has moved the focus.
+
 ## Pictures
 
 Each run takes pictures of a few pages, on light and dark at 1280 px and on light at 800 px and 390 px, and leaves them
