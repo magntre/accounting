@@ -1,5 +1,5 @@
 import { ChangeDetectorRef, inject, signal } from '@angular/core';
-import { listPage } from './list-page.ts';
+import { listPage, reaching } from './list-page.ts';
 
 export function pagedList() {
   const changes = inject(ChangeDetectorRef);
@@ -14,6 +14,9 @@ export function pagedList() {
     },
     more(): void {
       shown.update((count) => count + listPage);
+    },
+    reach(index: number): void {
+      shown.update((count) => reaching(count, index));
     },
   };
 }
