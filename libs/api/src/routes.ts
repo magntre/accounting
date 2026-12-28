@@ -27,6 +27,10 @@ export const routes = {
   taxRegistrationTakeBack: 'api/tax/registration/take-back',
   waitingPostings: 'api/postings/waiting',
   refusedPostings: 'api/postings/refused',
+  refusedJournal: 'api/postings/refused/:posting/journal',
+  refusedInvoiceCredit: 'api/postings/refused/:posting/invoice-credit',
+  refusedBillCredit: 'api/postings/refused/:posting/bill-credit',
+  refusedDealt: 'api/postings/refused/:posting/dealt',
   menuFigures: 'api/menu/figures',
   summaryLayout: 'api/summary/layout',
   bankAccounts: 'api/bank/accounts',
@@ -1259,7 +1263,11 @@ export type MenuFigures = {
   gstReturn?: (TaxPeriod & { days: number }) | null;
 };
 
+export type RefusedStep = 'journal' | 'invoice_credit' | 'bill_credit';
+
 export type RefusedBooking = {
+  posting: string;
+  step?: RefusedStep;
   key: string;
   date: string;
   what: string;

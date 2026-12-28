@@ -26,6 +26,7 @@ export const loadOrder = [
   'tax_declined',
   'tax_registrations',
   'users',
+  'refused_dealt',
   'book_closes',
   'bank_accounts',
   'document_lines',

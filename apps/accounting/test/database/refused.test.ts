@@ -4,6 +4,9 @@ import { after, before, test } from 'node:test';
 import pg from 'pg';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
+import { bookJournal, readJournals } from '../../src/books/journal.ts';
+import { addCredit } from '../../src/documents/credits.ts';
+import { bookCreditAgain, bookJournalAgain, markDealt } from '../../src/menu/again.ts';
 import { countRefused, listRefused } from '../../src/menu/refused.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
@@ -64,4 +67,99 @@ test('only digits after the last slash of a key are its attempt, however long, a
     assert.deepEqual((await listRefused(client, tenant)).bookings.map(({ key }) => key).sort(), listed.toSorted());
     assert.equal(await countRefused(client, tenant), listed.length);
   });
+});
+
+test('a refused journal or credit note is booked again from its line once, or marked as dealt with', async () => {
+  const [mine, user, invoice] = [randomUUID(), randomUUID(), randomUUID()];
+  const run = (text: string, values: unknown[] = []) =>
+    server.withTenant(mine, async (client) => (await client.query(text, values)).rows);
+  await run(`INSERT INTO books VALUES ($1, 'again', 'NZ', 'NZD', 'UTC')`, [mine]);
+  await run(`INSERT INTO users (tenant_id, id, name, role) VALUES ($1, $2, 'Owner', 'owner')`, [mine, user]);
+  const sales = randomUUID();
+  for (const [id, code, type, role] of [
+    [randomUUID(), '610', 'asset', 'receivable'],
+    [sales, '200', 'income', 'sales'],
+    [randomUUID(), '429', 'expense', null],
+  ]) {
+    await run(`INSERT INTO accounts (tenant_id, id, code, name, type, role) VALUES ($1, $2, $3, 'x', $4, $5)`, [mine, id, code, type, role]);
+  }
+  await run(`INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency)
+    VALUES ($1, $2, 'invoice', 'INV-1', 'Example Ltd', '2026-04-01', 'NZD')`, [mine, invoice]);
+  await run(`INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross)
+    VALUES ($1, $2, 1, $3, 10000, 0, 10000)`, [mine, invoice, sales]);
+
+  const now = new Date('2026-07-20T00:00:00Z');
+  const by = { user };
+  const journal = {
+    id: randomUUID(),
+    date: '2026-04-02',
+    reason: 'Correction',
+    lines: [{ account: '429', side: 'debit' as const, amount: '12.50' }, { account: '200', side: 'credit' as const, amount: '12.50' }],
+  };
+  await bookJournal(server, { tenant: mine, by, journal, now, save: true });
+  const note = { id: randomUUID(), number: 'CN-1', date: '2026-04-03', reason: 'Returned', lines: [{ line: 1, gross: '2300' }] };
+  assert.equal(await addCredit(server, mine, 'invoice', invoice, note, { by, now }), 'saved');
+  const refuse = () => run(`UPDATE postings SET state = 'refused', refusal = 'X' WHERE state = 'pending'`);
+  await refuse();
+
+  const listed = () => server.withTenant(mine, (client) => listRefused(client, mine));
+  const [first, second] = (await listed()).bookings;
+  assert.deepEqual([first!.step, second!.step], ['journal', 'invoice_credit']);
+
+  const late = { lockedThrough: '2026-04-30' };
+  const asked = { tenant: mine, user, now };
+  const closed = await bookJournalAgain(server, { ...asked, posting: first!.posting, late });
+  assert.equal(typeof closed === 'object' && closed.refused[0].code, 'period_locked');
+  const open = { ...late, bookOn: '2026-05-01' };
+  const stranger = { ...asked, tenant: randomUUID() };
+  assert.equal(await bookJournalAgain(server, { ...stranger, posting: first!.posting, late: open }), undefined);
+  const foreign = await markDealt(server, { ...stranger, posting: first!.posting, note: 'x' });
+  assert.equal(typeof foreign === 'object' && foreign.refused[0].code, 'dealt_already');
+  assert.equal(await bookJournalAgain(server, { ...asked, posting: second!.posting, late: open }), undefined);
+  assert.equal(await bookCreditAgain(server, 'bill', { ...asked, posting: second!.posting, late: open }), undefined);
+  const twice = () => bookJournalAgain(server, { ...asked, posting: first!.posting, late: open });
+  assert.deepEqual(await Promise.all([twice(), twice()]), ['booked', 'booked']);
+  assert.equal(await twice(), 'booked');
+  const shut = await bookCreditAgain(server, 'invoice', { ...asked, posting: second!.posting, late });
+  assert.equal(typeof shut === 'object' && shut.refused[0].code, 'period_locked');
+  assert.equal(await bookCreditAgain(server, 'invoice', { ...asked, posting: second!.posting, late: open }), 'booked');
+  assert.equal((await listed()).total, 0);
+  const booked = await run(`SELECT kind, posting_date::text AS date, coalesce(true_date, posting_date)::text AS true
+    FROM postings WHERE state = 'pending' ORDER BY posting_date, kind`);
+  assert.deepEqual(booked.map(Object.values), [['credit', '2026-05-01', '2026-04-03'], ['journal', '2026-05-01', '2026-04-02']]);
+  assert.equal((await readJournals(server, mine)).length, 2);
+
+  await refuse();
+  const left = (await listed()).bookings.find(({ step }) => step === 'invoice_credit');
+  const dealt = { ...asked, posting: left!.posting, note: 'Entered by hand' };
+  assert.equal(await markDealt(server, dealt), 'dealt');
+  assert.equal(await markDealt(server, dealt), 'dealt');
+  const other = await markDealt(server, { ...dealt, note: 'Somewhere else' });
+  assert.equal(typeof other === 'object' && other.refused[0].code, 'dealt_already');
+  const gone = await bookCreditAgain(server, 'invoice', { ...asked, posting: left!.posting, late: {} });
+  assert.equal(typeof gone === 'object' && gone.refused[0].code, 'dealt_already');
+  assert.equal((await listed()).total, 1);
+
+  await bookJournal(server, { tenant: mine, by, journal: { ...journal, id: randomUUID(), date: '2026-07-01' }, now, save: true });
+  const [{ id: held }] = await run(`UPDATE postings SET state = 'conflicted' WHERE state = 'pending' RETURNING id`);
+  const again = await bookJournalAgain(server, { ...asked, posting: held, late: {} });
+  assert.equal(typeof again === 'object' && again.refused[0].code, 'dealt_already');
+
+  const [bill, purchase] = [randomUUID(), { id: randomUUID(), number: 'CN-S', date: '2026-04-04', reason: 'Returned' }];
+  await run(`INSERT INTO accounts (tenant_id, id, code, name, type, role) VALUES ($1, $2, '800', 'x', 'liability', 'payable')`, [mine, randomUUID()]);
+  await run(`INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency)
+    VALUES ($1, $2, 'bill', 'B-1', 'Example Supplies', '2026-04-01', 'NZD')`, [mine, bill]);
+  await run(`INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross)
+    SELECT $1, $2, 1, id, 5000, 0, 5000 FROM accounts WHERE code = '429'`, [mine, bill]);
+  const given = { ...purchase, received: '2026-04-06', lines: [{ line: 1, gross: '700' }] };
+  assert.equal(await addCredit(server, mine, 'bill', bill, given, { by, now }), 'saved');
+  await refuse();
+  const supplied = (await listed()).bookings.find(({ step }) => step === 'bill_credit');
+  const booking = { ...asked, posting: supplied!.posting, late: open };
+  assert.equal(await bookCreditAgain(server, 'bill', booking), 'booked');
+  assert.deepEqual(
+    await run(`SELECT c.credit_date::text AS date, p.true_date::text AS taken FROM credit_notes c
+      JOIN postings p ON p.id = c.posting_id WHERE c.number = 'CN-S' AND p.state = 'pending'`),
+    [{ date: '2026-04-04', taken: '2026-04-06' }],
+  );
 });

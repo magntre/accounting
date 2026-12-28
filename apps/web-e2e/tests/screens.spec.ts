@@ -14,7 +14,7 @@ test.beforeEach(async ({ page }) => {
   await standInReports(page);
   await standInTax(page);
   const enrolled = { setUp: true, enrolled: true, enrolWithoutCode: false, unlockedUntil: null, waitUntil: null, refusedCodes: null };
-  const refused = { key: 'invoice:1', date: '2026-02-20', what: 'Invoice', amounts: [{ total: { amount: '23000', currency: 'NZD' }, decimals: 2 }], state: 'refused', reason: 'The period is closed through 2026-02-28.', action: 'Ask your operator: nothing is booked for it.' };
+  const refused = { posting: 'p', step: 'journal', key: 'invoice:1', date: '2026-02-20', what: 'Journal: Move bond to prepayments', amounts: [{ total: { amount: '23000', currency: 'NZD' }, decimals: 2 }], state: 'refused', reason: 'The period is closed through 2026-02-28.', action: 'Book it again, or mark it as dealt with if it is already entered.' };
   await page.route('**/api/postings/refused', (route) => route.fulfill({ json: { total: 1, bookings: [refused] } }));
   await page.route('**/api/session/authenticator', (route) => route.fulfill({ json: enrolled }));
   const money = (amount: string) => ({ amount, currency: 'NZD' });

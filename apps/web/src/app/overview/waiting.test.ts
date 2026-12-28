@@ -66,10 +66,11 @@ test('figures and refused bookings of another shape are not shown', async () => 
   await assert.rejects(menuFigures(answering({ bankAccounts: [{ id: 'a' }] })), { code: 'bad_answer' });
   await assert.rejects(menuFigures(answering({ bankAccounts: [{ ...account('a', 0, 1), heldLine: 7 }] })), { code: 'bad_answer' });
   await assert.rejects(menuFigures(answering({ gstReturn: { ...period, days: 1.5 } })), { code: 'bad_answer' });
-  const booking = { key: 'k', date: '2026-02-20', what: 'Invoice', reason: 'r', action: 'a', state: 'refused' };
+  const booking = { posting: 'p', key: 'k', date: '2026-02-20', what: 'Invoice', reason: 'r', action: 'a', state: 'refused' };
   const listed = (amount: string, currency?: string) => answering({ total: 1, bookings: [{ ...booking, amounts: [{ total: { amount, currency }, decimals: 2 }] }] });
   assert.equal((await refusedBookings(listed('23000', 'NZD'))).total, 1);
   await assert.rejects(refusedBookings(listed('1.5', 'NZD')), { code: 'bad_answer' });
+  await assert.rejects(refusedBookings(answering({ total: 1, bookings: [{ ...booking, amounts: [], step: 'bank' }] })), { code: 'bad_answer' });
   await assert.rejects(refusedBookings(listed('23000')), { code: 'bad_answer' });
   await assert.rejects(refusedBookings(answering({ total: 1, bookings: [{ key: 'k' }] })), { code: 'bad_answer' });
 });

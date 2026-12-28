@@ -10,6 +10,8 @@ import { isTenant as isUuid, type Database } from '../database/database.ts';
 import { isDate, today } from '../dates.ts';
 import { share as carriedShare } from '../fx/carried.ts';
 import { formatAmount } from '../money.ts';
+import { notListed, replace } from '../menu/dealt.ts';
+import { isOffered } from '../menu/refused.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { dueAtHome, openingGstRefusal } from '../bank/allocation.ts';
 import { missingRoles, noRole } from '../tax/missing-role.ts';
@@ -615,7 +617,7 @@ export async function addCredit(
   of: Credited,
   document: string,
   { id, number, date, received, reason, lines }: CreditNoteFields,
-  { by, now, ...late }: { by: Actor; now: Date } & Late,
+  { by, now, replaces, ...late }: { by: Actor; now: Date; replaces?: { posting: string; user: string } } & Late,
 ): Promise<Saved | Refused | undefined> {
   if (!isUuid(document)) return undefined;
   const taken = received ?? date;
@@ -628,6 +630,7 @@ export async function addCredit(
       if (isDeepStrictEqual(stored, given)) return 'unchanged';
       return refused({ code: 'credit_exists', message: 'a credit note with this id is stored with other content' });
     }
+    if (replaces && !(await isOffered(client, tenant, replaces.posting))) return notListed();
     const held = await standing(client, tenant, document, of);
     if (!held || 'refused' in held) return held;
     if (await numbered(client, tenant, of, document, number)) {
@@ -656,6 +659,7 @@ export async function addCredit(
       );
     }
     await record(client, { tenant, at: now, by, action: 'credit_noted', subject: id });
+    if (replaces) await replace(client, tenant, { ...replaces, again: posting, now });
     return 'saved';
   });
 }

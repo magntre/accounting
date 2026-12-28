@@ -34,7 +34,11 @@ Below it the Summary has these parts, side by side on a wide window:
   bookings and pay runs not yet booked. A late return is marked **Late**. A kind
   with nothing waiting is not listed. Draft bills are counted only for someone who
   may approve them. **Refused bookings** opens a list saying why each was
-  refused and what to do.
+  refused and what to do. A refused journal or credit note has **Book it again**
+  there: it is booked with the same content, on the first open day when its own
+  day is closed, and its line goes. If you have entered it yourself already, use
+  **Mark as dealt with** and write where, so that it is not booked twice. A
+  journal is booked again only while journals are unlocked.
   The GST return row opens the period it names, and the held bank lines row opens
   the list at the newest held line.
 - **In the bank** gives each bank account's balance in your books and, where a

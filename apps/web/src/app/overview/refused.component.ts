@@ -1,21 +1,27 @@
-import { Component, inject, resource } from '@angular/core';
+import { Component, inject, resource, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
+import { UnlockComponent } from '../journals/unlock.component.ts';
+import { movedDay } from '../moved-words.ts';
 import { API } from '../services.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { refusedBookings, type RefusedBooking } from './figures-api.ts';
+import { RefusedStore } from './refused-state.ts';
 
 @Component({
   selector: 'app-refused-bookings',
-  imports: [NoticeComponent, PageComponent, RouterLink],
+  imports: [NoticeComponent, PageComponent, RouterLink, UnlockComponent],
   template: `
     <app-page heading="Refused bookings">
       <a back routerLink="/overview/summary"><span aria-hidden="true">‹</span> Summary</a>
       @if (refused.value()?.bookings?.length) {
         <p say>These are not in the books.</p>
       }
-      @if (refused.isLoading()) {
+      @if (store.state().notice) {
+        <p role="status">{{ store.state().notice }}</p>
+      }
+      @if (refused.isLoading() && !refused.hasValue()) {
         <p role="status">Loading…</p>
       } @else if (refused.error()) {
         <app-notice wrong>We could not read the refused bookings.</app-notice>
@@ -25,12 +31,41 @@ import { refusedBookings, type RefusedBooking } from './figures-api.ts';
           @if (found.total > found.bookings.length) {
             <p>Showing the oldest {{ found.bookings.length }} of {{ found.total }}.</p>
           }
+          @if (hasJournal(found.bookings)) {
+            <app-unlock />
+          }
           <ul>
             @for (booking of found.bookings; track booking.key) {
               <li>
                 <h2>{{ booking.what }}</h2>
                 <p class="muted">{{ day(booking.date) }}, {{ amounts(booking) }}</p>
                 <p>{{ booking.reason }} {{ booking.action }}</p>
+                @if (booking.step) {
+                  @let line = store.state().line?.posting === booking.posting ? store.state().line : null;
+                  @let waiting = store.state().busy || (booking.step === 'journal' && !unlock()?.unlocked());
+                  @if (line?.problem) {
+                    <app-notice wrong>{{ line!.problem }}</app-notice>
+                  }
+                  @if (line?.moved) {
+                    <p>The books are closed for its day. It will be booked on {{ movedTo(line!.moved!) }}, the first day that is open. Reports up to the day before stay as they are.</p>
+                  }
+                  @if (noting() === booking.posting) {
+                    <form novalidate (submit)="dealt($event, booking, note.value)">
+                      <label>Where it is entered <textarea #note rows="2" maxlength="500"></textarea></label>
+                      <p class="steps">
+                        <button type="submit" class="go" [disabled]="store.state().busy">Mark as dealt with</button>
+                        <button type="button" (click)="noting.set('')">Cancel</button>
+                      </p>
+                    </form>
+                  } @else {
+                    <p class="steps">
+                      <button type="button" class="go" [disabled]="waiting" (click)="store.again(booking, line?.moved)">
+                        {{ line?.moved ? 'Book it on ' + movedTo(line!.moved!) : 'Book it again' }}
+                      </button>
+                      <button type="button" (click)="noting.set(booking.posting)">Mark as dealt with</button>
+                    </p>
+                  }
+                }
               </li>
             }
           </ul>
@@ -57,11 +92,40 @@ import { refusedBookings, type RefusedBooking } from './figures-api.ts';
       margin: 0;
       font-size: var(--body);
     }
+    form {
+      display: flex;
+      flex-direction: column;
+      gap: var(--s3);
+      padding-top: var(--s3);
+    }
+    li app-notice {
+      display: block;
+      margin-top: var(--s3);
+    }
+    li .steps {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--s3);
+      padding-top: var(--s3);
+    }
   `,
 })
 export class RefusedBookingsComponent {
   readonly #api = inject(API);
   protected readonly refused = resource({ loader: () => refusedBookings(this.#api) });
+  protected readonly store = new RefusedStore(this.#api, () => this.refused.reload());
+  protected readonly unlock = viewChild(UnlockComponent);
+  protected readonly noting = signal('');
+  protected readonly movedTo = movedDay;
+
+  protected hasJournal(bookings: readonly RefusedBooking[]): boolean {
+    return bookings.some(({ step }) => step === 'journal');
+  }
+
+  protected async dealt(event: Event, booking: RefusedBooking, note: string): Promise<void> {
+    event.preventDefault();
+    if (await this.store.dealt(booking, note)) this.noting.set('');
+  }
 
   protected day(date: string): string {
     return formatDay(date, 0);

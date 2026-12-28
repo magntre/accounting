@@ -11,9 +11,13 @@ import { isTenant as isUuid, type Database } from '../database/database.ts';
 import { atMost, parseAmount } from '../money.ts';
 import { refused, type Refusal, type Refused } from '../refusal.ts';
 import { record, type Actor } from '../users/events.ts';
+import { notListed, replace } from '../menu/dealt.ts';
+import { isOffered } from '../menu/refused.ts';
 import type { Dated } from '../tax/settings.ts';
 import { bookingDay, type Booking, type Late } from './first-open-day.ts';
 import { judgeDate, lockPostings, openingDate, type Side } from './opening-balances.ts';
+
+type Replaces = { posting: string; user: string };
 
 export const journalBytes = 64 * 1024;
 export const mostLines = 50;
@@ -190,8 +194,8 @@ async function bookedTax(client: PoolClient, tenant: string, posting: string): P
 
 export async function bookJournal(
   database: Database,
-  { tenant, by, journal, now, save, late = {} }:
-    { tenant: string; by: Actor; journal: Journal; now: Date; save: boolean; late?: Late },
+  { tenant, by, journal, now, save, late = {}, replaces }:
+    { tenant: string; by: Actor; journal: Journal; now: Date; save: boolean; late?: Late; replaces?: Replaces },
 ): Promise<{ posting?: string; rows: BookedTax[]; currency: string; moved?: Moved } | Refused> {
   return database.withTenant(tenant, async (client) => {
     if (save) await lockPostings(client, tenant);
@@ -211,6 +215,7 @@ export async function bookJournal(
       }
       return refused({ code: 'journal_exists', message: 'there is a journal with this id and other content' });
     }
+    if (replaces && !(await isOffered(client, tenant, replaces.posting))) return notListed();
     const accounts = await client.query<Account & { type: string }>(
       `SELECT a.id, a.code, a.type, a.role,
          EXISTS (SELECT FROM bank_accounts b WHERE b.tenant_id = a.tenant_id AND b.account_id = a.id) AS bank
@@ -249,6 +254,7 @@ export async function bookJournal(
     );
     await saveTaxRows(client, tenant, { posting, date: journal.date, currency: books.currency, rows, registration: tax.registration });
     await record(client, { tenant, at: now, by, action: 'journal_booked', subject: posting });
+    if (replaces) await replace(client, tenant, { ...replaces, again: posting, now });
     return { posting, rows, currency: books.currency, ...moved };
   });
 }

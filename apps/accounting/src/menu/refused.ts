@@ -1,6 +1,6 @@
 import type { PoolClient } from 'pg';
 import { codeToTell, refusalReason, unnamedRefusal } from '../../../../libs/api/src/refusals.ts';
-import type { RefusedBookings } from '../../../../libs/api/src/routes.ts';
+import type { RefusedBookings, RefusedStep } from '../../../../libs/api/src/routes.ts';
 import { decimalsOf } from '../money.ts';
 import { payRunPrefix } from '../pay-runs/chain.ts';
 import { returnKey } from '../tax/filing.ts';
@@ -41,7 +41,8 @@ const stopped = `(SELECT p.*, ${nextAttempt} AS next_id FROM postings p
     AND NOT EXISTS (SELECT FROM sent_invoices v JOIN documents x ON x.tenant_id = v.tenant_id AND x.source_id = v.source_id
       WHERE v.tenant_id = $1 AND v.sale_key = p.external_id AND x.removed_at IS NOT NULL)
     AND NOT EXISTS (SELECT FROM postings q WHERE q.tenant_id = $1
-      AND q.external_id = ANY(ARRAY[p.external_id, p.next_id]) AND (q.created_at, q.id) > (p.created_at, p.id))`;
+      AND q.external_id = ANY(ARRAY[p.external_id, p.next_id]) AND (q.created_at, q.id) > (p.created_at, p.id))
+    AND NOT EXISTS (SELECT FROM refused_dealt r WHERE r.tenant_id = $1 AND r.posting_id = p.id)`;
 
 const names: Record<string, string> = {
   opening: 'Opening balances',
@@ -140,6 +141,20 @@ export function explain({ kind, state, refusal }: Pick<Stopped, 'kind' | 'state'
   return { reason, action: again[kind] ?? 'Ask your operator: nothing is booked for it.' };
 }
 
+const offered = 'Book it again, or mark it as dealt with if it is already entered.';
+
+function stepFor(state: Stopped['state'], subject: Subject | undefined): RefusedStep | undefined {
+  if (state !== 'refused' || !subject || subject.reversal) return undefined;
+  if (subject.kind === 'journal') return 'journal';
+  if (subject.kind === 'credit') return subject.ofBill ? 'bill_credit' : 'invoice_credit';
+  return undefined;
+}
+
+export async function isOffered(client: PoolClient, tenant: string, posting: string): Promise<boolean> {
+  const { rowCount } = await client.query(`SELECT FROM ${stopped} AND p.id = $2 AND p.state = 'refused' AND p.kind IN ('journal', 'credit')`, [tenant, posting]);
+  return rowCount === 1;
+}
+
 export async function countRefused(client: PoolClient, tenant: string): Promise<number> {
   const { rows } = await client.query<{ count: number }>(`SELECT count(*)::int AS count FROM ${stopped}`, [tenant]);
   return rows[0]!.count;
@@ -169,7 +184,8 @@ export async function listRefused(client: PoolClient, tenant: string): Promise<R
     const bill = subject?.kind === 'bill' ? subject.document : null;
     const voiding = bill && subject!.reversal && !posting.refusal?.startsWith('ALREADY_REVERSED');
     const why = explain({ ...posting, kind: voiding ? 'void' : posting.kind });
-    return { key, date, what, amounts, state, ...why, ...(bill && { bill }) };
+    const step = stepFor(state, subject);
+    return { posting: id, key, date, what, amounts, state, ...why, ...(step && { step, action: offered }), ...(bill && { bill }) };
   });
   return { total: rows[0]?.total ?? 0, bookings };
 }
