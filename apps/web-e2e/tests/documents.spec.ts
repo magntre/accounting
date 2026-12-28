@@ -69,7 +69,7 @@ test('an invoice opens from its row by keyboard, to its lines and payments', asy
   await page.getByRole('searchbox').fill('1042');
   await page.getByRole('searchbox').press('Enter');
   await expect(page).toHaveURL('/sales/invoices?show=all&search=1042');
-  await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+  await expect(page.getByRole('searchbox')).toBeFocused();
   await page.getByRole('link', { name: 'Harbour Cafe' }).press('Enter');
   await expect(page.getByRole('heading', { name: 'Invoice INV-1042 Harbour Cafe' })).toBeVisible();
   await expect(page.getByText('115.00 NZD still owed to you, of 230.00.')).toBeVisible();

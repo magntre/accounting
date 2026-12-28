@@ -1,8 +1,8 @@
-import { afterNextRender, Component, effect, inject, Injector } from '@angular/core';
+import { Component, effect, inject, Injector } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
-import { filter, skip } from 'rxjs';
-import { focusHeading } from './focus.ts';
+import { filter, map, pairwise } from 'rxjs';
+import { focusAfterNavigation } from './focus.ts';
 import { NoticeComponent } from './notice.component.ts';
 import { SESSION } from './services.ts';
 import { opening, unopened } from './unopened.ts';
@@ -85,10 +85,11 @@ export class AppComponent {
     this.#router.events
       .pipe(
         filter((event) => event instanceof NavigationEnd),
-        skip(1),
+        map((event) => new URL(event.urlAfterRedirects, location.origin).pathname),
+        pairwise(),
         takeUntilDestroyed(),
       )
-      .subscribe(() => afterNextRender(focusHeading, { injector }));
+      .subscribe(([from, to]) => focusAfterNavigation(from !== to, injector));
     effect(() => {
       const state = this.session.state();
       if (state.kind === 'signed-out' && state.ended) void this.#router.navigateByUrl('/signin');
