@@ -47,6 +47,15 @@ repository mounted. `ci/database.sh` starts a throwaway PostgreSQL for the tests
 database without `WITH (FORCE)`: a closed pool's connections may still be leaving, and forcing them out fails the
 run after its last test.
 
+`apps/accounting/test/database/made-up-books.test.ts` sends invoices, payments and credit notes, made up from a fixed
+seed, through the same functions the API uses, and after each step compares the books with figures worked out from the
+list of steps. A failure prints the seed and a short list of steps that still fails. CI runs a few seeds; a longer run
+takes the number of seeds, the steps in each and the first seed:
+
+```sh
+./dev node-db apps/accounting/test/made-up-books/run.ts 100 60 1
+```
+
 `apps/accounting/test/run.sh` books opening balances into a real ledger, stops and
 repeats delivery, and compares the trial balance with the file. It then converts
 money into another currency and exports the books, and compares the export's

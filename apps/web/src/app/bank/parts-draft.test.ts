@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { comesBack, entered, mostParts, remaining, sent, signedAs, split, typedAmount, wireAmount } from './parts-draft.ts';
+import { comesBack, entered, mostParts, remaining, paidOutChange, sent, signedAs, split, typedAmount, wireAmount } from './parts-draft.ts';
 
 test('a typed amount is read with the decimals of the currency', () => {
   assert.equal(typedAmount(' 1,234.5 ', 2), 123450n);
@@ -87,4 +87,29 @@ test('money comes back on a part when its signed amount is money in', () => {
     [comesBack(11500n, '115.00', 2), comesBack(-11500n, '115.00', 2), comesBack(-10000n, '-15.00', 2), comesBack(90000n, '-100.00', 2), comesBack(11500n, '', 2)],
     [true, false, true, false, false],
   );
+});
+
+test('a payout of another currency sends what was taken, and the fee with its account and tax code only when there is one', () => {
+  const gateway = { ...entered(131600n, 2), pays: { account: '620' }, payout: 'USD', taken: '1,000' };
+  const holding = new Set(['620']);
+  const read = (part: typeof gateway) => sent(131600n, [part], 2, true, holding);
+  assert.deepEqual(read(gateway), [{ account: '620', amount: '1316.00', currency: 'USD', taken: '1000.00' }]);
+  assert.deepEqual(read({ ...gateway, fee: '30', feeAccount: '404', tax: 'exempt' }), [
+    { account: '620', amount: '1316.00', currency: 'USD', taken: '1000.00', fee: '30.00', feeAccount: '404', tax: 'exempt' },
+  ]);
+  assert.deepEqual(read({ ...gateway, payout: '' }), { row: 1, field: 'payout' });
+  assert.deepEqual(read({ ...gateway, taken: '' }), { row: 1, field: 'taken' });
+  assert.deepEqual(read({ ...gateway, taken: '-5' }), { row: 1, field: 'taken' });
+  assert.deepEqual(read({ ...gateway, fee: 'x' }), { row: 1, field: 'fee' });
+  assert.deepEqual(read({ ...gateway, fee: '30' }), { row: 1, field: 'feeAccount' });
+  assert.deepEqual(read({ ...gateway, fee: '30', feeAccount: '404' }), { row: 1, field: 'tax' });
+  assert.deepEqual(read({ ...gateway, fee: '30', feeAccount: '404', payout: 'home', tax: 'outside' }), [{ account: '620', amount: '1316.00', tax: 'outside' }]);
+  assert.deepEqual(sent(131600n, [{ ...gateway, tax: 'outside' }], 2, true), [{ account: '620', amount: '1316.00', tax: 'outside' }]);
+});
+
+test('the tax code stays only while the payout stays in the home currency', () => {
+  const cleared = { tax: '', reason: '', supplyInfo: '' };
+  assert.deepEqual(paidOutChange('', 'home'), { payout: 'home' });
+  assert.deepEqual(paidOutChange('', 'USD'), { payout: 'USD', ...cleared });
+  assert.deepEqual(paidOutChange('USD', 'home'), { payout: 'home', ...cleared });
 });

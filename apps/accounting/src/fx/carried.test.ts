@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { balancesFrom, coveredBy, drawnFrom, moneyIn, moneyOut, type Held, type Movement, released, reversible } from './carried.ts';
+import { balancesFrom, coveredBy, drawnFrom, moneyIn, moneyOut, type Held, type Movement, released, reversible, putInto } from './carried.ts';
 
 const held = (foreign: bigint, home: bigint): Held => ({ foreign, home });
 const atOneAndAHalf = (excess: bigint) => (excess * 3n) / 2n;
@@ -152,4 +152,11 @@ test('a value left on a zero balance is given as the remainder when money comes 
     home: 1_200n,
     remainder: -1_000n,
   });
+});
+
+test('money put into an account takes the value it left with, and one valued below nothing is not guessed', () => {
+  const short = [{ foreign: -200n, home: -360n }];
+  assert.equal(putInto(short, 400n, 640n), 680n);
+  assert.equal(putInto(short, 400n, 0n), 360n);
+  assert.equal(putInto(short, 400n, -1n), 'unvalued');
 });

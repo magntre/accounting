@@ -6,10 +6,10 @@ import { API } from '../services.ts';
 import { BookingComponent } from './booking.component.ts';
 import type { AppliedRate } from '../../../../../libs/api/src/routes.ts';
 import type { CodingPlan } from './coding-api.ts';
-import { claimedQuestion, differenceText, exchangeText, againText, filledText, paidAbroadText, settledText } from './coding-texts.ts';
+import { claimedQuestion, currencyName, differenceText, exchangeText, againText, filledText, paidAbroadText, settledText } from './coding-texts.ts';
 import { EntryStore, firstAsked, payeeName, type Line, type Typed } from './entry-state.ts';
 import { documentsOf, fitting, found, namesOf, options, payWords } from './find.ts';
-import { comesBack, foreignDecimals, typedAmount, type Entered } from './parts-draft.ts';
+import { comesBack, foreignDecimals, homePayout, paidOutChange, typedAmount, type Entered } from './parts-draft.ts';
 import { RateLinkComponent } from '../rates/rate-link.component.ts';
 import { ChartLinkComponent } from '../chart-link.component.ts';
 
@@ -56,12 +56,47 @@ const firstFields = { pays: '.pays input', invoice: '.invoice', go: 'button[type
                 Account or document
                 <input #pays [attr.list]="listId" autocomplete="off" placeholder="Code or name" [value]="part.find" (input)="find(index, pays.value)" (change)="settle(index, part.find)" />
               </label>
-              @if (now.choices.registered && !isPaying(part.pays)) {
+              @let held = holds(part.pays);
+              @let paid = held.length && part.payout !== homePayout ? part.payout : '';
+              @if (held.length) {
                 <label>
-                  Tax code
+                  What did the gateway pay out?
+                  <select #out (change)="paidOut(index, part.payout, out.value)">
+                    <option value="" [selected]="!part.payout">Choose…</option>
+                    <option [value]="homePayout" [selected]="part.payout === homePayout">{{ line().currency }}, as it arrived</option>
+                    @for (each of held; track each) {
+                      <option [value]="each" [selected]="each === part.payout">{{ currencyName(each) }}</option>
+                    }
+                  </select>
+                </label>
+              }
+              @if (paid) {
+                <label class="sum">
+                  Taken out of the gateway, {{ paid }}, fee included
+                  <input #taken inputmode="decimal" autocomplete="off" [value]="part.taken" (input)="store.change(index, { taken: taken.value })" />
+                </label>
+                <label class="sum">
+                  Fee kept, {{ paid }}, if any
+                  <input #fee inputmode="decimal" autocomplete="off" [value]="part.fee" (input)="store.change(index, { fee: fee.value })" />
+                </label>
+                @if (part.fee.trim()) {
+                  <label>
+                    Account for the fee
+                    <select #feeAccount (change)="store.change(index, { feeAccount: feeAccount.value })">
+                      <option value="" [selected]="!part.feeAccount">Choose…</option>
+                      @for (each of feeAccounts(); track each.code) {
+                        <option [value]="each.code" [selected]="each.code === part.feeAccount">{{ each.code }} {{ each.name }}</option>
+                      }
+                    </select>
+                  </label>
+                }
+              }
+              @if (now.choices.registered && !isPaying(part.pays) && (!paid || part.fee.trim())) {
+                <label>
+                  {{ paid ? 'Tax code of the fee' : 'Tax code' }}
                   <select #tax (change)="store.change(index, { tax: tax.value, reason: '', supplyInfo: '' })">
                     <option value="" [selected]="!part.tax">Choose…</option>
-                    @for (each of now.choices.taxCodes; track each.code) {
+                    @for (each of taxCodes(paid); track each.code) {
                       <option [value]="each.code" [selected]="each.code === part.tax">{{ each.label }}</option>
                     }
                   </select>
@@ -82,7 +117,7 @@ const firstFields = { pays: '.pays input', invoice: '.invoice', go: 'button[type
                     </label>
                   }
                   @if (code.code === part.tax && code.supplyInfo) {
-                    @let back = comesBack(line().amount, part.amount, line().decimals);
+                    @let back = !paid && comesBack(line().amount, part.amount, line().decimals);
                     <label>
                       {{ back ? claimedQuestion : 'Tax invoice' }}
                       <select #held class="invoice" [attr.data-part]="index" (change)="hold(index, held.value)">
@@ -102,7 +137,7 @@ const firstFields = { pays: '.pays input', invoice: '.invoice', go: 'button[type
               }
               @let currency = abroad(part.pays);
               <label class="sum">
-                {{ amountLabel(part.amount, now.parts.length, currency) }}
+                {{ paid ? 'Amount that arrived' : amountLabel(part.amount, now.parts.length, currency) }}
                 <input #amount inputmode="decimal" autocomplete="off" [value]="part.amount" (input)="store.change(index, { amount: amount.value })" />
               </label>
               @if (currency) {
@@ -286,6 +321,31 @@ export class EntryComponent implements OnInit {
   }
 
   protected readonly shownPayee = payeeName;
+
+  protected readonly homePayout = homePayout;
+
+  protected readonly currencyName = currencyName;
+
+  protected paidOut(index: number, before: string, payout: string): void {
+    this.store.change(index, paidOutChange(before, payout));
+  }
+
+  protected holds(pays: Entered['pays']): readonly string[] {
+    const now = this.store.state();
+    if (now.kind !== 'ready' || this.line().amount < 0n || !pays || !('account' in pays)) return [];
+    return now.choices.accounts.find((account) => account.code === pays.account)?.holds ?? [];
+  }
+
+  protected feeAccounts() {
+    const now = this.store.state();
+    return now.kind === 'ready' ? now.choices.accounts.filter((account) => account.role === null) : [];
+  }
+
+  protected taxCodes(paid: string) {
+    const now = this.store.state();
+    const all = now.kind === 'ready' ? now.choices.taxCodes : [];
+    return paid ? all.filter((each) => each.direction !== 'sale') : all;
+  }
 
   protected abroad(pays: Entered['pays']): string | undefined {
     return pays && 'document' in pays ? pays.currency : undefined;

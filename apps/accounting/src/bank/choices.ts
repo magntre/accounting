@@ -3,6 +3,7 @@ import type { CodingChoices, LastTax } from '../../../../libs/api/src/routes.ts'
 import type { TaxRules, TaxSettings } from '../countries/tax.ts';
 import { creditedOn } from '../documents/credited.ts';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
+import { foreignCurrencies } from '../money.ts';
 import type { Refused } from '../refusal.ts';
 import { accountsOf, paidFromBank, payableFromBank, storedLine, taxOn } from './coding.ts';
 import { asksSupplyInfo, nameable } from './parts.ts';
@@ -32,6 +33,20 @@ async function documentsFor(
     [tenant, currency, String(amount), mostDocuments, abroad],
   );
   return rows.map(({ outstanding, currency, ...document }) => ({ ...document, outstanding: { amount: outstanding, currency } }));
+}
+
+async function heldAbroad(client: PoolClient, tenant: string) {
+  const { rows } = await client.query<Record<'code' | 'currency', string>>(
+    `SELECT a.code, c.currency
+     FROM accounts a CROSS JOIN unnest($2::text[]) AS c(currency)
+     WHERE a.tenant_id = $1 AND a.role = 'gateway_clearing' AND EXISTS (
+       SELECT FROM money_movements m JOIN postings p ON p.tenant_id = m.tenant_id AND p.id = m.posting_id
+       WHERE m.tenant_id = a.tenant_id AND m.account_id = a.id AND m.currency = c.currency
+         AND p.state NOT IN ('refused', 'conflicted'))
+     ORDER BY a.code, c.currency`,
+    [tenant, foreignCurrencies],
+  );
+  return rows;
 }
 
 export function taxCodes({ codes, labels }: TaxRules, settings: TaxSettings): CodingChoices['taxCodes'] {
@@ -206,13 +221,15 @@ export async function codingChoices(database: Database, tenant: string, id: stri
     const offered = { amount: BigInt(line.amount), currency: line.currency };
     const foreignDocuments = line.currency === line.home ? await documentsFor(client, tenant, { ...offered, abroad: true }) : [];
     const last = tax.settings ? await lastTaxes(client, tenant, id) : new Map<string, LastTax>();
+    const held = line.currency === line.home && offered.amount > 0n ? await heldAbroad(client, tenant) : [];
+    const holds = (code: string) => held.filter((each) => each.code === code).map(({ currency }) => currency);
     const again = await codedBefore(client, tenant, id);
     return {
       registered: tax.settings !== undefined,
       taxCodes: tax.settings ? taxCodes(tax.country.tax, tax.settings) : [],
       accounts: accounts.map(({ code, name, type, role }) => {
         const used = last.get(code);
-        return { code, name, type, role, ...(used && { last: used }) };
+        return { code, name, type, role, ...(used && { last: used }), ...(holds(code).length ? { holds: holds(code) } : {}) };
       }),
       documents: await documentsFor(client, tenant, offered),
       ...(foreignDocuments.length ? { foreignDocuments } : {}),

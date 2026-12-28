@@ -176,7 +176,7 @@ const outside: Record<string, Arguments> = {
 };
 
 function parse(argv: string[]): { name: string; values: Values } | undefined {
-  const words = ['accounts', 'assistants', 'bank', 'bills', 'books', 'compare', 'gateways', 'held', 'history', 'journal', 'open-items', 'opening', 'outbox', 'pay-runs', 'payroll-accounts', 'rates', 'tax', 'users'].includes(argv[0]) ? 2 : 1;
+  const words = [commands, outside].some((table) => Object.keys(table).some((name) => name.startsWith(`${argv[0]} `))) ? 2 : 1;
   const name = argv.slice(0, words).join(' ');
   const command: Arguments | undefined =
     Object.hasOwn(outside, name) ? outside[name] : Object.hasOwn(commands, name) ? commands[name] : undefined;

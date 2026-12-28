@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Api, ApiError } from '../api.ts';
 import { RolesStore } from './roles-state.ts';
-import { eligible, roleLabel, saveProblem } from './roles-texts.ts';
+import { eligible, forGood, forGoodWords, missingRole, roleLabel, saveProblem } from './roles-texts.ts';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
@@ -10,7 +10,7 @@ function server(post: () => Response) {
   const asked: string[] = [];
   const api = new Api(async (path, init) => {
     asked.push(`${init?.method} ${path}${init?.body ? ` ${String(init.body)}` : ''}`);
-    return init?.method === 'POST' ? post() : json({ roles: [{ role: 'sales', code: null }] });
+    return init?.method === 'POST' ? post() : json({ roles: [{ role: 'sales', code: null }], used: [] });
   });
   return { api, asked };
 }
@@ -50,8 +50,33 @@ test('a refusal is said in plain words, and a lost answer is not called a failur
 
 test('a list that is not of the promised shape is not shown', async () => {
   for (const role of [{ role: 'other', code: null }, { role: 'sales', code: 200 }]) {
-    const store = new RolesStore(new Api(async () => json({ roles: [role] })));
+    const store = new RolesStore(new Api(async () => json({ roles: [role], used: [] })));
     await store.load();
     assert.equal(store.roles().kind, 'failed');
   }
+  for (const used of [undefined, '200', [200]]) {
+    const store = new RolesStore(new Api(async () => json({ roles: [], used })));
+    await store.load();
+    assert.equal(store.roles().kind, 'failed', JSON.stringify(used));
+  }
+});
+
+test('a choice that could not be undone is asked about first', () => {
+  assert.equal(forGood('tax', '2200', null, ['2200']), true);
+  assert.equal(forGood('tax', '2200', '2100', ['2200']), true);
+  for (const [role, code, current, used] of [
+    ['tax', '2200', null, []],
+    ['tax', '2200', '2200', ['2200']],
+    ['tax', '2200', '2100', ['2200', '2100']],
+    ['fx_clearing', '2200', null, ['2200']],
+  ] as const) assert.equal(forGood(role, code, current, used), false, `${role} ${current} ${used}`);
+  const words = forGoodWords('2200', [{ code: '2200', name: 'GST', type: 'liability' }]);
+  assert.equal(words, 'This cannot be changed later. 2200 GST already has entries. Choose it?');
+});
+
+test('the roles stand open only while one is missing or they cannot be read', () => {
+  assert.equal(missingRole({ kind: 'loading' }), false);
+  assert.equal(missingRole({ kind: 'failed', error: new ApiError(503, 'unavailable', '') }), true);
+  assert.equal(missingRole({ kind: 'ready', used: [], roles: [{ role: 'tax', code: '2200' }] }), false);
+  assert.equal(missingRole({ kind: 'ready', used: [], roles: [{ role: 'tax', code: '2200' }, { role: 'sales', code: null }] }), true);
 });

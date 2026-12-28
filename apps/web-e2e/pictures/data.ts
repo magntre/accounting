@@ -133,10 +133,11 @@ export async function inventedBusiness(page: Page): Promise<void> {
     '/api/session': { user: { name: 'Robin Vale' }, businessName: 'Kowhai Joinery', country: 'NZ', currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' },
     '/api/accounts': { accounts: chart },
     '/api/opening': { opening: null, sends: true },
-    '/api/invoices/held': { invoices: [], next: null, openDay: null },
+    '/api/invoices/held': { invoices: [], next: null, openDay: null, startDay: null, leftOut: { count: 0, invoices: [] } },
     '/api/bank/accounts': { accounts: [{ id: '100', code: '100', label: 'Everyday account', currency: 'NZD', decimals: 2, firstDate: '2025-04-01', kind: null }] },
     '/api/bank/balances': { date: '2026-03-13', balances: [] },
     '/api/summary/layout': { widgets: null },
+    '/api/tax/registration': { history: [], declined: false, unpaidAccount: null },
     '/api/reports/owed/summary': {
       date: '2026-03-13',
       receivable: { totals: [{ currency: 'NZD', decimals: 2, owing: { amount: '1478500', currency: 'NZD' }, count: 4, overdue: { amount: '322000', currency: 'NZD' }, overdueCount: 2 }] },

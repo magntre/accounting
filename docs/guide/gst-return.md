@@ -10,7 +10,7 @@ figures with your accountant if you are unsure.
 
 ## Before you look
 
-- The person who runs the server has recorded your GST registration.
+- Your GST registration is recorded, on [Settings, then GST](first-setup.md#gst-registration).
 - The bank lines of the period are [coded](coding-bank-lines.md).
 
 ## See a return

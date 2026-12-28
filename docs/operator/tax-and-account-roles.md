@@ -28,6 +28,21 @@ basis and cancelling a registration are not built yet and are refused.
 `tax show` lists the settings, the period that holds today with its due date,
 and the tax codes.
 
+The owner can record the first registration on the GST page instead, on the
+payments basis, or record there that the business is not registered. Later
+changes of the setting stay with this command.
+
+`GET /api/tax/registration` (`tax.registration.read`) answers `history`,
+`declined` and `unpaidAccount`. `POST /api/tax/registration`
+(`tax.registration.record`) takes `from` (a date), `filingMonths` and
+`cycleEndMonth`, all as strings. Any other field answers `bad_request` with the
+code `field`. It refuses `registered` once there is a registration with other
+values (the same values again change nothing), `no_balance_date` until the books
+have one, `tax_booked` and `filing-months`, `month` or `date` for a value that
+does not fit, and `not-built` where the periods would not end on the balance
+date. `POST /api/tax/not-registered` (`tax.registration.decline`) takes no
+body. Both answer as the first route does.
+
 Registering on the payments basis adds the account `GSTUNPAID`, "GST on unpaid
 invoices and bills", with the role `tax_pending`. Nothing is added where an account
 has that role already, or has that code: in the second case give the role yourself
@@ -48,8 +63,10 @@ the one holding it has no postings. Setting a role an account already has change
 nothing.
 
 An owner can also choose these in the browser, under Settings, Chart of accounts,
-all of them but `gateway_clearing`. A refusal there for a missing role links to
-that page.
+all of them but `gateway_clearing`. The choices stand open while one is missing.
+Where the account chosen already has entries and the one holding the role has
+none, so the choice could not be changed afterwards, the page asks before it
+saves. A refusal elsewhere in the browser for a missing role links to that page.
 
 ## Payroll accounts
 

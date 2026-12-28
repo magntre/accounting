@@ -165,14 +165,44 @@ came in than on the day you paid it.
 - **A payout from a payment gateway** into this account is coded to the
   gateway's clearing account, for the full amount taken out of it. A fee kept
   from it is a second part with a minus amount.
-- A payout of US dollars or euros into your NZ dollar account cannot be coded in
-  the browser yet, and its fee is not a second part: the person who runs the
-  server codes it from the command line.
 - An invoice or a bill in the account's currency is paid from these lines as
   from any other. A row for exchange gains and losses can appear: the money is
   worth more or less than when the invoice or bill was booked.
   **Show what will be booked** then says the exchange gain or loss, for each
   invoice or bill, or once for the whole line.
+
+## A gateway payout of US dollars or euros into your NZ dollar account
+
+Open the line and choose the gateway's clearing account. Once the books hold US
+dollars or euros there, the page asks **What did the gateway pay out?** Choose
+the currency, then give:
+
+- **Amount that arrived:** the NZ dollars on the line.
+- **Taken out of the gateway:** all the US dollars or euros the payout took, the
+  fee included.
+- **Fee kept:** the fee in US dollars or euros, if the gateway kept one. Then
+  choose the account for the fee and its tax code.
+
+**Show what will be booked** shows the fee in NZ dollars, at the rate the payout
+itself shows, and any exchange gain or loss against what the money in the gateway
+account was booked at.
+
+A refund that came out of the same payout is handled by where its sale is:
+
+- **The invoice is in these books:** [record the refund on the
+  invoice](credit-notes.md#money-paid-back-through-a-payment-gateway) and leave
+  it out here. **Taken out of the gateway** is then what the payout took without
+  the refund. Do not enter it here as well, or it is taken off twice.
+- **There is no invoice here,** such as for a sale from before your opening date:
+  **Split** the payout. In the first part, give under **Amount that arrived** the
+  line plus the refund in NZ dollars, and include what was refunded under **Taken
+  out of the gateway**. The second part is the income account the sale went to,
+  with the tax code the sale had and the refund in NZ dollars as a minus amount.
+  Work those out at the payout's own rate: the line, divided by the dollars or
+  euros the gateway turned into it (what it took, less the fee and the refund),
+  times the dollars or euros refunded.
+
+Not built yet: sending NZ dollars into a US dollar or euro gateway account.
 
 ## An invoice or bill in US dollars or euros
 

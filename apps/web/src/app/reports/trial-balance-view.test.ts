@@ -21,6 +21,11 @@ test('each currency has its own rows and total, and an account outside the chart
   assert.deepEqual(view.tables.map(({ wrong }) => wrong !== ''), [false, true]);
 });
 
+test('the home currency is listed first', () => {
+  const totals = ['EUR', 'NZD', 'USD'].map((currency) => ({ ...total, currency, home: currency === 'NZD' }));
+  assert.deepEqual(trialBalanceView({ ...report, totals }).tables.map(({ currency }) => currency), ['NZD', 'EUR', 'USD']);
+});
+
 test('the report says what its figures depend on', () => {
   const plain = trialBalanceView(report);
   assert.match(plain.title, /may still change/);

@@ -20,8 +20,11 @@ export type Posting = {
   readonly replaces?: string;
 };
 
-export function postingOf(run: { id: string; payDate: string }, pays: readonly CalculatedPay[], replaces?: string): Posting {
-  const lines = journalOf(run.id, pays).lines.map(({ role, minor }) => ({ role: contractRoles[role], amount: minor.toString() }));
+export function linesOf(runId: string, pays: readonly CalculatedPay[]): Posting['lines'] {
+  return journalOf(runId, pays).lines.map(({ role, minor }) => ({ role: contractRoles[role], amount: minor.toString() }));
+}
+
+export function postingOf(run: { id: string; payDate: string }, lines: Posting['lines'], replaces?: string): Posting {
   return { id: run.id, pay_date: run.payDate, currency: 'NZD', lines, ...(replaces && { replaces }) };
 }
 
