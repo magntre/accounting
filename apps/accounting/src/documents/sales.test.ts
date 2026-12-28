@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { BillDraftLine, InvoiceDraftFields } from '../../../../libs/api/src/routes.ts';
+import type { InvoiceDraftLine, InvoiceDraftFields } from '../../../../libs/api/src/routes.ts';
 import { countries } from '../countries/countries.ts';
 import { bookSale, type SaleContext } from './sales.ts';
 
@@ -21,7 +21,7 @@ const context: SaleContext = {
   control: { receivable: 'owed', taxPending: 'pending' },
 };
 
-const line = (given: Partial<BillDraftLine> = {}): BillDraftLine => ({
+const line = (given: Partial<InvoiceDraftLine> = {}): InvoiceDraftLine => ({
   description: 'Work',
   account: '200',
   amount: '10000',
@@ -63,8 +63,14 @@ test('an invoice books its total as owed, each line without GST as income and th
   assert.deepEqual(posted(both), ['debit owed 20000', 'credit fees 8696', 'credit other 8696', 'credit pending 2608']);
 });
 
-test('a zero-rated sale is refused while a draft cannot say why it is zero-rated', () => {
-  assert.deepEqual(problems(sale({ lines: [line(), line({ account: '260', taxCode: 'zero_sale', amount: '5000' })] })), [['tax-reason', 2, 'taxCode']]);
+test('a zero-rated sale says why, and no other line may', () => {
+  const zero = (given: Partial<InvoiceDraftLine> = {}) => line({ account: '260', taxCode: 'zero_sale', amount: '5000', ...given });
+  assert.deepEqual(problems(sale({ lines: [line(), zero()] })), [['tax-reason', 2, 'taxCode']]);
+  assert.deepEqual(problems(sale({ lines: [zero({ taxReason: 'because' })] })), [['tax-reason', 1, 'taxCode']]);
+  assert.deepEqual(problems(sale({ lines: [line({ taxReason: 'exported_goods' })] })), [['tax-reason', 1, 'taxCode']]);
+  const both = sale({ lines: [line(), zero({ taxReason: 'service_to_non_resident' })] });
+  assert.deepEqual(booked(both).lines.map(({ reason, net, tax }) => [reason, net, tax]), [[undefined, 8696n, 1304n], ['service_to_non_resident', 5000n, 0n]]);
+  assert.deepEqual(posted(both), ['debit owed 15000', 'credit fees 8696', 'credit other 5000', 'credit pending 1304']);
 });
 
 test('GST typed by hand is taken within a cent of the calculation, and a purchase code never', () => {
@@ -77,6 +83,7 @@ test('a business not registered for GST bills without it', () => {
   const unregistered = { ...context, settingsAt: () => undefined };
   assert.deepEqual(booked(sale({ lines: [line({ taxCode: null })] }), false, unregistered).entry.lines.map(({ amount }) => amount), [10000n, 10000n]);
   assert.deepEqual(problems(sale(), unregistered), [['not-registered', 1, 'taxCode']]);
+  assert.deepEqual(problems(sale({ lines: [line({ taxCode: null, taxReason: 'land' })] }), unregistered), [['not-registered', 1, 'taxCode']]);
 });
 
 test('over $1,000 a registered business needs an address or email of the customer', () => {

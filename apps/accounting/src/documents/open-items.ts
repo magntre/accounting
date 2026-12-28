@@ -193,7 +193,7 @@ type Written = Pick<Item, 'number' | 'party' | 'date' | 'dueDate'> & {
   contact: string;
   currency?: string;
   rate?: Stored;
-  lines: (Item['lines'][number] & { description?: string | null; home?: Amounts })[];
+  lines: (Item['lines'][number] & { description?: string | null; reason?: string; home?: Amounts })[];
 };
 
 export async function insertDocument(
@@ -214,7 +214,7 @@ export async function insertDocument(
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
     [tenant, id, item.kind, item.number, item.party, item.date, currency, item.dueDate, item.contact, ...rate],
   );
-  for (const [index, { account, code, direction, net, tax, gross, supplyInfo, description, home }] of item.lines.entries()) {
+  for (const [index, { account, code, direction, reason, net, tax, gross, supplyInfo, description, home }] of item.lines.entries()) {
     const position = index + 1;
     const amounts = [net, tax, gross].map(String);
     const homeAmounts = home ? [home.net, home.tax, home.gross].map(String) : undefined;
@@ -226,11 +226,11 @@ export async function insertDocument(
     );
     if (code === null) continue;
     await client.query(
-      `INSERT INTO tax_rows (tenant_id, id, document_id, registration_id, position, direction, code, supply_info,
-         currency, net, tax, gross, home_net, home_tax, home_gross, rate_quoted, rate_quote, rate_date, rate_source)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)`,
+      `INSERT INTO tax_rows (tenant_id, id, document_id, registration_id, position, direction, code, reason,
+         supply_info, currency, net, tax, gross, home_net, home_tax, home_gross, rate_quoted, rate_quote, rate_date, rate_source)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)`,
       [
-        ...[tenant, randomUUID(), id, registration, position, direction, code, supplyInfo, currency],
+        ...[tenant, randomUUID(), id, registration, position, direction, code, reason ?? null, supplyInfo, currency],
         ...[...amounts, ...(homeAmounts ?? amounts), ...rate],
       ],
     );

@@ -10,6 +10,7 @@ export type LineText = {
   readonly description: string;
   readonly account: string;
   readonly taxCode: string;
+  readonly taxReason?: string;
   readonly amount: string;
   readonly tax: string | null;
   readonly supplyInfo?: string;
@@ -63,7 +64,7 @@ export const emptyLine = (key: number): LineText => ({ key, description: '', acc
 
 export const emptyText = (currency: string): RepeatText => ({ supplier: '', reference: '', note: '', currency, everyMonths: '1', day: '', first: '', last: '', dueDays: '', lines: [emptyLine(1)] });
 
-export const changedLine = (line: LineText, change: Partial<LineText>): LineText => ({ ...line, ...change, ...('amount' in change || 'taxCode' in change ? { tax: null } : {}) });
+export const changedLine = (line: LineText, change: Partial<LineText>): LineText => ({ ...line, ...('taxCode' in change && line.taxReason && { taxReason: '' }), ...change, ...('amount' in change || 'taxCode' in change ? { tax: null } : {}) });
 
 export const withFirst = (text: RepeatText, first: string): RepeatText => ({ ...text, first, day: text.day || (first ? String(Number(first.slice(8))) : '') });
 

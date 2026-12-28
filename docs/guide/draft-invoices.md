@@ -41,8 +41,10 @@ The invoice is then owed to you and in your reports. Its GST goes into the
 return for the period in which your customer pays. If the books refuse its
 entry, the invoice's page says so. It cannot be changed. If something is
 missing, the page says what, and **Change it** takes you back to the draft. A
-zero-rated line cannot be approved yet, and the form says so at its GST code.
-You only see **Approve…** if your role lets you approve invoices.
+zero-rated line also says why, under **Why it is zero-rated**: exported goods,
+a service to a non-resident, the sale of a going concern, or land. It cannot be
+approved without. You only see **Approve…** if your role lets you approve
+invoices.
 
 ## Voiding an approved invoice
 
