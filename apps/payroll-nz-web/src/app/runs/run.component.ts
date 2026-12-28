@@ -40,7 +40,8 @@ import { belowMinimum, money, paidWithoutOvertime, standingOf, worked, reasonSai
         <p class="muted">Calculated by {{ run.calculatedBy }}@if (run.approvedBy !== null) {, approved by {{ run.approvedBy }}}</p>
         @if (now.view.idInUse) {
           <app-notice wrong>
-            Accounting already has this pay run with other amounts. It was probably lost here when a backup was restored. Nothing was booked.
+            Accounting already has an entry for this pay run that is not the same as this one. The run was probably lost here when a backup was restored.
+            This one is not booked. Ask the person who runs the server to sort it out: the payroll guide for operators says how, under “Beside accounting”.
           </app-notice>
         }
         @if (now.view.withoutHours.length) {
