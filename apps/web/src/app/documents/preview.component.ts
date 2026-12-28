@@ -3,6 +3,8 @@ import { RouterLink } from '@angular/router';
 import { formatDay } from '../../../../../libs/web/src/format.ts';
 import { BookingComponent } from '../bank/booking.component.ts';
 import { ChartLinkComponent } from '../chart-link.component.ts';
+import { AddExchangeComponent } from '../books/add-exchange.component.ts';
+import { pointsToExchange } from '../missing-role-texts.ts';
 import { exchangeText } from '../bank/coding-texts.ts';
 import { today } from '../reports/report-texts.ts';
 import { SESSION } from '../services.ts';
@@ -12,7 +14,7 @@ import type { BillPlan } from './drafts-api.ts';
 
 @Component({
   selector: 'app-preview',
-  imports: [BookingComponent, ChartLinkComponent, RouterLink],
+  imports: [AddExchangeComponent, BookingComponent, ChartLinkComponent, RouterLink],
   host: { 'aria-live': 'polite' },
   template: `
     @let now = preview();
@@ -49,6 +51,9 @@ import type { BillPlan } from './drafts-api.ts';
             <p class="muted">{{ sentence }}</p>
           }
           <app-chart-link [said]="now.said" />
+          @if (needsExchange(now.said)) {
+            <app-add-exchange (added)="again.emit()" />
+          }
         }
       }
       @case ('changed') {
@@ -82,6 +87,7 @@ import type { BillPlan } from './drafts-api.ts';
   `,
 })
 export class PreviewComponent {
+  protected readonly needsExchange = pointsToExchange;
   readonly selling = input(false);
   readonly preview = input.required<Preview>();
   readonly currency = input.required<string | null>();

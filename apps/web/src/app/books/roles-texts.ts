@@ -29,6 +29,10 @@ export function missingRole(now: RolesState): boolean {
   return now.kind === 'failed' || (now.kind === 'ready' && now.roles.some(({ code }) => code === null));
 }
 
+export function firstMissingExchange(roles: readonly RoleChoice[]): AccountRole | undefined {
+  return roles.find(({ role, code }) => code === null && (role === 'fx_clearing' || role === 'fx_result'))?.role;
+}
+
 export function forGood(role: AccountRole, code: string, current: string | null, used: readonly string[]): boolean {
   return role !== 'fx_clearing' && code !== current && used.includes(code) && !used.includes(current ?? '');
 }

@@ -157,6 +157,14 @@ Open the line, open **Leave this line out instead**, write why and press **Leave
 out**. To undo that, untick **Only lines still to code**, open the line and press
 **Put it back**.
 
+## Money in another currency
+
+The first time, the books need two accounts: one for money moving between
+currencies and one for exchange gains and losses. Press **Add the accounts for
+other currencies** where the page asks for them, when coding a bank line or
+approving a bill or an invoice, or under Settings, Chart of accounts, in
+**Accounts the books need**. Then carry on where you were.
+
 ## Money between your own accounts
 
 Money moved from one of your bank accounts to another, such as paying the
