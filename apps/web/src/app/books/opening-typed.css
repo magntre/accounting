@@ -1,0 +1,58 @@
+summary {
+  min-height: var(--control);
+  cursor: pointer;
+  color: var(--act);
+}
+form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+}
+button {
+  align-self: start;
+}
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s3);
+  padding: var(--s3) 0;
+  border-bottom: 1px solid var(--line);
+}
+.name {
+  flex-basis: 100%;
+}
+input {
+  width: 10rem;
+}
+.heads {
+  display: none;
+}
+@media (min-width: 701px) {
+  .line {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) repeat(3, 10rem);
+    align-items: center;
+    padding: var(--s1) 0;
+  }
+  .debit {
+    grid-column: 2;
+  }
+  .credit {
+    grid-column: 3;
+  }
+  .worth {
+    grid-column: 4;
+  }
+  .word {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  input {
+    box-sizing: border-box;
+    width: 100%;
+  }
+}

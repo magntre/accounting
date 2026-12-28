@@ -1,10 +1,13 @@
-import { afterNextRender, Component, computed, ElementRef, inject, signal, Injector } from '@angular/core';
+import { afterNextRender, Component, computed, ElementRef, inject, signal, Injector, viewChild } from '@angular/core';
 import { formatDay } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
+import type { ApiError } from '../api.ts';
 import { API, SESSION } from '../services.ts';
 import { OpeningLinesComponent } from './opening-lines.component.ts';
 import type { GstSource } from '../../../../../libs/api/src/routes.ts';
 import { OpeningStore } from './opening-state.ts';
+import { OpeningTypedComponent } from './opening-typed.component.ts';
+import { typedProblem, typedWords } from './opening-typed.ts';
 import { difference, entryWords, gstMove, gstMoved, gstProblem, gstShut, mayEnter, neverSent, problem, rowProblem, stateWords } from './opening-texts.ts';
 import { refusalWords } from '../journals/journals-texts.ts';
 import { askServer, codeToTell } from '../../../../../libs/api/src/refusals.ts';
@@ -14,7 +17,8 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
 
 @Component({
   selector: 'app-opening',
-  imports: [NoticeComponent, OpeningLinesComponent, PageComponent, ChartLinkComponent],
+  host: { '(window:beforeunload)': 'unload($event)' },
+  imports: [NoticeComponent, OpeningLinesComponent, OpeningTypedComponent, PageComponent, ChartLinkComponent],
   template: `
     @let now = store.entry();
     @let step = store.booking();
@@ -72,6 +76,7 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
             }
             <button type="submit" [disabled]="busy">Check file</button>
           </form>
+          <app-opening-typed [accounts]="now.accounts" [busy]="busy" (changed)="missing.set(''); store.forget()" (checked)="checkTyped($event, date)" />
         }
         @let settling = store.settling();
         @if (now.gst; as gst) {
@@ -143,14 +148,15 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
             }
             @case ('failed') {
               <app-notice wrong>
-                {{ problem(step.step, step.error) }}
+                {{ typed() ? typedFailure(step.step, step.error) : problem(step.step, step.error) }}
                 @if (step.error.requestId) {
                   Reference: {{ step.error.requestId }}
                 }
               </app-notice>
               <ul>
                 @for (detail of step.error.details.slice(0, 20); track $index) {
-                  <li>{{ rowProblem(detail) }} <app-chart-link [said]="rowProblem(detail)" /></li>
+                  @let said = typed() ? typedProblem(detail, typed()!, now.names) : rowProblem(detail);
+                  <li>{{ said }} <app-chart-link [said]="said" /></li>
                 }
               </ul>
               @if (step.error.details.length > 20) {
@@ -238,6 +244,8 @@ export class OpeningComponent {
   protected readonly difference = difference;
   protected readonly problem = problem;
   protected readonly rowProblem = rowProblem;
+  protected readonly typedProblem = typedProblem;
+  protected readonly typed = signal<readonly string[] | null>(null);
   readonly #session = inject(SESSION);
   protected readonly decimals = computed(() => {
     const now = this.#session.state();
@@ -245,6 +253,16 @@ export class OpeningComponent {
   });
   readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly #injector = inject(Injector);
+
+  private readonly typing = viewChild(OpeningTypedComponent);
+
+  mayLeave(): boolean {
+    return !this.typing()?.unsaved() || confirm('What you typed is not saved. Go on without it?');
+  }
+
+  protected unload(event: Event): void {
+    if (this.typing()?.unsaved()) event.preventDefault();
+  }
 
   constructor() {
     void this.store.load();
@@ -260,8 +278,21 @@ export class OpeningComponent {
     this.missing.set(!date.value ? 'Give the day the balances are at first.' : file ? '' : 'Choose a file first.');
     if (!date.value) return date.focus();
     if (!file) return chosen.focus();
+    this.typed.set(null);
     await this.store.check(file, date.value);
     this.#showOutcome('.outcome');
+  }
+
+  protected async checkTyped({ file, codes }: { file: Blob; codes: readonly string[] }, date: HTMLInputElement): Promise<void> {
+    this.missing.set(date.value ? '' : 'Give the day the balances are at first.');
+    if (!date.value) return date.focus();
+    this.typed.set(codes);
+    await this.store.check(file, date.value);
+    this.#showOutcome('.outcome');
+  }
+
+  protected typedFailure(step: 'check' | 'book', error: ApiError): string {
+    return typedWords(problem(step, error));
   }
 
   protected async settle(difference: string): Promise<void> {

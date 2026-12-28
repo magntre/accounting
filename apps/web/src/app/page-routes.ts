@@ -6,6 +6,7 @@ import type { BillFormComponent } from './documents/bill-form.component.ts';
 import type { InvoiceSettingsComponent } from './settings/invoice-settings.component.ts';
 import type { InvoiceFormComponent } from './documents/invoice-form.component.ts';
 import type { ReceiptsComponent } from './documents/receipts.component.ts';
+import type { OpeningComponent } from './books/opening.component.ts';
 import type { ReportLinesComponent } from './books/report-lines.component.ts';
 import type { UnpaidComponent } from './books/unpaid.component.ts';
 
@@ -29,7 +30,10 @@ const built: Record<string, Pick<Route, 'loadComponent' | 'data' | 'canDeactivat
     loadComponent: () => import('./books/report-lines.component.ts').then((file) => file.ReportLinesComponent),
     canDeactivate: [(page: ReportLinesComponent | null) => page?.mayLeave() ?? true],
   },
-  'settings/opening': { loadComponent: () => import('./books/opening.component.ts').then((file) => file.OpeningComponent) },
+  'settings/opening': {
+    loadComponent: () => import('./books/opening.component.ts').then((file) => file.OpeningComponent),
+    canDeactivate: [(page: OpeningComponent | null) => page?.mayLeave() ?? true],
+  },
   'settings/unpaid': {
     loadComponent: () => import('./books/unpaid.component.ts').then((file) => file.UnpaidComponent),
     canDeactivate: [(page: UnpaidComponent | null) => page?.mayLeave() ?? true],
