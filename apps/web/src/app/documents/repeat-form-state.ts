@@ -2,6 +2,7 @@ import { signal } from '@angular/core';
 import { ApiError, type Api } from '../api.ts';
 import { choices as journalChoices } from '../journals/journals-api.ts';
 import { oneDocument } from './documents-api.ts';
+import { failure, referenced } from './draft-form-state.ts';
 import { documentsProblem } from './documents-view.ts';
 import { decimalsFor, type DraftBooks } from './draft-view.ts';
 import { changedLine, emptyLine, emptyText, fieldsFrom, forBills, fromBill, fromRepeat, withFirst, type Choices, type LineText, type RepeatText } from './repeat-draft.ts';
@@ -21,13 +22,6 @@ export type FormStep =
   | { readonly kind: 'asking'; readonly drafts: number };
 
 const otherCurrency: Opened = { kind: 'closed', words: 'A repeating bill in this currency cannot be changed here.' };
-
-function failure(error: unknown): ApiError {
-  if (error instanceof ApiError) return error;
-  throw error;
-}
-
-const referenced = (words: string, { requestId }: ApiError) => (requestId ? `${words} Reference: ${requestId}` : words);
 
 export const focusAfterSave = (step: FormStep): string | undefined => (step.kind === 'asking' ? '[data-back]' : undefined);
 

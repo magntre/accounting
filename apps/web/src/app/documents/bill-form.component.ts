@@ -1,4 +1,4 @@
-import { afterNextRender, Component, computed, ElementRef, inject, Injector, input, output, type OnInit } from '@angular/core';
+import { Component, computed, inject, input, output, type OnInit } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
@@ -8,13 +8,14 @@ import { codesFor, currenciesFor, started, stillNeeded, typedTotal } from './bil
 import { BillFilesComponent } from './bill-files.component.ts';
 import { BillFormStore } from './bill-form-state.ts';
 import { BillLinesComponent } from './bill-lines.component.ts';
+import { DraftForm } from './draft-form.ts';
 import type { Turn } from './receipts-state.ts';
 import { mayApprove, mayDiscard } from './draft-view.ts';
 
 @Component({
   selector: 'app-bill-form',
   imports: [BillFilesComponent, BillLinesComponent, NoticeComponent, PageComponent, RouterLink],
-  host: { '(window:beforeunload)': 'unload($event)' },
+  host: { '(window:beforeunload)': 'form.unload($event)' },
   template: `
     @let now = store.opened();
     @let text = store.text();
@@ -80,7 +81,7 @@ import { mayApprove, mayDiscard } from './draft-view.ts';
                 <button type="button" class="quiet" data-last (click)="store.useLast()">Use what {{ last.number ? 'bill ' + last.number : 'the last bill' }} used: account {{ last.account }} {{ last.accountName }}{{ codes.registered ? ' and its GST code' : '' }}</button>
               </p>
             }
-            <app-bill-lines [lines]="text.lines" [choices]="codes" (changed)="store.line($event.key, $event.change)" (added)="addLine()" (removed)="removeLine($event)" />
+            <app-bill-lines [lines]="text.lines" [choices]="codes" (changed)="store.line($event.key, $event.change)" (added)="form.addLine()" (removed)="form.removeLine($event)" />
             <p class="total">Total {{ text.currency }} <strong>{{ total() }}</strong></p>
           </fieldset>
           @if (saving.kind === 'writing' && saving.problem) {
@@ -115,14 +116,13 @@ import { mayApprove, mayDiscard } from './draft-view.ts';
   styleUrl: './bill-form.css',
 })
 export class BillFormComponent implements OnInit {
+  protected readonly form = new DraftForm(() => this.store);
   readonly queued = input<Turn>();
   readonly saved = output<boolean>();
   readonly skipped = output<void>();
   readonly stopped = output<void>();
   readonly #session = inject(SESSION);
   readonly #router = inject(Router);
-  readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
-  readonly #injector = inject(Injector);
   readonly #api = inject(API);
   readonly #param = inject(ActivatedRoute).snapshot.paramMap.get('id');
   protected id: string | null = null;
@@ -163,33 +163,19 @@ export class BillFormComponent implements OnInit {
     if (now.kind !== 'signed-in') return;
     const { currency, decimals, timeZone } = now.session;
     await this.store.load({ currency, decimals, today: today(timeZone) });
-    if (this.queued()) this.#focus(this.store.opened().kind === 'ready' ? '[name="supplier"]' : 'h1');
+    if (this.queued()) this.form.focus(this.store.opened().kind === 'ready' ? '[name="supplier"]' : 'h1');
   }
 
   mayLeave(): boolean {
-    return !this.store.changed() || confirm('What you typed is not saved. Go on without it?');
+    return this.form.mayLeave();
   }
 
   protected skip(): void {
-    if (this.mayLeave()) this.skipped.emit();
+    if (this.form.mayLeave()) this.skipped.emit();
   }
 
   protected stop(): void {
-    if (this.mayLeave()) this.stopped.emit();
-  }
-
-  protected unload(event: Event): void {
-    if (this.store.changed()) event.preventDefault();
-  }
-
-  protected addLine(): void {
-    const key = this.store.addLine();
-    this.#focus(`[data-line="${key}"]`);
-  }
-
-  protected removeLine(key: number): void {
-    this.store.removeLine(key);
-    this.#focus('[data-add]');
+    if (this.form.mayLeave()) this.stopped.emit();
   }
 
   protected async save(): Promise<void> {
@@ -197,9 +183,5 @@ export class BillFormComponent implements OnInit {
     if (!id) return;
     if (this.queued()) this.saved.emit(!this.needed().length && !!this.choices());
     else await this.#router.navigate(['/purchases/bills/drafts', id]);
-  }
-
-  #focus(selector: string): void {
-    afterNextRender(() => this.#host.nativeElement.querySelector<HTMLElement>(selector)?.focus(), { injector: this.#injector });
   }
 }
