@@ -10,7 +10,7 @@ import { movementsOf, type Chart } from '../../src/reports/year-end-moved.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
 const at = (user: string, database = name) => ({ connectionString: `postgres://${user}@postgres:5432/${database}` });
-const [tenant, account] = [randomUUID(), randomUUID()];
+const [tenant, account, depreciation, bank] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
 
 let server: Database;
 
@@ -26,15 +26,16 @@ async function connected(user: string, work: (client: pg.Client) => Promise<unkn
 
 const run = (text: string, values: unknown[]) => server.withTenant(tenant, (client) => client.query(text, [tenant, ...values]));
 
-async function posted(kind: string, date: string, amounts: number | number[], { reverses = null as string | null, state = 'pending' } = {}) {
+async function posted(kind: string, date: string, amounts: number | number[], { reverses = null as string | null, state = 'pending', against = [] as [string, number][] } = {}) {
   const id = randomUUID();
   await server.withTenant(tenant, async (client) => {
     await client.query(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date, reverses_posting_id)
       VALUES ($1, $2, $3, $4, $5, $6)`, [tenant, id, kind, `acc:test/${id}`, date, reverses]);
-    for (const [position, amount] of [amounts].flat().entries()) {
+    const lines = [...[amounts].flat().map((amount) => [account, amount] as const), ...against];
+    for (const [position, [on, amount]] of lines.entries()) {
       await client.query(`INSERT INTO posting_lines (tenant_id, posting_id, position, account_id, side, amount, currency)
         VALUES ($1, $2, $3, $4, $5, $6, 'NZD')`,
-        [tenant, id, position + 1, account, amount < 0 ? 'credit' : 'debit', Math.abs(amount)]);
+        [tenant, id, position + 1, on, amount < 0 ? 'credit' : 'debit', Math.abs(amount)]);
     }
   });
   if (state !== 'pending') await run('UPDATE postings SET state = $3 WHERE tenant_id = $1 AND id = $2', [id, state]);
@@ -72,4 +73,19 @@ test('what moved in a year leaves out the opening balances and their reversal, r
   const rows = await server.withTenant(tenant, (client) => movementsOf(client, tenant, year, ir10, reportLines, chart));
   assert.deepEqual(rows.map(({ net, earlier, undone }) => [net, undone, earlier && 'earlier'].filter(Boolean).join(' ')).sort(),
     ['-1 bank earlier', '-200', '-30', '-40', '200 bank', '40 credit', '500']);
+});
+
+test('only an entry whose every debit is on a depreciation account counts as written down', async () => {
+  await run(`INSERT INTO accounts (tenant_id, id, code, name, type, report_line) VALUES ($1, $2, '600', 'd', 'expense', 'depreciation'), ($1, $3, '100', 'b', 'asset', NULL)`,
+    [depreciation, bank]);
+  await posted('journal', '2028-05-01', -10, { against: [[depreciation, 10]] });
+  await posted('journal', '2028-05-02', -20, { against: [[bank, 20]] });
+  await posted('journal', '2028-05-03', -30, { against: [[depreciation, 25], [bank, 5]] });
+  const chart = [
+    { id: account, code: '150', name: 'x', type: 'asset', role: null, bank: false, reportLine: 'vehicles' },
+    { id: depreciation, code: '600', name: 'd', type: 'expense', role: null, bank: false, reportLine: 'depreciation' },
+  ] as Chart;
+  const year = { from: '2028-04-01', to: '2029-03-31' };
+  const rows = await server.withTenant(tenant, (client) => movementsOf(client, tenant, year, ir10, reportLines, chart));
+  assert.deepEqual(rows.map(({ net, writeDown }) => `${net} ${writeDown}`).sort(), ['-10 true', '-20 false', '-30 false']);
 });

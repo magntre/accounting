@@ -6,11 +6,13 @@ import { unbookedStates } from './owed.ts';
 
 export type Chart = (Placed & { id: string; code: string; name: string })[];
 
-export type Movement = { posting: string; kind: string; account: string; currency: string; net: string; earlier: boolean; undone: string | null };
+export type Movement = { posting: string; kind: string; account: string; currency: string; net: string; earlier: boolean; undone: string | null; writeDown: boolean };
 
 const movements = `SELECT p.id AS posting, p.kind, l.account_id AS account, l.currency,
     sum(CASE l.side WHEN 'debit' THEN l.amount ELSE -l.amount END)::text AS net,
-    coalesce(bool_or(o.posting_date < $2), false) AS earlier, max(o.kind) AS undone
+    coalesce(bool_or(o.posting_date < $2), false) AS earlier, max(o.kind) AS undone,
+    NOT EXISTS (SELECT 1 FROM posting_lines d
+      WHERE d.tenant_id = $1 AND d.posting_id = p.id AND d.side = 'debit' AND NOT d.account_id = ANY($5)) AS "writeDown"
   FROM postings p
   JOIN posting_lines l ON l.tenant_id = p.tenant_id AND l.posting_id = p.id
   LEFT JOIN postings o ON o.tenant_id = p.tenant_id AND o.id = p.reverses_posting_id
@@ -41,7 +43,8 @@ export async function movementsOf(
   const { additions, paid } = movedAccounts(form, reportLines, chart);
   const wanted = [...additions, ...paid.flatMap(({ accounts }) => accounts)].map(({ id }) => id);
   if (!wanted.length) return [];
-  return (await client.query<Movement>(movements, [tenant, from, to, wanted])).rows;
+  const depreciation = accountsOf(chart, reportLines, ({ box }) => box === form.depreciation).map(({ id }) => id);
+  return (await client.query<Movement>(movements, [tenant, from, to, wanted, depreciation])).rows;
 }
 
 function bothWays(rows: Movement[], accounts: Chart): Set<string> {
@@ -93,7 +96,10 @@ export function buildMoved(
     listed('netted', additions, bothWays(home, additions));
     for (const { box, accounts } of paid) fill(box, summed(home, accounts));
     const wanted = [...additions, ...paid.flatMap(({ accounts }) => accounts)];
-    const takenBack = home.filter(({ kind, net }) => kind !== 'reversal' && BigInt(net) < 0n);
+    const assets = new Set(additions.map(({ id }) => id));
+    const takenBack = home.filter(
+      ({ account, kind, net, writeDown }) => kind !== 'reversal' && BigInt(net) < 0n && !(writeDown && assets.has(account)),
+    );
     listed('credited', wanted, new Set(takenBack.map(({ account }) => account)));
     listed('earlier_reversed', wanted, new Set(home.filter(({ earlier }) => earlier).map(({ account }) => account)));
     const foreign = new Set(rows.filter((row) => row.currency !== currency).map(({ account }) => account));

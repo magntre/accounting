@@ -42,6 +42,9 @@ import { yearEndProblem, yearEndView } from './year-end-view.ts';
           @let view = shown()!;
           <p>{{ view.title }}</p>
           <p>Read only: nothing is booked, no tax is worked out and nothing is sent to Inland Revenue.</p>
+          @if (view.unchosen) {
+            <app-notice wrong>{{ view.unchosen }} <a class="no-print" routerLink="/settings/report-lines">Choose report lines</a></app-notice>
+          }
           @for (warning of view.warnings; track warning) {
             <app-notice wrong>{{ warning }}</app-notice>
           }

@@ -259,7 +259,7 @@ const owned = [
   account('230', 'liability', null, 'current_account_liability'),
 ];
 const moved = (posting: string, account: string, net: string, kind = 'bank', currency = 'NZD', earlier = false, undone: string | null = null): Movement =>
-  ({ posting, kind, account, currency, net, earlier, undone });
+  ({ posting, kind, account, currency, net, earlier, undone, writeDown: false });
 const sheetOf = (at: Record<string, bigint>) =>
   ({ sections: buildBalanceSheet(owned, reportLines, 'NZD', { at: net(at), yearBefore: new Map() }, null).sections }) as BalanceSheet;
 const filledBy = (rows: Movement[] | null, at: Record<string, bigint> = {}) => {
@@ -317,6 +317,18 @@ test('money taken back out of a fixed asset by a journal or the bank leaves box 
   }
 });
 
+test('a fixed asset written down to a depreciation account is not listed, and leaves box 54 as it is', () => {
+  const rows = [{ ...moved('d', '150', '-500', 'journal'), writeDown: true }];
+  const found = filledBy(rows);
+  assert.equal(found.amounts['54'], '0');
+  assert.deepEqual(found.look, []);
+});
+
+test('drawings credited against depreciation are still listed', () => {
+  const found = filledBy([{ ...moved('d', '310', '-500', 'journal'), writeDown: true }]);
+  assert.deepEqual(found.look, [{ key: 'credited', account: { code: '310', name: 'Account 310' } }]);
+});
+
 test('a movement larger than a number can hold stays exact', () => {
   assert.equal(filledBy([moved('plant', '160', '9007199254740993')]).amounts['54'], '9007199254740993');
 });
@@ -342,7 +354,7 @@ test('what moved is read for the accounts of those boxes only, and not at all wi
   const year = { from: '2026-04-01', to: '2027-03-31' };
   await movementsOf(client, 'tenant', year, ir10, reportLines, [account('100', 'asset', 'bank'), ...owned]);
   await movementsOf(client, 'tenant', year, ir10, reportLines, [account('100', 'asset', 'bank')]);
-  assert.deepEqual(asked, [['tenant', '2026-04-01', '2027-03-31', ['150', '160', '320', '310']]]);
+  assert.deepEqual(asked, [['tenant', '2026-04-01', '2027-03-31', ['150', '160', '320', '310'], []]]);
 });
 
 test('an account with an amount and no report line chosen is listed, one placed by its role is not', () => {

@@ -39,6 +39,7 @@ export const ir10: YearEndForm = {
   ],
   additions: { box: '54', of: numbers(33, 38) },
   paid: ['56', '57'],
+  depreciation: '13',
   owners: '58',
   checks: { profit: '27', assets: '43', liabilities: '50', equity: '51' },
 };
