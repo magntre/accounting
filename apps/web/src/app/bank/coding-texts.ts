@@ -10,6 +10,9 @@ type Words = (code: string, row?: number) => string | undefined;
 export const filledText = (from: { readonly date: string; readonly text: string }, thisYear: number) =>
   `Tax code as last used with this account, on ${formatDay(from.date, thisYear)}${from.text && `: ${from.text}`}. Change it if this one differs.`;
 
+export const againText = (from: { readonly date: string; readonly text: string }, thisYear: number) =>
+  `Filled in as coded last time, on ${formatDay(from.date, thisYear)}${from.text && `: ${from.text}`}. Change what differs.`;
+
 export const claimedQuestion = 'Did you claim the GST on this purchase?';
 
 const missing = { pays: 'choose an account or a document', amount: 'enter an amount', settles: 'enter how much of the document this pays, in its own currency', tax: 'choose a tax code' };

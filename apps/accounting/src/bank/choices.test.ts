@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { proposed, taxByAccount } from './choices.ts';
+import { agreed, proposed, shape, taxByAccount } from './choices.ts';
 
 const account = (code: string, role: string | null = null) => ({ code, role });
 const row = (code: string, reason: string | null = null) => ({ code, reason });
@@ -38,4 +38,21 @@ test('each account keeps the tax code of its newest coding that named no other a
     side('older', '400', 'standard_purchase'),
   ]);
   assert.deepEqual([...last], [['400', { tax: 'zero_sale', reason: 'exported', date: '2026-02-03', text: 'newer' }]]);
+});
+
+test('lines read the same once dates and long numbers are taken out', () => {
+  for (const text of ['Sample Power ref 320 12/03/2026', 'SAMPLE POWER  REF 0171', 'Sample Power ref 2026-02-01', 'sample power ref 4 March']) {
+    assert.equal(shape(text), 'sample power ref', text);
+  }
+  assert.equal(shape('Supplier 12 marine'), 'supplier 12 marine');
+  assert.notEqual(shape('Invented supplier A ref 400'), shape('Invented supplier B ref 401'));
+  assert.equal(shape('0001234 12/03'), '');
+});
+
+test('last time is offered only when the two newest codings agree', () => {
+  const rent = { account: '400', tax: 'standard_purchase' };
+  assert.deepEqual(agreed([rent, { ...rent }]), rent);
+  for (const two of [[rent], [rent, { ...rent, account: '401' }], [rent, { account: '400' }], [{ ...rent, reason: 'x' }, rent], [{}, {}], [rent, {}]]) {
+    assert.equal(agreed(two), undefined, JSON.stringify(two));
+  }
 });

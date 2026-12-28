@@ -10,7 +10,11 @@ the top of **Lines to code** leads there.
 ## Code a line
 
 1. Open **Bank**, then **Lines to code**.
-2. Choose a line.
+2. Choose a line. When the last two lines on this bank account that read the
+   same, dates and long numbers aside, were coded the same way, the account and
+   tax code are filled in already, as far as they can still be used, and the page
+   says from which line. Change what differs. A line that fits an open invoice or bill is left empty, so that you
+   pick the document. Nothing is booked until you press **Book**.
 3. In **Account or document**, type an account's code or name, such as `500` or
    `Rent`, and pick it. When one open invoice or bill fits the line, a button
    such as **Match this bill** or **Match this invoice** picks it for you.

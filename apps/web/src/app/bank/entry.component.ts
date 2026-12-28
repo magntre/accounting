@@ -6,14 +6,16 @@ import { API } from '../services.ts';
 import { BookingComponent } from './booking.component.ts';
 import type { AppliedRate } from '../../../../../libs/api/src/routes.ts';
 import type { CodingPlan } from './coding-api.ts';
-import { claimedQuestion, differenceText, exchangeText, filledText, paidAbroadText, settledText } from './coding-texts.ts';
-import { EntryStore, payeeName, type Line, type Typed } from './entry-state.ts';
+import { claimedQuestion, differenceText, exchangeText, againText, filledText, paidAbroadText, settledText } from './coding-texts.ts';
+import { EntryStore, firstAsked, payeeName, type Line, type Typed } from './entry-state.ts';
 import { documentsOf, fitting, found, named, options, payWords } from './find.ts';
 import { comesBack, foreignDecimals, typedAmount, type Entered } from './parts-draft.ts';
 import { RateLinkComponent } from '../rates/rate-link.component.ts';
 import { ChartLinkComponent } from '../chart-link.component.ts';
 
 let entries = 0;
+
+const firstFields = { pays: '.pays input', invoice: '.invoice', go: 'button[type="submit"]' };
 
 @Component({
   selector: 'app-entry',
@@ -64,7 +66,7 @@ let entries = 0;
                     }
                   </select>
                 </label>
-                @if (part.filled) {
+                @if (part.filled && !part.again) {
                   <p class="muted whole">{{ filledWords(part.filled) }}</p>
                 }
                 @for (code of now.choices.taxCodes; track code.code) {
@@ -94,6 +96,9 @@ let entries = 0;
                     }
                   }
                 }
+              }
+              @if (part.again) {
+                <p class="muted whole">{{ againWords(part.again) }}</p>
               }
               @let currency = abroad(part.pays);
               <label class="sum">
@@ -254,7 +259,7 @@ export class EntryComponent implements OnInit {
   }
 
   protected load(): void {
-    void this.store.load().then(() => this.#focus('.pays input'));
+    void this.store.load().then(() => this.#focus(firstFields[firstAsked(this.store.state())]));
   }
 
   protected async go(): Promise<void> {
@@ -351,6 +356,10 @@ export class EntryComponent implements OnInit {
       },
       { injector: this.#injector },
     );
+  }
+
+  protected againWords(from: { readonly date: string; readonly text: string }): string {
+    return againText(from, new Date().getFullYear());
   }
 
   protected filledWords(from: { readonly date: string; readonly text: string }): string {
