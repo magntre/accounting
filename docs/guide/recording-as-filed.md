@@ -18,9 +18,10 @@ it. If a booking in the period is still on its way, try again once it is booked.
 
 ## When the books are closed for the period
 
-The difference between box 15 and the GST of the lines is booked in your books.
+The difference between box 15 and the GST of the lines is booked in your books,
+and the page says so before you record when there is one.
 If they are closed for the last day of the period, it is booked on the first day
-that is open. The page says so before you record, and the button reads **Record
+that is open. The page says so before you record. The button reads **Record
 as filed, booked on** that day. For an amendment, choose **Accepted** and the
 button reads **Record as accepted, booked on** that day. **Declined** books
 nothing. See [a date the books are closed

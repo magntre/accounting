@@ -1,3 +1,4 @@
+import { askServer } from '../../../../../libs/api/src/refusals.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Api, ApiError } from '../api.ts';
@@ -64,8 +65,8 @@ test('a document page says what is still owed, in the words of its side', () => 
   const counted = { ...detail.lines[0]!, description: 'Catering', quantity: '2', unitPrice: money('10000') };
   const [line] = documentView({ ...detail, lines: [counted] }, 'sales', books).lines;
   assert.deepEqual([line?.what, line?.under], ['Catering', '4000 Sales, Sale with GST, 2 × 100.00']);
-  assert.equal(documentView({ ...detail, booking: { state: 'refused', refusal: 'The period is closed' } }, 'sales', books).refusal, 'The period is closed');
-  assert.equal(documentView({ ...detail, booking: { state: 'refused', refusal: null } }, 'sales', books).refusal, 'the ledger did not take it');
+  assert.equal(documentView({ ...detail, booking: { state: 'refused', refusal: 'PERIOD_LOCKED through 2026-01-31' } }, 'sales', books).refusal, 'the period is closed, up to 31 Jan 2026.');
+  assert.equal(documentView({ ...detail, booking: { state: 'refused', refusal: null } }, 'sales', books).refusal, `the ledger did not take it. ${askServer} Do not enter it again.`);
 });
 
 function server(answers: Record<string, unknown>) {
@@ -220,7 +221,7 @@ test('a void bill says why, owes nothing and says whether its reversal is in the
   const voided = { at: '2026-08-01T23:00:00.000Z', reason: 'Entered twice', booking: { state: 'refused' as const, refusal: null } };
   const shown = documentView({ ...detail, voided }, 'purchases', books);
   assert.deepEqual([shown.owed, shown.due, shown.late, shown.left], ['Void since 2 Aug: nothing is owed on it.', '', false, null]);
-  assert.deepEqual(shown.voided, { reason: 'Entered twice', state: 'The reversal is not in the books: the ledger did not take it.', wrong: true });
+  assert.deepEqual(shown.voided, { reason: 'Entered twice', state: `The reversal is not in the books: the ledger did not take it. ${askServer}`, wrong: true });
   assert.ok(!shown.about.some(({ label }) => label === 'In the books'));
   const booked = documentView({ ...detail, voided: { ...voided, booking: { state: 'booked', refusal: null } } }, 'purchases', books);
   assert.deepEqual([booked.voided?.state, booked.voided?.wrong], ['The reversal is in the books.', false]);
@@ -316,7 +317,7 @@ test('each credit note says whether the books took it, and one that does not rea
   const credits = [credit, { ...credit, booked: 'pending' as const }, { ...credit, booked: 'not_booked' as const }];
   assert.deepEqual(
     documentView({ ...detail, credits }, 'sales', books).credits.map(({ state, wrong }) => [state, wrong]),
-    [['', false], ['On its way to the ledger', false], ['The ledger did not take it as sent', true]],
+    [['', false], ['On its way to the ledger', false], [`The ledger did not take it as sent. ${askServer}`, true]],
   );
   const undoing = { ...credit, undoing: true as const };
   assert.deepEqual(

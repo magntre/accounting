@@ -147,12 +147,15 @@ the ledger is not seen when a delivery arrives.
 An invoice billed on or before the opening day and paid after it, which matches no
 open item, is `BEFORE_OPENING_UNMATCHED`. Released with `--book-on` set to the day
 after the opening day, or the first open day if later, it is booked as a sale of
-these books with the payments dated after the opening day. A release with that day
+these books with the payments dated after the opening day. Release only a sale the
+old system never had: one it counted is in the opening balances already, so dismiss
+it and, if it is not listed, import it as an open item. A release with that day
 is refused as `paid_before_opening` when part was paid earlier, and as
 `gst_before_books` when it has GST and the basis for its date is not the payments
 basis. For the first, which the list gives as `PAID_BEFORE_OPENING`, import what is
-still owing as an open item and release it without a day. For the second, dismiss
-it and book the money when it arrives as your accountant says. The billing system
+still owing as an open item, with the same number and that amount, and release it
+without a day. For the second, dismiss it and ask Inland Revenue, or your
+accountant if you have one, how to book the money. The billing system
 is told `BEFORE_OPENING_UNMATCHED` in every one of these cases. `held list` gives
 `alike`: the numbers of open invoices that may be the same sale.
 
@@ -171,7 +174,8 @@ The browser API offers the same three:
   for closed books or a `BEFORE_OPENING_UNMATCHED` invoice (the day is `openDay` or
   `startDay`), answers `released`, `held` with the reason that remains, or `stale`
   for that newer delivery. A day that is no longer the right one leaves it held: read
-  the list again for the day.
+  the list again for the day. It answers 400 `refused` with the detail
+  `paid_before_opening` or `gst_before_books` in the two cases above.
 - `POST /api/invoices/held/dismiss` with the same body answers `dismissed`.
 
 A release or dismiss of an invoice with nothing held, also one sent a second time,

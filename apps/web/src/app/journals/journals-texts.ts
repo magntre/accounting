@@ -1,4 +1,5 @@
 import { largestAmount } from '../../../../../libs/api/src/errors.ts';
+import { refusalReason } from '../../../../../libs/api/src/refusals.ts';
 import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
 import type { ApiError } from '../api.ts';
 import type { Journal } from './journals-api.ts';
@@ -9,17 +10,7 @@ export function total({ lines }: Journal, decimals: number): string {
   return formatFigure(String(debits), decimals);
 }
 
-const ledgerSays: Record<string, string> = {
-  PERIOD_LOCKED: 'the period is closed',
-  ALREADY_REVERSED: 'it was already undone',
-};
-
-export function refusalWords(refusal: string): string {
-  const [code = '', ...rest] = refusal.split(' ');
-  const through = /\bthrough (\d{4}-\d{2}-\d{2})\b/.exec(rest.join(' '))?.[1];
-  const words = Object.hasOwn(ledgerSays, code) ? ledgerSays[code]! : `the ledger did not take it (${code})`;
-  return through ? `${words}, up to ${formatDay(through, 0)}` : words;
-}
+export const refusalWords = (refusal: string) => refusalReason(refusal, (date) => formatDay(date, 0));
 
 export function undoRefused(refusal: string): string {
   const why = refusal ? ` (${refusalWords(refusal)})` : '';

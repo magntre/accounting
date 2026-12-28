@@ -648,7 +648,7 @@ test('a journal and its undo are judged by the ledger’s lock and the day named
     taxing = true;
     const outcome = `/api/tax/returns/${randomUUID()}/outcome`;
     const owned = { ...json, cookie: `__Host-session=${'r'.repeat(43)}` };
-    assert.deepEqual(JSON.parse((await send('GET', `${outcome}/plan`, owned)).body), { moved: { ...moved, years: { counts: '2027-03-31', not: '2026-03-31' } } });
+    assert.deepEqual(JSON.parse((await send('GET', `${outcome}/plan`, owned)).body), { moved: { ...moved, years: { counts: '2027-03-31', not: '2026-03-31' } }, rounded: true });
     const accepted = (letter: string, bookOn?: string) =>
       send('POST', outcome, { ...json, cookie: `__Host-session=${letter.repeat(43)}` }, JSON.stringify({ outcome: 'accepted', decidedOn: '2026-04-03', bookOn }));
     assert.deepEqual(details(await accepted('r')), [{ code: 'period_locked', value: '2026-04-01' }]);

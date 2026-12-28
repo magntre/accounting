@@ -139,14 +139,14 @@ function heldFor(reason: IntakeReason, body: string, openedOn: string | null): H
 
 const squashed = (column: string) => `lower(regexp_replace(${column}, '\\s', '', 'g'))`;
 
-async function alikeOpenItems(client: PoolClient, tenant: string, held: readonly (LeftOut & { invoiceId: string })[]): Promise<Map<string, string[]>> {
+async function alikeOpenItems(client: PoolClient, tenant: string, openedOn: string | null, held: readonly (LeftOut & { invoiceId: string })[]): Promise<Map<string, string[]>> {
   const found = new Map<string, string[]>();
   if (!held.length) return found;
   const { rows } = await client.query<{ of: string; number: string }>(
     `SELECT h.of, o.number FROM unnest($2::text[], $3::text[], $4::text[], $5::text[], $6::numeric[]) h(of, number, party, currency, total)
      JOIN (SELECT d.number, d.party, d.currency, sum(l.gross) AS total FROM documents d
        JOIN document_lines l ON l.tenant_id = d.tenant_id AND l.document_id = d.id
-       WHERE d.tenant_id = $1 AND d.kind = 'invoice' AND d.source_id IS NULL AND d.removed_at IS NULL
+       WHERE d.tenant_id = $1 AND d.kind = 'invoice' AND d.source_id IS NULL AND d.removed_at IS NULL AND d.document_date <= $7
        GROUP BY d.tenant_id, d.id) o
      ON ${squashed('o.number')} = ${squashed('h.number')}
        OR (${sameName('o.party')} = ${sameName('h.party')} AND o.currency = h.currency AND o.total = h.total)
@@ -158,6 +158,7 @@ async function alikeOpenItems(client: PoolClient, tenant: string, held: readonly
       held.map((one) => one.customer),
       held.map((one) => one.currency),
       held.map((one) => one.total),
+      openedOn,
     ],
   );
   for (const { of, number } of rows) found.set(of, [...(found.get(of) ?? []), number].slice(0, 3));
@@ -166,13 +167,14 @@ async function alikeOpenItems(client: PoolClient, tenant: string, held: readonly
 
 async function leftToOldSystem(client: PoolClient, tenant: string): Promise<{ count: number; invoices: LeftOut[] }> {
   const { rows } = await client.query<{ count: number; body: string }>(
-    `SELECT count(*) OVER ()::int AS count, body FROM (
-       SELECT DISTINCT ON (s.source_id) s.unbooked_number AS number, d.body FROM sent_invoices s
-       JOIN deliveries d ON d.tenant_id = s.tenant_id AND d.source_id = s.source_id AND d.outcome IN ('ACCEPTED', 'UNCHANGED')
+    `SELECT l.count, d.body FROM (
+       SELECT count(*) OVER ()::int AS count, s.tenant_id, s.source_id, s.unbooked_number FROM sent_invoices s
        WHERE s.tenant_id = $1 AND s.unbooked_number IS NOT NULL
          AND NOT EXISTS (SELECT FROM documents x WHERE x.tenant_id = s.tenant_id AND x.source_id = s.source_id)
-       ORDER BY s.source_id, d.received_at DESC) left_out
-     ORDER BY number LIMIT 100`,
+       ORDER BY s.unbooked_number LIMIT 100) l
+     CROSS JOIN LATERAL (SELECT body FROM deliveries d WHERE d.tenant_id = l.tenant_id AND d.source_id = l.source_id
+       AND d.outcome IN ('ACCEPTED', 'UNCHANGED') ORDER BY d.received_at DESC LIMIT 1) d
+     ORDER BY l.unbooked_number`,
     [tenant],
   );
   return { count: rows[0]?.count ?? 0, invoices: rows.map(({ body }) => shown(body)) };
@@ -193,7 +195,7 @@ export async function listHeld(
     );
     const openedOn = (await openingDate(client, tenant)) ?? null;
     const page = rows.slice(0, limit).map(({ id, content, reason, body }) => ({ invoiceId: id, content, ...shown(body), reason: heldFor(reason, body, openedOn) }));
-    const alike = await alikeOpenItems(client, tenant, page.filter(({ reason }) => reason === 'BEFORE_OPENING_UNMATCHED'));
+    const alike = await alikeOpenItems(client, tenant, openedOn, page.filter(({ reason }) => reason === 'BEFORE_OPENING_UNMATCHED'));
     const invoices: Held[] = page.map((one) => ({ ...one, alike: alike.get(one.invoiceId) ?? [] }));
     return {
       invoices,

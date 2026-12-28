@@ -30,13 +30,16 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
         } @else {
           <label>
             From which account?
-            <select name="account" (change)="write(store.account, $event); look()">
+            <select name="account" aria-describedby="own-money" (change)="write(store.account, $event); look()">
               <option value="" [selected]="!store.account()">Pick an account</option>
               @for (account of accounts.accounts; track account.code) {
                 <option [value]="account.code" [selected]="account.code === store.account()">{{ account.label }}</option>
               }
             </select>
           </label>
+          <p id="own-money" class="muted">
+            Paid it yourself, in cash or with your own card? Pick the account for your own money in the business, such as owner’s funds or a director’s loan.
+          </p>
           <label>
             Which day was it paid?
             <input name="date" type="date" [max]="now().today" [value]="store.date()" (input)="write(store.date, $event)" (change)="look()" />

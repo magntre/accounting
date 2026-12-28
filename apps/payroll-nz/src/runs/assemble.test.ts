@@ -1,7 +1,10 @@
+import { payslipOf } from '../../../../libs/payroll-nz/src/nz/calc/payslip.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parseDate as day } from '../../../../libs/payroll-nz/src/run/dates.ts';
 import { assembleRun, type Employed, type RunFacts, type RunRequest } from './assemble.ts';
+import { daysWithoutOvertime } from './day-pay.ts';
+import { takenBy } from './paid-leave.ts';
 
 const week: RunRequest = {
   frequency: 'weekly',
@@ -101,7 +104,7 @@ test('a day of overtime alone is paid, and counts as worked against leave on it'
   const result = run({ ...withOvertime, hours: [...cook.hours, only] });
   assert.ok('pays' in result, JSON.stringify('refused' in result && result.refused));
   assert.equal(result.pays[0]!.pay.gross.minor, 81_000n);
-  for (const [kind, said] of [['annual', /hours worked and annual holidays/], ['sick', /hours worked and paid leave/]] as const) {
+  for (const [kind, said] of [['annual', /hours worked and annual holidays/], ['sick', /hours worked and sick leave/]] as const) {
     const leave = [{ id: 'l', date: only.date, kind, approved: true }];
     assert.match(refusal({ ...withOvertime, hours: [...cook.hours, only], leave }), said);
   }
@@ -457,11 +460,93 @@ test('leave before six months, a part day worked and an unconfirmed day refuse t
   const leave = [away('2027-03-04', 'bereavement')];
   assert.match(refusal({ leave }), /before it is earned/);
   const since = { switchesOn: day('2025-01-01') };
-  assert.match(refusal({ ...sinceLastYear, leave: [away('2027-03-01')] }, {}, since), /part days/);
+  assert.match(refusal({ ...sinceLastYear, leave: [away('2027-03-01')] }, {}, since), /hours worked and sick leave/);
+  assert.match(refusal({ ...sinceLastYear, leave: [away('2027-03-01', 'bereavement')] }, {}, since), /part days/);
   assert.match(refusal({ ...sinceLastYear, leave, continues: true }, {}, since), /earlier employment/);
   assert.match(refusal({ ...sinceLastYear, leave: [{ ...leave[0]!, hundredths: 400n }] }, {}, since), /less than the day/);
   const open = [{ ...sinceLastYear.terms[0]!, workPattern: 'not-specified' }];
   assert.match(refusal({ ...sinceLastYear, terms: open, leave }, {}, since), /say first whether 2027-03-04/);
+});
+
+const halfDay = (partDay: 'sick-day' | 'paid' | 'unpaid', change: Partial<Employed> = {}) => ({
+  ...sinceLastYear,
+  hours: [...cook.hours, shift('2027-03-04', 300n)],
+  leave: [{ ...away('2027-03-04'), hundredths: 500n }],
+  answers: new Map([[day('2027-03-04'), { working: true, partDay }]]),
+  ...change,
+});
+
+test('the rest of a part day of sick leave is paid up to the day, or left unpaid, as answered', () => {
+  for (const [partDay, rest, name] of [
+    ['sick-day', 15_000n, 'Paid leave: rest of a part day, one day'],
+    ['paid', 15_000n, 'Rest of a part day, paid without leave'],
+    ['unpaid', 0n, 'Rest of a part day, not paid'],
+  ] as const) {
+    const pay = paid(halfDay(partDay));
+    assert.equal(pay.gross.minor, 72_000n + 9_000n + rest);
+    assert.deepEqual(
+      pay.lines.flatMap((line) => (line.kind === 'leave' ? [[line.partDay, line.minutes, line.amount.minor]] : [])),
+      [[partDay, 300n, rest]],
+    );
+    assert.equal(payslipOf(pay).earnings.filter((line) => line.name === name).length, 1);
+    assert.deepEqual(pay.notices, paid(halfDay('paid')).notices);
+  }
+});
+
+test('only a part day counted as sick leave needs a day of it left', () => {
+  const taken = Array.from({ length: 10 }, (_, index) => ({ kind: 'sick' as const, date: day(`2027-01-${String(index + 11)}`) }));
+  const since = { switchesOn: day('2025-01-01') };
+  assert.match(refusal(halfDay('sick-day', { taken }), {}, since), /more than is left/);
+  assert.ok('pays' in run(halfDay('paid', { taken }), {}, since));
+  assert.ok('pays' in run(halfDay('unpaid', { taken }), {}, since));
+});
+
+test('hours worked that already come to the day leave nothing more to pay for it', () => {
+  const overtime = { ...shift('2027-03-04', 100n), overtimeHundredths: 600n };
+  const terms = [{ ...sinceLastYear.terms[0]!, overtimeRateCents: 6000n }];
+  const pay = paid(halfDay('paid', { terms, hours: [...cook.hours, overtime] }));
+  assert.deepEqual(pay.lines.flatMap((line) => (line.kind === 'leave' ? [line.amount.minor] : [])), [0n]);
+});
+
+test('a part day is compared with the day and the overtime it would have had', () => {
+  const terms = [{ ...sinceLastYear.terms[0]!, overtimeRateCents: 6000n }];
+  for (const [partDay, rest] of [['sick-day', 12_000n], ['paid', 12_000n], ['unpaid', 0n]] as const) {
+    const answers = new Map([[day('2027-03-04'), { working: true, partDay, overtimeHundredths: 200n }]]);
+    const pay = paid(halfDay(partDay, { terms, hours: [...cook.hours, shift('2027-03-04')], answers }));
+    assert.deepEqual(pay.lines.flatMap((line) => (line.kind === 'leave' ? [[line.minutes, line.amount.minor]] : [])), [[120n, rest]]);
+  }
+  const all = { ...shift('2027-03-04'), overtimeHundredths: 200n };
+  const answered = (overtimeHundredths: bigint) => new Map([[day('2027-03-04'), { working: true, partDay: 'unpaid' as const, overtimeHundredths }]]);
+  assert.match(refusal(halfDay('unpaid', { terms, hours: [...cook.hours, all], answers: answered(200n) })), /hours of a whole day worked/);
+  assert.match(refusal(halfDay('unpaid', { terms, answers: answered(1700n) })), /more than 24 hours/);
+});
+
+test('only a part day counted as sick leave comes off the balance in later runs', () => {
+  for (const [partDay, days] of [['sick-day', 1], ['paid', 0], ['unpaid', 0]] as const) {
+    const taken = paid(halfDay(partDay)).lines.flatMap((line) => takenBy(line, week.from, week.to));
+    assert.equal(taken.length, days);
+  }
+});
+
+test('a part day left unpaid asks for no overtime answer', () => {
+  const long = { ...shift('2027-03-01'), overtimeHundredths: 100n };
+  for (const [partDay, asked] of [['paid', [day('2027-03-04')]], ['unpaid', []]] as const) {
+    const employed = { ...cook, ...halfDay(partDay, { hours: [long] }) };
+    const line = { kind: 'leave', leave: 'sick', takenOn: day('2027-03-04'), partDay, minutes: 300n, amount: { minor: 0n, currency: 'NZD' } } as const;
+    assert.deepEqual(daysWithoutOvertime(employed, [line]), asked);
+  }
+});
+
+test('the hours worked and the rest of the day never come to less than the day', () => {
+  const terms = [{ ...sinceLastYear.terms[0]!, rateCents: 3001n }];
+  const hours = [...cook.hours, shift('2027-03-04', 305n)];
+  const pay = paid(halfDay('paid', { terms, hours }));
+  assert.equal(pay.gross.minor, 72_024n + 9_154n + 24_008n - 9_153n);
+});
+
+test('a whole day worked leaves no part of it to be sick for', () => {
+  const full = halfDay('paid', { hours: [...cook.hours, shift('2027-03-04')] });
+  assert.match(refusal(full, {}, { switchesOn: day('2025-01-01') }), /hours of a whole day worked/);
 });
 
 test('an alternative holiday is paid as the day and needs one that was earned or brought over', () => {

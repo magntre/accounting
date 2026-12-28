@@ -12,7 +12,8 @@ When another system sends a sales invoice that the books cannot take, it is
    - **Try to book it**, once the person who runs the server has added what was
      missing, such as an account for a payment service.
    - **Dismiss**, to leave it out of the books. A changed version of it is looked
-     at again.
+     at again and can be booked, so if you record the sale some other way, it can
+     end up in your books twice.
 
 An invoice in US dollars or euro is held while there is no exchange rate for the
 day it was billed or paid, or for one of the few days before it. Once an owner has added the rate
@@ -31,20 +32,37 @@ above it is kept for each.
 
 A sale billed on or before the opening day, and paid after it, is held when no
 open invoice listed with your opening balances matches it. This is usual when
-your billing system sends an invoice only once it is paid. Press **Decide**, then
-**Book it on** the day after the opening day (or the first open day, if that day
-is closed). The sale then counts in the year that starts with these books, only
-payments dated after the opening day are booked, and GST on the payments basis
-falls due with each payment. Several shown together can be booked with one press.
+your billing system sends an invoice only once it is paid.
+
+**Book only sales your old system never had.** One it did count is in your opening
+balances already, as money owed to you. Booking it here would count it twice.
+
+For a sale the old system never had, press **Decide**, then **Book it on** the day
+after the opening day (or the first open day, if that day is closed). Each sale
+counts from that day, only payments dated after the opening day are booked, and
+GST on the payments basis falls due with each payment. Several shown together can
+be booked with one press.
+
+For a sale the old system did count, **Dismiss** the held invoice. The money it
+brought is then taken against what you were owed:
+
+1. Ask the person who runs the server to
+   [add it as an open invoice](../operator/open-items.md), with what was still
+   owing on the opening day.
+2. When the money is on your bank statement, choose that open invoice for the
+   bank line, as for [any invoice you listed](coding-bank-lines.md). No sale is booked
+   again.
 
 - Where an open invoice has the same customer and amount, or a number that
   differs only in spaces or capitals, the page warns you and leaves it out of the
   press. If it is the same sale, dismiss the held one.
-- A sale part paid before the books started stays held: nothing is guessed. Add
-  what is still owing as an open invoice and release it.
+- A sale part paid before the books started stays held: nothing is guessed. The
+  person who runs the server adds what is still owing as an open invoice with the
+  same number. Then press **Try to book it**: the payment is taken against it.
 - It is not booked where the GST would belong to a period before these books,
-  which is the case on any basis but the payments basis. Ask your accountant how
-  to book the money, and dismiss the held invoice.
+  which is the case on any basis but the payments basis. Ask Inland Revenue, or
+  your accountant if you have one, how to book the money, and dismiss the held
+  invoice.
 
 To have the sale count in the year it was billed, list it with your opening
 balances as an open invoice before the opening day; the payment then meets it.

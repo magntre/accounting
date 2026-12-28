@@ -50,7 +50,7 @@ prepare
 fresh_database
 
 compose stop ledger > /dev/null
-opening 1500.00 | expect 1 'acc:opening/1 2026-04-01 pending' \
+opening 1500.00 | expect 0 'saved, on its way to the books' \
   opening-balances --date 2026-04-01 --book --difference=1100.00
 compose start ledger > /dev/null
 for _ in 1 2 3 4 5 6 7 8 9 10; do

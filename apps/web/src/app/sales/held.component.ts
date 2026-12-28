@@ -4,7 +4,7 @@ import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts
 import { API, SESSION } from '../services.ts';
 import type { HeldInvoice } from './held-api.ts';
 import { bookDay, byReason, HeldInvoicesStore, unlike, type Decision } from './held-state.ts';
-import { alikeWords, leftWords, listProblem, reasonWords, startingNote } from './held-texts.ts';
+import { alikeWords, leftWords, neverHadWords, listProblem, reasonWords, startingNote } from './held-texts.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { RateLinkComponent } from '../rates/rate-link.component.ts';
 import { ChartLinkComponent } from '../chart-link.component.ts';
@@ -67,7 +67,8 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
                         @if (group.reason === 'PERIOD_CLOSED') {
                           <p class="muted">They are booked on {{ day(on) }}, the first open day, and keep their own dates for GST.</p>
                         } @else {
-                          <p class="muted">They are booked on {{ day(on) }}, so each sale counts in the year that starts with these books. Only payments dated after the opening day are booked.</p>
+                          <p>{{ neverHad }}</p>
+                          <p class="muted">They are booked on {{ day(on) }}, so each sale counts from that day. Only payments dated after the opening day are booked.</p>
                           @if (ready.length < group.invoices.length) {
                             <p class="muted">Those that look like an open invoice already entered are left for you to decide one by one.</p>
                           }
@@ -114,7 +115,8 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
                           @if (chosenDay && chosen!.reason === 'PERIOD_CLOSED') {
                             <p class="muted">It is booked on {{ day(chosenDay) }}, the first open day, and keeps its own date for GST. Dismiss it to leave it out of the books.</p>
                           } @else if (chosenDay) {
-                            <p class="muted">It is booked on {{ day(chosenDay) }}, so the sale counts in the year that starts with these books. Only payments dated after the opening day are booked, and GST falls due with each. Dismiss it to leave it out of the books.</p>
+                            <p>{{ neverHad }}</p>
+                            <p class="muted">It is booked on {{ day(chosenDay) }}, so the sale counts from that day. Only payments dated after the opening day are booked, and GST falls due with each. Dismiss it to leave it out of the books.</p>
                           } @else {
                             <p class="muted">Try to book it once the cause is put right. Dismiss it to leave it out of the books; a changed version is looked at afresh.</p>
                           }
@@ -211,6 +213,7 @@ export class HeldInvoicesComponent {
   protected readonly dayFor = bookDay;
   protected readonly bookable = unlike;
   protected readonly alike = alikeWords;
+  protected readonly neverHad = neverHadWords;
   protected readonly left = leftWords;
 
   constructor() {

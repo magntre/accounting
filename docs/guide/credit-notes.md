@@ -123,8 +123,10 @@ is the date of the credit note.
 
 ### A bill from before your books started here
 
-Open the bill and enter the credit note the same way, once the
-opening GST of your open items has moved to the GST not yet paid. It takes at
+Open the bill and enter the credit note the same way. If
+**Opening balances** still shows the part **GST on unpaid invoices and bills**,
+[settle it](opening-balances.md#gst-on-invoices-and-bills-not-paid-at-the-start)
+first. A credit note takes at
 most what was unpaid on your opening day: the rest was paid before your books
 started here, so code its refund from the bank line. The credit comes off this
 year's cost, also when the bill was a cost of last year.
@@ -132,8 +134,8 @@ year's cost, also when the bill was a cost of last year.
 A credit takes what you have not paid first. What you owe drops by it, later
 payments claim only the GST that is left, and nothing already claimed changes.
 A bill in another currency is credited at the bill's exchange rate.
-The books debit the account payable and credit the line's account and the GST
-not yet paid.
+**What will be booked** shows it: the credit comes off what you owe suppliers,
+off the line's account and off the GST not yet paid.
 
 A credit can also take back money you have already paid. The bill then shows a
 negative amount owing: money the supplier owes you. On the payments basis you
