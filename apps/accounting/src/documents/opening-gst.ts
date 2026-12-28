@@ -11,7 +11,7 @@ type Held = { role: AccountRole; id: string; code: string };
 export type OpeningGst = { date: string; currency: string; carried: bigint; held: bigint; difference: bigint };
 export type Move = OpeningGst & { from: string; to: string; lines: OpeningLine[] };
 
-const atTheStart = `NOT EXISTS (SELECT FROM bill_drafts b
+export const atTheStart = `NOT EXISTS (SELECT FROM bill_drafts b
     WHERE b.tenant_id = d.tenant_id AND b.id = d.id AND b.approved_at IS NOT NULL)
   AND NOT EXISTS (SELECT FROM postings s WHERE s.tenant_id = d.tenant_id AND s.state <> 'refused'
     AND s.external_id = 'acc:inv/' || left(encode(sha256(convert_to(d.source_id, 'UTF8')), 'hex'), 32) || '/1')`;

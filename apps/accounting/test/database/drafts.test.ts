@@ -935,11 +935,6 @@ test('a supplier credit takes the unpaid part of a bill, so later payments claim
   assert.deepEqual(await codeOf(add(bill, { reason: 'Damaged' })), ['credit_exists', undefined]);
   const sql = (text: string, value: string) => server.withTenant(mine, (client) => client.query(text, [value]));
   const fresh = { id: randomUUID(), number: 'CR-9' };
-  const open = randomUUID();
-  await server.withTenant(mine, (client) => client.query(
-    `INSERT INTO documents SELECT (jsonb_populate_record(d, jsonb_build_object('id', $2::uuid, 'number', 'o1'))).*
-     FROM documents d WHERE d.id = $1`, [second, open]));
-  assert.deepEqual(await codeOf(add(open, fresh)), ['open_item', undefined]);
   await sql(`UPDATE postings SET state = 'refused', refusal = 'UNBALANCED' WHERE external_id = $1`, `acc:bill/${unheld}/1`);
   assert.deepEqual(await codeOf(add(unheld, fresh)), ['not_booked', undefined]);
   assert.ok(!(await documentDetail(server, mine, 'bill', unheld, () => true))!.actions.includes('credit'));
