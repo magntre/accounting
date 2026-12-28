@@ -37,13 +37,12 @@ function byAccount(box: YearEndBox | undefined) {
   return sums;
 }
 
-export function changesSince(then: Pick<YearEnd, 'boxes' | 'currency'>, now: Pick<YearEnd, 'boxes' | 'currency'>): YearEndChange[] {
+export function changesSince(then: Pick<YearEnd, 'boxes' | 'currency'>, now: Pick<YearEnd, 'boxes' | 'currency'>): Pick<YearEndKept, 'changed' | 'moved'> {
   const numbers = [...new Set([...then.boxes, ...now.boxes].map(({ box }) => box))].sort((a, b) => Number(a) - Number(b));
-  return numbers.flatMap((number): YearEndChange[] => {
+  const differing = numbers.flatMap((number) => {
     const before = then.boxes.find(({ box }) => box === number);
     const after = now.boxes.find(({ box }) => box === number);
     const same = then.currency === now.currency && before?.amount?.amount === after?.amount?.amount;
-    if (same) return [];
     const [were, are] = [byAccount(before), byAccount(after)];
     const accounts = [...new Set([...were.keys(), ...are.keys()])].flatMap((key) => {
       const [was, is] = [were.get(key), are.get(key)];
@@ -56,8 +55,11 @@ export function changesSince(then: Pick<YearEnd, 'boxes' | 'currency'>, now: Pic
         now: is ? { amount: String(is.amount), currency: now.currency } : null,
       }];
     });
-    return [{ box: number, name: (after ?? before)!.name, then: before?.amount ?? null, now: after?.amount ?? null, accounts }];
+    if (same && !accounts.length) return [];
+    return [{ same, change: { box: number, name: (after ?? before)!.name, then: before?.amount ?? null, now: after?.amount ?? null, accounts } }];
   });
+  const of = (wanted: boolean): YearEndChange[] => differing.filter(({ same }) => same === wanted).map(({ change }) => change);
+  return { changed: of(false), moved: of(true) };
 }
 
 export async function finalThrough(client: PoolClient, tenant: string): Promise<string | null> {
@@ -75,7 +77,7 @@ export async function keptYearEnd(database: Database, tenant: string, pack: Year
     const versions = rows.map(versionOf);
     const final = versions.find(({ takenBack }) => !takenBack)?.id ?? null;
     const kept = final ? await figuresOf(client, tenant, final) : undefined;
-    return { versions, final, changed: kept ? changesSince(kept, pack) : [], holding: await holdingUpTo(client, tenant, pack.to) };
+    return { versions, final, ...(kept ? changesSince(kept, pack) : { changed: [], moved: [] }), holding: await holdingUpTo(client, tenant, pack.to) };
   });
 }
 

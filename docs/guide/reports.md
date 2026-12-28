@@ -116,7 +116,9 @@ can do it.
 
 It does not close the books and nothing is locked: a booking in that year is
 still taken. The page then says whether any box has changed since, and for each
-that has, what it held then, what it holds now and which accounts moved.
+that has, what it held then, what it holds now and which accounts moved. It
+also names a box whose figure is the same but whose accounts have changed, as
+when money was moved from one of them to another.
 **Download CSV** beside a version gives the figures as they were.
 
 You cannot mark a year final before it has ended, while an account with figures

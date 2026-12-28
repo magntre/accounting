@@ -894,7 +894,7 @@ export type YearEndChange = YearEndFigureChange & {
   accounts: (YearEndFigureChange & { code: string; name: string })[];
 };
 
-export type YearEndKept = { versions: YearEndVersion[]; final: string | null; changed: YearEndChange[]; holding: Holding[] };
+export type YearEndKept = { versions: YearEndVersion[]; final: string | null; changed: YearEndChange[]; moved: YearEndChange[]; holding: Holding[] };
 
 export type YearEndPage = YearEnd & { kept: YearEndKept };
 
