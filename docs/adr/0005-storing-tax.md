@@ -1,6 +1,6 @@
 # 0005. Storing tax
 
-Status: accepted, 2026-12-25
+Status: accepted, 2026-12-25, amended 2026-12-28
 
 ## Context
 
@@ -11,8 +11,12 @@ it was booked, and the general part of accounting knows no country.
 
 - A tenant has one registration for each country, and the registration has dated
   settings: basis, filing frequency, cycle end month, balance month and
-  rounding method. Settings are only added. A row means registered;
+  rounding method. A setting is added, never changed. A row means registered;
   cancellation needs a form of its own when it is built.
+- A registration entered by mistake is taken back whole, with its settings,
+  while no tax is booked and no return is recorded. It is not a booked fact
+  until something rests on it; the events keep who did both and what was
+  removed. An answer of "not registered" belongs to no registration and stays.
 - A setting that the country module cannot work is refused when it is written
   and again wherever it is read.
 - Taxable periods are computed by the country module from the settings. A period
@@ -23,7 +27,9 @@ it was booked, and the general part of accounting knows no country.
   posted between the accounts with the roles `tax` and `tax_rounding`.
 - A period filed elsewhere is stored with no figures and takes its dues, but
   no purchase whose supply information is not held. What is booked into it later
-  is late.
+  is late. It states what happened in another system, so a wrong one is removed
+  and its dues freed, from the latest backwards, while no return made here, and
+  no change, is recorded for that period or a later one.
 - A change to a recorded return is a new version of it, asked for and then
   accepted or declined by Inland Revenue. A request reserves the dues it adds;
   declining releases them. Only an accepted version counts, and its rounding is
@@ -72,5 +78,6 @@ it was booked, and the general part of accounting knows no country.
 
 A second country is a module and needs no change to these tables. A new setting
 starts after the latest one, and may start in the past: a wrong `tax set` is
-repaired by a later setting, and a wrong first date cannot be moved earlier.
+repaired by a later setting, and a wrong first date cannot be moved earlier
+once tax is booked or a return is recorded.
 A setting must also not start on or before a date that has live tax.

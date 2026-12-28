@@ -53,7 +53,7 @@ import { dayOf, hostOf, mayPrepare, mayRead } from './assistants-texts.ts';
           <p>To connect one, add this address in your assistant, as a connector that signs in:</p>
           <p class="address">{{ now.address }}</p>
         } @else {
-          <p>This server does not take new assistants. Ask whoever runs it.</p>
+          <p>This server does not take new assistants. Ask the person who runs the server.</p>
         }
       } @else {
         <p class="muted" role="status">Loading…</p>

@@ -155,7 +155,7 @@ booked on the bill's date. It cannot be undone: if the bill was right after all,
 have it entered and approve it again. You only see the button if your role lets
 you void bills.
 
-- A bill with a payment on it cannot be voided. Undo the payment first.
+- A bill with a payment on it cannot be voided. Take the payment back first (**Take back** beside it).
 - A bill with a [supplier's credit note](credit-notes.md#a-suppliers-credit-note)
   on it cannot be voided.
 - If the books are closed on the bill's date, nothing is voided yet. The page

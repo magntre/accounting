@@ -12,6 +12,7 @@ import { bookedAfter } from '../reports/booked-later.ts';
 import { reversedBy } from '../reports/owed.ts';
 import { unsettledTo } from '../reports/reports.ts';
 import type { Open } from './trial-balance.ts';
+import { postingsByKey } from '../outbox/by-key.ts';
 
 export type What = 'uncoded' | 'unbooked' | 'later' | 'draft' | 'held' | 'missing';
 export type Seen = { what: What; code: string; amount: bigint; earlierYear: boolean; key?: string; of?: string };
@@ -84,8 +85,8 @@ const documentEntries = `
   SELECT d.id AS key, a.code, a.role, p.posting_date < $4 AS "earlierYear",
     sum(CASE l.side WHEN 'debit' THEN l.amount ELSE -l.amount END)::text AS amount
   FROM documents d
-  JOIN postings p ON p.tenant_id = d.tenant_id AND p.external_id = CASE d.kind WHEN 'bill' THEN 'acc:bill/' || d.id || '/1'
-    ELSE 'acc:inv/' || left(encode(sha256(convert_to(d.source_id, 'UTF8')), 'hex'), 32) || '/1' END
+  CROSS JOIN LATERAL ${postingsByKey('p', 'd.tenant_id', `CASE d.kind WHEN 'bill' THEN 'acc:bill/' || d.id || '/1'
+    ELSE 'acc:inv/' || left(encode(sha256(convert_to(d.source_id, 'UTF8')), 'hex'), 32) || '/1' END`)}
   JOIN posting_lines l ON l.tenant_id = p.tenant_id AND l.posting_id = p.id AND l.currency = $3
   JOIN accounts a ON a.tenant_id = l.tenant_id AND a.id = l.account_id
   WHERE d.tenant_id = $1 AND d.id = ANY($5::uuid[]) AND p.state = 'booked' AND p.posting_date <= $2

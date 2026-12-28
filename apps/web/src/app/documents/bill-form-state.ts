@@ -13,7 +13,7 @@ export type Opened = { readonly kind: 'loading' } | { readonly kind: 'closed'; r
 
 export type Saving = { readonly kind: 'writing'; readonly problem?: string; readonly saved?: string } | { readonly kind: 'sending' };
 
-export type LastBill = { readonly number: string; readonly account: string; readonly taxCode: string };
+export type LastBill = { readonly number: string; readonly account: string; readonly accountName: string; readonly taxCode: string };
 
 function failure(error: unknown): ApiError {
   if (error instanceof ApiError) return error;
@@ -115,7 +115,7 @@ export class BillFormStore {
       const row = documents.find(({ party }) => same(party, name));
       if (!row) return;
       const line = (await oneDocument(this.#api, 'purchases', row.id)).lines[0];
-      if (asked === this.#looked && line) this.#last.set({ number: row.number, account: line.account.code, taxCode: line.taxCode ?? '' });
+      if (asked === this.#looked && line) this.#last.set({ number: row.number, account: line.account.code, accountName: line.account.name ?? '', taxCode: line.taxCode ?? '' });
     } catch (error) {
       failure(error);
     }

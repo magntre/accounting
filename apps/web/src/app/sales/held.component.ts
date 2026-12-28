@@ -4,7 +4,7 @@ import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts
 import { API, SESSION } from '../services.ts';
 import type { HeldInvoice } from './held-api.ts';
 import { bookDay, byReason, HeldInvoicesStore, unlike, type Decision } from './held-state.ts';
-import { alikeWords, asideWords, batchDayWords, bookAllWords, lateDayWords, leavesOutWords, leftBeforeWords, leftWords, neverHadWords, listProblem, reasonWords, startingNote } from './held-texts.ts';
+import { alikeWords, asideWords, batchDayWords, bookAllWords, dismissWords, lateDayWords, leavesOutWords, leftAgainWords, leftBeforeWords, leftWords, neverHadWords, listProblem, reasonWords, startingNote } from './held-texts.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { RateLinkComponent } from '../rates/rate-link.component.ts';
 import { ChartLinkComponent } from '../chart-link.component.ts';
@@ -116,16 +116,16 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
                             <app-notice wrong>{{ alike(chosen!.alike, chosen!.number) }}</app-notice>
                           }
                           @if (chosenDay && chosen!.reason === 'PERIOD_CLOSED') {
-                            <p class="muted">It is booked on {{ day(chosenDay) }}, the first open day, and keeps its own date for GST.{{ chosen!.dismissable ? ' Dismiss it to leave it out of the books.' : '' }}</p>
+                            <p class="muted">It is booked on {{ day(chosenDay) }}, the first open day, and keeps its own date for GST.{{ chosen!.dismissable && !chosen!.leavesOut ? ' ' + dismiss : '' }}</p>
                           } @else if (chosenDay) {
                             <p>{{ neverHad }}</p>
                             <p class="muted">It is booked on {{ day(chosenDay) }}, so the sale counts from that day. Only payments dated after the opening day are booked, and GST falls due with each. Dismiss it if its payment is already in the books some other way.</p>
                           } @else if (chosen!.leftBefore.length) {
-                            <p class="muted">Try to book it takes everything new on the invoice, this payment included. Dismiss leaves the payment out again.</p>
+                            <p class="muted">{{ leftAgain(chosen!.leftBefore.length, chosen!.leavesOut) }}</p>
                           } @else if (chosen!.leavesOut) {
                             <p class="muted">Try to book it once the cause is put right.</p>
                           } @else {
-                            <p class="muted">Try to book it once the cause is put right.{{ chosen!.dismissable ? ' Dismiss it to leave it out of the books; no later copy of it is booked by itself.' : '' }}</p>
+                            <p class="muted">Try to book it once the cause is put right.{{ chosen!.dismissable ? ' ' + dismiss : '' }}</p>
                           }
                           @if (chosen!.leavesOut && chosen!.dismissable && !chosen!.leftBefore.length) {
                             <p class="muted">{{ leavesOut(chosen!.leavesOut) }}</p>
@@ -225,9 +225,11 @@ export class HeldInvoicesComponent {
   protected readonly dayFor = bookDay;
   protected readonly bookable = unlike;
   protected readonly alike = alikeWords;
+  protected readonly dismiss = dismissWords;
   protected readonly neverHad = neverHadWords;
   protected readonly left = leftWords;
   protected readonly leftBefore = leftBeforeWords;
+  protected readonly leftAgain = leftAgainWords;
   protected readonly leavesOut = leavesOutWords;
   protected readonly batchDay = batchDayWords;
   protected readonly lateDay = lateDayWords;

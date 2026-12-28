@@ -27,5 +27,5 @@ confirming a bank line, and on the currency position and compare pages, with the
 currency filled in and the day where it is known. A held invoice links here too:
 the books cannot say which currency it lacks.
 
-To load many days at once, ask whoever runs the server ([operator
+To load many days at once, ask the person who runs the server ([operator
 guide](../operator/bank-accounts-and-coding.md#exchange-rates)).

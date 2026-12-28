@@ -31,13 +31,13 @@ function database({ history = [march] as object[], opened = '', tenants = new Se
     [/^SELECT posting_date/, opened ? [{ date: opened }] : []],
     [/AS what/, seen],
     [/WHERE open\s+LIMIT/, documents],
-    [/FROM documents d\s+JOIN postings/, whole],
+    [/FROM documents d\s+CROSS JOIN LATERAL/, whole],
   ];
   const query = async (text: string, values: unknown[] = []) => {
     if (/FROM rates/.test(text)) wanted.push(values);
     if (/AS what/.test(text)) asked.push(values);
     if (/WHERE open\s+LIMIT/.test(text)) open.push(values);
-    if (/FROM documents d\s+JOIN postings/.test(text)) entries.push(values);
+    if (/FROM documents d\s+CROSS JOIN LATERAL/.test(text)) entries.push(values);
     return { rows: answers.find(([asked]) => asked.test(text))![1] };
   };
   return {

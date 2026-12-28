@@ -32,8 +32,8 @@ Where a payment or difference came from a bank line, select its description to
 open that line. A return's **Paid** or **Refunded** date opens its line too.
 
 A warning says when a return differs from what is booked for it at that date. If
-something was booked after a lock, that may be why: a later date then shows no
-difference. Otherwise an administrator has to look at it.
+something was booked after the books were closed, that may be why: a later date then shows no
+difference. Otherwise the person who runs the server has to look at it.
 
 ## Unpaid invoices and bills
 
@@ -48,8 +48,8 @@ difference, and can stay on the list with the small amount that is left. At most
 
 ## Other things you may see
 
-- **Booked after a lock**: entries dated on or before your date but booked later,
-  because the period was locked.
-- **Not from these books**: something else wrote to the ledger. Ask whoever runs
-  your books what it is.
+- **Booked after the books were closed**: entries dated on or before your date but booked later,
+  because the books were closed.
+- **Not from these books**: something else wrote to the ledger. Ask the person who
+  runs the server what it is.
 - A note that bookings are waiting or were refused: the figures leave them out.

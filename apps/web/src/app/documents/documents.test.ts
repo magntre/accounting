@@ -129,9 +129,9 @@ test('another currency is named, unknown decimals are not guessed, and a payment
   ]);
   const other = [{ date: '2026-07-22', amount: money('-800'), from: 'other' as const, booked: 'booked' as const, id: 'p' }];
   const [refund] = paymentLines({ ...row('a'), payments: other }, 'sales', books);
-  assert.deepEqual([refund!.from, refund!.takeBack, refund!.back], ['Refund through a gateway', 'p', '8.00']);
+  assert.deepEqual([refund!.from, refund!.takeBack, refund!.back], ['Refund paid out', 'p', '8.00']);
   const [own] = paymentLines({ ...row('a'), payments: other }, 'purchases', books);
-  assert.deepEqual([own!.from, own!.takeBack], ['Other money', 'p']);
+  assert.deepEqual([own!.from, own!.takeBack], ['Paid another way', 'p']);
 });
 
 test('empty pages with more behind them are read past, and more are added after', async () => {
@@ -264,7 +264,7 @@ test('voiding asks for a reason, and names the first open day only after the boo
 
 test('each refusal to void says what to do', () => {
   const said = (code: string, status = 400) => notVoided(new ApiError(status, 'refused', 'r', code ? [{ code }] : []), 2026).said;
-  assert.equal(said('bill_paid'), 'A payment is recorded on this bill: undo that first.');
+  assert.equal(said('bill_paid'), 'A payment is recorded on this bill: press Take back beside it first.');
   assert.equal(said('bill_credited'), 'A credit note is recorded on this bill: undo the credit note first.');
   assert.equal(said('not_booked'), 'The books have not answered for this bill yet: try again shortly.');
   assert.match(said('conflicted'), /operator has to settle/);
@@ -313,11 +313,11 @@ test('the history says when, what and who, in the time zone of the books', () =>
     { ...event, what: 'voided' as const },
   ];
   const shown = documentView({ ...detail, history }, 'sales', books).history;
-  assert.deepEqual(shown.map(({ what, by }) => [what, by]), [['Approved', 'by Robin Vale'], ['Paid 115.00', ''], ['File added', ''], ['Credit note CN-1: 23.00', ''], ['Entered', ''], ['Received from another system', ''], ['Booked in the books', ''], ['File removed: a.pdf', ''], ['Payment of 115.00 undone', ''], ['Tax invoice recorded', ''], ['Voided', '']]);
+  assert.deepEqual(shown.map(({ what, by }) => [what, by]), [['Approved', 'by Robin Vale'], ['Paid 115.00', ''], ['File added', ''], ['Credit note CN-1: 23.00', ''], ['Entered', ''], ['From another system', ''], ['Booked in the books', ''], ['File removed: a.pdf', ''], ['Payment of 115.00 taken back', ''], ['Tax invoice recorded', ''], ['Voided', '']]);
   assert.match(shown[0]!.when, /^21 Jul, 9:05/);
   const back = history.filter(({ what }) => what === 'paid' || what === 'payment_undone').map((each) => ({ ...each, amount: money('-11500') }));
-  assert.deepEqual(documentView({ ...detail, history: back }, 'purchases', books).history.map(({ what }) => what), ['Money owed back settled: 115.00', 'Settling 115.00 of money owed back undone']);
-  assert.deepEqual(documentView({ ...detail, history: back }, 'sales', books).history.map(({ what }) => what), ['Refunded 115.00', 'Refund of 115.00 undone']);
+  assert.deepEqual(documentView({ ...detail, history: back }, 'purchases', books).history.map(({ what }) => what), ['Set-off of 115.00', 'Set-off of 115.00 taken back']);
+  assert.deepEqual(documentView({ ...detail, history: back }, 'sales', books).history.map(({ what }) => what), ['Refunded 115.00', 'Refund of 115.00 taken back']);
 });
 
 test('the void button says what the press will do', () => {

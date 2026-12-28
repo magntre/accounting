@@ -31,11 +31,21 @@ const reasons: Record<string, string> = {
 
 export const reasonWords = (reason: string): string => (Object.hasOwn(reasons, reason) ? reasons[reason]! : `The books do not take it. Tell the person who runs the server this code: ${reason}.`);
 
+export const dismissWords = 'Dismissing it books nothing: what is already in your books stays as it is. If it was never booked, it is left out of them, and no later copy of it is booked by itself.';
+
 export const alikeWords = (numbers: readonly string[], own: string) =>
   `Check first: open invoice ${numbers.join(', ')} has the same customer and amount, or almost the same number. If it is this sale, ask the person who runs the server to give it the number ${own} and the amount still owing, then press the button here.`;
 
 export const leftBeforeWords = (payments: readonly string[]) =>
   `You left payment ${payments.join(', ')} out before. It has come again with another amount or date.`;
+
+export function leftAgainWords(again: number, all: number): string {
+  const others = all - again;
+  const [these, them] = again === 1 ? ['this payment', 'the payment'] : ['these payments', 'the payments'];
+  const rest = others === 1 ? 'the other payment on it that is not' : `the ${others} other payments on it that are not`;
+  const dismissed = others > 0 ? `${these} out again, and ${rest} in your books` : `${them} out again`;
+  return `Try to book it takes everything new on the invoice, ${these} included. Dismiss leaves ${dismissed}.`;
+}
 
 export const leavesOutWords = (count: number) =>
   `Dismiss also leaves out ${count === 1 ? 'the payment' : `the ${count} payments`} on it that ${count === 1 ? 'is' : 'are'} not in your books. A payment left out cannot be booked later yet.`;
@@ -69,10 +79,10 @@ const some = (names: readonly string[]) => names.join(', ');
 export function batchWords(booked: readonly string[], held: readonly string[], gone: readonly string[], day: string | null, stopped: string | null, untried: readonly string[], matched: readonly string[] = []): string {
   const on = day === null ? '' : ` on ${day}`;
   const said = [
-    booked.length ? `Taken into the books${on}: ${some(booked)}.` : matched.length ? '' : 'Nothing was taken into the books.',
+    booked.length ? `Booked${on}: ${some(booked)}.` : matched.length ? '' : 'Nothing was booked.',
     matched.length ? `Matched to open invoices already entered, with no sale booked again: ${some(matched)}.` : '',
     held.length ? `Still held: ${some(held)}.` : '',
-    gone.length ? `Already taken into the books or dismissed: ${some(gone)}.` : '',
+    gone.length ? `Already booked or dismissed: ${some(gone)}.` : '',
     stopped ?? '',
     untried.length ? `Not tried: ${some(untried)}.` : '',
   ];

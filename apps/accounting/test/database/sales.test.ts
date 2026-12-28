@@ -517,6 +517,8 @@ test('after a dismissal another copy of the invoice is booked only by the owner'
 
 test('a payment dismissed on a booked invoice is left out of later copies until it comes again changed', async () => {
   const by = { by: 'test', now };
+  const user = randomUUID();
+  await inTenant(`INSERT INTO users (tenant_id, id, name) VALUES ('${tenant}', '${user}', 'Robin')`);
   const billed = { billing_date: '2026-07-02' };
   const later = (id: string, amount: string) => ({ ...payment(id, amount), date: '2026-07-10' });
   const left = { ...later('aside-1', '50000'), fee: nzd('100') };
@@ -525,32 +527,34 @@ test('a payment dismissed on a booked invoice is left out of later copies until 
   const shown = async () => {
     const [{ id }] = await inTenant(`SELECT id FROM documents WHERE source_id = 'aside'`);
     const found = await documentDetail(server, tenant, 'invoice', id, () => true);
-    return found!.paymentsLeftOut?.map(({ amount, note }) => [amount.amount, note]);
+    return found!.paymentsLeftOut?.map(({ amount, note, by }) => [amount.amount, note, by]);
   };
   const booked = () => inTenant(`SELECT payment_id AS id FROM invoice_payments WHERE payment_id LIKE 'aside-%' ORDER BY 1`);
   assert.equal((await send('aside', 'INV-196', [], billed)).outcome, 'ACCEPTED');
   assert.equal((await send('aside', 'INV-196', [left], billed)).reason, 'FEE_NOT_SUPPORTED');
-  assert.equal(await dismissHeld(server, tenant, 'aside', (await held())!.content, 'paid twice', by), true);
+  assert.equal(await dismissHeld(server, tenant, 'aside', (await held())!.content, 'paid twice', { by: user, now }), true);
   assert.deepEqual(await send('aside', 'INV-196', [left], billed), { outcome: 'UNCHANGED' });
   assert.deepEqual(await send('aside', 'INV-196', [left, second], billed), { outcome: 'ACCEPTED' });
   assert.deepEqual(await booked(), [{ id: 'aside-2' }]);
-  assert.deepEqual(await shown(), [['50000', 'paid twice']]);
+  assert.deepEqual(await shown(), [['50000', 'paid twice', 'Robin']]);
 
   const changed = { ...left, amount: nzd('40000'), fee: null };
-  assert.equal((await send('aside', 'INV-196', [changed, second], billed)).reason, 'DISMISSED_BEFORE');
+  const third = later('aside-3', '1000');
+  assert.equal((await send('aside', 'INV-196', [changed, second, third], billed)).reason, 'DISMISSED_BEFORE');
   const again = (await held())!;
-  assert.deepEqual([again.reason, again.leftBefore, again.leavesOut], ['PAYMENT_LEFT_OUT_BEFORE', ['aside-1'], 1]);
+  assert.deepEqual([again.reason, again.leftBefore, again.leavesOut], ['PAYMENT_LEFT_OUT_BEFORE', ['aside-1'], 2]);
   const released = await releaseHeld(server, tenant, 'aside', again.content, 'it is real', by, 4);
   assert.equal('refused' in released ? released : released.outcome, 'ACCEPTED');
-  assert.deepEqual(await booked(), [{ id: 'aside-1' }, { id: 'aside-2' }]);
+  assert.deepEqual(await booked(), [{ id: 'aside-1' }, { id: 'aside-2' }, { id: 'aside-3' }]);
   assert.equal(await shown(), undefined);
 
   const renamed = { ...billed, lines: [{ ...line, description: 'Advice' }] };
-  const third = later('aside-3', '1000');
-  assert.equal((await send('aside', 'INV-196', [changed, second, third], renamed)).reason, 'CHANGED');
+  const fourth = later('aside-4', '1000');
+  assert.equal((await send('aside', 'INV-196', [changed, second, third, fourth], renamed)).reason, 'CHANGED');
   assert.equal(await dismissHeld(server, tenant, 'aside', (await held())!.content, 'keep the first', by), true);
-  assert.equal((await send('aside', 'INV-196', [changed, second, third], renamed)).reason, 'CHANGED');
+  assert.equal((await send('aside', 'INV-196', [changed, second, third, fourth], renamed)).reason, 'CHANGED');
   assert.equal(await held(), undefined);
+  assert.deepEqual(await shown(), [['1000', 'keep the first', 'test']]);
   await assert.rejects(inTenant(`UPDATE set_aside_payments SET note = 'x'`), /is not allowed|permission denied/);
 });
 

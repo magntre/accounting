@@ -22,7 +22,8 @@ import { chosenRoles, setRole, usedCodes } from '../../src/tax/roles.ts';
 import { taxReturn } from '../../src/tax/record.ts';
 import { compareGstReturn } from '../../src/compare/gst-return.ts';
 import { duesWithin, taxReturnPreview } from '../../src/tax/returns.ts';
-import { lastTaxed, registration, setTax } from '../../src/tax/settings.ts';
+import { lastTaxed, registration, setTax, takeBackRegistration } from '../../src/tax/settings.ts';
+import { takeBackElsewhere } from '../../src/tax/take-back.ts';
 import { asTheLedger } from '../ledger-refusals.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
@@ -121,6 +122,11 @@ test('a return is recorded once, in order, with its items taken and its rounding
   let sent = 0;
   const file = (previewId: string, tenant = mine, late = {}) =>
     fileReturn(server, async () => void sent++, tenant, { previewId, filedOn: '2025-04-20' }, recorder, late);
+  assert.equal(code((await takeBackRegistration(server, mine, { user: randomUUID(), now: who.now })) as object), 'tax_used');
+  await previewed('2025-03-31');
+  for (const table of ['tax_registrations', 'tax_settings', 'return_previews']) {
+    await assert.rejects(inTenant(`DELETE FROM ${table}`), /removed only/, table);
+  }
 
   assert.equal(code(await file((await previewed('2025-03-31')).id)), 'earlier_period');
   assert.equal(code(await markExternal(server, mine, '2024-09-29', recorder)), 'period');
@@ -129,6 +135,10 @@ test('a return is recorded once, in order, with its items taken and its rounding
   const external = await markExternal(server, mine, '2024-09-30', recorder);
   assert.ok('taken' in external, JSON.stringify(external));
   assert.equal(external.taken, 1);
+  assert.deepEqual(await takeBackElsewhere(server, mine, '2024-09-30', recorder), { returns: 1 });
+  assert.deepEqual(await inTenant('SELECT FROM return_items'), []);
+  const redone = await markExternal(server, mine, '2024-09-30', recorder);
+  assert.equal('taken' in redone ? redone.taken : code(redone), 1);
   assert.equal(code(await file((await previewed('2025-03-31')).id)), 'unsettled');
   await book(waiting);
 
@@ -191,11 +201,19 @@ test('a return is recorded once, in order, with its items taken and its rounding
   const other = await markExternal(server, theirs, '2024-09-30', recorder);
   assert.equal('taken' in other ? other.taken : code(other), 0);
   assert.deepEqual(await inTenant('SELECT FROM return_items', theirs), []);
-  assert.equal((await inTenant("SELECT FROM events WHERE action = 'tax_filed'")).length, 2);
+  assert.equal((await inTenant("SELECT FROM events WHERE action = 'tax_filed'")).length, 3);
   const changed = await setTax(server, mine, { from: '2024-09-01', basis: 'payments', filingMonths: '2', cycleEndMonth: '3' }, who);
   assert.equal(code(changed as object), 'tax_booked');
-  await assert.rejects(inTenant('DELETE FROM tax_returns'), /permission denied/);
-  await assert.rejects(inTenant('DELETE FROM return_items'), /permission denied/);
+  await assert.rejects(inTenant('DELETE FROM tax_returns'), /removed only/);
+  await assert.rejects(inTenant('DELETE FROM return_items'), /removed only/);
+  assert.equal(code(await takeBackElsewhere(server, mine, '2024-09-30', recorder)), 'later_return');
+  assert.equal(code(await takeBackElsewhere(server, mine, '2025-03-31', recorder)), 'not_elsewhere');
+  await assert.rejects(inTenant("DELETE FROM tax_returns WHERE state = 'external'"), /removed only/);
+  assert.deepEqual(((await externalChoices(server, mine, recorder.now)) as { recorded: object }).recorded, []);
+  const unmake = () => takeBackRegistration(server, theirs, { user: randomUUID(), now: who.now });
+  assert.equal(code((await unmake()) as object), 'tax_used');
+  await assert.rejects(inTenant('DELETE FROM tax_settings', theirs), /removed only/);
+  assert.deepEqual(await takeBackElsewhere(server, theirs, '2024-09-30', recorder), { returns: 1 });
   await assert.rejects(inTenant('UPDATE tax_returns SET note = null'), /permission denied/);
 
   await book(await coded('2025-03-01', ['23.00'], 'standard_sale'));
@@ -737,7 +755,7 @@ test('periods filed elsewhere are recorded through a day in one step, all or non
   const recorded = () => inTenant('SELECT period_end::text AS "end" FROM tax_returns ORDER BY period_end', tenant);
 
   assert.equal(code(await markExternalThrough(server, tenant, '2025-09-30', at)), 'after_opening');
-  assert.deepEqual(await externalChoices(server, tenant, at.now), { periods: [], next: { start: '2024-04-01', end: '2024-09-30', due: '2024-10-28' } });
+  assert.deepEqual(await externalChoices(server, tenant, at.now), { periods: [], next: { start: '2024-04-01', end: '2024-09-30', due: '2024-10-28' }, recorded: [] });
   const opening = randomUUID();
   await inTenant(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date) VALUES ('${tenant}', '${opening}', 'opening', 'acc:opening/1', '2025-10-01')`, tenant);
   await inTenant(`UPDATE postings SET state = 'booked', entry_id = 'e' WHERE id = '${opening}'`, tenant);
@@ -755,4 +773,13 @@ test('periods filed elsewhere are recorded through a day in one step, all or non
   const left = await externalChoices(server, tenant, at.now);
   assert.ok('periods' in left);
   assert.deepEqual([left.periods.map(({ end }) => end), left.next?.end], [['2026-03-31'], '2026-09-30']);
+  assert.deepEqual(left.recorded.map(({ end }) => end), ['2025-09-30', '2025-03-31', '2024-09-30']);
+  assert.deepEqual(await takeBackElsewhere(server, tenant, '2025-03-31', at), { returns: 2 });
+  assert.deepEqual((await recorded()).map(({ end }) => end), ['2024-09-30']);
+  assert.deepEqual(((await externalChoices(server, tenant, at.now)) as { recorded: object }).recorded, [{ start: '2024-04-01', end: '2024-09-30' }]);
+  assert.equal(code(await takeBackElsewhere(server, tenant, '2025-03-31', at)), 'not_elsewhere');
+  assert.deepEqual(await inTenant("SELECT reason FROM events WHERE action = 'tax_elsewhere_taken_back' ORDER BY reason", tenant), [
+    { reason: '2024_10_01_to_2025_03_31' },
+    { reason: '2025_04_01_to_2025_09_30' },
+  ]);
 });

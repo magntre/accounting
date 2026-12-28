@@ -126,6 +126,40 @@ export async function setTax(database: Database, tenant: string, given: Given, {
   });
 }
 
+async function taxUsed(client: PoolClient, tenant: string, registrationId: string): Promise<boolean> {
+  const { rows } = await client.query<{ used: boolean }>(
+    `SELECT EXISTS (SELECT FROM tax_rows WHERE tenant_id = $1 AND registration_id = $2)
+       OR EXISTS (SELECT FROM tax_returns WHERE tenant_id = $1 AND registration_id = $2) AS used`,
+    [tenant, registrationId],
+  );
+  return rows[0].used;
+}
+
+export async function takeBackRegistration(database: Database, tenant: string, { user, now }: { user: string; now: Date }): Promise<true | Refused> {
+  return database.withTenant(tenant, async (client) => {
+    await lockPostings(client, tenant);
+    const found = await registration(client, tenant);
+    if ('refused' in found) return found;
+    if (!found.id) return refused({ code: 'not_registered', message: 'the business is not registered for tax here' });
+    if (await taxUsed(client, tenant, found.id)) {
+      return refused({ code: 'tax_used', message: 'tax is booked or a return is recorded, so the registration stays' });
+    }
+    const its = [tenant, found.id];
+    await client.query('DELETE FROM return_previews WHERE tenant_id = $1 AND registration_id = $2', its);
+    const { rows: removed } = await client.query<{ from: string; basis: string; months: number; cycle: number }>(
+      `DELETE FROM tax_settings WHERE tenant_id = $1 AND registration_id = $2
+       RETURNING starts_on::text AS "from", basis, filing_months AS months, cycle_end_month AS cycle`,
+      its,
+    );
+    await client.query('DELETE FROM tax_registrations WHERE tenant_id = $1 AND id = $2', its);
+    for (const { from, basis, months, cycle } of removed) {
+      const reason = `from_${from.replaceAll('-', '_')}_${basis}_every_${months}_in_${cycle}`;
+      await record(client, { tenant, at: now, by: { user }, action: 'tax_registration_taken_back', subject: found.id, reason });
+    }
+    return true;
+  });
+}
+
 export async function taxAnswer(database: Database, tenant: string): Promise<TaxRegistrationState | Refused> {
   return database.withTenant(tenant, async (client) => {
     const found = await registration(client, tenant);
@@ -139,6 +173,7 @@ export async function taxAnswer(database: Database, tenant: string): Promise<Tax
       history: found.history.map(({ startsOn, basis, filingMonths, cycleEndMonth }) => ({ from: startsOn, basis, filingMonths, cycleEndMonth })),
       declined: !found.history.length && !!declined.rowCount,
       unpaidAccount: unpaid.rows[0] ?? null,
+      takeBack: !!found.id && !(await taxUsed(client, tenant, found.id)),
     };
   });
 }

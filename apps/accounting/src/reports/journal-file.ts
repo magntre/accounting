@@ -87,7 +87,7 @@ export function trialBalanceRows(
 }
 
 const saidOf = `WITH asked AS (
-    SELECT p.external_id AS key, p.reverses_posting_id IS NOT NULL AS reversal, o.id, o.tenant_id, o.kind, o.external_id
+    SELECT p.external_id AS key, p.reverses_posting_id IS NOT NULL AS reversal, o.id, o.tenant_id, o.kind, o.external_id AS posted
     FROM postings p JOIN postings o ON o.tenant_id = p.tenant_id AND o.id = coalesce(p.reverses_posting_id, p.id)
     WHERE p.tenant_id = $1 AND p.external_id = ANY($2) AND p.state IN ('booked', 'pending')),
   linked AS (
@@ -99,8 +99,8 @@ const saidOf = `WITH asked AS (
     UNION ALL SELECT c.posting_id, c.document_id FROM asked a
       JOIN credit_notes c ON c.tenant_id = a.tenant_id AND c.posting_id = a.id
     UNION ALL SELECT a.id, d.id FROM asked a JOIN documents d ON d.tenant_id = $1
-      AND a.external_id = 'acc:inv/' || left(encode(sha256(convert_to(d.source_id, 'UTF8')), 'hex'), 32) || '/1'
-    UNION ALL SELECT a.id, d.id FROM asked a JOIN documents d ON d.tenant_id = $1 AND a.external_id = 'acc:bill/' || d.id || '/1'),
+      AND a.posted = 'acc:inv/' || left(encode(sha256(convert_to(d.source_id, 'UTF8')), 'hex'), 32) || '/1'
+    UNION ALL SELECT a.id, d.id FROM asked a JOIN documents d ON d.tenant_id = $1 AND a.posted = 'acc:bill/' || d.id || '/1'),
   named AS (
     SELECT posting_id, string_agg(label, '; ' ORDER BY label) AS documents FROM (
       SELECT DISTINCT k.posting_id, d.kind || coalesce(' ' || nullif(d.number, ''), ' with no number') AS label,

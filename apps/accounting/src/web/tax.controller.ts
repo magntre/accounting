@@ -11,7 +11,8 @@ import { externalChoices, fileReturn, markExternalThrough, taxReturns } from '..
 import { taxReturnCsv } from '../tax/record-csv.ts';
 import { taxReturn } from '../tax/record.ts';
 import { taxReturnPreview } from '../tax/returns.ts';
-import { declineTax, setTax, taxAnswer } from '../tax/settings.ts';
+import { declineTax, setTax, takeBackRegistration, taxAnswer } from '../tax/settings.ts';
+import { takeBackElsewhere } from '../tax/take-back.ts';
 import { sendPending } from './books.controller.ts';
 import { requestedLate } from './late.ts';
 import { ledgerReads } from './reports.controller.ts';
@@ -82,6 +83,16 @@ export class TaxController {
     return this.registration(request);
   }
 
+  @Post(routes.taxRegistrationTakeBack)
+  @HttpCode(200)
+  @Needs(recordTaxRegistration)
+  async takeBackRegistered(@Req() request: SignedInRequest): Promise<TaxRegistrationState> {
+    const { tenant, user } = request.session!;
+    const done = await takeBackRegistration(this.#database, tenant, { user, now: new Date() });
+    if (done !== true) throw rejected(done);
+    return this.registration(request);
+  }
+
   @Get(routes.taxReturns)
   @Needs(readTaxReturns)
   async list(@Req() request: SignedInRequest): Promise<TaxReturns> {
@@ -129,6 +140,18 @@ export class TaxController {
     const { through } = (body ?? {}) as Record<string, unknown>;
     if (typeof through !== 'string' || !isDate(through)) throw new ApiError('bad_request');
     const done = await markExternalThrough(this.#database, tenant, through, { by: { user }, now: new Date() });
+    if ('refused' in done) throw rejected(done);
+    return this.list(request);
+  }
+
+  @Post(routes.taxElsewhereTakeBack)
+  @HttpCode(200)
+  @Needs(fileTaxReturns)
+  async takeBackRecorded(@Req() request: SignedInRequest, @Body() body: unknown): Promise<TaxReturns> {
+    const { tenant, user } = request.session!;
+    const { from } = (body ?? {}) as Record<string, unknown>;
+    if (typeof from !== 'string' || !isDate(from)) throw new ApiError('bad_request');
+    const done = await takeBackElsewhere(this.#database, tenant, from, { by: { user }, now: new Date() });
     if ('refused' in done) throw rejected(done);
     return this.list(request);
   }

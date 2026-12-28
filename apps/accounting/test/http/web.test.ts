@@ -122,7 +122,7 @@ const client = {
     }
     if (text.startsWith('SELECT d.id, d.kind, d.number')) return { rows: [] };
     if (text.startsWith('SELECT l.id')) return { rows: [bankLine] };
-    if (text.startsWith('SELECT account, sum(open)')) return { rows: [{ open: 4, held: 1 }] };
+    if (text.startsWith('SELECT l.bank_account_id AS account,')) return { rows: [{ open: 4, held: 1 }] };
     if (text.startsWith('SELECT 1 FROM books')) return { rows: [] };
     if (text.startsWith('SELECT FROM documents')) asked.push([/kind = '(\w+)'/.exec(text)![1]]);
     if (text.startsWith('SELECT coalesce(sum(size)')) return { rows: [{ held: '900' }] };
@@ -383,11 +383,13 @@ test('every route is listed with its permission', () => {
     ['GET /api/tax/registration', 'tax.registration.read'],
     ['POST /api/tax/registration', 'tax.registration.record'],
     ['POST /api/tax/not-registered', 'tax.registration.decline'],
+    ['POST /api/tax/registration/take-back', 'tax.registration.record'],
     ['GET /api/tax/returns', 'tax.returns.read'],
     ['GET /api/tax/returns/:id', 'tax.returns.read'],
     ['GET /api/tax/returns/:id/export', 'tax.returns.export'],
     ['GET /api/tax/filed-elsewhere', 'tax.returns.read'],
     ['POST /api/tax/filed-elsewhere', 'tax.returns.file'],
+    ['POST /api/tax/filed-elsewhere/take-back', 'tax.returns.file'],
     ['POST /api/tax/returns', 'tax.returns.file'],
     ['GET /api/tax/returns/:id/untaken', 'tax.returns.read'],
     ['POST /api/tax/returns/:id/amendments', 'tax.returns.file'],
@@ -668,6 +670,7 @@ test('a journal and its undo are judged by the ledger’s lock and the day named
     const filing = { previewId: randomUUID(), filedOn: '2026-04-03', bookOn: '2026-02-30' };
     assert.deepEqual(codeOf(await asked('y', '/api/tax/returns', filing)), [400, 'bad_request']);
     assert.deepEqual(codeOf(await asked('y', '/api/tax/filed-elsewhere', { through: '2026-02-30' })), [400, 'bad_request']);
+    assert.deepEqual(codeOf(await asked('q', '/api/tax/filed-elsewhere/take-back', { from: '2026-02-30' })), [400, 'bad_request']);
     const registering = { from: '2026-04-01', filingMonths: 2, cycleEndMonth: '3' };
     assert.deepEqual(codeOf(await asked('v', '/api/tax/registration', registering)), [400, 'bad_request']);
     const noSuchDay = await asked('v', '/api/tax/registration', { ...registering, from: '2026-02-30', filingMonths: '2' });

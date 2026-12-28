@@ -4,8 +4,8 @@ import { Api, ApiError } from '../api.ts';
 import { RegistrationStore } from './registration-state.ts';
 import { askedOf, historyWords, periodWords, registrationProblem, unpaidWords } from './registration-texts.ts';
 
-const none = { history: [], declined: false, unpaidAccount: null };
-const registered = { history: [{ from: '2026-04-01', basis: 'payments', filingMonths: 2, cycleEndMonth: 3 }], declined: false, unpaidAccount: null };
+const none = { history: [], declined: false, unpaidAccount: null, takeBack: false };
+const registered = { history: [{ from: '2026-04-01', basis: 'payments', filingMonths: 2, cycleEndMonth: 3 }], declined: false, unpaidAccount: null, takeBack: true };
 const asked = { from: '2026-04-01', filingMonths: '2', cycleEndMonth: '3' };
 const refusal = (code: string) => ({ error: { code: 'refused', requestId: 'r', details: [{ code }] } });
 const fields = (values: Record<string, string>) => ({ get: (name: string) => values[name] ?? null });
@@ -70,6 +70,25 @@ test('a refused "not registered" shows what the books hold now', async () => {
   assert.equal(now.kind === 'ready' && now.history.length, 1);
 });
 
+test('the registration is taken back only after the question', async () => {
+  const { store, sent } = await loaded([200, registered], [200, none]);
+  await store.takeBack();
+  assert.equal(sent.length, 1);
+  store.askTakeBack();
+  await store.takeBack();
+  assert.equal(sent[1]![0], '/api/tax/registration/take-back');
+  const now = store.state();
+  assert.equal(now.kind === 'ready' && now.history.length, 0);
+});
+
+test('a take back that is refused says why and shows the books again', async () => {
+  const { store } = await loaded([200, registered], [409, refusal('tax_used')], [200, { ...registered, takeBack: false }]);
+  store.askTakeBack();
+  await store.takeBack();
+  assert.match(store.problem(), /registration stays/);
+  assert.equal(store.step().kind, 'choosing');
+});
+
 test('an answer that is not the registration is a failure, not an empty one', async () => {
   const { store } = await loaded([200, { history: 'no' }]);
   assert.equal(store.state().kind, 'failed');
@@ -86,7 +105,7 @@ test('the form is complete with a date, how often, and for longer periods a mont
 test('periods, history and the account for unpaid GST in words', () => {
   assert.equal(periodWords('1', '1'), 'every month');
   assert.equal(periodWords(6, 9), 'every six months, with a period ending in September');
-  assert.equal(historyWords(registered.history[0]!, 2026), 'From 1 Apr: payments basis, returns every two months, with a period ending in March.');
+  assert.equal(historyWords(registered.history[0]!), 'From 1 Apr 2026: payments basis, returns every two months, with a period ending in March.');
   assert.match(unpaidWords(null), /GSTUNPAID is added/);
   assert.equal(unpaidWords({ code: '2250', name: 'GST waiting' }), 'GST on unpaid invoices and bills waits on 2250 GST waiting.');
   assert.match(registrationProblem(new ApiError(503, 'unavailable', '')), /may or may not/);

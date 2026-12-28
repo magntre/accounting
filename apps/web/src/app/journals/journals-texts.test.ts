@@ -31,9 +31,9 @@ test('the total is the debit side', () => {
 test('the state is said in words, a refusal with why', () => {
   assert.deepEqual(stateWords(journal), { words: 'In the books', wrong: false });
   assert.deepEqual(stateWords({ ...journal, undo: 'pending' }), { words: 'Being undone', wrong: false });
-  assert.deepEqual(stateWords({ ...journal, undo: 'conflicted' }), { words: 'Undoing it needs an administrator', wrong: true });
+  assert.deepEqual(stateWords({ ...journal, undo: 'conflicted' }), { words: 'Not undone: tell the person who runs the server', wrong: true });
   assert.deepEqual(stateWords({ ...journal, state: 'pending' }), { words: 'On its way to the ledger', wrong: false });
-  assert.deepEqual(stateWords({ ...journal, state: 'conflicted' }), { words: 'Needs an administrator', wrong: true });
+  assert.deepEqual(stateWords({ ...journal, state: 'conflicted' }), { words: 'Not booked: tell the person who runs the server', wrong: true });
   assert.deepEqual(stateWords({ ...journal, state: 'refused' }), { words: 'Refused', wrong: true });
   assert.equal(stateWords({ ...journal, undo: 'booked' }).words, 'Undone');
   assert.equal(stateWords({ ...journal, state: 'refused', refusal: 'PERIOD_LOCKED through 2026-01-31' }).words, 'Refused: the period is closed, up to 31 Jan 2026');
@@ -59,7 +59,7 @@ test('a refusal is said in words, and an unknown outcome of an undo says where t
   assert.deepEqual(problems(new ApiError(429, 'too_many_requests', ''), 'read'), ['Too many tries. Wait a minute.']);
   assert.match(problems(new ApiError(503, 'unavailable', ''), 'undo')[0]!, /Load the page again/);
   assert.match(problems(new ApiError(400, 'bad_request', 'abc'), 'undo')[0]!, /Reference: abc/);
-  assert.deepEqual(problems(new ApiError(400, 'refused', 'r', [{ code: 'no_books' }]), 'read'), ['The books are not set up yet. An administrator runs setup first.']);
+  assert.deepEqual(problems(new ApiError(400, 'refused', 'r', [{ code: 'no_books' }]), 'read'), ['The books are not set up yet. The person who runs the server runs setup first.']);
 });
 
 test('refusals name their line, and an unknown outcome says it is safe to press again', () => {

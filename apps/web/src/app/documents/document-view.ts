@@ -48,7 +48,7 @@ const settled = (amount: string, kind: Kind) => (amount.startsWith('−') ? { ba
 
 const happened: Record<DocumentDetail['history'][number]['what'], Said> = {
   entered: () => 'Entered',
-  received: () => 'Received from another system',
+  received: () => 'From another system',
   approved: () => 'Approved',
   booked: () => 'Booked in the books',
   file_added: (name) => (name ? `File added: ${name}` : 'File added'),
@@ -56,12 +56,12 @@ const happened: Record<DocumentDetail['history'][number]['what'], Said> = {
   paid: (_, amount, kind) => {
     const owed = settled(amount, kind);
     if (!owed) return `Paid ${amount}`;
-    return owed.refund ? `Refunded ${owed.back}` : `Money owed back settled: ${owed.back}`;
+    return owed.refund ? `Refunded ${owed.back}` : `Set-off of ${owed.back}`;
   },
   payment_undone: (_, amount, kind) => {
     const owed = settled(amount, kind);
-    if (!owed) return `Payment of ${amount} undone`;
-    return owed.refund ? `Refund of ${owed.back} undone` : `Settling ${owed.back} of money owed back undone`;
+    if (!owed) return `Payment of ${amount} taken back`;
+    return owed.refund ? `Refund of ${owed.back} taken back` : `Set-off of ${owed.back} taken back`;
   },
   credited: (name, amount) => `Credit note ${name}: ${amount}`,
   credit_undone: (name, amount) => `Credit note ${name} undone: ${amount}`,
@@ -191,7 +191,7 @@ export function documentView(document: DocumentDetail, kind: Kind, books: Books 
     })),
     about: [
       [side.party, document.party],
-      ['GST number', contact?.taxNumber],
+      ['GST or tax number', contact?.taxNumber],
       ['Email', contact?.email],
       ['Address', contact && [...contact.addressLines, contact.country].filter(Boolean).join(', ')],
       [`${pageWords[kind].one} date`, day(document.date)],
@@ -200,7 +200,7 @@ export function documentView(document: DocumentDetail, kind: Kind, books: Books 
       ['Reference', document.reference],
       ['Note', document.note],
       ['In the books', voided ? '' : inBooks[document.booking.state]],
-      ['Came from', document.sent ? 'Sent by another system' : ''],
+      ['Came from', document.sent ? 'Another system' : ''],
     ].flatMap(([label, value]) => (value ? [{ label: label!, value }] : [])),
   };
 }

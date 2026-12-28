@@ -83,6 +83,14 @@ A posting and its lines are written in one transaction, as `pending`. It is
 settled once: `booked` with the ledger's entry, `refused`, which frees its external
 id, or `conflicted`, which keeps it taken.
 
+Time a query as `accounting_server`, never as `postgres`: a superuser is not held by row-level security, so its plan
+can use an index the server's plan cannot. Under a policy a condition may reach an index only through functions marked
+leakproof, and joining text is not one, so `external_id = 'acc:bill/' || id` reads every posting. Look a posting up with
+`postingsByKey` in `apps/accounting/src/outbox/by-key.ts`, which works the key out first; a test refuses the other form. A list of
+joined keys is given as `= ANY(ARRAY(SELECT …))`, not as `IN (SELECT …)`.
+In `psql`, `SET ROLE accounting_server;` and `SELECT set_config('app.tenant_id', '<tenant>', false);` before
+`EXPLAIN (ANALYZE)`.
+
 The browser tests are described in [browser-tests.md](browser-tests.md). Package licences are
 recorded in [licenses.md](licenses.md).
 

@@ -9,7 +9,7 @@ offered.
 
 ## Add an account
 
-1. Open **Bank**, then **Accounts**.
+1. Open **Bank**, then **Bank accounts**.
 2. Press **Add a bank account**.
 3. Choose the **Account in the chart** and give it a **Name**.
 4. Choose the **Kind**: everyday or card, on call, or term deposit.

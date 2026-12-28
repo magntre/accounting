@@ -18,7 +18,7 @@ const fields: Readonly<Record<string, string>> = {
   email: 'The email address is too long or has a character that cannot be used.',
   country: 'Give the country as two capital letters, such as NZ, or leave it empty.',
   addressLines: 'The address can have up to 6 lines of 200 characters.',
-  taxNumber: 'The tax number can have up to 30 characters.',
+  taxNumber: 'The GST or tax number can have up to 30 characters.',
 };
 
 export const detailsOf = ({ name, email, country, address, taxNumber }: Typed): ContactDetails => ({

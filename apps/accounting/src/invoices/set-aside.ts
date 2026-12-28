@@ -69,7 +69,9 @@ export type PaymentLeftOut = { amount: string; currency: string; date: string; b
 
 export async function paymentsLeftOut(client: PoolClient, tenant: string, invoiceId: string): Promise<PaymentLeftOut[]> {
   const { rows } = await client.query<PaymentLeftOut>(
-    `SELECT amount, currency, date, by, at, note FROM (
+    `SELECT amount, currency, date, at, note,
+       coalesce((SELECT u.name FROM users u WHERE u.tenant_id = $1 AND u.id::text = latest.by), latest.by) AS by
+     FROM (
        SELECT DISTINCT ON (a.payment_key) a.seq, a.amount, a.currency, a.paid_on::text AS date, a.by, a.at, a.note ${unbooked}
        ORDER BY a.payment_key, a.seq DESC) latest
      ORDER BY seq`,

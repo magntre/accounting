@@ -14,6 +14,7 @@ services:
     environment:
       NX_NO_CLOUD: "true"
       NX_DAEMON: "false"
+      NODE_COMPILE_CACHE: /tmp/node-compile-cache
       NPM_CONFIG_UPDATE_NOTIFIER: "false"
     entrypoint: ["node"]
 

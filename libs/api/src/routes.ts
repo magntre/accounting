@@ -22,6 +22,7 @@ export const routes = {
   openingGst: 'api/opening/gst',
   taxRegistration: 'api/tax/registration',
   taxNotRegistered: 'api/tax/not-registered',
+  taxRegistrationTakeBack: 'api/tax/registration/take-back',
   waitingPostings: 'api/postings/waiting',
   refusedPostings: 'api/postings/refused',
   menuFigures: 'api/menu/figures',
@@ -113,6 +114,7 @@ export const routes = {
   closeReopen: 'api/books/closes/reopen',
   taxReturns: 'api/tax/returns',
   taxElsewhere: 'api/tax/filed-elsewhere',
+  taxElsewhereTakeBack: 'api/tax/filed-elsewhere/take-back',
   taxReturn: 'api/tax/returns/:id',
   taxReturnExport: 'api/tax/returns/:id/export',
   taxReturnUntaken: 'api/tax/returns/:id/untaken',
@@ -866,9 +868,11 @@ export type TaxOutcomePlan = { moved?: Moved; rounded?: true };
 export type TaxReturns = { returns: TaxReturnRecord[]; next: TaxPeriod | null };
 
 export type TaxElsewherePeriod = TaxPeriod & { entries: number; gst: Money };
-export type TaxElsewhere = { periods: TaxElsewherePeriod[]; next: TaxPeriod | null };
+export type TaxElsewhere = { periods: TaxElsewherePeriod[]; next: TaxPeriod | null; recorded: { start: string; end: string }[] };
 
 export type TaxElsewhereRequest = { through: string };
+
+export type TaxElsewhereTakeBackRequest = { from: string };
 
 export type TaxReturnPreview = {
   id: string;
@@ -1191,6 +1195,7 @@ export type TaxRegistrationState = {
   history: { from: string; basis: string; filingMonths: number; cycleEndMonth: number }[];
   declined: boolean;
   unpaidAccount: { code: string; name: string } | null;
+  takeBack: boolean;
 };
 
 export type BooksCloses = {

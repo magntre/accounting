@@ -17,7 +17,7 @@ test('an assistant is known by the host its name comes from', () => {
 });
 
 test('a day is the day in the business’s time zone', () => {
-  assert.equal(dayOf('2026-07-01T13:00:00Z', 'Pacific/Auckland', 2026), '2 Jul');
+  assert.equal(dayOf('2026-07-01T13:00:00Z', 'Pacific/Auckland'), '2 Jul 2026');
 });
 
 test('a refusal is said in words about the request', () => {

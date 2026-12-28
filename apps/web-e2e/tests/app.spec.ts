@@ -46,14 +46,14 @@ test('the menu and its second row work by keyboard', async ({ page }) => {
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL('/bank/lines');
   await expect(page.getByRole('heading', { name: 'Lines to code' })).toBeFocused();
-  for (const name of ['Waiting for you', 'Imports', 'Accounts']) {
+  for (const name of ['Waiting for you', 'Bank files', 'Bank accounts']) {
     await page.keyboard.press('Shift+Tab');
     await expect(bank.getByRole('link', { name })).toBeFocused();
   }
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL('/bank/accounts');
-  await expect(page.getByRole('heading', { name: 'Accounts' })).toBeFocused();
-  await expect(bank.getByRole('link', { name: 'Accounts' })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('heading', { name: 'Bank accounts' })).toBeFocused();
+  await expect(bank.getByRole('link', { name: 'Bank accounts' })).toHaveAttribute('aria-current', 'page');
   await expect(sections.getByRole('link', { name: 'Bank' })).toHaveAttribute('aria-current', 'true');
 });
 
@@ -71,7 +71,7 @@ test('the summary is arranged by keyboard and saved', async ({ page }) => {
   expect(await accessibilityFaults(page)).toEqual([]);
   await page.getByRole('checkbox', { name: 'Show Profit' }).press('Space');
   await page.getByRole('button', { name: 'Cancel' }).press('Enter');
-  await expect(page.getByRole('region', { name: 'Profit' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Profit and loss' })).toBeVisible();
   await page.getByRole('button', { name: 'Arrange this page' }).press('Enter');
   const parts = page.getByRole('list', { name: 'Arrange this page' }).getByRole('listitem');
   const up = page.getByRole('button', { name: 'Move In the bank up' });
@@ -88,13 +88,13 @@ test('the summary is arranged by keyboard and saved', async ({ page }) => {
   await expect(parts).toHaveText([/^In the bank/, /^What waits/, /^Owed to you/, /^Owed by you/, /^Profit/]);
   await expect(up).toBeFocused();
   await page.getByRole('checkbox', { name: 'Show Profit' }).press('Space');
-  await expect(page.getByRole('region', { name: 'Profit' })).toBeHidden();
+  await expect(page.getByRole('region', { name: 'Profit and loss' })).toBeHidden();
   await page.getByRole('combobox', { name: 'Column of What waits' }).selectOption('Right');
   await page.getByRole('button', { name: 'Save' }).press('Enter');
   await expect(page.getByText('We could not save how the page is arranged.')).toBeVisible();
   await page.getByRole('button', { name: 'Save' }).press('Enter');
   await expect(page.getByRole('button', { name: 'Arrange this page' })).toBeFocused();
-  await expect(page.getByRole('region', { name: 'Profit' })).toBeHidden();
+  await expect(page.getByRole('region', { name: 'Profit and loss' })).toBeHidden();
   const arranged = {
     widgets: [
       { id: 'in-the-bank', column: 2, hidden: false },
@@ -106,6 +106,6 @@ test('the summary is arranged by keyboard and saved', async ({ page }) => {
   };
   await page.getByRole('button', { name: 'Arrange this page' }).press('Enter');
   await page.getByRole('button', { name: 'Use the usual page' }).press('Enter');
-  await expect(page.getByRole('region', { name: 'Profit' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Profit and loss' })).toBeVisible();
   expect(saved).toEqual([arranged, arranged, { widgets: [] }]);
 });

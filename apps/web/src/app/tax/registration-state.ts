@@ -1,11 +1,11 @@
 import { signal } from '@angular/core';
 import { ApiError, type Api } from '../api.ts';
-import { declineTax, registerForTax, taxRegistration, type Asked, type TaxRegistrationState } from './registration-api.ts';
+import { declineTax, registerForTax, takeBackRegistration, taxRegistration, type Asked, type TaxRegistrationState } from './registration-api.ts';
 import { registrationProblem } from './registration-texts.ts';
 
 type Registration = { readonly kind: 'loading' } | { readonly kind: 'failed' } | ({ readonly kind: 'ready' } & TaxRegistrationState);
 
-export type Step = { readonly kind: 'choosing' } | { readonly kind: 'filling'; readonly asked?: Asked } | { readonly kind: 'confirming'; readonly asked: Asked };
+export type Step = { readonly kind: 'choosing' } | { readonly kind: 'filling'; readonly asked?: Asked } | { readonly kind: 'confirming'; readonly asked: Asked } | { readonly kind: 'taking-back' };
 
 const choosing: Step = { kind: 'choosing' };
 
@@ -36,6 +36,16 @@ export class RegistrationStore {
   fill(asked?: Asked): void {
     this.#problem.set('');
     this.#step.set({ kind: 'filling', asked });
+  }
+
+  askTakeBack(): void {
+    this.#problem.set('');
+    this.#step.set({ kind: 'taking-back' });
+  }
+
+  async takeBack(): Promise<void> {
+    if (this.#step().kind !== 'taking-back') return;
+    await this.#send(() => takeBackRegistration(this.#api));
   }
 
   forget(): void {
@@ -75,6 +85,7 @@ export class RegistrationStore {
       await this.load();
       const step = this.#step();
       if (step.kind === 'confirming') this.#step.set({ kind: 'filling', asked: step.asked });
+      if (step.kind === 'taking-back') this.#step.set(choosing);
       this.#problem.set(registrationProblem(error));
     } finally {
       this.#busy.set(false);

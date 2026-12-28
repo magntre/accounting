@@ -18,7 +18,7 @@ export const againText = (from: { readonly date: string; readonly text: string }
 export const claimedQuestion = 'Did you claim the GST on this purchase?';
 
 export const notTakenBack = (refusal: string | null) => refusal?.startsWith('ALREADY_REVERSED')
-  ? 'The ledger already has the opposite entry, but the line still shows as coded. An administrator has to sort this out.'
+  ? 'The ledger already has the opposite entry, but the line still shows as coded. Tell the person who runs the server.'
   : [`It could not be taken back: ${refusalWords(refusal ?? '')}. The line is still coded.`, codeToTell(refusal)].filter(Boolean).join(' ');
 
 const missing = {
@@ -89,7 +89,7 @@ const faults: Record<string, string> = {
   not_booked: 'the ledger holds a different booking, so there is nothing to take back here. Tell the person who runs the server',
   written_off: 'GST of this coding is written off. Undo the write-off on the bill first',
   credit_adjusted: 'a credit note has changed the GST of this coding. Undo the credit note on the bill first',
-  conflicted: 'nothing was taken back: the books hold another entry where the reversal would go. An administrator has to look, and trying again does not help',
+  conflicted: 'nothing was taken back: the books hold another entry where the reversal would go. The person who runs the server has to look, and trying again does not help',
   not_held: 'this line is no longer held',
   not_the_same: 'that line can no longer be the same one. Look again',
   proposal_changed: 'this proposal is no longer waiting',

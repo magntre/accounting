@@ -47,7 +47,7 @@ test('the parts add up to the balance, and only NZD lines from elsewhere are cou
 test('each return says whether it was paid, and one that is off the books is warned about', () => {
   const view = accountCheckView(check);
   assert.deepEqual(view.returns.map((row) => row.paid), ['Paid 28 Mar 2026', 'No refund of this amount yet', 'Nothing to pay']);
-  assert.deepEqual(view.warnings, ['The return to 31 Dec 2025 is for 40.00 NZD due back. What is booked for it as at this day is 40.05 NZD due back. An administrator has to look at it.']);
+  assert.deepEqual(view.warnings, ['The return to 31 Dec 2025 is for 40.00 NZD due back. What is booked for it as at this day is 40.05 NZD due back. The person who runs the server has to look at it.']);
   assert.equal(view.pending?.note, 'They match.');
   const [, refund] = check.returns;
   const other = accountCheckView({ ...check, returns: [{ ...refund!, difference: nzd('-5'), settled: { date: '2026-01-20', entryId: 'e2' } }] });
@@ -75,7 +75,7 @@ test('a difference in unpaid GST and entries booked after a lock are said', () =
   assert.equal(view.pending?.held, '15.00 NZD in the books, 14.00 NZD on the invoices and bills.');
   assert.match(view.pending!.note, /^They differ by 1\.00 NZD\./);
   assert.equal(view.later?.totals, '1.00 NZD');
-  assert.match(view.warnings[0]!, /Something booked after a lock may explain it/);
+  assert.match(view.warnings[0]!, /Something booked after the books were closed may explain it/);
   assert.equal(accountCheckView({ ...check, pending: null }).pending, null);
   assert.equal(view.later?.entries[0]?.bookedOn, '2 Apr 2026');
 });

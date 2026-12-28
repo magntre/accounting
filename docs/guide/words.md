@@ -24,6 +24,8 @@ This guide and the screens use a few words from bookkeeping and tax.
 - **Invoice** and **bill**: you send an invoice to a customer. A bill is what a
   supplier sends you.
 - **GST**: goods and services tax, the New Zealand tax on most sales.
+- **GST or tax number**: the number a customer or supplier is registered under,
+  their GST number in New Zealand. It is kept with the contact.
 - **Payments basis**: GST counts when money is paid or received, not when the
   invoice or bill is dated.
 - **Tax invoice**: the supplier's document that shows the GST on a purchase. The

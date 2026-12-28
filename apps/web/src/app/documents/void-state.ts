@@ -6,7 +6,7 @@ import { voidBill } from './documents-api.ts';
 export type Stopped = { readonly said: string; readonly openDay?: string };
 
 const words: Record<string, string> = {
-  bill_paid: 'A payment is recorded on this bill: undo that first.',
+  bill_paid: 'A payment is recorded on this bill: press Take back beside it first.',
   bill_credited: 'A credit note is recorded on this bill: undo the credit note first.',
   not_booked: 'The books have not answered for this bill yet: try again shortly.',
   conflicted: 'The books hold another entry for this bill: an operator has to settle it first.',

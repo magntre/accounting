@@ -17,7 +17,7 @@ const words: Words = {
 export const rowProblem = (detail: ErrorDetail) => describe(detail, words);
 
 export function problem(step: 'check' | 'take', error: ApiError): string {
-  if (error.status === 403) return 'You do not have permission to take in a bank file. An administrator can give it.';
+  if (error.status === 403) return 'You do not have permission to take in a bank file. Ask an owner of the books.';
   if (error.status === 404) return 'That account is no longer there. Reload the page.';
   return fileProblem(error, step === 'take', { done: 'taken in', unsure: 'We could not tell whether the lines were taken in. Check the file again: lines already in are marked.' });
 }

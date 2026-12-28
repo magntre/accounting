@@ -130,7 +130,8 @@ by then, nothing is done: list again.
 Release it once the cause is fixed, for example a gateway that was not mapped: the
 kept delivery is taken in again, and stays held if the cause remains. Dismiss one
 whose content must never be booked: the sender is still answered that it is held, also
-when it sends the same content again. A different delivery of an invoice that was
+when it sends the same content again, unless the invoice is booked and only
+payments now left out set it apart, as below. A different delivery of an invoice that was
 never booked is held as `DISMISSED_BEFORE` until it is released, which takes it
 through the usual checks. Dismissing on an invoice that is booked also leaves out
 the payments in that delivery that are not booked: later copies are taken without
@@ -138,7 +139,9 @@ them, and for one sent again with another amount or date the sender is answered
 that it is held, with `DISMISSED_BEFORE`. `total` is an amount in the invoice's currency, and empty when
 it cannot be read. A release is not taken when a newer delivery of the invoice has
 arrived: dismiss the held one. The reason codes are those of the
-[invoice contract](../adr/0009-invoices-from-a-billing-system.md).
+[invoice contract](../adr/0009-invoices-from-a-billing-system.md). The list shows
+`PAYMENT_LEFT_OUT_BEFORE` instead when a payment left out before has come again
+with other values.
 
 `PERIOD_CLOSED` is also given: the invoice or a new payment on it is dated in closed
 books, and nothing of the delivery is booked. Release it with `--book-on` set to
