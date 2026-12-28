@@ -7,7 +7,7 @@ import { dayAfter, today } from '../dates.ts';
 import { keepContact, readContact, type ContactRequest } from './contacts.ts';
 import { readDelivery, type Delivery, type DeliveryRequest } from './delivery.ts';
 import { NoRoleAccount, recordSale } from './record.ts';
-import { readSetAside } from './set-aside.ts';
+import { readBookedAfter, readSetAside } from './set-aside.ts';
 import { lockInvoice } from './lock.ts';
 import { keepDelivery } from './store.ts';
 
@@ -68,7 +68,8 @@ export function invoiceService(database: Database, log: Log, maxAgeDays: number,
             log('invoice due date not kept', { tenant, sub, invoice: sent.invoiceId, reason: sent.unusableDueDate });
           }
           await lockInvoice(client, tenant, invoice);
-          const delivery = readDelivery(request, at, latest, await readSetAside(client, tenant, invoice)) as Delivery;
+          const setAside = await readSetAside(client, tenant, invoice);
+          const delivery = readDelivery(request, at, latest, setAside, await readBookedAfter(client, tenant, invoice, setAside)) as Delivery;
           return keepDelivery(client, tenant, sub, delivery, JSON.stringify(request), (within, sent, payments) =>
             recordSale(within, tenant, sent, payments, maxAgeDays),
           );

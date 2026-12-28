@@ -76,7 +76,8 @@ A payment left out by mistake can be booked afterwards: on the invoice's page,
 press **Book it after all** beside it, then **Book it**. It is refused when the invoice now owes less than the payment,
 or when what stopped it in the first place, such as a missing account for a
 payment service, is still so. If its day is in a closed period, the button offers
-the first open day instead.
+the first open day instead. A later copy that no longer carries that payment is
+held, as for any other booked payment that is gone.
 
 For any other change there is nothing to enter by hand yet. A total that went up,
 or a payment that is gone while the customer still owes, stays as it was.
