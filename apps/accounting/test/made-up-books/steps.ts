@@ -15,6 +15,8 @@ export type Step =
   | { kind: 'pay'; of: number; payments: Payment[] }
   | { kind: 'repeat'; of: number }
   | { kind: 'late'; of: number; which: number }
+  | { kind: 'bill'; contact: number; day: number; amounts: string[]; refused?: true }
+  | { kind: 'settle'; of: number; day: number; amount: Amount }
   | { kind: 'payout'; currency: Foreign; amount: Amount; received: string; fee: number }
   | { kind: 'credit'; of: number; day: number; line: number; amount: Amount };
 
@@ -39,17 +41,22 @@ export function madeUp(seed: number, count: number): Step[] {
   const step = (): Step => {
     const of = next(1000);
     const chosen = next(100);
-    if (chosen < 24) {
+    if (chosen < 22) {
       const nets = Array.from({ length: 1 + next(3) }, net);
       const [contact, day, abroad] = [next(contacts.length), next(1000), currency()];
       const paid = !next(abroad.currency ? 2 : 3) && { paid: payments() };
       return { kind: 'invoice', contact, day, nets, ...abroad, ...paid, ...refused(abroad.currency ? 8 : 4) };
     }
-    if (chosen < 32) return { kind: 'release', of, ...refused() };
-    if (chosen < 60) return { kind: 'pay', of, payments: payments() };
-    if (chosen < 66) return { kind: 'repeat', of };
-    if (chosen < 71) return { kind: 'late', of, which: next(1000) };
-    if (chosen < 83) {
+    if (chosen < 28) return { kind: 'release', of, ...refused() };
+    if (chosen < 40) {
+      const amounts = Array.from({ length: 1 + next(3) }, net);
+      return { kind: 'bill', contact: next(contacts.length), day: next(1000), amounts, ...refused(5) };
+    }
+    if (chosen < 54) return { kind: 'settle', of, day: next(1000), amount: amount() };
+    if (chosen < 72) return { kind: 'pay', of, payments: payments() };
+    if (chosen < 76) return { kind: 'repeat', of };
+    if (chosen < 80) return { kind: 'late', of, which: next(1000) };
+    if (chosen < 89) {
       const [taken, received, fee] = [amount(), String(1 + next(500_000)), next(3) ? 0 : 1 + next(20)];
       return { kind: 'payout', currency: foreign[next(foreign.length)]!, amount: taken, received, fee };
     }

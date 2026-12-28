@@ -20,6 +20,8 @@ export const changeAccountRoles = 'accounts.roles.update';
 export const readOpening = 'opening.read';
 export const bookOpening = 'opening.book';
 export const addOpeningItems = 'opening.items.add';
+export const readOpeningItems = 'opening.items.read';
+export const removeOpeningItems = 'opening.items.remove';
 export const readPostings = 'postings.read';
 export const readBank = 'bank.read';
 export const addBankAccounts = 'bank.accounts.add';
@@ -113,6 +115,8 @@ const owner = [
   readOpening,
   bookOpening,
   addOpeningItems,
+  readOpeningItems,
+  removeOpeningItems,
   readTaxRegistration,
   recordTaxRegistration,
   declineTaxRegistration,

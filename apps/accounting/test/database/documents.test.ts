@@ -14,7 +14,8 @@ import { taxReturnPreview } from '../../src/tax/returns.ts';
 import { menuFigures } from '../../src/menu/figures.ts';
 import { exit } from '../../src/command.ts';
 import { documentCommands } from '../../src/document-commands.ts';
-import { listItems, planItems, removeItem, saveItems } from '../../src/documents/open-items.ts';
+import { listItems, openList, planItems, removeItem, saveItems } from '../../src/documents/open-items.ts';
+import { itemList } from '../../src/documents/add-items.ts';
 import { addItems } from '../../src/documents/add-items.ts';
 import { openingGstView, planOpeningGst, saveOpeningGst, unsettledItems } from '../../src/documents/opening-gst.ts';
 import { judgeItemsMapping, type ItemsMapping } from '../../src/documents/own-items.ts';
@@ -371,6 +372,18 @@ test('new books get the account for unpaid GST, and the opening GST of open item
   const compared = await planItems(server, fresh, Buffer.from(second));
   assert.ok(!('refused' in compared));
   assert.deepEqual([compared.totals.receivable, compared.totals.payable], [6900n, 0n]);
+  await inTenant(`WITH sent AS (INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency, source_id)
+      VALUES ('${fresh}', gen_random_uuid(), 'invoice', 'unbooked', 'Someone', '2025-03-01', 'NZD', 'sent-unbooked') RETURNING id)
+    INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross)
+    SELECT '${fresh}', sent.id, 1, '${sales}', 2000, 0, 2000 FROM sent`, fresh);
+  const shown = await openList(server, fresh);
+  assert.ok(!('refused' in shown));
+  assert.deepEqual(shown.items.map(({ kind, number, gross, kept }) => [kind, number, gross, kept]), [['invoice', '10', '6900', null], ['invoice', 'unbooked', '2000', 'sent'], ['invoice', 'later', '11500', null]]);
+  assert.equal(shown.compared!.totals.receivable, 8900n);
+  const answered = await itemList(server, fresh);
+  assert.ok(!('refused' in answered));
+  assert.deepEqual(answered.items[0]!.gross, { amount: '6900', currency: 'NZD' });
+  assert.deepEqual(answered.compared!.sides[0]!.file, { amount: '8900', currency: 'NZD' });
   await inTenant(`WITH foreign_money AS (INSERT INTO postings (tenant_id, id, kind, external_id, posting_date)
       VALUES ('${fresh}', gen_random_uuid(), 'opening', 'acc:opening-added/8', '2025-03-31') RETURNING id)
     INSERT INTO posting_lines (tenant_id, posting_id, position, account_id, side, amount, currency)

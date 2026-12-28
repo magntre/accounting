@@ -1,8 +1,8 @@
-import type { OpeningItems } from '../../../../libs/api/src/routes.ts';
+import type { OpeningItemList, OpeningItems } from '../../../../libs/api/src/routes.ts';
 import type { Database } from '../database/database.ts';
 import type { Refused } from '../refusal.ts';
 import { compared } from './compared.ts';
-import { planItems, saveItems, type Planned } from './open-items.ts';
+import { openList, planItems, saveItems, type Planned } from './open-items.ts';
 import { planOpeningGst } from './opening-gst.ts';
 
 type Asked = { bytes: Uint8Array; dryRun: boolean; user: string; now: Date };
@@ -24,5 +24,18 @@ export function answerOf(planned: Planned, move: object | undefined): OpeningIte
     sides: compared(planned),
     gstDiffers: totals.taxPending !== opening.taxPending,
     gstToMove: !!move,
+  };
+}
+
+export async function itemList(database: Database, tenant: string): Promise<OpeningItemList | Refused> {
+  const list = await openList(database, tenant);
+  if ('refused' in list) return list;
+  const { currency, compared: beside } = list;
+  const items = list.items.map(({ id, kind, number, party, date, gross, currency, kept }) => ({ id, kind, number, party, date, gross: { amount: gross, currency }, kept }));
+  if (!beside) return { items };
+  const move = await planOpeningGst(database, tenant);
+  return {
+    items,
+    compared: { sides: compared({ ...beside, currency }), gstDiffers: beside.totals.taxPending !== beside.opening.taxPending, gstToMove: !!move },
   };
 }

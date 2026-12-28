@@ -4,12 +4,15 @@ import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { ChartLinkComponent } from '../chart-link.component.ts';
 import { API, SESSION } from '../services.ts';
+import { UnpaidListStore } from './unpaid-list-state.ts';
+import { UnpaidListComponent } from './unpaid-list.component.ts';
+import { UnpaidSidesComponent } from './unpaid-sides.component.ts';
 import { UnpaidStore } from './unpaid-state.ts';
-import { documents, found, problem, rowProblem, sideRows } from './unpaid-texts.ts';
+import { documents, found, problem, rowProblem } from './unpaid-texts.ts';
 
 @Component({
   selector: 'app-unpaid',
-  imports: [ChartLinkComponent, NoticeComponent, PageComponent, RouterLink],
+  imports: [ChartLinkComponent, NoticeComponent, PageComponent, RouterLink, UnpaidListComponent, UnpaidSidesComponent],
   template: `
     @let step = store.step();
     @let busy = step.kind === 'checking' || step.kind === 'saving';
@@ -31,7 +34,7 @@ import { documents, found, problem, rowProblem, sideRows } from './unpaid-texts.
         </p>
         <p class="muted">
           For due dates, US dollars or euros, the first row goes on with <code>due_date,currency,home_value</code>. The home value is what the
-          amount was worth in New Zealand dollars in your old books.
+          amount was worth in your books' currency in your old books.
           <a
             download="unpaid-usd.csv"
             href="data:text/csv,kind,number,party,date,account,code,gross,tax,supply_info,due_date,currency,home_value%0Ainvoice,INV-8,Example%20Customer,2026-03-12,200,zero_sale,1000.00,,,2026-04-12,USD,1650.00%0A"
@@ -47,27 +50,7 @@ import { documents, found, problem, rowProblem, sideRows } from './unpaid-texts.
           }
           @case ('checked') {
             <app-notice>{{ found(step.result) }} Nothing is saved yet.</app-notice>
-            <table class="rows fit">
-              <caption class="muted">This file and what is saved already, beside the opening balances</caption>
-              <thead>
-                <tr>
-                  <th scope="col"></th>
-                  <th scope="col" class="money">With this file</th>
-                  <th scope="col" class="money">Opening balances</th>
-                  <th scope="col" class="money">Difference</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (row of sideRows(step.result, decimals()); track row.name) {
-                  <tr>
-                    <th scope="row">{{ row.name }}</th>
-                    <td class="money">{{ row.file }}</td>
-                    <td class="money">{{ row.opening }}</td>
-                    <td class="money">{{ row.difference }}</td>
-                  </tr>
-                }
-              </tbody>
-            </table>
+            <app-unpaid-sides [sides]="step.result.sides" [decimals]="decimals()" caption="This file and what is saved already, beside the opening balances" heading="With this file" />
             @if (step.result.gstDiffers) {
               <p>The GST on these differs from what the opening balances hold for unpaid GST. After saving, Opening balances offers to move it.</p>
             }
@@ -93,7 +76,12 @@ import { documents, found, problem, rowProblem, sideRows } from './unpaid-texts.
             </app-notice>
             <ul>
               @for (detail of step.error.details.slice(0, 20); track $index) {
-                <li>{{ rowProblem(detail) }} <app-chart-link [said]="rowProblem(detail)" /></li>
+                <li>
+                  {{ rowProblem(detail) }} <app-chart-link [said]="rowProblem(detail)" />
+                  @if (detail.code === 'item_exists' && listed(detail.value)) {
+                    <button type="button" class="quiet" (click)="saved().show(detail.value!)">Show the saved one</button>
+                  }
+                </li>
               }
             </ul>
             @if (step.error.details.length > 20) {
@@ -102,6 +90,7 @@ import { documents, found, problem, rowProblem, sideRows } from './unpaid-texts.
           }
         }
       </div>
+      <app-unpaid-list [store]="list" (changed)="store.forget()" />
     </app-page>
   `,
   styles: `
@@ -112,15 +101,14 @@ import { documents, found, problem, rowProblem, sideRows } from './unpaid-texts.
       align-items: start;
       gap: var(--s3);
     }
-    .money {
-      text-align: right;
-      font-variant-numeric: tabular-nums;
-    }
     ul {
       margin: 0;
     }
     ul:empty {
       display: none;
+    }
+    code {
+      overflow-wrap: anywhere;
     }
   `,
 })
@@ -130,7 +118,8 @@ export class UnpaidComponent {
   protected readonly found = found;
   protected readonly problem = problem;
   protected readonly rowProblem = rowProblem;
-  protected readonly sideRows = sideRows;
+  protected readonly list = new UnpaidListStore(inject(API));
+  protected readonly saved = viewChild.required(UnpaidListComponent);
   readonly #session = inject(SESSION);
   protected readonly decimals = computed(() => {
     const now = this.#session.state();
@@ -138,6 +127,15 @@ export class UnpaidComponent {
   });
   private readonly outcome = viewChild.required<ElementRef<HTMLElement>>('outcome');
   readonly #injector = inject(Injector);
+
+  constructor() {
+    void this.list.load();
+  }
+
+  protected listed(id: string | undefined): boolean {
+    const state = this.list.state();
+    return state.kind === 'ready' && state.list.items.some((item) => item.id === id);
+  }
 
   protected async check(event: Event, chosen: HTMLInputElement): Promise<void> {
     event.preventDefault();
@@ -150,6 +148,7 @@ export class UnpaidComponent {
   protected async save(): Promise<void> {
     await this.store.save();
     this.#showOutcome();
+    await this.list.load();
   }
 
   #showOutcome(): void {
