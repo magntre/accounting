@@ -16,9 +16,11 @@ const whyNot = (refusal: string | null) => {
   return closedFor(refusal) ? why : [why, codeToTell(refusal) || askServer].filter(Boolean).join(' ');
 };
 
-const notBookedWhy = (refusal: string | null) => {
+const notBookedWhy = (refusal: string | null, bookable: boolean) => {
   const why = `${refusalWords(refusal ?? '')}.`;
-  return closedFor(refusal) ? why : `${why} ${codeToTell(refusal) || askServer} Do not enter it again.`;
+  if (closedFor(refusal)) return why;
+  const told = codeToTell(refusal) || (bookable ? '' : askServer);
+  return [why, told, 'Do not enter it again.'].filter(Boolean).join(' ');
 };
 
 const reversals = {
@@ -188,7 +190,7 @@ export function documentView(document: DocumentDetail, kind: Kind, books: Books 
       ...(credit.undoing ? { state: reversals.pending.state, wrong: false } : credits[credit.booked]),
     })),
     left: (voided && !document.voidRefused) || document.leftOut || document.unheld ? null : owing < 0n ? { label: overLabel, amount: figure(over) } : { label: side.left, amount: figure(document.owing) },
-    refusal: !document.leftOut && document.booking.state === 'refused' ? notBookedWhy(document.booking.refusal) : '',
+    refusal: !document.leftOut && document.booking.state === 'refused' ? notBookedWhy(document.booking.refusal, !!document.bookAgain) : '',
     notBooked: row.notBooked,
     taxInvoice: document.actions.includes('supply_information') ? 'Not held'
       : !document.taxInvoice ? ''

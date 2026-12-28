@@ -1,3 +1,4 @@
+import type { AmountColumns } from './bank-text.ts';
 import type { AccountRole } from './account-roles.ts';
 import { signInRoutes } from '../../web/src/routes.ts';
 
@@ -20,6 +21,7 @@ export const routes = {
   accountsImport: 'api/accounts/import',
   opening: 'api/opening',
   openingGst: 'api/opening/gst',
+  openingGstBack: 'api/opening/gst/undo',
   openingItems: 'api/opening/items',
   openingItem: 'api/opening/items/:id',
   taxRegistration: 'api/tax/registration',
@@ -32,6 +34,7 @@ export const routes = {
   refusedBillCredit: 'api/postings/refused/:posting/bill-credit',
   refusedPayment: 'api/postings/refused/:posting/payment',
   refusedInvoice: 'api/postings/refused/:posting/invoice',
+  refusedBill: 'api/postings/refused/:posting/bill',
   refusedDealt: 'api/postings/refused/:posting/dealt',
   menuFigures: 'api/menu/figures',
   summaryLayout: 'api/summary/layout',
@@ -304,11 +307,28 @@ export type OpeningEntry = {
   lines: OpeningLine[];
 };
 
+export const gstSources = ['tax', 'opening_balances'] as const;
+
+export type GstSource = (typeof gstSources)[number];
+
+export const isGstSource = (value: unknown): value is GstSource => gstSources.some((source) => source === value);
+
 export type OpeningGstView =
   | { needs: string }
-  | { date: string; from: string; to: string; carried: Money; held: Money; difference: Money; closed?: string };
+  | {
+      date: string;
+      carried: Money;
+      held: Money;
+      difference: Money;
+      tax: { code: string; balance: Money; opened: boolean };
+      unpaid: string;
+      opening: { code: string; balance: Money };
+      closed?: string;
+    };
 
-export type Opening = { opening: OpeningEntry | null; sends: boolean; gst?: OpeningGstView | null };
+export type OpeningGstMoved = { key: string; date: string; from: string; to: string; amount: Money; closed?: string };
+
+export type Opening = { opening: OpeningEntry | null; sends: boolean; gst?: OpeningGstView | null; moved?: OpeningGstMoved };
 
 export type ItemSide = {
   side: 'receivable' | 'payable';
@@ -354,7 +374,7 @@ export type BankAccounts = { accounts: BankAccountView[] };
 export type BankMapping = {
   skip: number;
   date: { column: string; format: 'DD/MM/YYYY' | 'YYYY-MM-DD' };
-  amount: string;
+  amount: AmountColumns;
   description: string[];
 };
 
@@ -1296,6 +1316,7 @@ export type DocumentDetail = DocumentRow & {
   setOffs?: { bill: string; number: string; date: string; owed: Money }[];
   booking: { state: 'booked' | 'pending' | 'refused' | 'none'; refusal: string | null };
   bookedOn?: string;
+  bookAgain?: string;
   leftOutBy?: { at: string; name: string; note: string };
   taxInvoice?: { heldOn: string | null };
   paymentsLeftOut?: { payment: string; amount: Money; date: string; by: string; at: string; note: string }[];
@@ -1314,7 +1335,7 @@ export type MenuFigures = {
   gstReturn?: (TaxPeriod & { days: number }) | null;
 };
 
-export type RefusedStep = 'journal' | 'invoice' | 'invoice_credit' | 'bill_credit' | 'payment';
+export type RefusedStep = 'journal' | 'invoice' | 'invoice_credit' | 'bill_credit' | 'payment' | 'bill';
 
 export type RefusedBooking = {
   posting: string;

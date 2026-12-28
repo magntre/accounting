@@ -4,7 +4,7 @@ import type { Api } from '../api.ts';
 import { booksNeedSentence } from '../missing-role-texts.ts';
 import { bookAgain, markDealt, type RefusedBooking } from './figures-api.ts';
 
-export type RefusedLine = { posting: string; moved?: string; problem?: string };
+export type RefusedLine = { posting: string; moved?: string; problem?: string; rate?: true };
 
 type State = { busy: boolean; notice: string; line: RefusedLine | null };
 
@@ -13,7 +13,7 @@ const unknown = 'It is not known whether that was done. Press the same button ag
 const words: Record<string, string> = {
   owes_less: 'The invoice no longer owes as much as this payment: something else has been put against it since. If that is how this payment was entered, mark this line as dealt with.',
   UNKNOWN_GATEWAY: 'The gateway of this payment has no account here. Give it one in Settings, Payment gateways, then try again.',
-  NO_RATE: 'There is no exchange rate for the day of this payment. Ask your operator to load it, then try again.',
+  NO_RATE: 'There is no exchange rate for the day of this payment. Add it in Settings, Exchange rates, then try again.',
   still_owed: 'The invoice still owes this payment, so it cannot be marked as dealt with. Try to book it.',
 };
 
@@ -41,7 +41,7 @@ export class RefusedStore {
     this.#changed = changed;
   }
 
-  again({ posting, step }: RefusedBooking, bookOn?: string): Promise<boolean> {
+  again({ posting, step }: Pick<RefusedBooking, 'posting' | 'step'>, bookOn?: string): Promise<boolean> {
     const done = 'Booked again. It is in the books once the ledger has taken it.';
     return this.#send(posting, step === 'payment', () => bookAgain(this.#api, step!, posting, bookOn), done);
   }
@@ -67,7 +67,8 @@ export class RefusedStore {
         this.#changed();
         return false;
       }
-      this.#state.set({ busy: false, notice: '', line: { posting, ...(moved ? { moved } : { problem: problem(error, payment) }) } });
+      const rate = details.some(({ value }) => value === 'NO_RATE');
+      this.#state.set({ busy: false, notice: '', line: { posting, ...(moved ? { moved } : { problem: problem(error, payment), ...(rate && { rate }) }) } });
       if (details.some(({ code }) => code === 'owes_less' || code === 'still_owed')) this.#changed();
       return false;
     }

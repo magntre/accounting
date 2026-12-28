@@ -1,3 +1,4 @@
+import type { AmountColumns } from '../../../../libs/api/src/bank-text.ts';
 import { refused, type Refused } from '../refusal.ts';
 
 export const mappingBytes = 16 * 1024;
@@ -6,7 +7,7 @@ export const dateFormats = ['DD/MM/YYYY', 'YYYY-MM-DD'] as const;
 export type Mapping = {
   skip: number;
   date: { column: string; format: (typeof dateFormats)[number] };
-  amount: string;
+  amount: AmountColumns;
   description: string[];
 };
 
@@ -14,6 +15,9 @@ const column = (value: unknown): value is string => typeof value === 'string' &&
 
 const only = (value: unknown, names: string[]): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && Object.keys(value).every((name) => names.includes(name));
+
+const columns = (value: unknown): value is AmountColumns =>
+  column(value) || (only(value, ['in', 'out']) && column(value.in) && column(value.out) && value.in !== value.out);
 
 export function judgeMapping(bytes: Uint8Array): Mapping | Refused {
   const bad = (message: string) => refused({ code: 'bad_mapping', message });
@@ -37,7 +41,7 @@ export function judgeMapping(bytes: Uint8Array): Mapping | Refused {
   if (!format || !column(dateColumn)) {
     return bad(`date is a column and a format, one of ${dateFormats.join(', ')}`);
   }
-  if (!column(amount)) return bad('amount is the column with the signed amount');
+  if (!columns(amount)) return bad('amount is the column with the signed amount, or two different columns as in and out');
   if (!Array.isArray(description) || !description.length || description.length > 10 || !description.every(column)) {
     return bad('description is a list of 1 to 10 columns');
   }

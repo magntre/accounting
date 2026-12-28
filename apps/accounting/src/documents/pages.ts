@@ -20,6 +20,7 @@ import { writeOffsOf } from '../tax/write-off.ts';
 import { supplyClaimed, supplyHeld, supplyWanted, taxGivenBack } from '../tax/supply.ts';
 import { paymentsLeftOut } from '../invoices/set-aside.ts';
 import { bookedAnew } from '../menu/dealt.ts';
+import { isOffered } from '../menu/refused.ts';
 
 const documentsAPage = 100;
 const documentsARequest = 1000;
@@ -193,7 +194,7 @@ const creditRows = `SELECT c.id, c.number, c.credit_date::text AS date,
   WHERE c.tenant_id = $1 AND c.document_id = $2 AND NOT ${creditUndone('p')}
   GROUP BY c.tenant_id, c.id, p.tenant_id, p.id ORDER BY c.credit_date, c.created_at, c.id`;
 
-const posting = `SELECT CASE state WHEN 'conflicted' THEN 'refused' ELSE state END AS state, refusal,
+const posting = `SELECT id, CASE state WHEN 'conflicted' THEN 'refused' ELSE state END AS state, refusal,
     CASE WHEN true_date IS NOT NULL THEN posting_date::text END AS "bookedOn" FROM postings
   WHERE tenant_id = $1 AND external_id = $2 AND kind = $3
   ORDER BY (state = 'refused'), created_at DESC, id DESC LIMIT 1`;
@@ -252,8 +253,10 @@ export async function documentDetail(
       [tenant, id],
     )).rows;
     const key = sourceId === null ? bookingKey(kind, id) : keyOf('inv', sourceId);
-    const posted = (await client.query<DocumentDetail['booking'] & { bookedOn: string | null }>(posting, [tenant, key, kind])).rows.at(0);
-    const { bookedOn, ...booking } = posted ?? { state: 'none' as const, refusal: null, bookedOn: null };
+    const posted = (await client.query<DocumentDetail['booking'] & { id: string; bookedOn: string | null }>(posting, [tenant, key, kind])).rows.at(0);
+    const { id: postingId, bookedOn, ...booking } = posted ?? { id: '', state: 'none' as const, refusal: null, bookedOn: null };
+    const again = booking.state === 'refused' && kind === 'bill' && may(approveDrafts) &&
+      (await isOffered(client, tenant, postingId, 'bill'));
     const voidKey = sourceId === null ? bookingKey(kind, id) : undefined;
     const settled = voidKey !== undefined && !(await client.query(disputedBooking, [tenant, voidKey, reversalKey(voidKey)])).rowCount;
     const approved = settled && (await client.query(approvedHere[kind], [tenant, id])).rowCount! > 0;
@@ -316,6 +319,7 @@ export async function documentDetail(
       credits: credits.map(({ amount, tax, posting, received, undoing, ...credit }) =>
         ({ ...credit, ...(undoing && { undoing: true as const }), ...(received !== credit.date && { received }), amount: money(amount), tax: money(tax), ...writeOffsOn(posting) })),
       booking,
+      ...(again && { bookAgain: postingId }),
       voided,
       ...(leftOutBy && { leftOutBy }),
       ...(invoiceHeld && { taxInvoice: { heldOn } }),

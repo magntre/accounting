@@ -1905,6 +1905,13 @@ test('typed invoices are numbered without a gap, never taken over by a billing o
   assert.deepEqual(await actions(), ['void']);
   assert.equal((await documentDetail(server, tenant, 'invoice', waiting.id, () => true))!.voidRefused, true);
   assert.deepEqual(await voiding(), { id: waiting.id });
+  const dropped = await typed('210');
+  await approve(dropped);
+  await settle(`acc:inv/${dropped.id}/1`, { state: 'refused', refusal: 'PERIOD_LOCKED' });
+  const listedSale = async () => (await server.withTenant(tenant, (client) => listRefused(client, tenant))).bookings.some(({ key }) => key === `acc:inv/${dropped.id}/1`);
+  assert.equal(await listedSale(), true);
+  assert.deepEqual(await voidDocument(server, null, tenant, { kind: 'invoice', id: dropped.id, reason: 'entered twice' }, context), { id: dropped.id });
+  assert.equal(await listedSale(), false);
   const next = await approve(await typed('210'));
   assert.ok('number' in gone && 'number' in next && gone.number !== next.number);
 });

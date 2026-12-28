@@ -92,6 +92,37 @@ export async function bookCreditAgain(
   return typeof done === 'string' ? 'booked' : settled(database, tenant, posting, done);
 }
 
+export async function bookBillAgain(
+  database: Database,
+  { tenant, posting, user, now, late }: Asked,
+): Promise<'booked' | Refused> {
+  return database.withTenant(tenant, async (client) => {
+    await lockPostings(client, tenant);
+    if (await bookedAgain(client, tenant, posting)) return 'booked';
+    if (!(await isOffered(client, tenant, posting, 'bill'))) return notListed();
+    const { rows } = await client.query<{ date: string }>(
+      'SELECT coalesce(true_date, posting_date)::text AS date FROM postings WHERE tenant_id = $1 AND id = $2',
+      [tenant, posting],
+    );
+    const booking = bookingDay(rows[0]!.date, late);
+    if ('refused' in booking) return booking;
+    const again = randomUUID();
+    await client.query(
+      `INSERT INTO postings (tenant_id, id, kind, external_id, posting_date, true_date)
+       SELECT tenant_id, $3, kind, external_id, $4, $5 FROM postings WHERE tenant_id = $1 AND id = $2`,
+      [tenant, posting, again, booking.date, booking.trueDate ?? null],
+    );
+    await client.query(
+      `INSERT INTO posting_lines (tenant_id, posting_id, position, account_id, side, amount, currency)
+       SELECT tenant_id, $3, position, account_id, side, amount, currency FROM posting_lines
+       WHERE tenant_id = $1 AND posting_id = $2`,
+      [tenant, posting, again],
+    );
+    await replace(client, tenant, { posting, again, user, now });
+    return 'booked';
+  });
+}
+
 export async function bookPaymentAgain(
   database: Database,
   maxAgeDays: number,
@@ -161,8 +192,9 @@ export async function markDealt(
     );
     if (rowCount) return 'dealt';
     if (!(await isOffered(client, tenant, posting))) {
-      if ((await bookedAgain(client, tenant, posting)) || !(await refusedSale(client, tenant, posting))) return notListed();
-      return refused({ code: 'book_again', message: 'a typed invoice cannot be marked as dealt with: book it again' });
+      if (await bookedAgain(client, tenant, posting)) return notListed();
+      if (!(await refusedSale(client, tenant, posting)) && !(await isOffered(client, tenant, posting, 'bill'))) return notListed();
+      return refused({ code: 'book_again', message: 'a typed invoice or a bill cannot be marked as dealt with: book it again' });
     }
     if (await stillOwed(client, tenant, posting)) {
       return refused({ code: 'still_owed', message: 'the invoice still owes this payment, so it cannot be marked as dealt with: try to book it' });

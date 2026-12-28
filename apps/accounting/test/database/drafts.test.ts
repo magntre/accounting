@@ -507,7 +507,12 @@ test('a voided bill is reversed once, stays readable with the reason, and frees 
   const shownOwed = await server.withTenant(mine, async (client) =>
     (await client.query<{ id: string; total: string; refusedTotal: string | null }>(openOn, [mine, '2027-05-31'])).rows.find((row) => row.id === untaken)!);
   assert.deepEqual([shownOwed.total, shownOwed.refusedTotal], ['0', '2300']);
+  const offered = async (may: (permission: string) => boolean) =>
+    (await documentDetail(server, mine, 'bill', untaken, may))!.bookAgain !== undefined;
+  assert.deepEqual([await offered(() => true), await offered((permission) => permission !== 'purchases.drafts.approve')], [true, false]);
   assert.deepEqual(await undo(untaken), { id: untaken });
+  assert.equal(await offered(() => true), false);
+  assert.ok(!(await server.withTenant(mine, (client) => listRefused(client, mine))).bookings.some(({ bill }) => bill === untaken));
   assert.deepEqual(await reversals(untaken), []);
   assert.equal((await detail(untaken)).voided!.booking.state, 'none');
 

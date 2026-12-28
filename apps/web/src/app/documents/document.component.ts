@@ -24,6 +24,7 @@ import { UndoCreditComponent } from './undo-credit.component.ts';
 import { SetOffComponent } from './set-off.component.ts';
 import { creditSide, offeredSide, setOffCredit, setOffOffered } from './set-off-state.ts';
 import { decimalsFor, mayDiscard } from './draft-view.ts';
+import { BookAgainComponent } from './book-again.component.ts';
 import { VoidDocumentComponent } from './void.component.ts';
 import { WriteOffComponent } from './write-off.component.ts';
 import { documentsProblem, pageWords } from './documents-view.ts';
@@ -32,7 +33,7 @@ const lookAgainAfter = [1000, 2000, 4000, 8000, 16000];
 
 @Component({
   selector: 'app-document',
-  imports: [FilePanelComponent, FilesLinkComponent, NotHeldComponent, NoticeComponent, PageComponent, PaidOtherComponent, RefundComponent, RouterLink, SetOffComponent, TakeBackComponent, AddNumberComponent, BookLeftOutComponent, TaxInvoiceComponent, UndoCreditComponent, VoidDocumentComponent, WriteOffComponent],
+  imports: [BookAgainComponent, FilePanelComponent, FilesLinkComponent, NotHeldComponent, NoticeComponent, PageComponent, PaidOtherComponent, RefundComponent, RouterLink, SetOffComponent, TakeBackComponent, AddNumberComponent, BookLeftOutComponent, TaxInvoiceComponent, UndoCreditComponent, VoidDocumentComponent, WriteOffComponent],
   template: `
     @let shown = view();
     <app-page [heading]="shown?.title ?? words.one">
@@ -55,6 +56,9 @@ const lookAgainAfter = [1000, 2000, 4000, 8000, 16000];
       } @else if (shown) {
         @if (shown.refusal) {
           <app-notice wrong>Not in the books: {{ shown.refusal }}</app-notice>
+        }
+        @if (document.value()?.bookAgain; as refused) {
+          <app-book-again [posting]="refused" (done)="changedNow()" />
         }
         @if (shown.notBooked) {
           <app-notice wrong>{{ shown.notBooked }}</app-notice>

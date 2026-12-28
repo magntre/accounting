@@ -1,10 +1,11 @@
-import { afterNextRender, Component, computed, ElementRef, inject, Injector } from '@angular/core';
+import { afterNextRender, Component, computed, ElementRef, inject, signal, Injector } from '@angular/core';
 import { formatDay } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { API, SESSION } from '../services.ts';
 import { OpeningLinesComponent } from './opening-lines.component.ts';
+import type { GstSource } from '../../../../../libs/api/src/routes.ts';
 import { OpeningStore } from './opening-state.ts';
-import { difference, entryWords, gstMove, gstProblem, gstShut, mayEnter, neverSent, problem, rowProblem, stateWords } from './opening-texts.ts';
+import { difference, entryWords, gstMove, gstMoved, gstProblem, gstShut, mayEnter, neverSent, problem, rowProblem, stateWords } from './opening-texts.ts';
 import { refusalWords } from '../journals/journals-texts.ts';
 import { askServer, codeToTell } from '../../../../../libs/api/src/refusals.ts';
 import { booksNeedSentence } from '../missing-role-texts.ts';
@@ -78,19 +79,49 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
             } @else {
               @let words = gstMove(gst, now.names, decimals());
               <p>{{ words.found }}</p>
+              <fieldset>
+                <legend>{{ words.question }}</legend>
+                <label class="check"><input type="radio" name="gst-from" [checked]="from() === 'tax'" (change)="from.set('tax')" /> Yes, move it from there</label>
+                <label class="check"><input type="radio" name="gst-from" [checked]="from() === 'opening_balances'" (change)="from.set('opening_balances')" /> No, take it from Opening balances</label>
+              </fieldset>
+              @if (words.none) {
+                <p>{{ words.none }}</p>
+              }
               <p>{{ words.move }}</p>
+              <table class="rows choices" role="table">
+                <thead role="rowgroup">
+                  <tr role="row"><th role="columnheader" scope="col">Account</th><th role="columnheader" scope="col" class="amount">Now</th><th role="columnheader" scope="col" class="amount">If yes</th><th role="columnheader" scope="col" class="amount">If no</th></tr>
+                </thead>
+                <tbody role="rowgroup">
+                  @for (row of words.rows; track row.account) {
+                    <tr role="row"><th role="rowheader" scope="row">{{ row.account }}</th><td role="cell" class="amount" data-label="Now">{{ row.now }}</td><td role="cell" class="amount" data-label="If yes">{{ row.yes }}</td><td role="cell" class="amount" data-label="If no">{{ row.no }}</td></tr>
+                  }
+                </tbody>
+              </table>
               <p class="muted">The GST here counts each invoice and bill in full. The GST account check takes off what was paid on them by that day.</p>
-              <p class="muted">Check first that every unpaid invoice and bill is entered. A booked entry cannot be changed.</p>
+              <p class="muted">Check first that every unpaid invoice and bill is entered.</p>
               @if (gstShut(gst); as shut) {
                 <app-notice wrong>{{ shut }}</app-notice>
               } @else {
-                <button class="go" type="button" [disabled]="settling.kind === 'sending'" (click)="store.settle(gst.difference.amount)">{{ words.button }}</button>
+                <button class="go" type="button" [disabled]="!from() || settling.kind === 'sending'" (click)="settle(gst.difference.amount)">{{ words.button }}</button>
               }
+            }
+          </section>
+        }
+        @if (now.moved; as moved) {
+          <section aria-label="Moved GST on unpaid invoices and bills">
+            <p>{{ gstMoved(moved, now.names, decimals()) }}</p>
+            @if (gstShut(moved); as shut) {
+              <app-notice wrong>{{ shut }}</app-notice>
+            } @else {
+              <button type="button" [disabled]="settling.kind === 'sending'" (click)="store.takeBack(moved.key)">Take the move back</button>
             }
           </section>
         }
         @if (settling.kind === 'failed') {
           <app-notice wrong>{{ gstProblem(settling.error) }}</app-notice>
+        } @else if (settling.kind === 'done' && settling.back) {
+          <app-notice>Taken back.</app-notice>
         } @else if (settling.kind === 'done' && !now.gst) {
           <app-notice>Moved. These invoices and bills can be paid and credited.</app-notice>
         }
@@ -149,6 +180,41 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
     button {
       align-self: start;
     }
+    fieldset {
+      margin: 0;
+      padding: 0;
+      border: 0;
+    }
+    .rows {
+      align-self: stretch;
+    }
+    @media (max-width: 700px) {
+      .choices thead {
+        display: none;
+      }
+      .choices tbody,
+      .choices tr,
+      .choices th {
+        display: block;
+      }
+      .choices tr {
+        border-bottom: 1px solid var(--line);
+        padding: var(--s2) 0;
+      }
+      .choices th,
+      .choices td {
+        border: 0;
+        padding: var(--s1) 0;
+      }
+      .choices td {
+        display: flex;
+        justify-content: space-between;
+      }
+      .choices td::before {
+        content: attr(data-label);
+        color: var(--ink-2);
+      }
+    }
   `,
 })
 export class OpeningComponent {
@@ -157,6 +223,8 @@ export class OpeningComponent {
   protected readonly why = refusalWords;
   protected readonly tell = (refusal: string) => codeToTell(refusal) || askServer;
   protected readonly gstMove = gstMove;
+  protected readonly gstMoved = gstMoved;
+  protected readonly from = signal<GstSource | null>(null);
   protected readonly gstProblem = gstProblem;
   protected readonly gstShut = gstShut;
   protected readonly needs = booksNeedSentence;
@@ -189,6 +257,13 @@ export class OpeningComponent {
     if (!file) return chosen.focus();
     await this.store.check(file, date.value);
     this.#showOutcome('.outcome');
+  }
+
+  protected async settle(difference: string): Promise<void> {
+    const from = this.from();
+    if (!from) return;
+    this.from.set(null);
+    await this.store.settle(difference, from);
   }
 
   protected async confirm(): Promise<void> {

@@ -1,12 +1,13 @@
 import { signal } from '@angular/core';
 import { unanswered, type Api, type ApiError } from '../api.ts';
-import { bookOpening, chart, checkOpening, failure, readFile, readOpening, settleOpeningGst, type OpeningEntry, type OpeningGstView, type OpeningPlan } from './books-api.ts';
+import { bookOpening, chart, checkOpening, failure, readFile, readOpening, settleOpeningGst, takeBackOpeningGst, type OpeningEntry, type OpeningGstMoved, type OpeningGstView, type OpeningPlan } from './books-api.ts';
+import type { GstSource } from '../../../../../libs/api/src/routes.ts';
 import { mayEnter } from './opening-texts.ts';
 
 export type EntryState =
   | { readonly kind: 'loading' }
   | { readonly kind: 'failed'; readonly error: ApiError }
-  | { readonly kind: 'ready'; readonly entry: OpeningEntry | null; readonly sends: boolean; readonly names: ReadonlyMap<string, string>; readonly gst: OpeningGstView | null };
+  | { readonly kind: 'ready'; readonly entry: OpeningEntry | null; readonly sends: boolean; readonly names: ReadonlyMap<string, string>; readonly gst: OpeningGstView | null; readonly moved: OpeningGstMoved | null };
 
 export type BookingState =
   | { readonly kind: 'idle' }
@@ -19,7 +20,10 @@ export type BookingState =
 const said = ({ date, lines }: Pick<OpeningPlan, 'date' | 'lines'>) =>
   [date, ...lines.map(({ code, side, amount, home }) => [code, side, amount.amount, amount.currency, home?.amount].join(' ')).sort()].join();
 
-export type SettleState = { readonly kind: 'idle' | 'sending' | 'done' } | { readonly kind: 'failed'; readonly error: ApiError };
+export type SettleState =
+  | { readonly kind: 'idle' }
+  | { readonly kind: 'sending' | 'done'; readonly back: boolean }
+  | { readonly kind: 'failed'; readonly back: boolean; readonly error: ApiError };
 
 export class OpeningStore {
   readonly #api: Api;
@@ -74,12 +78,20 @@ export class OpeningStore {
     await this.#read();
   }
 
-  async settle(difference: string): Promise<void> {
+  settle(difference: string, from: GstSource): Promise<void> {
+    return this.#move(false, () => settleOpeningGst(this.#api, difference, from));
+  }
+
+  takeBack(key: string): Promise<void> {
+    return this.#move(true, () => takeBackOpeningGst(this.#api, key));
+  }
+
+  async #move(back: boolean, send: () => Promise<void>): Promise<void> {
     if (this.#settling().kind === 'sending') return;
-    this.#settling.set({ kind: 'sending' });
-    const outcome = await settleOpeningGst(this.#api, difference).then(
-      (): SettleState => ({ kind: 'done' }),
-      (error): SettleState => ({ kind: 'failed', error: failure(error) }),
+    this.#settling.set({ kind: 'sending', back });
+    const outcome = await send().then(
+      (): SettleState => ({ kind: 'done', back }),
+      (error): SettleState => ({ kind: 'failed', back, error: failure(error) }),
     );
     await this.#read();
     this.#settling.set(outcome);
@@ -92,7 +104,7 @@ export class OpeningStore {
     const booking = this.#booking();
     if (booking.kind === 'failed' && booking.step === 'book' && unanswered(booking.error) && this.#holdsSent(read.entry)) this.#booking.set({ kind: 'booked' });
     const settling = this.#settling();
-    if (settling.kind === 'failed' && unanswered(settling.error) && !read.gst) this.#settling.set({ kind: 'done' });
+    if (settling.kind === 'failed' && !settling.back && unanswered(settling.error) && !read.gst) this.#settling.set({ kind: 'done', back: false });
   }
 
   #holdsSent(entry: OpeningEntry | null): boolean {
@@ -102,9 +114,9 @@ export class OpeningStore {
   async #read(): Promise<void> {
     const read = ++this.#reads;
     try {
-      const [{ opening: entry, sends, gst = null }, accounts] = await Promise.all([readOpening(this.#api), chart(this.#api)]);
+      const [{ opening: entry, sends, gst = null, moved = null }, accounts] = await Promise.all([readOpening(this.#api), chart(this.#api)]);
       if (read !== this.#reads) return;
-      this.#entry.set({ kind: 'ready', entry, sends, gst, names: new Map(accounts.map(({ code, name }) => [code, name])) });
+      this.#entry.set({ kind: 'ready', entry, sends, gst, moved, names: new Map(accounts.map(({ code, name }) => [code, name])) });
       this.#settled();
     } catch (error) {
       if (read === this.#reads) this.#entry.set({ kind: 'failed', error: failure(error) });
