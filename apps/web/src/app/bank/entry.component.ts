@@ -103,7 +103,8 @@ const firstFields = { pays: '.pays input', invoice: '.invoice', go: 'button[type
                   </label>
                 }
               }
-              @if (now.choices.registered && !isPaying(part.pays) && (!paid || part.fee.trim())) {
+              @let coded = now.choices.registered && !isPaying(part.pays) && (!paid || part.fee.trim());
+              @if (coded) {
                 <label>
                   {{ paid ? 'GST code of the fee' : 'GST code' }}
                   <select #tax (change)="store.change(index, { tax: tax.value, reason: '', supplyInfo: '' })">
@@ -113,9 +114,6 @@ const firstFields = { pays: '.pays input', invoice: '.invoice', go: 'button[type
                     }
                   </select>
                 </label>
-                @if (part.filled && !part.again) {
-                  <p class="muted whole">{{ filledWords(part.filled) }}</p>
-                }
                 @for (code of now.choices.taxCodes; track code.code) {
                   @if (code.code === part.tax && code.reasons.length) {
                     <label>
@@ -144,9 +142,6 @@ const firstFields = { pays: '.pays input', invoice: '.invoice', go: 'button[type
                   }
                 }
               }
-              @if (part.again) {
-                <p class="muted whole">{{ againWords(part.again) }}</p>
-              }
               @let currency = abroad(part.pays);
               <label class="sum">
                 {{ paid ? 'Amount that arrived' : amountLabel(part.amount, now.parts.length, currency) }}
@@ -160,6 +155,12 @@ const firstFields = { pays: '.pays input', invoice: '.invoice', go: 'button[type
               }
               @if (now.parts.length > 1) {
                 <button type="button" class="quiet" (click)="store.remove(index)">Remove part {{ index + 1 }}</button>
+              }
+              @if (part.again) {
+                <p class="muted whole">{{ againWords(part.again) }}</p>
+              }
+              @if (coded && part.filled && !part.again) {
+                <p class="muted whole">{{ filledWords(part.filled) }}</p>
               }
             </fieldset>
           }
