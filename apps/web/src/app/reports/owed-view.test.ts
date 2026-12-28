@@ -39,6 +39,18 @@ test('a long list shows 200 documents at a time, and all of them in print', () =
   assert.deepEqual(owedVisible(contacts.slice(0, 1), 150, false), { contacts: contacts.slice(0, 1), more: '' });
 });
 
+test('what the books did not take is named above the list, and a refused void says why it is counted', () => {
+  const unheld = { id: 'u', number: 'INV-9', party: 'Kowhai Cafe', decimals: 2, total: money('34500') };
+  const bill = document('B-1', 'notDue', '13800', { voidRefused: true });
+  const [ours, theirs] = owedView({ ...report, receivable: { ...receivable, notInBooks: [unheld] }, payable: { ...receivable, contacts: [{ name: 'Matai Ltd', documents: [bill] }] } }).sides;
+  assert.deepEqual(ours!.notCounted, [{ id: 'u', said: 'Invoice INV-9, Kowhai Cafe, 345.00 NZD: not in the books, so not counted here.' }]);
+  assert.deepEqual(theirs!.notCounted, []);
+  assert.match(JSON.stringify(theirs!.tables), /Voided, but the books did not take that, so it is still counted/);
+  const paidFor = document('INV-9', 'notDue', '-5000', { unheld: true, total: money('0'), paid: money('5000') });
+  const [sold] = owedView({ ...report, receivable: { ...receivable, contacts: [{ name: 'Kowhai Cafe', documents: [paidFor] }] } }).sides;
+  assert.match(JSON.stringify(sold!.tables), /"part":"50\.00 paid","unbooked":"Not in the books, but what was paid against it is counted"/);
+});
+
 test('each contact is summed by age, and each document says how late it is', () => {
   const view = owedView(report);
   const shut = owedView({ ...report, closedThrough: '2026-09-30' });
@@ -111,7 +123,7 @@ test('the report is asked for its day, and one not as agreed is a bad answer', a
       return new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
     }), report.date);
   assert.deepEqual(await read(report), report);
-  for (const bad of [{ receivable: { ...receivable, totals: [] } }, { date: '2026-03-30' }, { unsettled: undefined }, { payable: { ...nothing, control: [{ ...control('0', '0', '0'), ledger: money('0', 'EUR') }] } }]) {
+  for (const bad of [{ receivable: { ...receivable, totals: [] } }, { date: '2026-03-30' }, { unsettled: undefined }, { receivable: { ...receivable, notInBooks: [{ id: 'u', number: 'INV-9', party: 'Kowhai Cafe', decimals: 2, total: '1' }] } }, { payable: { ...nothing, control: [{ ...control('0', '0', '0'), ledger: money('0', 'EUR') }] } }]) {
     await assert.rejects(() => read({ ...report, ...bad }), { code: 'bad_answer' });
   }
   assert.deepEqual([paths[0], owedExport(report.date)], ['/api/reports/owed?date=2026-03-31', '/api/reports/owed/export?date=2026-03-31']);

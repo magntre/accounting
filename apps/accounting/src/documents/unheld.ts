@@ -13,6 +13,15 @@ export const notInBooks = (d: string) => `(${d}.kind = 'bill' AND EXISTS (SELECT
     JOIN postings k ON k.tenant_id = v.tenant_id AND k.external_id = v.sale_key
     WHERE v.tenant_id = ${d}.tenant_id AND v.source_id = ${d}.source_id), false))`;
 
+export const voidRefused = (d: string) => `(${d}.removed_at IS NOT NULL
+  AND EXISTS (SELECT FROM document_voids o WHERE o.tenant_id = ${d}.tenant_id AND o.document_id = ${d}.id)
+  AND (SELECT bool_and(k.state IN ('refused', 'conflicted') AND coalesce(k.refusal, '') NOT LIKE 'ALREADY_REVERSED%')
+    FROM ${postingsByKey('k', `${d}.tenant_id`, `'acc:bill/' || ${d}.id || '/1/void'`)}) IS TRUE)`;
+
+export const inForce = (where: string, live = 'removed_at IS NULL', tail = '') => `(SELECT * FROM documents WHERE tenant_id = $1 AND ${live} AND ${where} ${tail})
+  UNION ALL (SELECT * FROM documents WHERE tenant_id = $1 AND source_id IS NULL
+    AND id IN (SELECT document_id FROM document_voids WHERE tenant_id = $1) AND ${voidRefused('documents')} AND ${where} ${tail})`;
+
 export async function namesUnheldBill(client: PoolClient, tenant: string, ids: string[]) {
   const { rowCount } = await client.query(
     `SELECT FROM documents d

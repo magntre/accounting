@@ -76,6 +76,19 @@ test('what is owed is by contact with its age, and ties to the control accounts'
   assert.deepEqual(payable.control.map(({ ledger, difference }) => [ledger.amount, difference.amount]), [['20000', '0']]);
 });
 
+test('a document the books did not take is named apart and counted nowhere, a refused void is marked', () => {
+  const { receivable, payable } = buildOwed([
+    document('INV-9', { total: '0', refusedTotal: '34500' }),
+    document('B-1', { kind: 'bill', total: '13800', voidRefused: true }),
+  ], chart, read(['ap', '0', '13800']), '2028-03-31');
+  assert.deepEqual([receivable.contacts, receivable.totals], [[], []]);
+  assert.deepEqual(receivable.notInBooks, [{ id: 'INV-9', number: 'INV-9', party: 'Aroha Ltd', decimals: 2, total: { amount: '34500', currency: 'NZD' } }]);
+  assert.deepEqual([payable.notInBooks, payable.contacts[0]!.documents[0]!.voidRefused, payable.control[0]!.difference.amount], [undefined, true, '0']);
+  const paid = buildOwed([document('INV-9', { total: '0', paid: '5000', unheld: true, refusedTotal: '34500' })], chart, read(['ar', '0', '5000']), '2028-03-31').receivable;
+  const [row] = paid.contacts[0]!.documents;
+  assert.deepEqual([row!.owing.amount, row!.unheld, paid.control[0]!.difference.amount], ['-5000', true, '0']);
+});
+
 test('a difference from the control account is shown, also in a currency with no open document', () => {
   const found = buildOwed([stored[1]], chart, read(['ar', '120000', '0'], ['ar', '700', '0', 'USD']), '2028-03-31');
   assert.deepEqual(

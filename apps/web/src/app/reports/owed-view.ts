@@ -43,8 +43,13 @@ function table(side: OwedSide, currency: string, decimals: number | null, kind: 
           id: document.id,
           number: numbered(words[kind].document, document.number),
           when: ageing(document, some(document.owing)),
-          part: some(document.paid) ? `${figure(document.paid, decimals)} of ${figure(document.total, decimals)} paid` : '',
-          unbooked: some(document.notBooked) ? `A payment of ${figure(document.notBooked, decimals)} is not in the books` : '',
+          part: !some(document.paid) ? ''
+            : document.unheld ? `${figure(document.paid, decimals)} paid`
+            : `${figure(document.paid, decimals)} of ${figure(document.total, decimals)} paid`,
+          unbooked: document.voidRefused
+            ? 'Voided, but the books did not take that, so it is still counted'
+            : document.unheld && some(document.paid) ? 'Not in the books, but what was paid against it is counted'
+            : some(document.notBooked) ? `A payment of ${figure(document.notBooked, decimals)} is not in the books` : '',
           ages: ages.map(({ key }) => (key === document.age ? shown(document.owing) : '')),
           owing: figure(document.owing, decimals),
         })),
@@ -85,7 +90,11 @@ export function owedVisible<Contact extends { documents: readonly unknown[] }>(c
 function sideView(side: OwedSide, kind: keyof typeof words) {
   const held = new Map([...side.control, ...side.totals].map(({ currency, decimals }) => [currency, decimals]));
   const tables = [...held].sort(([left], [right]) => left.localeCompare(right)).map(([currency, decimals]) => table(side, currency, decimals, kind));
-  return { key: kind, heading: words[kind].heading, nothing: side.contacts.length ? '' : words[kind].nothing, tables };
+  const notCounted = (side.notInBooks ?? []).map(({ id, number, party, decimals, total }) => ({
+    id,
+    said: `${numbered(words[kind].document, number)}, ${party}, ${figure(total, decimals)} ${total.currency}: not in the books, so not counted here.`,
+  }));
+  return { key: kind, heading: words[kind].heading, nothing: side.contacts.length ? '' : words[kind].nothing, notCounted, tables };
 }
 
 export function owedView(report: Owed) {

@@ -783,6 +783,8 @@ export type OwedDocument = {
   paid: Money;
   owing: Money;
   notBooked: Money;
+  voidRefused?: true;
+  unheld?: true;
 };
 
 export type OwedTotal = Record<AgeKey | 'owing' | 'notBooked', Money> & { currency: string; decimals: number | null };
@@ -795,6 +797,8 @@ export type OwedControl = {
   difference: Money;
 };
 
+export type OwedRefused = { id: string; number: string; party: string; decimals: number | null; total: Money };
+
 export type BookedLater = {
   entries: { date: string; bookedOn: string; kind: string; amount: Money }[];
   totals: Money[];
@@ -802,6 +806,7 @@ export type BookedLater = {
 
 export type OwedSide = {
   bookedLater?: BookedLater;
+  notInBooks?: OwedRefused[];
   code: string | null;
   contacts: { name: string; documents: OwedDocument[] }[];
   totals: OwedTotal[];
@@ -1087,6 +1092,8 @@ export type DocumentRow = {
   owing: Money;
   notBooked: Money;
   leftOut?: true;
+  unheld?: true;
+  voidRefused?: true;
 };
 
 export const documentShows = ['open', 'paid', 'all'] as const;
@@ -1185,7 +1192,8 @@ export type DocumentPayment = {
   id?: string;
   setOff?: { bill: string; number: string | null };
   adjustedBy?: { id: string; number: string };
-  booked: 'booked' | 'pending' | 'not_booked' | 'reversed';
+  booked: 'booked' | 'pending' | 'not_booked' | 'reversed' | 'dealt';
+  note?: string;
   undoing?: true;
 };
 

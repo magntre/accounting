@@ -130,8 +130,14 @@ export function documentView(document: DocumentDetail, kind: Kind, books: Books 
   const { voided, leftOutBy } = document;
   const owed = document.leftOut
     ? 'Left out of the books: nothing is booked or owed on it.'
+    : document.voidRefused
+    ? `Voided on ${day(today(books.timeZone, new Date(voided!.at)))}, but the books did not take the reversal: they still hold ${full(document.owing)} of it.`
     : voided
     ? `Void since ${day(today(books.timeZone, new Date(voided.at)))}: nothing is owed on it.`
+    : document.unheld
+    ? owing < 0n
+      ? `The books did not take it, but ${full(over)} is recorded as paid or credited against it.`
+      : 'Nothing is counted as owed on it: the books did not take it.'
     : owing > 0n
       ? `${full(document.owing)} ${side.say}, of ${figure(document.total)}.`
       : owing < 0n
@@ -181,7 +187,7 @@ export function documentView(document: DocumentDetail, kind: Kind, books: Books 
       undo: credit.booked === 'booked' && !credit.undoing ? credit.id : undefined,
       ...(credit.undoing ? { state: reversals.pending.state, wrong: false } : credits[credit.booked]),
     })),
-    left: voided || document.leftOut ? null : owing < 0n ? { label: overLabel, amount: figure(over) } : { label: side.left, amount: figure(document.owing) },
+    left: (voided && !document.voidRefused) || document.leftOut || document.unheld ? null : owing < 0n ? { label: overLabel, amount: figure(over) } : { label: side.left, amount: figure(document.owing) },
     refusal: !document.leftOut && document.booking.state === 'refused' ? notBookedWhy(document.booking.refusal) : '',
     notBooked: row.notBooked,
     taxInvoice: document.actions.includes('supply_information') ? 'Not held'

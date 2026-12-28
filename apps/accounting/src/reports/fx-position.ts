@@ -7,6 +7,7 @@ import { halfDown, toHome } from '../fx/rate.ts';
 import { rateOn } from '../fx/rates.ts';
 import { decimalsOf } from '../money.ts';
 import { refused, refusedAll, type Refusal, type Refused } from '../refusal.ts';
+import { inForce, notInBooks } from '../documents/unheld.ts';
 import { openedOn, reversedBy, unbookedStates } from './owed.ts';
 import { books } from './reports.ts';
 import { billBookedAfter } from './booked-later.ts';
@@ -91,11 +92,14 @@ const moved = `SELECT a.code, a.name, m.currency, sum(m.foreign_amount)::text AS
 
 const standing = `p.posting_date <= $2 AND p.state NOT IN ${unbookedStates} AND NOT ${reversedBy('p')}`;
 
-const open = `SELECT d.kind, d.currency, coalesce(line.total, 0)::text AS total, coalesce(line.home, 0)::text AS home,
+const open = `SELECT d.kind, d.currency, CASE WHEN sale.unheld THEN '0' ELSE coalesce(line.total, 0)::text END AS total,
+    CASE WHEN sale.unheld THEN '0' ELSE coalesce(line.home, 0)::text END AS home,
     coalesce(bank.paid, 0)::text AS paid, (coalesce(bank.released, 0) + coalesce(gateway.released, 0))::text AS released,
     coalesce(gateway.collected, 0)::text AS collected, coalesce(gateway.unvalued, 0)::text AS unvalued,
     coalesce(credit.gross, 0)::text AS credited, coalesce(credit.home, 0)::text AS "creditedHome"
-  FROM documents d
+  FROM (${inForce(`document_date <= $2 AND currency <> $3
+      AND (settled_on IS NULL OR settled_on > $2) AND NOT ${billBookedAfter('documents', '$2')}`)}) d
+  CROSS JOIN LATERAL (SELECT ${notInBooks('d')} AS unheld) sale
   CROSS JOIN LATERAL (SELECT sum(l.gross) AS total, sum(l.home_gross) AS home FROM document_lines l
     WHERE l.tenant_id = d.tenant_id AND l.document_id = d.id) line
   CROSS JOIN LATERAL (SELECT sum(a.amount) AS paid, sum(a.home_released) AS released FROM allocations a
@@ -108,9 +112,7 @@ const open = `SELECT d.kind, d.currency, coalesce(line.total, 0)::text AS total,
     WHERE i.tenant_id = d.tenant_id AND i.document_id = d.id AND i.paid_on <= $2 AND ${standing}) gateway
   CROSS JOIN LATERAL (SELECT sum(c.gross) AS gross, sum(c.home_gross) AS home FROM (${creditsOnceBooked}) c
     WHERE c.tenant_id = d.tenant_id AND c.document_id = d.id AND c.posting_date <= $2
-      AND NOT ${reversedBy('c', 'posting_id')}) credit
-  WHERE d.tenant_id = $1 AND d.removed_at IS NULL AND d.document_date <= $2 AND d.currency <> $3
-    AND (d.settled_on IS NULL OR d.settled_on > $2) AND NOT ${billBookedAfter('d', '$2')}`;
+      AND NOT ${reversedBy('c', 'posting_id')}) credit`;
 
 export async function heldAt(client: PoolClient, tenant: string, date: string, home: string): Promise<Held[]> {
   const accounts = await client.query<Record<'code' | 'name' | 'currency' | 'balance' | 'carried', string>>(moved, [tenant, date]);

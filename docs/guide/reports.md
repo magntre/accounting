@@ -144,7 +144,17 @@ then has one row with only the note.
 
 **Owed by age** leaves off an invoice that other payments and credit notes cover
 in full, even when one payment from the system that sends your invoices was
-refused. **Refused bookings** still lists that payment.
+refused. **Refused bookings** still lists that payment. One you have marked as
+dealt with is no longer shown as missing from the books: the invoice's page says
+it was not booked from that payment, with your note.
+
+## Something the books did not take
+
+**Owed by age** follows what is booked. An invoice or bill the books refused is
+owed by nobody there: it is named above the list with its amount and left out of
+every figure. A bill or invoice you voided, where the books refused the reversal,
+is still counted and says so, because they still hold it. Its own page says the
+same. **Refused bookings** says why and what to do.
 
 ## Booked later
 

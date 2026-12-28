@@ -16,7 +16,7 @@ import { atTheStart } from './opening-gst.ts';
 import { judgeItems, openingTotals, openItemsFile, totalsOf, type Account, type Item, type Summed, type Totals } from './items.ts';
 import { inCurrency, itemRows, type ItemsMapping } from './own-items.ts';
 import { latestSupply, supplyInfoNow } from '../tax/supply.ts';
-import { bookedAnew } from '../menu/dealt.ts';
+import { dealtWith } from '../menu/dealt.ts';
 
 export type Planned = {
   currency: string;
@@ -266,7 +266,7 @@ export async function listItems(database: Database, tenant: string): Promise<Lis
            JOIN bank_matches m ON m.tenant_id = a.tenant_id AND m.id = a.match_id AND m.released_at IS NULL
            WHERE a.tenant_id = d.tenant_id AND a.document_id = d.id
            UNION ALL SELECT i.amount, i.posting_id FROM invoice_payments i
-           WHERE i.tenant_id = d.tenant_id AND i.document_id = d.id AND NOT ${bookedAnew('i')}
+           WHERE i.tenant_id = d.tenant_id AND i.document_id = d.id AND NOT ${dealtWith('i')}
          ) x JOIN postings p ON p.tenant_id = d.tenant_id AND p.id = x.posting_id
        ) s
        JOIN document_lines l ON l.tenant_id = d.tenant_id AND l.document_id = d.id
