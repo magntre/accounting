@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { placed } from '../../reports/lines.ts';
 import { reportLines } from './report-lines.ts';
+import { starterCharts } from './starter-chart.ts';
 
 const { lines, defaults } = reportLines;
 const byKey = new Map(lines.map((line) => [line.key, line]));
@@ -92,5 +94,67 @@ test('IR10 guide, boxes 31, 32, 46 and 47: a balance that turns moves to a line 
   for (const line of turns) {
     const other = byKey.get(line.turnedKey ?? '');
     assert.equal(other?.type, line.type === 'asset' ? 'liability' : 'asset');
+  }
+});
+
+test('IR10 guide: the name of a fixed asset, or of its depreciation, suggests the box the guide puts it in', () => {
+  const names: Record<string, string | null> = {
+    'Vehicles': 'vehicles',
+    'Work ute': 'vehicles',
+    'Delivery vans': 'vehicles',
+    'Trailer': 'vehicles',
+    'Forklift': 'vehicles',
+    'Quad bike': 'vehicles',
+    'Accumulated depreciation, motor vehicles': 'vehicles',
+    'Tools': 'plant',
+    'Tool box': 'plant',
+    'Machines': 'plant',
+    'Plant and machinery': 'plant',
+    'Factory machinery': 'plant',
+    'Tools: depreciation so far': 'plant',
+    'Office equipment': 'furniture',
+    'Furniture and fittings': 'furniture',
+    'Chattels': 'furniture',
+    'Accumulated depreciation, furniture': 'furniture',
+    'Land': 'land',
+    'Buildings': 'buildings',
+    'Barn': 'buildings',
+    'Car park building': 'buildings',
+    'Accumulated depreciation on buildings': 'buildings',
+    'Computer software': 'intangibles',
+    'Software tools': 'intangibles',
+    'Car-park building': 'buildings',
+    'Aircraft hangar': 'buildings',
+    'Truck shed': null,
+    'Factory equipment': null,
+    'Car park': null,
+    'Tool shed': null,
+    'Computers': null,
+    'Computer equipment': null,
+    'Equipment': null,
+    'Land and buildings': null,
+    'Buildings and land': null,
+    'Land improvements': 'land',
+    'Farm land, north block': 'land',
+    'Land roller': null,
+    'Factory': 'buildings',
+    'Hangar': 'buildings',
+    'Accumulated depreciation': null,
+    'Fixed assets': null,
+    'Cardboard stock': null,
+    'Stool samples': null,
+  };
+  const suggested = (name: string) => placed({ name, type: 'asset', role: null, bank: false, reportLine: null }, reportLines).suggested;
+  assert.deepEqual(Object.fromEntries(Object.keys(names).map((name) => [name, suggested(name)])), names);
+});
+
+test('the ready-made charts: each fixed asset line is counted in the box its own name suggests', () => {
+  const fixed = ['vehicles', 'plant', 'furniture', 'land', 'buildings'];
+  for (const chart of Object.values(starterCharts)) {
+    const assets = chart.filter(({ reportLine }) => fixed.includes(reportLine ?? ''));
+    assert.equal(assets.length, 4);
+    for (const { name, type, reportLine } of assets) {
+      assert.equal(placed({ name, type, role: null, bank: false, reportLine: null }, reportLines).suggested, reportLine, name);
+    }
   }
 });
