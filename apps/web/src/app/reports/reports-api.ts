@@ -267,7 +267,7 @@ export const yearEndExport = (to: string) => `/${routes.yearEndExport}?to=${enco
 export async function yearEndReport(api: Api, to: string): Promise<YearEndPage> {
   const query = to ? `?to=${encodeURIComponent(to)}` : '';
   const body = (await api.get(`/${routes.yearEnd}${query}`)) as Partial<YearEndPage> | undefined;
-  if (!body || !isYearEnd(body, to) || ![body.kept?.versions, body.kept?.changed, body.kept?.holding].every(Array.isArray)) throw new ApiError(502, 'bad_answer', '');
+  if (!body || !isYearEnd(body, to) || ![body.kept?.versions, body.kept?.changed, body.kept?.moved, body.kept?.holding].every(Array.isArray)) throw new ApiError(502, 'bad_answer', '');
   return body as YearEndPage;
 }
 

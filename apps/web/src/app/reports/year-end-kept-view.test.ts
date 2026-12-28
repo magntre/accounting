@@ -7,7 +7,7 @@ import { typedEnding } from './year-end-view.ts';
 
 const money = (amount: string) => ({ amount, currency: 'NZD' });
 const version = (id: string, at: string, takenBack: YearEndKept['versions'][number]['takenBack'] = null) => ({ id, at, by: 'Ari', note: null, takenBack });
-const none: YearEndKept = { versions: [], final: null, changed: [], holding: [] };
+const none: YearEndKept = { versions: [], final: null, changed: [], moved: [], holding: [] };
 const page = (kept: Partial<YearEndKept> = {}, over: Partial<YearEndPage> = {}) => ({
   to: '2026-03-31',
   decimals: 2,
@@ -25,14 +25,33 @@ test('a version is dated in the books’ time zone, and the one compared with is
     ['Marked final on 1 Jul 2026 by Ari.', '', true],
   ]);
   assert.equal(view.unchanged, 'No box has changed since it was marked final on 1 Jul 2026.');
-  assert.deepEqual([view.since, view.blocked], ['', '']);
+  assert.deepEqual([view.lists, view.blocked], [[], '']);
 });
 
 test('a changed box is shown then and now, with the accounts that moved', () => {
   const changed = [{ box: '2', name: 'Sales', then: money('100000'), now: money('125000'), accounts: [{ code: '200', name: 'Sales', then: null, now: money('25000') }] }];
   const view = keptView(page({ versions: [version('a', '2026-07-01T00:00:00.000Z')], final: 'a', changed }), 'UTC', '2026-12-29');
-  assert.equal(view.since, 'Changed since it was marked final on 1 Jul 2026.');
-  assert.deepEqual(view.changed, [{ box: '2', name: 'Sales', then: '1,000.00', now: '1,250.00', accounts: [{ code: '200', name: '200 Sales', then: 'None', now: '250.00' }] }]);
+  assert.equal(view.unchanged, '');
+  assert.deepEqual(view.lists, [{
+    said: 'Changed since it was marked final on 1 Jul 2026.',
+    wrong: true,
+    boxes: [{ box: '2', said: 'Box 2, Sales: then 1,000.00, now 1,250.00', accounts: [{ code: '200', name: '200 Sales', then: 'None', now: '250.00' }] }],
+  }]);
+});
+
+test('accounts that moved inside an unchanged box are said under the line about the boxes', () => {
+  const inside = (box: string) => ({ box, name: 'Other', then: money('9000'), now: money('9000'), accounts: [{ code: '420', name: 'Power', then: money('6000'), now: money('3000') }] });
+  const versions = [version('a', '2026-07-01T00:00:00.000Z')];
+  const view = keptView(page({ versions, final: 'a', moved: [inside('24')] }), 'UTC', '2026-12-29');
+  assert.equal(view.unchanged, 'No box has changed since it was marked final on 1 Jul 2026.');
+  assert.deepEqual(view.lists, [{
+    said: 'But these accounts inside box 24 have changed:',
+    wrong: false,
+    boxes: [{ box: '24', said: 'Box 24, Other: 90.00, as it was', accounts: [{ code: '420', name: '420 Power', then: '60.00', now: '30.00' }] }],
+  }]);
+  const changed = [{ box: '2', name: 'Sales', then: money('1'), now: money('2'), accounts: [] }];
+  const both = keptView(page({ versions, final: 'a', changed, moved: [inside('19'), inside('24')] }), 'UTC', '2026-12-29');
+  assert.equal(both.lists[1]!.said, 'The accounts inside boxes 19 and 24 have also changed, with no change to the figure:');
 });
 
 test('what stands in the way is said before the press, and a failed check is named but does not stop it', () => {
