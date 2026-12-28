@@ -14,6 +14,7 @@ export function hoursPage(viewing: Viewing & { readonly day: CalendarDate; reado
   const week = weekShown(day);
   const days = daysFrom(week.from, 7);
   const enters = allowed(viewer.role, 'hours.enter');
+  const seesTerms = allowed(viewer.role, 'hours.approve');
   const onDay = new Map(records.map((record) => [`${record.employmentId} ${record.date}`, record]));
   const rows = employments
     .filter((employment) => employedWithin(employment, week.from, week.to))
@@ -28,6 +29,7 @@ export function hoursPage(viewing: Viewing & { readonly day: CalendarDate; reado
             ordinaryHundredths: found.ordinaryHundredths,
             overtimeHundredths: found.overtimeHundredths,
             corrects: found.corrects,
+            ...(seesTerms && { noOvertimeRate: found.noOvertimeRate }),
             ...approval(viewing, 'hours.approve', found),
           },
         };
@@ -39,5 +41,8 @@ export function hoursPage(viewing: Viewing & { readonly day: CalendarDate; reado
       return { employmentId, employee, name, role, cells, totals };
     });
   const mayApprove = rows.flatMap(({ cells }) => cells.flatMap(({ record }) => (record?.mayApprove ? [record.id] : [])));
-  return { ...week, days, rows, mayApprove, outOfDate: outOfDateRuns(viewing, runs) };
+  const unrated = rows
+    .filter(({ cells }) => cells.some(({ record }) => record?.noOvertimeRate))
+    .map(({ name, role }) => `${name} (${role})`);
+  return { ...week, days, rows, mayApprove, ...(seesTerms && { unrated }), outOfDate: outOfDateRuns(viewing, runs) };
 }

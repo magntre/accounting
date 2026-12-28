@@ -29,6 +29,7 @@ const record: Recorded = {
   enteredBy: 'o',
   corrects: true,
   approvedBy: null,
+  noOvertimeRate: false,
 };
 
 const records = [record, { ...record, id: 'r2', date: day('2027-05-06'), enteredBy: 'c', approvedBy: 'o' }];
@@ -73,6 +74,16 @@ test('an owner approves what waits, their own entry only when nobody else can', 
   assert.deepEqual(page({ viewer: owner }).mayApprove, []);
   assert.deepEqual(page({ viewer: owner, othersMayApprove: false }).mayApprove, ['r1']);
   assert.deepEqual(page({ viewer: { user: 'x', role: 'owner' } }).mayApprove, ['r1']);
+});
+
+test('a week tells an owner, and no clerk, whose overtime has no rate on its day', () => {
+  const records_ = [{ ...record, noOvertimeRate: true }];
+  const shown = (role: 'owner' | 'clerk') =>
+    hoursPage({ ...viewing, viewer: { user: 'x', role }, day: day('2027-05-09'), records: records_ });
+  const owner = shown('owner');
+  assert.deepEqual([owner.unrated, owner.rows[0]!.cells[2]!.record!.noOvertimeRate], [['Mere (Chef)'], true]);
+  const clerk = shown('clerk');
+  assert.deepEqual(['unrated' in clerk, 'noOvertimeRate' in clerk.rows[0]!.cells[2]!.record!], [false, false]);
 });
 
 test('a week names the runs whose records changed, and whom', () => {
