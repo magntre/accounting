@@ -57,3 +57,12 @@ test('signing out works also when the session is already gone, and not when the 
   await assert.rejects(failing.store.signOut(), { status: 500 });
   assert.equal(failing.store.state().kind, 'signed-in');
 });
+
+test('a change is kept over earlier ones, and only while signed in', async () => {
+  const one = store(200);
+  one.store.amend({ permissions: ['reports.read'] });
+  await one.store.load();
+  one.store.amend({ businessName: 'Reed Joinery' });
+  one.store.amend({ finalThrough: '2026-03-31' });
+  assert.deepEqual(await one.store.load(), { kind: 'signed-in', session: { ...session, businessName: 'Reed Joinery', finalThrough: '2026-03-31' } });
+});

@@ -1,13 +1,6 @@
-import { Component, computed, inject, input, signal } from '@angular/core';
-import type { Session } from './api.ts';
+import { Component, computed, inject, input } from '@angular/core';
 import { finalWords } from './final-year-words.ts';
 import { SESSION } from './services.ts';
-
-const reread = signal<{ session: Session; through: string | null } | undefined>(undefined);
-
-export function noteFinalThrough(session: Session, through: string | null): void {
-  reread.set({ session, through });
-}
 
 @Component({
   selector: 'app-final-year',
@@ -22,8 +15,6 @@ export class FinalYearComponent {
   readonly #session = inject(SESSION);
   protected readonly words = computed(() => {
     const now = this.#session.state();
-    if (now.kind !== 'signed-in') return '';
-    const later = reread();
-    return finalWords(this.date(), later?.session === now.session ? later.through : now.session.finalThrough);
+    return now.kind === 'signed-in' ? finalWords(this.date(), now.session.finalThrough) : '';
   });
 }
