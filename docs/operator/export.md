@@ -12,6 +12,11 @@ container's user (uid 1000) can write to, and `<tenant>` is the id in
 `$MAGNTRE_HOME/tenant`. `books` is written twice after the options: first the
 service, then the first word of the command's name.
 
+For example, `mkdir /srv/export && chown 1000 /srv/export` makes such a folder.
+Without the `chown` the export fails with `permission denied`. Note with the file
+the commit you last ran `./deploy/setup` from (`git rev-parse HEAD`, unless you
+have checked out another since): [a restore](restore.md) needs that release.
+
 ```sh
 docker compose -p magntre --env-file "$MAGNTRE_HOME/images.env" -f deploy/compose.yaml \
   run --rm -T -v <folder>:/export books books export --tenant <tenant> --out /export/books.zip
