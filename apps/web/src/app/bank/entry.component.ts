@@ -11,7 +11,7 @@ import type { CodingChoices, CodingPlan } from './coding-api.ts';
 import { claimedQuestion, currencyName, differenceText, exchangeText, againText, codedSideText, filledText, offerText, paidAbroadText, settledText, taxedText, transferPlanText, waitingSideText } from './coding-texts.ts';
 import { EntryStore, firstAsked, offered, payeeName, transferHints, type Line, type Typed, takesShare } from './entry-state.ts';
 import { billedNote, documentsOf, fitting, found, namesOf, options, payWords, transferOptions, type Option } from './find.ts';
-import { comesBack, foreignDecimals, homePayout, paidOutChange, typedAmount, type Entered } from './parts-draft.ts';
+import { comesBack, foreignDecimals, homePayout, paidOutChange, typedAmount, type Entered, type FilledFrom } from './parts-draft.ts';
 import { RateLinkComponent } from '../rates/rate-link.component.ts';
 import { ChartLinkComponent } from '../chart-link.component.ts';
 import { AddTransfersComponent } from '../books/add-transfers.component.ts';
@@ -617,7 +617,7 @@ export class EntryComponent implements OnInit {
     return againText(from, new Date().getFullYear());
   }
 
-  protected filledWords(from: { readonly date: string; readonly text: string }): string {
+  protected filledWords(from: FilledFrom): string {
     return filledText(from, new Date().getFullYear());
   }
 

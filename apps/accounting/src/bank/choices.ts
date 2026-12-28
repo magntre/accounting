@@ -8,6 +8,7 @@ import type { Refused } from '../refusal.ts';
 import { accountsOf, paidFromBank, payableFromBank, storedLine, taxOn } from './coding.ts';
 import { asksSupplyInfo, nameable } from './parts.ts';
 import { suggestionsFor } from './transfers.ts';
+import { usualTaxesFor } from './usual-taxes.ts';
 
 type Document = Omit<CodingChoices['documents'][number], 'outstanding'> & { outstanding: string };
 
@@ -324,6 +325,7 @@ export async function codingChoices(database: Database, tenant: string, id: stri
     const offered = { amount: BigInt(line.amount), currency: line.currency };
     const foreignDocuments = line.currency === line.home ? await documentsFor(client, tenant, { ...offered, abroad: true }) : [];
     const last = tax.settings ? await lastTaxes(client, tenant, id) : new Map<string, LastTax>();
+    const usual = tax.settings ? await usualTaxesFor(client, tenant, tax.country, offered.amount > 0n) : undefined;
     const held = line.currency === line.home && offered.amount > 0n ? await heldAbroad(client, tenant) : [];
     const holds = (code: string) => held.filter((each) => each.code === code).map(({ currency }) => currency);
     const billed = await billedFor(client, tenant, id, offered, line.home);
@@ -334,7 +336,8 @@ export async function codingChoices(database: Database, tenant: string, id: stri
       taxCodes: tax.settings ? taxCodes(tax.country.tax, tax.settings) : [],
       accounts: accounts.map(({ code, name, type, role }) => {
         const used = last.get(code);
-        return { code, name, type, role, ...(used && { last: used }), ...(holds(code).length ? { holds: holds(code) } : {}) };
+        const proposed = usual?.get(code);
+        return { code, name, type, role, ...(used && { last: used }), ...(proposed && { usual: proposed }), ...(holds(code).length ? { holds: holds(code) } : {}) };
       }),
       documents: await documentsFor(client, tenant, offered),
       ...(foreignDocuments.length ? { foreignDocuments } : {}),
