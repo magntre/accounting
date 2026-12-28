@@ -54,13 +54,14 @@ import {
   readTaxReturns,
   readTrialBalance,
 } from './permissions.ts';
+import { ledgerReads } from './late.ts';
 import { asDate, asRange, ledgerFailure, text, type Params } from './report-queries.ts';
 import { aChoice, aDate, aString, input, Offered } from './offered.ts';
 import { places } from './uploads.ts';
 import { download, streamed, type Response } from './response.ts';
 import type { SignedInRequest } from './session.controller.ts';
 
-export const ledgerReads = Symbol('ledger reads');
+export { ledgerReads };
 
 const spareSeconds = 30;
 

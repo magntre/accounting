@@ -109,17 +109,17 @@ test('an answer that does not say whether entries are sent is a failure', async 
   }
 });
 
-const gst = { date: plan.date, from: '820', to: '835', carried: money('1500'), held: money('0'), difference: money('1500') };
+const gst = { date: plan.date, carried: money('1500'), held: money('0'), difference: money('1500'), tax: { code: '820', balance: money('0'), opened: false }, unpaid: '835', opening: { code: '900', balance: money('0') } };
 
-function unsettled(status = 200, code = 'difference') {
+function unsettled(status = 200, code = 'difference', landed = status === 200) {
   const posts: unknown[] = [];
   let moved = false;
   const api = new Api(async (path, init) => {
     if (path === '/api/accounts') return Response.json({ accounts: [] });
     if (init.method === 'GET') return Response.json({ opening, sends: false, gst: moved ? null : gst });
     posts.push([path, JSON.parse(String(init.body))]);
-    moved = status === 200;
-    return Response.json(moved ? {} : { error: { code: 'refused', details: [{ code }] } }, { status });
+    moved = landed;
+    return Response.json(status === 200 ? {} : { error: { code: 'refused', details: [{ code }] } }, { status });
   });
   return { store: new OpeningStore(api), posts };
 }
@@ -133,11 +133,11 @@ test('the move is sent once with the difference shown, and is done only when the
   const { store, posts } = unsettled();
   await store.load();
   assert.deepEqual(shownGst(store), gst);
-  const first = store.settle('1500');
-  await store.settle('1500');
+  const first = store.settle('1500', 'tax');
+  await store.settle('1500', 'tax');
   assert.equal(store.settling().kind, 'sending');
   await first;
-  assert.deepEqual(posts, [['/api/opening/gst', { difference: '1500' }]]);
+  assert.deepEqual(posts, [['/api/opening/gst', { difference: '1500', from: 'tax' }]]);
   assert.equal(store.settling().kind, 'done');
   assert.equal(shownGst(store), null);
 });
@@ -151,11 +151,29 @@ test('a refused move says why and shows what still waits', async () => {
     [422, 'other', 'Nothing was booked.'],
   ] as const) {
     const { store } = unsettled(status, code);
-    await store.settle('1500');
+    await store.settle('1500', 'tax');
     const now = store.settling();
     assert.equal(now.kind === 'failed' && gstProblem(now.error), said);
     assert.deepEqual(shownGst(store), gst);
   }
+});
+
+test('a move is taken back by its key, and an unanswered taking back is not called a move', async () => {
+  const { store, posts } = unsettled();
+  await store.takeBack('acc:opening-added/1');
+  assert.deepEqual(posts, [['/api/opening/gst/undo', { key: 'acc:opening-added/1' }]]);
+  assert.deepEqual(store.settling(), { kind: 'done', back: true });
+  const failing = unsettled(500, 'internal').store;
+  await failing.takeBack('acc:opening-added/1');
+  assert.equal(failing.settling().kind, 'failed');
+  const lost = unsettled(500, 'internal', true).store;
+  await lost.load();
+  await lost.takeBack('acc:opening-added/1');
+  assert.equal(lost.settling().kind, 'failed');
+  const refused = unsettled(422, 'difference').store;
+  await refused.takeBack('acc:opening-added/1');
+  const now = refused.settling();
+  assert.equal(now.kind === 'failed' && now.back && gstProblem(now.error), 'The amounts have changed since they were shown. Look at them again.');
 });
 
 test('an answer whose unpaid GST lacks an amount is not shown', async () => {
@@ -202,7 +220,7 @@ test('a settlement whose answer was lost is done only once nothing is left to se
     });
     const store = new OpeningStore(api);
     await store.load();
-    await store.settle('100');
+    await store.settle('100', 'tax');
     assert.equal(store.settling().kind, kind);
   }
 });
