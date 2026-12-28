@@ -152,14 +152,34 @@ came in than on the day you paid it.
 - **A payout from a payment gateway** into this account is coded to the
   gateway's clearing account, for the full amount taken out of it. A fee kept
   from it is a second part with a minus amount.
-- A payout of US dollars or euros into your NZ dollar account cannot be coded in
-  the browser yet, and its fee is not a second part: the person who runs the
-  server codes it from the command line.
 - An invoice or a bill in the account's currency is paid from these lines as
   from any other. A row for exchange gains and losses can appear: the money is
   worth more or less than when the invoice or bill was booked.
   **Show what will be booked** then says the exchange gain or loss, for each
   invoice or bill, or once for the whole line.
+
+## A gateway payout of US dollars or euros into your NZ dollar account
+
+Open the line and choose the gateway's clearing account. Once the books hold US
+dollars or euros there, the page asks **What did the gateway pay out?** Choose
+the currency, then give:
+
+- **Amount that arrived:** the NZ dollars on the line.
+- **Taken out of the gateway:** all the US dollars or euros the payout took, the
+  fee included.
+- **Fee kept:** the fee in US dollars or euros, if the gateway kept one. Then
+  choose the account for the fee and its tax code.
+
+**Show what will be booked** shows the fee in NZ dollars, at the rate the payout
+itself shows, and any exchange gain or loss against what the money in the gateway
+account was booked at.
+
+If a refund came out of the same payout, **Split** it. The first part is the
+payout: under **Amount that arrived** give the line plus the refund in NZ dollars,
+and under **Taken out of the gateway** include the dollars refunded. The second
+part is the sales account with the refund as a minus amount.
+
+Not built yet: sending NZ dollars into a US dollar or euro gateway account.
 
 ## An invoice or bill in US dollars or euros
 

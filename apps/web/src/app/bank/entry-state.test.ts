@@ -348,3 +348,14 @@ test('a missing rate names the currency to add, until something is changed', asy
   entry.change(0, { pays: { account: '4000' } });
   assert.equal(ready().unrated, undefined);
 });
+
+test('choosing another account forgets what was said about a gateway payout', async () => {
+  const { entry, ready } = await opened();
+  entry.change(0, { pays: { account: '620' } });
+  entry.change(0, { payout: 'USD', taken: '10', fee: '1', feeAccount: '404' });
+  entry.change(0, { pays: { account: '620' } });
+  assert.equal(ready().parts[0]!.payout, 'USD');
+  entry.change(0, { pays: { account: '200' } });
+  const { payout, taken, fee, feeAccount } = ready().parts[0]!;
+  assert.deepEqual({ payout, taken, fee, feeAccount }, { payout: '', taken: '', fee: '', feeAccount: '' });
+});

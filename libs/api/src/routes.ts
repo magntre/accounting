@@ -428,7 +428,7 @@ export type CodingChoices = {
     supplyInfo: boolean;
     reasons: { code: string; label: string }[];
   }[];
-  accounts: { code: string; name: string; type: string; role: string | null; last?: LastTax }[];
+  accounts: { code: string; name: string; type: string; role: string | null; last?: LastTax; holds?: string[] }[];
   documents: { id: string; kind: 'invoice' | 'bill'; number: string; party: string; date: string; outstanding: Money }[];
   foreignDocuments?: CodingChoices['documents'];
   last: { account?: string; tax?: string; reason?: string; contact: { id: string; name: string } | null } | null;

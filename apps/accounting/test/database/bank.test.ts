@@ -580,6 +580,13 @@ test('a conversion codes one line of each account with one posting, and both are
   };
   assert.equal(await refusalOfPayout(fee), 'unsettled');
   await settle(paidIn);
+  const paidLater = randomUUID();
+  await inTenant(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date)
+    VALUES ('${tenant}', '${paidLater}', 'journal', 'acc:journal/paid-later', '2026-04-20')`, tenant);
+  await inTenant(`INSERT INTO money_movements (tenant_id, posting_id, account_id, currency, moved_on, foreign_amount, home_amount)
+    SELECT '${tenant}', '${paidLater}', id, 'USD', '2026-04-20', 100, 160 FROM accounts WHERE code = '620'`, tenant);
+  assert.equal(await refusalOfPayout(fee), 'unsettled');
+  await inTenant(`UPDATE postings SET state = 'refused' WHERE id = '${paidLater}'`, tenant);
   const warned = async (line: number, parts: Parameters<typeof planCoding>[3]) => {
     const planned = await planCoding(server, tenant, await lineOf(line), parts, 4);
     assert.ok(!('refused' in planned), 'refused' in planned ? planned.refused[0].message : '');
@@ -602,6 +609,9 @@ test('a conversion codes one line of each account with one posting, and both are
 
   await command('bank import --account 100 --save', 'Date,Amount,Payee\n05/04/2026,13.16,Payout', tenant);
   const home = [{ account: '620', amount: '13.16', currency: 'USD', taken: '10.00', fee: '0.60', feeAccount: '200' }];
+  const offered = await codingChoices(server, tenant, await lineOf(1316));
+  assert.ok(offered && 'accounts' in offered);
+  assert.deepEqual(offered.accounts.find(({ code }) => code === '620')!.holds, ['USD']);
   assert.equal(await warned(1316, [{ ...home[0]!, taken: '10.01' }]), true);
   const arrived = await saveCoding(server, tenant, await lineOf(1316), home, who);
   assert.ok('id' in arrived, JSON.stringify(arrived));
@@ -622,6 +632,14 @@ test('a conversion codes one line of each account with one posting, and both are
   const split = [{ account: '620', amount: '-3.00' }, { account: '200', amount: '-1.00' }];
   const refusedSplit = await planCoding(server, tenant, await lineOf(-400), split, 4);
   assert.equal('refused' in refusedSplit && refusedSplit.refused[0].code, 'not-built');
+  const later = randomUUID();
+  await inTenant(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date)
+    VALUES ('${tenant}', '${later}', 'journal', 'acc:journal/later', '2026-04-20')`, tenant);
+  await inTenant(`INSERT INTO money_movements (tenant_id, posting_id, account_id, currency, moved_on, foreign_amount, home_amount)
+    SELECT '${tenant}', '${later}', id, 'USD', '2026-04-20', 100, 160 FROM accounts WHERE code = '620'`, tenant);
+  const early = await planCoding(server, tenant, await lineOf(-400), [{ account: '620', amount: '-4.00' }], 4);
+  assert.equal('refused' in early && early.refused[0].code, 'unsettled');
+  await inTenant(`UPDATE postings SET state = 'refused' WHERE id = '${later}'`, tenant);
   const funded = await saveCoding(server, tenant, await lineOf(-400), [{ account: '620', amount: '-4.00' }], who);
   assert.ok('id' in funded, JSON.stringify(funded));
   await settle(funded.id);

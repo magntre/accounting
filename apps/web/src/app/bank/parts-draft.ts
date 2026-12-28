@@ -38,6 +38,10 @@ export type Entered = {
   readonly supplyInfo: SupplyInfo | '';
   readonly amount: string;
   readonly settles: string;
+  readonly payout: string;
+  readonly taken: string;
+  readonly fee: string;
+  readonly feeAccount: string;
 };
 
 export function lastUsed(part: Entered, last: Filled | undefined): Partial<Entered> {
@@ -48,14 +52,22 @@ export function lastUsed(part: Entered, last: Filled | undefined): Partial<Enter
 
 export type SentPart =
   | { account: string; amount: string; tax?: string; reason?: string; supplyInfo?: SupplyInfo }
+  | { account: string; amount: string; currency: string; taken: string; fee?: string; feeAccount?: string; tax?: string; reason?: string; supplyInfo?: SupplyInfo }
   | { document: string; amount: string; settles?: string };
 
-export type Unfinished = { readonly row: number; readonly field: 'pays' | 'amount' | 'settles' | 'tax' } | { readonly left: bigint };
+export type Unfinished = { readonly row: number; readonly field: 'pays' | 'amount' | 'settles' | 'tax' | 'payout' | 'taken' | 'fee' | 'feeAccount' } | { readonly left: bigint };
 
 export const mostParts = 50;
 
+export const homePayout = 'home';
+
+export function paidOutChange(before: string, payout: string): Partial<Entered> {
+  const home = payout === homePayout && (before === '' || before === homePayout);
+  return { payout, ...(!home && { tax: '', reason: '', supplyInfo: '' }) };
+}
+
 export function entered(amount: bigint, decimals: number): Entered {
-  return { find: '', pays: undefined, tax: '', reason: '', supplyInfo: '', amount: wireAmount(amount, decimals), settles: '' };
+  return { find: '', pays: undefined, tax: '', reason: '', supplyInfo: '', amount: wireAmount(amount, decimals), settles: '', payout: '', taken: '', fee: '', feeAccount: '' };
 }
 
 function amounts(line: bigint, parts: readonly Entered[], decimals: number): (bigint | undefined)[] {
@@ -71,10 +83,10 @@ export function split(line: bigint, parts: readonly Entered[], decimals: number)
   return [...parts, entered(signedAs(line, left), decimals)];
 }
 
-export function sent(line: bigint, parts: readonly Entered[], decimals: number, registered: boolean): SentPart[] | Unfinished {
+export function sent(line: bigint, parts: readonly Entered[], decimals: number, registered: boolean, holding: ReadonlySet<string> = new Set()): SentPart[] | Unfinished {
   const read = amounts(line, parts, decimals);
   const out: SentPart[] = [];
-  for (const [index, { pays, tax, reason, supplyInfo, settles }] of parts.entries()) {
+  for (const [index, { pays, tax, reason, supplyInfo, settles, payout, taken, fee, feeAccount }] of parts.entries()) {
     const row = index + 1;
     const amount = read[index];
     if (pays === undefined) return { row, field: 'pays' };
@@ -90,14 +102,31 @@ export function sent(line: bigint, parts: readonly Entered[], decimals: number, 
       out.push({ ...paying, settles: wireAmount(signedAs(amount, abroad < 0n ? -abroad : abroad), foreignDecimals) });
       continue;
     }
-    if (registered && tax === '') return { row, field: 'tax' };
-    out.push({
-      account: pays.account,
-      amount: wireAmount(amount, decimals),
+    const taxed = {
       ...(registered && { tax }),
       ...(registered && reason !== '' && { reason }),
       ...(registered && supplyInfo !== '' && { supplyInfo }),
-    });
+    };
+    const base = { account: pays.account, amount: wireAmount(amount, decimals) };
+    const held = holding.has(pays.account) ? payout : homePayout;
+    if (held === '') return { row, field: 'payout' };
+    if (held !== homePayout) {
+      const gross = typedAmount(taken, foreignDecimals);
+      if (gross === undefined || gross <= 0n) return { row, field: 'taken' };
+      const kept = fee.trim() === '' ? 0n : typedAmount(fee, foreignDecimals);
+      if (kept === undefined || kept < 0n) return { row, field: 'fee' };
+      const abroad = { ...base, currency: held, taken: wireAmount(gross, foreignDecimals) };
+      if (kept === 0n) {
+        out.push(abroad);
+        continue;
+      }
+      if (feeAccount === '') return { row, field: 'feeAccount' };
+      if (registered && tax === '') return { row, field: 'tax' };
+      out.push({ ...abroad, fee: wireAmount(kept, foreignDecimals), feeAccount, ...taxed });
+      continue;
+    }
+    if (registered && tax === '') return { row, field: 'tax' };
+    out.push({ ...base, ...taxed });
   }
   const left = signedAs(line, remaining(line, read)!);
   return left === 0n ? out : { left };

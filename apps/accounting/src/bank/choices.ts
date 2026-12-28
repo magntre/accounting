@@ -34,6 +34,18 @@ async function documentsFor(
   return rows.map(({ outstanding, currency, ...document }) => ({ ...document, outstanding: { amount: outstanding, currency } }));
 }
 
+async function heldAbroad(client: PoolClient, tenant: string) {
+  const { rows } = await client.query<Record<'code' | 'currency', string>>(
+    `SELECT DISTINCT a.code, m.currency
+     FROM money_movements m JOIN accounts a ON a.tenant_id = m.tenant_id AND a.id = m.account_id
+     JOIN postings p ON p.tenant_id = m.tenant_id AND p.id = m.posting_id
+     WHERE m.tenant_id = $1 AND a.role = 'gateway_clearing' AND p.state NOT IN ('refused', 'conflicted')
+     ORDER BY a.code, m.currency`,
+    [tenant],
+  );
+  return rows;
+}
+
 export function taxCodes({ codes, labels }: TaxRules, settings: TaxSettings): CodingChoices['taxCodes'] {
   return codes(settings).map(({ code, direction, reasons, taxed }) => ({
     code,
@@ -151,12 +163,14 @@ export async function codingChoices(database: Database, tenant: string, id: stri
     const offered = { amount: BigInt(line.amount), currency: line.currency };
     const foreignDocuments = line.currency === line.home ? await documentsFor(client, tenant, { ...offered, abroad: true }) : [];
     const last = tax.settings ? await lastTaxes(client, tenant, id) : new Map<string, LastTax>();
+    const held = line.currency === line.home && offered.amount > 0n ? await heldAbroad(client, tenant) : [];
+    const holds = (code: string) => held.filter((each) => each.code === code).map(({ currency }) => currency);
     return {
       registered: tax.settings !== undefined,
       taxCodes: tax.settings ? taxCodes(tax.country.tax, tax.settings) : [],
       accounts: accounts.map(({ code, name, type, role }) => {
         const used = last.get(code);
-        return { code, name, type, role, ...(used && { last: used }) };
+        return { code, name, type, role, ...(used && { last: used }), ...(holds(code).length ? { holds: holds(code) } : {}) };
       }),
       documents: await documentsFor(client, tenant, offered),
       ...(foreignDocuments.length ? { foreignDocuments } : {}),

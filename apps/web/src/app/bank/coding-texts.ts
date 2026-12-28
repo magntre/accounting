@@ -12,7 +12,20 @@ export const filledText = (from: { readonly date: string; readonly text: string 
 
 export const claimedQuestion = 'Did you claim the GST on this purchase?';
 
-const missing = { pays: 'choose an account or a document', amount: 'enter an amount', settles: 'enter how much of the document this pays, in its own currency', tax: 'choose a tax code' };
+const missing = {
+  pays: 'choose an account or a document',
+  amount: 'enter an amount',
+  settles: 'enter how much of the document this pays, in its own currency',
+  tax: 'choose a tax code',
+  payout: 'choose what the gateway paid out',
+  taken: 'enter how much was taken out of the gateway',
+  fee: 'enter the fee as an amount, or leave it empty',
+  feeAccount: 'choose the account for the fee',
+};
+
+const currencies: Record<string, string> = { USD: 'US dollars', EUR: 'euros' };
+
+export const currencyName = (code: string) => currencies[code] ?? code;
 
 const sentence = (words: string, row: number | undefined) => (row === undefined ? `${words[0]!.toUpperCase()}${words.slice(1)}.` : `Part ${row}: ${words}.`);
 
