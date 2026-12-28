@@ -1,4 +1,4 @@
-import { afterNextRender, Component, computed, effect, ElementRef, inject, Injector, signal } from '@angular/core';
+import { afterNextRender, Component, computed, effect, ElementRef, inject, Injector, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
@@ -124,6 +124,7 @@ import { elsewherePath, elsewhereWords, ReceiptsStore } from './receipts-state.t
 })
 export class ReceiptsComponent {
   readonly #session = inject(SESSION);
+  private readonly form = viewChild(BillFormComponent);
   protected readonly store = new ReceiptsStore(inject(API));
   protected readonly words = elsewhereWords;
   protected readonly path = elsewherePath;
@@ -158,6 +159,7 @@ export class ReceiptsComponent {
   }
 
   mayLeave(): boolean {
+    if (!(this.form()?.mayLeave() ?? true)) return false;
     return !this.store.adding() || confirm('Files are still being added. If you leave, you will not see which were added. Leave this page?');
   }
 
@@ -166,9 +168,10 @@ export class ReceiptsComponent {
   }
 
   protected drag(event: DragEvent): void {
-    if (!this.#takes(event)) return;
+    if (!this.#hasFiles(event)) return;
     event.preventDefault();
-    this.over.set(true);
+    event.dataTransfer!.dropEffect = this.#takes() ? 'copy' : 'none';
+    this.over.set(this.#takes());
   }
 
   protected left(event: DragEvent): void {
@@ -177,13 +180,17 @@ export class ReceiptsComponent {
 
   protected drop(event: DragEvent): void {
     this.over.set(false);
-    if (!this.#takes(event)) return;
+    if (!this.#hasFiles(event)) return;
     event.preventDefault();
-    void this.store.add([...event.dataTransfer!.files]);
+    if (this.#takes()) void this.store.add([...event.dataTransfer!.files]);
   }
 
-  #takes(event: DragEvent): boolean {
-    return this.mayWrite() && !this.store.turn() && !!event.dataTransfer?.types.includes('Files');
+  #hasFiles(event: DragEvent): boolean {
+    return !!event.dataTransfer?.types.includes('Files');
+  }
+
+  #takes(): boolean {
+    return this.mayWrite() && !this.store.turn();
   }
 
   protected take(event: Event): void {

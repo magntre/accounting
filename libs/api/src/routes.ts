@@ -45,6 +45,7 @@ export const routes = {
   billSupplyInfo: 'api/bills/:id/supply-info',
   billSupplyInfoWithdraw: 'api/bills/:id/supply-info/withdraw',
   heldLine: 'api/bank/lines/:line/held',
+  bankLineReceipts: 'api/bank/lines/:line/receipts',
   bankLineFiles: 'api/bank/lines/:line/files',
   bankLineFileRemove: 'api/bank/lines/:line/files/:file/remove',
   fileContent: 'api/files/:id',
@@ -82,6 +83,7 @@ export const routes = {
   purchaseDraftDiscard: 'api/purchases/drafts/:id/discard',
   purchaseDraftApprove: 'api/purchases/drafts/:id/approve',
   purchaseDraftApprovePlan: 'api/purchases/drafts/:id/approve/plan',
+  waitingReceipts: 'api/purchases/receipts',
   purchaseDraftFiles: 'api/purchases/drafts/:id/files',
   purchaseDraftFileRemove: 'api/purchases/drafts/:id/files/:file/remove',
   contacts: 'api/contacts',
@@ -359,6 +361,9 @@ export type AttachedFile = {
 export type FileStorage = { usedBytes: number; quotaBytes: number; nearlyFull: boolean };
 
 export type LineFiles = { files: AttachedFile[]; storage: FileStorage };
+
+export type WaitingReceipt = { draft: string; file: string; name: string; addedAt: string };
+export type WaitingReceipts = { receipts: WaitingReceipt[]; more: boolean };
 
 export type FileElsewhere = { kind: 'draft' | 'bill' | 'invoice' | 'line' | 'journal'; id: string };
 

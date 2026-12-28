@@ -350,6 +350,8 @@ test('every route is listed with its permission', () => {
     ['GET /api/contacts/:id', 'contacts.read'],
     ['POST /api/contacts', 'contacts.write'],
     ['POST /api/contacts/:id', 'contacts.write'],
+    ['GET /api/purchases/receipts', 'files.read'],
+    ['POST /api/bank/lines/:line/receipts', 'bank.lines.files.add'],
     ['GET /api/bank/lines/:line/files', 'files.read'],
     ['POST /api/bank/lines/:line/files', 'bank.lines.files.add'],
     ['POST /api/bank/lines/:line/files/:file/remove', 'bank.lines.files.remove'],

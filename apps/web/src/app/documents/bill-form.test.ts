@@ -218,3 +218,18 @@ test('a purchase offers costs and assets first and keeps the other accounts', ()
   ]);
   assert.deepEqual(accountGroups([account('6100', 'expense')]).map(({ label }) => label), ['Costs and assets']);
 });
+
+test('a form says it was changed until what is in it is saved or put back', async () => {
+  const { api: server } = api((path, body) => (path.startsWith('/api/journals/choices') ? choices : { ...(body as object), revision: 1 }));
+  const store = new BillFormStore(server, 'id-1');
+  assert.equal(store.changed(), false);
+  await store.load(books);
+  assert.equal(store.changed(), false);
+  store.change({ number: 'CT-7' });
+  assert.equal(store.changed(), true);
+  store.change({ number: '' });
+  assert.equal(store.changed(), false);
+  store.change({ number: 'CT-7' });
+  assert.ok(await store.save());
+  assert.equal(store.changed(), false);
+});

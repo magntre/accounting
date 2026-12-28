@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
-import { maxUploadBytes, type AttachedFile, type FileElsewhere } from '../../../../libs/api/src/routes.ts';
+import { maxUploadBytes, type AttachedFile, type FileElsewhere, type WaitingReceipts } from '../../../../libs/api/src/routes.ts';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
 import { record, type Actor } from '../users/events.ts';
 
@@ -163,6 +163,61 @@ export async function attachFile(database: Database, tenant: string, file: strin
     return { changed: await link(client, tenant, file, to, context) };
   });
 }
+
+const untouched = `b.discarded_at IS NULL AND b.approved_at IS NULL AND b.revision = 1 AND b.repeat_id IS NULL AND b.lines = '[]'::jsonb
+  AND num_nonnulls(b.supplier, b.number, b.bill_date, b.due_date, b.currency, b.reference, b.note) = 0
+  AND (SELECT count(*) FROM file_links o WHERE o.tenant_id = b.tenant_id AND o.draft_id = b.id AND o.removed_at IS NULL) = 1`;
+
+const mostReceipts = 100;
+
+export async function waitingReceipts(database: Database, tenant: string): Promise<WaitingReceipts> {
+  const { rows } = await database.withTenant(tenant, (client) =>
+    client.query<{ draft: string; file: string; name: string; addedAt: Date }>(
+      `SELECT b.id AS draft, f.id AS file, f.name, b.created_at AS "addedAt" FROM bill_drafts b
+       JOIN file_links l ON l.tenant_id = b.tenant_id AND l.draft_id = b.id AND l.removed_at IS NULL
+       JOIN files f ON f.tenant_id = l.tenant_id AND f.id = l.file_id
+       WHERE b.tenant_id = $1 AND ${untouched} ORDER BY b.created_at DESC, b.id DESC LIMIT $2`,
+      [tenant, mostReceipts + 1],
+    ),
+  );
+  return { receipts: rows.slice(0, mostReceipts).map((row) => ({ ...row, addedAt: row.addedAt.toISOString() })), more: rows.length > mostReceipts };
+}
+
+export async function useReceipt(database: Database, tenant: string, draft: string, line: string, context: Context): Promise<'used' | 'unknown_target' | 'not_waiting'> {
+  const to: Target = { kind: 'bank_line', id: line };
+  if (!isUuid(line)) return 'unknown_target';
+  if (!isUuid(draft)) return 'not_waiting';
+  return database.withTenant(tenant, async (client) => {
+    await client.query("SET LOCAL lock_timeout = '8s'");
+    await lockFiles(client, tenant);
+    if (!(await holds(client, tenant, to))) return 'unknown_target';
+    const waiting = await client.query(`SELECT FROM bill_drafts b WHERE b.tenant_id = $1 AND b.id = $2 AND ${untouched} FOR UPDATE`, [tenant, draft]);
+    if (!waiting.rowCount) return (await usedBefore(client, tenant, draft, line)) ? 'used' : 'not_waiting';
+    const { rows } = await client.query<{ file_id: string }>(
+      'UPDATE file_links SET removed_at = $3 WHERE tenant_id = $1 AND draft_id = $2 AND removed_at IS NULL RETURNING file_id',
+      [tenant, draft, context.now],
+    );
+    const file = rows[0]!.file_id;
+    await record(client, { tenant, at: context.now, by: context.by, action: 'file_detached', subject: file });
+    await link(client, tenant, file, to, context);
+    await client.query('UPDATE bill_drafts SET discarded_at = $3 WHERE tenant_id = $1 AND id = $2', [tenant, draft, context.now]);
+    await record(client, { tenant, at: context.now, by: context.by, action: 'bill_draft_discarded', subject: draft });
+    return 'used';
+  });
+}
+
+const usedBefore = async (client: PoolClient, tenant: string, draft: string, line: string) =>
+  Boolean(
+    (
+      await client.query(
+        `SELECT FROM bill_drafts b
+         JOIN file_links d ON d.tenant_id = b.tenant_id AND d.draft_id = b.id AND d.removed_at = b.discarded_at
+         JOIN file_links l ON l.tenant_id = b.tenant_id AND l.file_id = d.file_id AND l.bank_line_id = $3 AND l.removed_at IS NULL
+         WHERE b.tenant_id = $1 AND b.id = $2`,
+        [tenant, draft, line],
+      )
+    ).rowCount,
+  );
 
 export async function detachFile(database: Database, tenant: string, file: string, from: Target, { by, now }: Context): Promise<{ changed: boolean }> {
   return database.withTenant(tenant, async (client) => {

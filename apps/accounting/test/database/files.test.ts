@@ -6,7 +6,8 @@ import pg from 'pg';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import { documentDetail } from '../../src/documents/pages.ts';
-import { addFile, attachFile, detachFile, findFile, linkedFiles, type Target } from '../../src/files/store.ts';
+import { changeDraft, createDraft } from '../../src/documents/drafts.ts';
+import { addFile, attachFile, detachFile, findFile, linkedFiles, type Target, useReceipt, waitingReceipts } from '../../src/files/store.ts';
 import { snapshot } from '../../src/reports/everything.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
@@ -279,4 +280,38 @@ test('an upload whose link fails keeps no file either', async () => {
   const upload = addFile(server, mine, { name: 'lost.pdf', content: Buffer.from('%PDF-1.7\nlost') }, 1000, context, { kind: 'invoice', id: invoice });
   await assert.rejects(upload, /no link/).finally(() => ddl('DROP TRIGGER fail_link ON file_links; DROP FUNCTION fail_link()'));
   assert.deepEqual(await state(), before);
+});
+
+test('a waiting receipt moves to a line and its draft is discarded, both or neither, and only while nothing is written on it', async () => {
+  const nothing = { supplier: null, number: null, date: null, dueDate: null, currency: null, reference: null, note: null, lines: [] };
+  const [waiting, written] = [randomUUID(), randomUUID()];
+  for (const [draft, text] of [[waiting, 'waiting'], [written, 'written']] as const) {
+    await createDraft(server, mine, draft, nothing, context);
+    await addFile(server, mine, { name: `${text}.pdf`, content: Buffer.from(`%PDF-1.7\n${text}`) }, 1_000_000, context, { kind: 'draft', id: draft });
+  }
+  await changeDraft(server, mine, written, 1, { ...nothing, note: 'mine' }, context);
+  const [bare, two, named, lined] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+  for (const draft of [bare, two]) await createDraft(server, mine, draft, nothing, context);
+  await createDraft(server, mine, named, { ...nothing, supplier: 'Harbour Supplies' }, context);
+  await createDraft(server, mine, lined, { ...nothing, lines: [{ description: 'hinges', account: null, amount: null, tax: null, taxCode: null }] }, context);
+  for (const draft of [named, lined]) {
+    await addFile(server, mine, { name: `${draft}.pdf`, content: Buffer.from(`%PDF-1.7\n${draft}`) }, 1_000_000, context, { kind: 'draft', id: draft });
+  }
+  for (const text of ['one', 'other']) {
+    await addFile(server, mine, { name: `${text}.pdf`, content: Buffer.from(`%PDF-1.7\n${text}`) }, 1_000_000, context, { kind: 'draft', id: two });
+  }
+  assert.deepEqual((await waitingReceipts(server, mine)).receipts.map(({ draft, name }) => [draft, name]), [[waiting, 'waiting.pdf']]);
+  assert.deepEqual((await waitingReceipts(server, theirs)).receipts, []);
+  for (const draft of [written, bare, two, named, lined]) assert.equal(await useReceipt(server, mine, draft, bankLine, context), 'not_waiting');
+  assert.equal(await useReceipt(server, mine, waiting, removedLine, context), 'unknown_target');
+  assert.equal(await useReceipt(server, theirs, waiting, bankLine, context), 'unknown_target');
+  assert.equal((await waitingReceipts(server, mine)).receipts.length, 1);
+  const ddl = (text: string) => connected('postgres', (client) => client.query(text));
+  await ddl(`CREATE FUNCTION fail_discard() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE 'no discard'; END $$;
+    CREATE TRIGGER fail_discard BEFORE UPDATE ON bill_drafts FOR EACH ROW EXECUTE FUNCTION fail_discard()`);
+  await assert.rejects(useReceipt(server, mine, waiting, bankLine, context), /no discard/).finally(() => ddl('DROP TRIGGER fail_discard ON bill_drafts; DROP FUNCTION fail_discard()'));
+  assert.equal((await waitingReceipts(server, mine)).receipts.length, 1);
+  for (const _ of ['sent', 'sent again']) assert.equal(await useReceipt(server, mine, waiting, bankLine, context), 'used');
+  assert.ok((await linkedFiles(server, mine, { kind: 'bank_line', id: bankLine }))!.some(({ name }) => name === 'waiting.pdf'));
+  assert.deepEqual((await waitingReceipts(server, mine)).receipts, []);
 });

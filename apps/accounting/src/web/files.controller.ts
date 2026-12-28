@@ -1,12 +1,12 @@
 import { Readable } from 'node:stream';
 import { Body, Controller, Get, Headers, HttpCode, Inject, Param, Post, Req, Res, StreamableFile } from '@nestjs/common';
-import { fileNameHeader, routes, type FileAdded, type FileStorage, type LineFiles } from '../../../../libs/api/src/routes.ts';
+import { fileNameHeader, routes, type FileAdded, type FileStorage, type LineFiles, type WaitingReceipts } from '../../../../libs/api/src/routes.ts';
 import { Database } from '../database/database.ts';
-import { addFile, detachFile, fileParts, findFile, linkedFiles, usedBytes, type Target } from '../files/store.ts';
+import { addFile, detachFile, fileParts, findFile, linkedFiles, usedBytes, useReceipt, waitingReceipts, type Target } from '../files/store.ts';
 import { file } from './books.controller.ts';
 import { ApiError } from './errors.ts';
 import { Needs } from './needs.ts';
-import { addDocumentFiles, addLineFiles, allowed, readFiles, removeDocumentFiles, removeLineFiles, writeDrafts } from './permissions.ts';
+import { addDocumentFiles, addLineFiles, allowed, readFiles, readPurchases, removeDocumentFiles, removeLineFiles, writeDrafts } from './permissions.ts';
 import { noteFailure, type Response } from './response.ts';
 import type { SignedInRequest } from './session.controller.ts';
 import { fileRefused, leavePlace, TakesFile } from './uploads.ts';
@@ -76,6 +76,28 @@ export class FilesController {
     const { tenant, user } = request.session!;
     if (!(await this.#linked(tenant, target)).some((found) => found.id === id)) throw new ApiError('not_found');
     await detachFile(this.#database, tenant, id, target, { by: { user }, now: new Date() });
+    return {};
+  }
+
+  @Get(routes.waitingReceipts)
+  @Needs(readFiles)
+  receipts(@Req() request: SignedInRequest): Promise<WaitingReceipts> {
+    const { tenant, role } = request.session!;
+    if (!allowed(role, readPurchases)) throw new ApiError('forbidden');
+    return waitingReceipts(this.#database, tenant);
+  }
+
+  @Post(routes.bankLineReceipts)
+  @HttpCode(200)
+  @Needs(addLineFiles)
+  async useReceipt(@Req() request: SignedInRequest, @Param('line') line: string, @Body() body: unknown): Promise<object> {
+    const { tenant, user, role } = request.session!;
+    if (!allowed(role, writeDrafts)) throw new ApiError('forbidden');
+    if (Buffer.isBuffer(body)) throw new ApiError('unsupported_media_type');
+    const draft = (body as { draft?: unknown } | null | undefined)?.draft;
+    if (typeof draft !== 'string') throw new ApiError('bad_request');
+    const done = await useReceipt(this.#database, tenant, draft, line, { by: { user }, now: new Date() });
+    if (done !== 'used') throw new ApiError(done === 'unknown_target' ? 'not_found' : 'conflict');
     return {};
   }
 
