@@ -113,6 +113,7 @@ export function dayRoutes(database: Database): Record<string, Route> {
           ...(body['payHundredths'] !== undefined && { payHundredths: hundredths(body['payHundredths']) }),
           ...(body['averagePay'] !== undefined && { averagePay: flag(body['averagePay']) }),
           ...(body['overtimeHundredths'] !== undefined && { overtimeHundredths: hundredths(body['overtimeHundredths']) }),
+          ...(body['partDay'] !== undefined && { partDay: text(body['partDay']) }),
         };
         json(response, done(await answerWorkingDay(database, session, answer)), 201);
       },
