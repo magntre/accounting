@@ -1,4 +1,5 @@
 import type { Country } from '../country.ts';
+import { creditMustShow, invoiceMustShow } from './invoice.ts';
 import { ir10 } from './ir10.ts';
 import { checkSettings, periodOf } from './periods.ts';
 import { reportLines } from './report-lines.ts';
@@ -10,6 +11,7 @@ export const newZealand: Country = {
   homeCurrencies: ['NZD'],
   balanceMonth: 3,
   rateRanges: { USD: '1-3', EUR: '1.2-3' },
+  invoices: { invoiceMustShow, creditMustShow },
   reportLines,
   yearEnd: ir10,
   tax: { labels, codes, checkSettings, split, paidInPart, refundedInPart, periodOf, returnFigures, returnBoxes, lateReasons, lateAdvice },
