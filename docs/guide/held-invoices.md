@@ -97,9 +97,10 @@ counts from that day, only payments dated after the opening day are booked, and
 GST on the payments basis falls due with each payment. Several shown together can
 be booked with one press.
 
-For a sale the old system did count, ask the person who runs the server to
-[add it as an open invoice](../operator/open-items.md) with the same number and
-what was still owing on the opening day. Then press **Book it on** as above: its
+For a sale the old system did count,
+[add it as an open invoice](../operator/open-items.md) in **Settings**, **Unpaid
+invoices and bills**, with the same number and what was still owing on the opening
+day. Then press **Book it on** as above: its
 payment is taken against that invoice, also where it came through a payment
 service, and no sale is booked again.
 
@@ -107,8 +108,9 @@ service, and no sale is booked again.
 
 - Where an open invoice has the same customer and amount, or a number that
   differs only in spaces or capitals, the page warns you and leaves it out of the
-  press. If it is the same sale, ask the person who runs the server to give the
-  open invoice the same number and the amount still owing, then press the button.
+  press. If it is the same sale, remove the open invoice in **Settings**,
+  **Unpaid invoices and bills**, add it again with the same number and the amount
+  still owing, then press the button.
   The warning goes once the number, currency and amount match and nothing is
   paid or credited on the open invoice, whoever it names.
 - An open invoice with the same number, currency and amount still owing, and no
@@ -116,11 +118,11 @@ service, and no sale is booked again.
   customer differently: the page then says whose it was.
 - An open invoice with exactly the same number but another amount or currency, or
   with a payment or credit on it, stops the press, as do two that fit. The page
-  says what differs: ask the person who runs the server to correct it, then press
-  again.
-- A sale part paid before the books started stays held: nothing is guessed. The
-  person who runs the server adds what is still owing as an open invoice with the
-  same number. Then press **Try to book it**: the payment is taken against it.
+  says what differs: remove the open invoice there, add it again as it should be,
+  then press again.
+- A sale part paid before the books started stays held: nothing is guessed. Add
+  what is still owing as an open invoice with the same number. Then press **Try to
+  book it**: the payment is taken against it.
 - It is not booked where the GST would belong to a period before these books,
   which is the case on any basis but the payments basis. Ask Inland Revenue, or
   your accountant if you have one, how to book the money, and dismiss the held
