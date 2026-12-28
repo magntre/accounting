@@ -1081,16 +1081,22 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   assert.equal(await recordLost(server, tenant, lost.run_id as string), false, 'accounting has said nothing of it');
   await put(`INSERT INTO pay_run_postings (tenant_id, run_id, posting)
     VALUES ($1, $2, json_build_object('id', $3::text, 'pay_date', '2027-06-16', 'lines', '[]'::json))`, lost.run_id, lost.journal_id);
-  await put(`INSERT INTO pay_run_posting_answers (tenant_id, run_id, journal_id, state, reason)
-    VALUES ($1, $2, $3, 'NOT_SAVED', 'ID_IN_USE')`, lost.run_id, lost.journal_id);
-  const clashes = async () => {
+  const said = async () => {
     const shown = await readRun(server, one!, lost.run_id as string);
-    return 'refused' in shown ? shown : shown.idInUse;
+    return 'refused' in shown ? shown : [shown.idInUse, shown.notYetBooked];
   };
-  assert.equal(await clashes(), true);
+  const hasAnswered = (state: string, reason: string) =>
+    put(`INSERT INTO pay_run_posting_answers (tenant_id, run_id, journal_id, state, reason)
+      VALUES ($1, $2, $3, '${state}', '${reason}')`, lost.run_id, lost.journal_id);
+  for (const state of ['SAVED', 'HELD']) {
+    await hasAnswered(state, '');
+    assert.deepEqual(await said(), [false, true], state);
+  }
+  await hasAnswered('NOT_SAVED', 'ID_IN_USE');
+  assert.deepEqual(await said(), [true, false]);
   assert.equal(await recordLost(server, tenant, lost.run_id as string), true);
   assert.equal(await recordLost(server, tenant, lost.run_id as string), false, 'recorded once');
-  assert.equal(await clashes(), false);
+  assert.deepEqual(await said(), [false, false]);
   assert.deepEqual(
     await all(server, tenant, `SELECT number FROM pay_run_journal_ids WHERE run_id = '${lost.run_id as string}' ORDER BY number`),
     [{ number: 1 }, { number: 3 }],

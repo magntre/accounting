@@ -32,6 +32,7 @@ type Read = {
   readonly overpayments: readonly Overpayment[];
   readonly employerName: string | null;
   readonly idInUse: boolean;
+  readonly notYetBooked: boolean;
 };
 
 const compared = ({ pay }: StoredPay) => ({
@@ -55,7 +56,7 @@ function differences(pays: readonly StoredPay[], corrected: readonly StoredPay[]
   });
 }
 
-export function runPage(viewing: Viewing, { run, pays, corrected, overpayments, employerName, idInUse }: Read) {
+export function runPage(viewing: Viewing, { run, pays, corrected, overpayments, employerName, idInUse, notYetBooked }: Read) {
   const byId = new Map(viewing.employments.map((employment) => [employment.id, employment]));
   const order = new Map(viewing.employments.map((employment, index) => [employment.id, index]));
   const person = (id: string) => {
@@ -70,6 +71,7 @@ export function runPage(viewing: Viewing, { run, pays, corrected, overpayments, 
     people: people(viewing),
     run: summary(viewing, run),
     idInUse,
+    notYetBooked,
     pays: inOrder(pays, ({ employmentId }) => employmentId).map(({ employmentId, pay, alternativeDates }) => ({
       ...person(employmentId),
       payslip: payslipOf(pay),
