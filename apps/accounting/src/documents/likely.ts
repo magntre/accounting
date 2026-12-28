@@ -33,6 +33,9 @@ export async function likelyTwice(client: PoolClient, tenant: string, { party, d
   const found = (code: Stop['code'], value: string, message: string): Stop => ({ code, value, message });
   return [
     ...coded.map(({ id, on }) => found('likely_coded', id, `a bank line of ${on} is coded as a purchase of the same amount`)),
-    ...bills.map(({ id, number, on }) => found('likely_bill', id, `the supplier has ${number ? `bill ${number}` : 'a bill with no number,'} of ${on} for the same amount`)),
+    ...bills.map(({ id, number, on }) => ({
+      ...found('likely_bill', id, `the supplier has ${number ? `bill ${number}` : 'a bill with no number,'} of ${on} for the same amount`),
+      ...(!number && { on }),
+    })),
   ];
 }

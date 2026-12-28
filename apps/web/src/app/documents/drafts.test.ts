@@ -239,6 +239,12 @@ test('the warnings of a preview read as the questions approving would ask', () =
     { text: 'This supplier has another bill for the same amount.', bill: 'b' },
     { text: 'Check the rate.' },
   ]);
+  const unnumbered = { code: 'likely_bill', on: `${new Date().getFullYear()}-07-02`, message: 'm' };
+  const both = [{ ...unnumbered, value: 'b1' }, { ...unnumbered, value: 'b2' }];
+  const said = 'This supplier has another bill for the same amount: bill of 2 Jul with no number.';
+  const apart = [{ text: said, bill: 'b1' }, { text: `${said.slice(0, -1)} (2).`, bill: 'b2' }];
+  assert.deepEqual(warned(both), apart);
+  assert.deepEqual(notApproved(new ApiError(400, 'refused', 'r', both), { currency: 'NZD', dated: '3 Jul' }).twice, apart);
 });
 
 test('an older answer does not replace a newer one', async () => {

@@ -153,7 +153,7 @@ async function planned(database: Database, tenant: string, asked: Asked, maxAgeD
       tax: bill.lines.flatMap(({ code, net, tax, gross }, index) =>
         code === null ? [] : [{ row: index + 1, code, net: money(net), tax: money(tax), gross: money(gross) }],
       ),
-      warnings: refusedAll(likely).refused.flatMap(({ code, value, message }) => (value === undefined ? [] : [{ code, value, message }])),
+      warnings: refusedAll(likely).refused.flatMap(({ code, value, message, on }) => (value === undefined ? [] : [{ code, value, message, ...(on && { on }) }])),
     };
     return { plan, result };
   });

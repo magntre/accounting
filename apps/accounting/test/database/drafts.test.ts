@@ -289,7 +289,10 @@ test('an approved draft becomes a bill once, with its posting and its file, and 
   for (const draft of [bare, other]) await createDraft(server, mine, draft, { ...fields, supplier: 'Market Stall', number: null }, context);
   assert.deepEqual(await approve({ id: bare, revision: 1 }), { id: bare });
   const alike = await approve({ id: other, revision: 1 });
-  assert.deepEqual('refused' in alike && alike.refused.map(({ code, value }) => [code, value]), [['likely_bill', bare]]);
+  assert.deepEqual('refused' in alike && alike.refused.map(({ code, value, on }) => [code, value, on]), [['likely_bill', bare, fields.date]]);
+  const previewed = await planApproval(server, mine, { id: other, revision: 1 }, context);
+  assert.ok(previewed && 'entry' in previewed, JSON.stringify(previewed));
+  assert.deepEqual(previewed.warnings.map(({ value, on }) => [value, on]), [[bare, fields.date]]);
   assert.deepEqual(await approveDraft(server, send, mine, { id: other, revision: 1, anyway: 'two visits' }, context), { id: other });
   const [said] = await server.withTenant(mine, (client) => journalSaid(client, mine, [{ entry_external_id: `acc:bill/${bare}/1` } as JournalLine]));
   assert.equal(said!.documents, 'bill with no number');
@@ -1304,7 +1307,7 @@ test('a credit set off against another bill pays it in payable, claims its tax o
   const small = await approved('s7', '11500', '1500');
   const offered = async (document: string, may = () => true, now = who.now) =>
     (await documentDetail(server, mine, 'bill', document, may, now))!.setOffs;
-  const owed = [{ bill: from, number: 's1', owed: { amount: '23000', currency: 'NZD' } }];
+  const owed = [{ bill: from, number: 's1', date: '2027-04-01', owed: { amount: '23000', currency: 'NZD' } }];
   assert.deepEqual(await offered(bill), owed);
   assert.deepEqual(await offered(small), owed);
   assert.equal(await offered(other), undefined);

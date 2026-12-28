@@ -1022,7 +1022,7 @@ export type BillPlan = {
   contact: { id: string | null; name: string };
   entry: EntryLineView[];
   tax: { row: number; code: string; net: Money; tax: Money; gross: Money }[];
-  warnings: { code: string; value: string; message: string }[];
+  warnings: { code: string; value: string; message: string; on?: string }[];
   moved?: Moved;
 };
 
@@ -1057,7 +1057,7 @@ export type CreditPlan = {
   entries: { account: { code: string; name: string }; side: 'debit' | 'credit'; amount: Money }[];
   gross: Money;
   tax: Money;
-  warnings: { code: string; value: string; message: string }[];
+  warnings: { code: string; value: string; message: string; on?: string }[];
   moved?: Moved;
 };
 
@@ -1124,7 +1124,7 @@ export type DocumentDetail = DocumentRow & {
     writeOffs?: TaxWriteOffs;
   })[];
   credits: (DocumentCredit & { writeOffs?: TaxWriteOffs })[];
-  setOffs?: { bill: string; number: string; owed: Money }[];
+  setOffs?: { bill: string; number: string; date: string; owed: Money }[];
   booking: { state: 'booked' | 'pending' | 'refused' | 'none'; refusal: string | null };
   bookedOn?: string;
   taxInvoice?: { heldOn: string | null };

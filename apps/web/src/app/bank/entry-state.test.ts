@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { Api, ApiError } from '../api.ts';
 import { codingProblems, differenceText, exchangeText, paidAbroadText, preparedPaidText, settledText } from './coding-texts.ts';
 import { EntryStore, firstAsked, payeeName, type EntryState, type Typed } from './entry-state.ts';
+import { found, options } from './find.ts';
 
 type Ready = Extract<EntryState, { kind: 'ready' }>;
 
@@ -389,4 +390,20 @@ test('a filled line asks first for the tax invoice where its tax code has one', 
   assert.equal(firstAsked(ready()), 'invoice');
   entry.change(0, { supplyInfo: 'held' });
   assert.equal(firstAsked(ready()), 'go');
+});
+
+test('of two bills with no number for the same money, the second chosen is the one paid', async () => {
+  const bill = (document: string, date: string) => ({ id: document, kind: 'bill' as const, number: '', party: 'Market Stall', date, outstanding: money('2300') });
+  const two = { ...choices, accounts: [], last: null, documents: [bill('b1', '2026-07-02'), bill('b2', '2026-07-02'), bill('b3', '2026-07-09')] };
+  const all = options(two, [], { amount: -2300n, decimals: 2 }, 2026);
+  assert.deepEqual(all.slice(0, 3).map(({ label }) => label), [
+    'Bill of 2 Jul with no number, Market Stall, 23.00 open',
+    'Bill of 2 Jul with no number, Market Stall (2), 23.00 open',
+    'Bill of 9 Jul with no number, Market Stall, 23.00 open',
+  ]);
+  const { entry, sent } = await opened((path) => (path.endsWith('choices') ? [200, two] : undefined), -2300n);
+  entry.change(0, { pays: found(all, all[1]!.label)!.pays });
+  await entry.go();
+  await entry.go();
+  assert.deepEqual(sent.at(-1), ['/api/bank/lines/b/coding', { parts: [{ document: 'b2', amount: '-23.00' }], contact: { name: 'Market Stall' }, plan: 'seen' }]);
 });

@@ -1,5 +1,5 @@
 import type { ErrorDetail } from '../../../../../libs/web/src/errors.ts';
-import { formatFigure } from '../../../../../libs/web/src/format.ts';
+import { apart, calledBy, formatFigure } from '../../../../../libs/web/src/format.ts';
 import type { ApiError } from '../api.ts';
 import type { BillPlan } from './drafts-api.ts';
 import { booksNeedSentence } from '../missing-role-texts.ts';
@@ -44,6 +44,11 @@ const likely: Readonly<Record<string, string>> = {
   likely_bill: 'This supplier has another bill for the same amount.',
 };
 
+function twice(found: readonly { code: string; value?: string; on?: string; text: string }[]): Twice[] {
+  const bills = apart(found.map(({ on }) => (on ? calledBy('bill', '', on, new Date().getFullYear()) : '')));
+  return found.map(({ code, value, on, text }, at) => ({ text: on ? `${text.slice(0, -1)}: ${bills[at]}.` : text, ...(code === 'likely_bill' && { bill: value }) }));
+}
+
 function sentence({ code, row, column, value }: ErrorDetail, { currency, dated }: Looked): string {
   if (code === 'no_role' || code === 'no_chart') return booksNeedSentence(value);
   if (code === 'no_rate') return `There is no exchange rate for ${currency} on ${dated}. An owner adds the rates.`;
@@ -61,7 +66,7 @@ export function notApproved(error: ApiError, looked: Looked): NotApproved {
   if (error.details.length) {
     const asks = ({ code }: ErrorDetail) => Object.hasOwn(likely, code);
     if (error.details.every(asks)) {
-      return { ...nothing, twice: error.details.map(({ code, value }) => ({ text: likely[code]!, ...(code === 'likely_bill' && { bill: value }) })) };
+      return { ...nothing, twice: twice(error.details.map((detail) => ({ ...detail, text: likely[detail.code]! }))) };
     }
     const said = [...new Set(error.details.filter((detail) => !asks(detail)).map((detail) => sentence(detail, looked)))];
     return { ...nothing, said, ...(error.details.some(({ code }) => code === 'no_rate') && { unrated: true as const }) };
@@ -74,7 +79,7 @@ export function notApproved(error: ApiError, looked: Looked): NotApproved {
 }
 
 export const warned = (warnings: BillPlan['warnings']): Twice[] =>
-  warnings.map(({ code, value, message }) => ({ text: Object.hasOwn(likely, code) ? likely[code]! : message, ...(code === 'likely_bill' && { bill: value }) }));
+  twice(warnings.map((warning) => ({ ...warning, text: Object.hasOwn(likely, warning.code) ? likely[warning.code]! : warning.message })));
 
 export const lockChanged = (error: ApiError) => error.details.some(({ code }) => code === 'period_locked' || code === 'book_on');
 

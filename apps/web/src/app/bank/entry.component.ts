@@ -8,7 +8,7 @@ import type { AppliedRate } from '../../../../../libs/api/src/routes.ts';
 import type { CodingPlan } from './coding-api.ts';
 import { claimedQuestion, differenceText, exchangeText, againText, filledText, paidAbroadText, settledText } from './coding-texts.ts';
 import { EntryStore, firstAsked, payeeName, type Line, type Typed } from './entry-state.ts';
-import { documentsOf, fitting, found, named, options, payWords } from './find.ts';
+import { documentsOf, fitting, found, namesOf, options, payWords } from './find.ts';
 import { comesBack, foreignDecimals, typedAmount, type Entered } from './parts-draft.ts';
 import { RateLinkComponent } from '../rates/rate-link.component.ts';
 import { ChartLinkComponent } from '../chart-link.component.ts';
@@ -37,7 +37,7 @@ const firstFields = { pays: '.pays input', invoice: '.invoice', go: 'button[type
         @let choice = choices();
         <form (submit)="$event.preventDefault(); go()" aria-label="Code this line" (keydown)="enter($event)">
           @if (choice.fits.length === 1) {
-            <p class="muted">One open document fits this line: {{ named(choice.fits[0]!) }}.</p>
+            <p class="muted">One open document fits this line: {{ choice.names.get(choice.fits[0]!.id) }}.</p>
             @if (now.parts.length === 1 && !isPaying(now.parts[0]!.pays)) {
               <p><button type="button" [disabled]="now.busy" (click)="pay(choice.fits[0]!.id)">{{ payWords(choice.fits[0]!.kind) }}</button></p>
             }
@@ -241,11 +241,10 @@ export class EntryComponent implements OnInit {
   protected readonly listId = `pays-${entries++}`;
   protected readonly choices = computed(() => {
     const now = this.store.state();
-    if (now.kind !== 'ready') return { fits: [], options: [] };
+    if (now.kind !== 'ready') return { fits: [], options: [], names: new Map<string, string>() };
     const fits = fitting(now.choices, this.line());
-    return { fits, options: options(now.choices, fits, this.line()) };
+    return { fits, options: options(now.choices, fits, this.line()), names: namesOf(now.choices) };
   });
-  protected readonly named = named;
   protected readonly payWords = payWords;
   protected readonly movedWords = movedWords;
   protected readonly movedDay = movedDay;
@@ -304,7 +303,10 @@ export class EntryComponent implements OnInit {
     return parts > 1 || amount.startsWith('-') ? `${words}, minus goes the other way` : words;
   }
 
-  protected paidText(paid: CodingPlan['paid'][number], plan: CodingPlan, parts: readonly Entered[]): string {
+  protected paidText(row: CodingPlan['paid'][number], plan: CodingPlan, parts: readonly Entered[]): string {
+    const pays = parts[row.row - 1]?.pays;
+    const known = !row.number && pays && 'document' in pays ? this.choices().names.get(pays.document) : undefined;
+    const paid = { ...row, ...(known && { name: `${known[0]!.toLowerCase()}${known.slice(1)}` }) };
     const { amount, currency } = paid.amount;
     const home = plan.amount.currency;
     const difference = paid.exchange ? ` ${this.differenceWords(paid.exchange)}.` : '';

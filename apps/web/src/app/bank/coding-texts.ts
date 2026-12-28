@@ -83,16 +83,16 @@ const faults: Record<string, string> = {
   books_moved: 'the books have changed since this was prepared. Reject it, or ask the assistant to prepare it again',
 };
 
-type Paid = { readonly kind: string; readonly number: string };
+type Paid = { readonly kind: string; readonly number: string; readonly name?: string };
 
-export function settledText({ kind, number }: Paid, settled: string, decimals: number, currency = ''): string {
-  return `${BigInt(settled) < 0n ? 'Refunds' : 'Pays'} ${formatFigure(settled.replace(/^-/, ''), decimals)}${currency && ` ${currency}`} of ${numbered(kind, number)}`;
+export function settledText({ kind, number, name }: Paid, settled: string, decimals: number, currency = ''): string {
+  return `${BigInt(settled) < 0n ? 'Refunds' : 'Pays'} ${formatFigure(settled.replace(/^-/, ''), decimals)}${currency && ` ${currency}`} of ${name ?? numbered(kind, number)}`;
 }
 
-export function paidAbroadText({ kind, number }: Paid, settled: bigint, currency: string, line: bigint, home: string, decimals: number): string {
+export function paidAbroadText({ kind, number, name }: Paid, settled: bigint, currency: string, line: bigint, home: string, decimals: number): string {
   const [abroad, ours] = [settled, line].map((each) => (each < 0n ? -each : each)) as [bigint, bigint];
   const figure = formatFigure(String(abroad), foreignDecimals);
-  const paid = `Pays ${figure} ${currency} of ${numbered(kind, number)} with ${formatFigure(String(ours), decimals)} ${home}`;
+  const paid = `Pays ${figure} ${currency} of ${name ?? numbered(kind, number)} with ${formatFigure(String(ours), decimals)} ${home}`;
   if (abroad === 0n) return `${paid}.`;
   const scaled = ours * 10n ** BigInt(4 + foreignDecimals - decimals);
   return `${paid}: 1 ${currency} = ${formatFigure(String((scaled + abroad / 2n) / abroad), 4)} ${home}.`;
