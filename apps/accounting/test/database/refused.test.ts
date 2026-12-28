@@ -1,3 +1,4 @@
+import { payableFromBank } from '../../src/bank/coding.ts';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
@@ -10,7 +11,7 @@ import { setInUse } from '../../src/books/account-use.ts';
 import { reportLineAccounts } from '../../src/reports/lines.ts';
 import { addCredit } from '../../src/documents/credits.ts';
 import { heldAt } from '../../src/reports/fx-position.ts';
-import { bookCreditAgain, bookJournalAgain, bookPaymentAgain, markDealt } from '../../src/menu/again.ts';
+import { bookCreditAgain, bookBillAgain, bookJournalAgain, bookPaymentAgain, markDealt } from '../../src/menu/again.ts';
 import { countRefused, listRefused } from '../../src/menu/refused.ts';
 import { listItems } from '../../src/documents/open-items.ts';
 import { documentDetail } from '../../src/documents/pages.ts';
@@ -384,4 +385,59 @@ test('a period is filed once nobody needs to do anything about a refusal any mor
   for (const refusal of ['ABANDONED', 'REPLACED']) {
     assert.equal(await (await withRefusal('refused', refusal)).filed(), 'filed', refusal);
   }
+});
+
+async function withRefusedBill() {
+  const waiting = await withRefusal();
+  const { run, theirs, line } = waiting;
+  await run(`UPDATE bank_lines SET excluded_reason = 'x' WHERE id = $1`, [line]);
+  const [document, posting, user] = [randomUUID(), randomUUID(), randomUUID()];
+  await run(`INSERT INTO users (tenant_id, id, name, role) VALUES ($1, $2, 'Owner', 'owner')`, [theirs, user]);
+  await run(`INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency)
+    VALUES ($1, $2, 'bill', 'N-1', 'Example Ltd', '2024-05-01', 'NZD')`, [theirs, document]);
+  await server.withTenant(theirs, async (client) => {
+    await client.query(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date) VALUES ($1, $2, 'bill', $3, '2024-05-01')`,
+      [theirs, posting, `acc:bill/${document}/1`]);
+    await client.query(`INSERT INTO posting_lines (tenant_id, posting_id, position, account_id, side, amount, currency)
+      SELECT $1, $2, 1, id, 'debit', 100, 'NZD' FROM accounts WHERE tenant_id = $1 AND code = '100'`, [theirs, posting]);
+  });
+  await run(`UPDATE postings SET state = 'refused', refusal = 'X' WHERE id = $1`, [posting]);
+  const listed = () => server.withTenant(theirs, async (client) => (await listRefused(client, theirs)).bookings);
+  const asked = { tenant: theirs, posting, user, now: new Date('2024-10-01T00:00:00Z'), late: {} };
+  return { ...waiting, document, posting, user, listed, asked };
+}
+
+test('a refused bill is booked again once, on the first open day when its own is closed', async () => {
+  const { run, filed, theirs, posting, user, listed, asked } = await withRefusedBill();
+  const [line] = await listed();
+  assert.deepEqual([line!.step, line!.canDeal, await filed()], ['bill', undefined, 'unsettled']);
+  const payable = async () => (await run(`SELECT FROM documents d WHERE d.tenant_id = $1 AND ${payableFromBank}`, [theirs])).length;
+  assert.equal(await payable(), 0);
+  const note = await markDealt(server, { tenant: theirs, posting, user, note: 'x', now: asked.now });
+  assert.equal(note !== 'dealt' && note.refused[0]!.code, 'book_again');
+  const stranger = await bookBillAgain(server, { ...asked, tenant: randomUUID() });
+  assert.equal(stranger !== 'booked' && stranger.refused[0]!.code, 'dealt_already');
+  const shut = await bookBillAgain(server, { ...asked, late: { lockedThrough: '2024-05-31' } });
+  assert.deepEqual(shut !== 'booked' && [shut.refused[0]!.code, shut.refused[0]!.value], ['period_locked', '2024-06-01']);
+  const late = { lockedThrough: '2024-05-31', bookOn: '2024-06-01' };
+  assert.equal(await bookBillAgain(server, { ...asked, late }), 'booked');
+  assert.equal(await bookBillAgain(server, asked), 'booked');
+  const made = await run(`SELECT p.posting_date::text AS date, p.true_date::text AS dated, l.side, l.amount::int AS amount
+    FROM postings p JOIN posting_lines l ON l.tenant_id = p.tenant_id AND l.posting_id = p.id
+    WHERE p.tenant_id = $1 AND p.state = 'pending'`, [theirs]);
+  assert.deepEqual(made, [{ date: '2024-06-01', dated: '2024-05-01', side: 'debit', amount: 100 }]);
+  assert.deepEqual([await listed(), await filed(), await payable()], [[], 'unsettled', 1]);
+  await run(`UPDATE postings SET state = 'booked', entry_id = 'entry' WHERE state = 'pending'`);
+  assert.equal(await filed(), 'filed');
+});
+
+test('a refused bill that was voided is off the list and does not keep a period from being filed', async () => {
+  const { run, filed, theirs, document, listed, asked } = await withRefusedBill();
+  assert.equal(await filed(), 'unsettled');
+  await run(`INSERT INTO document_voids (tenant_id, document_id, reason, voided_at) VALUES ($1, $2, 'x', now())`, [theirs, document]);
+  await run('UPDATE documents SET removed_at = now() WHERE id = $1', [document]);
+  assert.deepEqual(await listed(), []);
+  const again = await bookBillAgain(server, asked);
+  assert.equal(again !== 'booked' && again.refused[0]!.code, 'dealt_already');
+  assert.equal(await filed(), 'filed');
 });
