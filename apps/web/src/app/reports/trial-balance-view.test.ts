@@ -16,7 +16,7 @@ test('each currency has its own rows and total, and an account outside the chart
   });
   assert.deepEqual(view.tables.map(({ caption, rows, debits, credits }) => [caption, rows.map(({ name, debit, credit }) => [name, debit, credit]), debits, credits]), [
     ['Amounts in NZD', [['Everyday account', '1.00', '']], '1.00', '1.00'],
-    ['Amounts in XTS, in its smallest unit', [['Not in the chart: b', '', '1,500']], '0', '1,500'],
+    ['Amounts in XTS, in its smallest unit', [['Not in the chart, system reference b', '', '1,500']], '0', '1,500'],
   ]);
   assert.deepEqual(view.tables.map(({ wrong }) => wrong !== ''), [false, true]);
 });

@@ -20,10 +20,10 @@ export function undoRefused(refusal: string): string {
 export function stateWords({ state, undo, refusal }: Journal): { words: string; wrong: boolean } {
   if (undo === 'booked') return { words: 'Undone', wrong: false };
   if (undo === 'pending') return { words: 'Being undone', wrong: false };
-  if (undo === 'conflicted') return { words: 'Undoing it needs an administrator', wrong: true };
+  if (undo === 'conflicted') return { words: 'Not undone: tell the person who runs the server', wrong: true };
   if (state === 'booked') return { words: 'In the books', wrong: false };
   if (state === 'pending') return { words: 'On its way to the ledger', wrong: false };
-  if (state === 'conflicted') return { words: 'Needs an administrator', wrong: true };
+  if (state === 'conflicted') return { words: 'Not booked: tell the person who runs the server', wrong: true };
   return { words: refusal ? `Refused: ${refusalWords(refusal)}` : 'Refused', wrong: true };
 }
 
@@ -46,9 +46,9 @@ const faults: Record<string, string> = {
   unbalanced: 'the debits and the credits are not equal',
   bad_journal: 'write a reason of up to 200 characters and at least two lines',
   journal_exists: 'this journal was already written with other lines. Open Journals to see it',
-  no_books: 'the books are not set up yet. An administrator runs setup first',
+  no_books: 'the books are not set up yet. The person who runs the server runs setup first',
   not_booked: 'only a journal that is in the books can be undone',
-  conflicted: 'nothing was undone: the books hold another entry where the reversal would go. An administrator has to look, and trying again does not help',
+  conflicted: 'nothing was undone: the books hold another entry where the reversal would go. The person who runs the server has to look, and trying again does not help',
 };
 
 const sentence = (words: string) => `${words[0]!.toUpperCase()}${words.slice(1)}.`;

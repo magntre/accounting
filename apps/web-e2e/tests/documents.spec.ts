@@ -210,7 +210,7 @@ test('a bill is paid from other money and taken back by keyboard', async ({ page
   await expect(page.getByRole('table', { name: 'What will be booked' })).toContainText('900 Director loan');
   await expect(page.getByRole('table', { name: 'What will be booked' })).toContainText('115.00');
   await page.getByRole('button', { name: 'Record the payment' }).press('Enter');
-  await expect(page.getByRole('table', { name: 'Payments' })).toContainText('Other money');
+  await expect(page.getByRole('table', { name: 'Payments' })).toContainText('Paid another way');
 
   await page.getByRole('button', { name: 'Take back' }).press('Enter');
   await expect(page.getByRole('button', { name: 'Keep it' })).toBeFocused();
@@ -282,7 +282,7 @@ test('a refund of money owed back is recorded on the invoice and taken back', as
   await expect(page.getByLabel('Amount paid back')).toHaveValue('50.00');
   await expect(page.getByRole('table', { name: 'What will be booked' })).toBeVisible();
   await page.getByRole('button', { name: 'Record the refund' }).press('Enter');
-  await expect(page.getByRole('table', { name: 'Payments' })).toContainText('Refund through a gateway');
+  await expect(page.getByRole('table', { name: 'Payments' })).toContainText('Refund paid out');
 
   await page.getByRole('button', { name: 'Take back' }).press('Enter');
   await expect(page.getByText('Take back this refund of 50.00?')).toBeVisible();

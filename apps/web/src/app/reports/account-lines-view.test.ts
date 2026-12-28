@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { AccountLine, AccountLinesPage } from '../../../../../libs/api/src/routes.ts';
 import { accountLinesView } from './account-lines-view.ts';
@@ -21,13 +22,13 @@ const page = (lines: AccountLine[], changed: Partial<AccountLinesPage> = {}): Ac
   ...changed,
 });
 
-test('a line is named by its kind, and by its key when the kind is not known', () => {
+test('a line is named by its kind, and by its system reference when the kind is not known', () => {
   const shut = accountLinesView(page([], { closedThrough: '2026-09-30' }));
   assert.ok(shut.title.endsWith('The books are closed through 30 Sep 2026. An owner can open them again.'), shut.title);
   assert.equal(shut.closed, '');
   assert.equal(accountLinesView(page([], { closedThrough: '2026-02-28' })).closed, 'The books are closed through 28 Feb 2026. An owner can open them again.');
-  const view = accountLinesView(page([line({ kind: 'bank' }), line({ entryId: 'f' })]));
-  assert.deepEqual(view.rows.map(({ what }) => what), ['Bank line', 'invoice:7']);
+  const view = accountLinesView(page([line({ kind: 'bank' }), line({ entryId: 'f' }), line({ entryId: 'g', key: 'other:1', kind: 'constructor' })]));
+  assert.deepEqual(view.rows.map(({ what }) => what), ['Bank line', 'Entry, system reference invoice:7', 'Entry, system reference other:1']);
   assert.equal(view.caption, 'Amounts in NZD');
   assert.equal(view.title, '1 Apr 2025 to 31 Mar 2026. These figures may still change.');
   assert.match(accountLinesView(page([], { final: true })).title, /Final: the ledger takes no more entries for this period\.$/);
@@ -114,4 +115,12 @@ test('a day in the address is taken only when it reads as a day', () => {
   assert.equal(dayAsked('2026-03-31'), '2026-03-31');
   assert.equal(dayAsked('31/03/2026'), undefined);
   assert.equal(dayAsked(undefined), undefined);
+});
+
+test('every kind of entry the server books has words', () => {
+  const source = readFileSync(new URL('../../../../accounting/src/books/reversal.ts', import.meta.url), 'utf8');
+  const [, members = ''] = /\n {2}kind: ([^;]+);/.exec(source) ?? [];
+  const kinds = [...members.matchAll(/'([a-z_]+)'/g)].map(([, kind]) => kind!);
+  assert.ok(kinds.length > 10);
+  assert.deepEqual(kinds.filter((kind) => accountLinesView(page([line({ kind })])).rows[0]!.what.startsWith('Entry')), []);
 });

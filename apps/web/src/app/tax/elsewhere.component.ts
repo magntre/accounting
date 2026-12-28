@@ -19,26 +19,42 @@ import { offered } from './elsewhere-texts.ts';
       <section aria-labelledby="elsewhere">
         @if (step.kind === 'choosing') {
           <h2 id="elsewhere">Returns filed in the old system</h2>
-          <label>
-            Filed in the old system up to and including
-            <select #through (change)="chosen.set(through.value)">
-              <option value="" disabled [selected]="!chosen()">Choose one</option>
-              @for (period of choices.periods; track period.end) {
-                <option [value]="period.end" [selected]="period.end === chosen()">{{ day(period.end) }}</option>
-              }
-            </select>
-          </label>
-          <p class="actions"><button type="button" class="ask" [disabled]="!chosen()" (click)="ask(through.value)">Record as filed there…</button></p>
+          @if (choices.periods.length) {
+            <label>
+              Filed in the old system up to and including
+              <select #through (change)="chosen.set(through.value)">
+                <option value="" disabled [selected]="!chosen()">Choose one</option>
+                @for (period of choices.periods; track period.end) {
+                  <option [value]="period.end" [selected]="period.end === chosen()">{{ day(period.end) }}</option>
+                }
+              </select>
+            </label>
+            <p class="actions"><button type="button" class="ask" [disabled]="!chosen()" (click)="ask(through.value)">Record as filed there…</button></p>
+          }
+          @if (choices.recorded.length) {
+            <label>
+              Take back what was recorded, from the latest back to
+              <select #from (change)="back.set(from.value)">
+                <option value="" disabled [selected]="!back()">Choose one</option>
+                @for (period of choices.recorded; track period.end) {
+                  <option [value]="period.end" [selected]="period.end === back()">{{ day(period.end) }}</option>
+                }
+              </select>
+            </label>
+            <p class="actions"><button type="button" class="ask-back" [disabled]="!back()" (click)="askBack(from.value)">Take back…</button></p>
+          }
         } @else {
           <h2 id="elsewhere">{{ step.plan.title }}</h2>
           <p>{{ step.plan.words }}</p>
           @if (step.plan.held) {
             <p>{{ step.plan.held }}</p>
           }
-          <p>Once recorded this cannot be taken back.</p>
+          @if (step.plan.note) {
+            <p>{{ step.plan.note }}</p>
+          }
           <p class="actions">
             <button type="button" class="cancel" (click)="cancel()">Cancel</button>
-            <button type="button" class="go" [disabled]="store.busy()" (click)="record()">Record</button>
+            <button type="button" class="go" [disabled]="store.busy()" (click)="record()">{{ step.plan.taking ? 'Take back' : 'Record' }}</button>
           </p>
         }
         @if (store.problem()) {
@@ -79,6 +95,7 @@ export class FiledElsewhereComponent {
   protected readonly session = journalSession();
   protected readonly store = new ElsewhereStore(inject(API), () => this.session.decimals());
   protected readonly chosen = signal('');
+  protected readonly back = signal('');
   protected readonly offered = offered;
 
   constructor() {
@@ -94,14 +111,22 @@ export class FiledElsewhereComponent {
     this.#focus('.cancel');
   }
 
+  protected askBack(from: string): void {
+    this.store.askBack(from);
+    this.#focus('.cancel');
+  }
+
   protected cancel(): void {
+    const step = this.store.step();
+    const taking = step.kind === 'confirming' && step.plan.taking;
     this.store.forget();
-    this.#focus('.ask');
+    this.#focus(taking ? '.ask-back' : '.ask');
   }
 
   protected async record(): Promise<void> {
     const recorded = await this.store.record();
     this.chosen.set('');
+    this.back.set('');
     if (!recorded) return;
     this.recorded.emit();
     this.#focus('.done');

@@ -21,13 +21,13 @@ export function trialBalanceView(report: TrialBalance) {
         .map((row) => ({
           key: row.ledgerKey,
           code: row.code,
-          name: row.name ?? `Not in the chart: ${row.ledgerKey}`,
+          name: row.name ?? `Not in the chart, system reference ${row.ledgerKey}`,
           debit: figure(row.debit, row.decimals),
           credit: figure(row.credit, row.decimals),
         })),
       debits: figure(total.debits, total.decimals),
       credits: figure(total.credits, total.decimals),
-      wrong: total.balanced === false ? `Debits and credits in ${total.currency} do not match. An administrator has to look at it.` : '',
+      wrong: total.balanced === false ? `Debits and credits in ${total.currency} do not match. The person who runs the server has to look at it.` : '',
       unchecked: total.balanced === null ? `Whether debits and credits in ${total.currency} match was not checked.` : '',
     })),
   };

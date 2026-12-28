@@ -15,7 +15,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
     @let now = store.accounts();
     @let step = store.upload();
     @let busy = step.kind === 'checking' || step.kind === 'taking';
-    <app-page heading="Imports">
+    <app-page heading="Bank files">
       @switch (now.kind) {
         @case ('loading') {
           <p class="muted" role="status">Loading accounts…</p>

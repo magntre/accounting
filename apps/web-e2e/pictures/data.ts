@@ -137,7 +137,7 @@ export async function inventedBusiness(page: Page): Promise<void> {
     '/api/bank/accounts': { accounts: [{ id: '100', code: '100', label: 'Everyday account', currency: 'NZD', decimals: 2, firstDate: '2025-04-01', kind: null }] },
     '/api/bank/balances': { date: '2026-03-13', balances: [] },
     '/api/summary/layout': { widgets: null },
-    '/api/tax/registration': { history: [], declined: false, unpaidAccount: null },
+    '/api/tax/registration': { history: [], declined: false, unpaidAccount: null, takeBack: false },
     '/api/reports/owed/summary': {
       date: '2026-03-13',
       receivable: { totals: [{ currency: 'NZD', decimals: 2, owing: { amount: '1478500', currency: 'NZD' }, count: 4, overdue: { amount: '322000', currency: 'NZD' }, overdueCount: 2 }] },
@@ -149,7 +149,7 @@ export async function inventedBusiness(page: Page): Promise<void> {
     '/api/bank/lines/b/coding/plan': plan,
     '/api/reports/profit-and-loss': profit,
     '/api/tax/returns': { returns: [], next: taxReturn.period },
-    '/api/tax/filed-elsewhere': { periods: [], next: null },
+    '/api/tax/filed-elsewhere': { periods: [], next: null, recorded: [] },
     '/api/tax/returns/preview': taxReturn,
   };
   await page.route('**/api/**', (route) => {

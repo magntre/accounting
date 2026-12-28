@@ -60,7 +60,7 @@ const words: Record<string, string> = {
   not_booked: 'The books have not answered for this payment yet: try again shortly.',
   written_off: 'GST of this payment is written off: undo the write-off first.',
   credit_adjusted: 'A credit note has changed the GST of this payment: undo the credit note first.',
-  conflicted: 'Nothing was taken back: the books hold another entry where the reversal would go. An administrator has to look, and trying again does not help.',
+  conflicted: 'Nothing was taken back: the books hold another entry where the reversal would go. The person who runs the server has to look, and trying again does not help.',
 };
 
 const refundWords: Record<string, string> = {

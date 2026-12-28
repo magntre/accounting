@@ -11,7 +11,7 @@ export const widgets: readonly Widget[] = [
   { id: 'in-the-bank', title: 'In the bank', permission: 'bank.read', size: 'half', column: 2 },
   { id: 'owed-to-you', title: 'Owed to you', permission: 'sales.read', size: 'half', column: 2 },
   { id: 'owed-by-you', title: 'Owed by you', permission: 'purchases.read', size: 'half', column: 2 },
-  { id: 'profit', title: 'Profit', permission: 'reports.read', size: 'full', column: 1 },
+  { id: 'profit', title: 'Profit and loss', permission: 'reports.read', size: 'full', column: 1 },
 ];
 
 export const visibleWidgets = (allowed: (permission: string) => boolean) => widgets.filter((widget) => allowed(widget.permission));

@@ -1,7 +1,7 @@
 import { signal } from '@angular/core';
-import { ApiError, type Api } from '../api.ts';
-import { recordElsewhere, taxElsewhere, type TaxElsewhere } from './elsewhere-api.ts';
-import { elsewhereProblem, plan, type Plan } from './elsewhere-texts.ts';
+import { ApiError, unanswered, type Api } from '../api.ts';
+import { recordElsewhere, takeBackElsewhere, taxElsewhere, type TaxElsewhere } from './elsewhere-api.ts';
+import { backPlan, elsewhereProblem, plan, type Plan } from './elsewhere-texts.ts';
 
 type Step = { readonly kind: 'choosing' } | { readonly kind: 'confirming'; readonly plan: Plan };
 
@@ -35,7 +35,15 @@ export class ElsewhereStore {
 
   ask(through: string): void {
     const choices = this.#choices();
-    const asked = choices && plan(choices, through, this.#decimals());
+    this.#confirm(choices && plan(choices, through, this.#decimals()));
+  }
+
+  askBack(from: string): void {
+    const choices = this.#choices();
+    this.#confirm(choices && backPlan(choices, from));
+  }
+
+  #confirm(asked: Plan | undefined): void {
     this.#problem.set('');
     this.#done.set('');
     if (asked) this.#step.set({ kind: 'confirming', plan: asked });
@@ -45,21 +53,33 @@ export class ElsewhereStore {
     this.#step.set({ kind: 'choosing' });
   }
 
+  #holds({ taking, date }: Plan): boolean {
+    const choices = this.#choices();
+    return !!choices && choices.recorded.some(({ end }) => end === date) !== taking;
+  }
+
   async record(): Promise<boolean> {
     const step = this.#step();
     if (step.kind !== 'confirming' || this.#busy()) return false;
     this.#busy.set(true);
     let recorded = false;
+    let lost = false;
     try {
-      await recordElsewhere(this.#api, step.plan.through);
+      await (step.plan.taking ? takeBackElsewhere : recordElsewhere)(this.#api, step.plan.date);
       this.#done.set(step.plan.done);
       recorded = true;
     } catch (error) {
       if (!(error instanceof ApiError)) throw error;
-      this.#problem.set(elsewhereProblem(error));
+      this.#problem.set(elsewhereProblem(error, step.plan.taking));
+      lost = unanswered(error);
     } finally {
       this.#step.set({ kind: 'choosing' });
       await this.load();
+      if (lost && this.#holds(step.plan)) {
+        this.#problem.set('');
+        this.#done.set(step.plan.done);
+        recorded = true;
+      }
       this.#busy.set(false);
     }
     return recorded;

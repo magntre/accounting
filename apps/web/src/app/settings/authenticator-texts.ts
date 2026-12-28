@@ -2,16 +2,16 @@ import type { AuthenticatorRefusal } from '../../../../../libs/api/src/routes.ts
 import { clock, formatDay } from '../../../../../libs/web/src/format.ts';
 import type { ApiError } from '../api.ts';
 
-export function refusedWords({ count, last }: { count: number; last: string }, timeZone: string, thisYear = new Date().getFullYear()): string {
-  const day = formatDay(new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date(last)), thisYear);
+export function refusedWords({ count, last }: { count: number; last: string }, timeZone: string): string {
+  const day = formatDay(new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date(last)), 0);
   const entered = count === 1 ? '1 wrong code was' : `${count} wrong codes were`;
-  return `${entered} typed in for your account, the last on ${day} at ${clock(last, timeZone)}. If that was not you, tell whoever runs the server.`;
+  return `${entered} typed in for your account, the last on ${day} at ${clock(last, timeZone)}. If that was not you, tell the person who runs the server.`;
 }
 
 export const grouped = (secret: string) => secret.replace(/.{4}(?=.)/g, '$& ');
 
 const refusals: Record<Exclude<AuthenticatorRefusal, 'code_wait'>, string> = {
-  authenticator_not_set_up: 'This server is not set up for authenticator codes. Ask whoever runs it.',
+  authenticator_not_set_up: 'This server is not set up for authenticator codes. Ask the person who runs the server.',
   not_enrolled: 'No authenticator is set up for you. Set one up first.',
   code_wrong: 'That code is not right. Type the newest one in the app; each code works once.',
   code_refused: 'That set-up code did not work. It lasts 10 minutes and five tries. Ask for a new one.',

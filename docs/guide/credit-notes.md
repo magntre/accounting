@@ -67,12 +67,12 @@ To undo the coding of the original payment after a refund, undo the refund first
 
 One credit is not built yet: one that leaves nothing owed on the invoice while
 the sales and GST already counted for your return do not match, to the cent,
-what the invoice keeps under each tax code. It can happen when one line is
+what the invoice keeps under each GST code. It can happen when one line is
 credited past what is unpaid on it and another is not, or on an invoice with a
 discount line. The books refuse it, saying it is not built.
 
 A discount line takes no credit of its own. The credits of the lines under one
-tax code are never more, together, than the invoice holds under that code with
+GST code are never more, together, than the invoice holds under that code with
 its discounts taken off, and all the credits are never more than its total.
 Take the discount off the amount you credit on the line it was given on. Say an
 invoice has $1,150.00 for work and a discount line of -$115.00, so it came to
@@ -214,7 +214,7 @@ off what is left.
 
 Also not taken is the case under
 [Refunding money already paid](#refunding-money-already-paid) where the GST
-counted and what the bill keeps under a tax code differ by a cent.
+counted and what the bill keeps under a GST code differ by a cent.
 
 ## What a sales credit note does to the GST return
 

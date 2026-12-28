@@ -16,7 +16,7 @@ export function uploadRows(uploads: readonly BankUploadEntry[], timeZone: string
       what,
       covered,
       counts: [count(upload.lines), upload.coded ? `${upload.coded} coded` : '', upload.excluded ? `${upload.excluded} left out` : ''].filter(Boolean).join(', '),
-      note: removed ? `Removed ${day(upload.removedAt!)}` : upload.source === 'file' && upload.coded ? 'To remove it, first undo its coded lines.' : '',
+      note: removed ? `Removed ${day(upload.removedAt!)}` : upload.source === 'file' && upload.coded ? 'To remove it, first take back its coded lines.' : '',
       removable: !removed && upload.source === 'file' && !upload.coded,
       question: `Remove the ${count(upload.lines)} of ${covered}? They leave the list of lines to code.`,
     };
@@ -26,7 +26,7 @@ export function uploadRows(uploads: readonly BankUploadEntry[], timeZone: string
 export const removedWords = (lines: number) => `Removed ${count(lines)}.`;
 
 const refusals: Readonly<Record<string, string>> = {
-  coded: 'Some of its lines are coded. Undo them on Lines to code first.',
+  coded: 'Some of its lines are coded. Take them back on Lines to code first.',
   feed_line: 'The bank feed sends some of its lines too, so it cannot be removed. Leave those lines out instead.',
 };
 

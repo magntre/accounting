@@ -18,7 +18,7 @@ const refusals: Record<string, string> = {
   no_books: 'The books are not set up yet.',
   'not-registered': 'The business is not registered for GST. Record the registration under Settings, GST.',
   'not-built': 'This return cannot be recorded here yet: something in the GST registration, or the currency, is not built.',
-  'unknown-tax-code': 'An entry has a tax code this return does not know. Ask the person who runs the server.',
+  'unknown-tax-code': 'An entry has a GST code this return does not know. Ask the person who runs the server.',
   period: 'The GST periods have changed. Show the period again.',
   date: 'This is not a date that can be recorded. Choose the date again.',
   length: 'The reference or the note is too long.',
