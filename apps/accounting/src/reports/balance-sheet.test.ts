@@ -154,7 +154,7 @@ test('a difference is shown, and a foreign balance is listed and left out', () =
 
 const march = { startsOn: '2000-01-01', balanceMonth: 3 };
 
-function books(history: object[], opened?: string, imports: Record<string, object[]> = {}, rates: object[] = [], wanted: unknown[][] = [], late: object[] = []) {
+function books(history: object[], opened?: string, imports: Record<string, object[]> = {}, rates: object[] = [], wanted: unknown[][] = [], late: object[] = [], moved: object[] = []) {
   const answers: [RegExp, object[]][] = [
     [/^SELECT country/, [{ country: 'NZ' }]],
     [/^SELECT starts_on/, history],
@@ -165,6 +165,9 @@ function books(history: object[], opened?: string, imports: Record<string, objec
     [/^SELECT external_id/, []],
     [/FROM rates/, rates],
     [/^SELECT a\.id AS account/, late],
+    [/^SELECT a\.code, a\.name, m\.currency/, moved],
+    [/^SELECT role, code, name/, []],
+    [/^SELECT d\.kind/, []],
   ];
   const query = async (text: string, values: string[] = []) => {
     if (/FROM rates/.test(text)) wanted.push(values.slice(1));
@@ -226,6 +229,22 @@ async function abroadAt(rates: object[], compare = false, locked = '') {
   assert.ok(!('refused' in found), JSON.stringify(found));
   return { found, wanted };
 }
+
+test('asked at carried values, a foreign balance takes what was booked for it and no rate is looked up', async () => {
+  const at = async (balance: string) => {
+    const wanted: unknown[][] = [];
+    const moved = [{ code: '100', name: 'Account 100', currency: 'USD', balance, carried: '3500' }];
+    const read = {
+      getTrialBalance: async (_: string, __: string, date: string) => ({ rows: [usdOnly(date)], final: false, locked_through: '' }),
+    } as unknown as Reads;
+    const held = books([march], undefined, {}, [], wanted, [], moved);
+    const found = await balanceSheet(held, read, 'tenant', { date: '2027-05-31', compare: false, maxAgeDays: 7, carried: true });
+    assert.ok(!('refused' in found), JSON.stringify(found));
+    return [found.sections[0].amount.amount, found.unconverted.map(({ currency }) => currency), wanted.length];
+  };
+  assert.deepEqual(await at('2027'), ['3500', [], 0]);
+  assert.deepEqual(await at('2000'), ['0', ['USD'], 0]);
+});
 
 test('a foreign balance read from the ledger takes the rate of the date of its column', async () => {
   const usd = { currency: 'USD', date: '2027-05-30', quoted: '2', quote: 'home_per_foreign' };

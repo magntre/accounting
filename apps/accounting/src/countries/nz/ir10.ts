@@ -1,0 +1,41 @@
+import type { YearEndForm } from '../report.ts';
+
+const each = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, at) => ({ box: String(from + at) }));
+const numbers = (from: number, to: number) => each(from, to).map(({ box }) => box);
+const total = (box: string, name: string, sum: readonly string[]) => ({ box, name, sum });
+const unfilled = (box: string, name: string) => ({ box, name, unfilled: true });
+
+export const ir10: YearEndForm = {
+  name: 'IR10',
+  edition: 'March 2026',
+  boxes: [
+    ...each(2, 4),
+    { box: '5', turned: true },
+    total('6', 'Gross profit', ['2', '-3', '-4', '5']),
+    ...each(7, 10),
+    total('11', 'Total income', numbers(6, 10)),
+    ...each(12, 24),
+    total('25', 'Total expenses', numbers(12, 24)),
+    unfilled('26', 'Exceptional items'),
+    total('27', 'Net profit or loss before tax', ['11', '-25']),
+    unfilled('28', 'Tax adjustments'),
+    unfilled('29', 'Taxable profit or loss for the year'),
+    ...each(30, 42),
+    total('43', 'Total assets', numbers(30, 42)),
+    ...each(44, 47),
+    total('48', 'Total current liabilities', numbers(44, 47)),
+    ...each(49, 49),
+    total('50', 'Total liabilities', ['48', '49']),
+    { box: '51', section: 'equity' },
+    unfilled('52', 'Tax depreciation'),
+    unfilled('53', 'Untaxed realised gains and receipts'),
+    unfilled('54', 'Additions to fixed assets'),
+    unfilled('55', 'Disposals of fixed assets'),
+    unfilled('56', 'Dividends paid'),
+    unfilled('57', 'Drawings'),
+    unfilled('58', 'Current account year-end balances'),
+    unfilled('59', 'Tax-deductible loss on disposal of fixed assets'),
+    unfilled('60', 'Total value of Investment Boost assets being claimed'),
+  ],
+  checks: { profit: '27', assets: '43', liabilities: '50', equity: '51' },
+};

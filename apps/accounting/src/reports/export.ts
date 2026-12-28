@@ -1,4 +1,4 @@
-import type { BalanceSheet, Figure, FxPosition, Money, Owed, ProfitAndLoss, TrialBalance, Unsettled } from '../../../../libs/api/src/routes.ts';
+import type { BalanceSheet, Figure, FxPosition, Money, Owed, ProfitAndLoss, TrialBalance, Unsettled, YearEnd } from '../../../../libs/api/src/routes.ts';
 import { writeCsv, type Cell } from '../csv.ts';
 import { formatAmount, knownCurrency } from '../money.ts';
 import type { GeneralLedger, GeneralLedgerLine } from './general-ledger.ts';
@@ -299,6 +299,48 @@ export function balanceSheetCsv(report: BalanceSheet): string {
     ]),
   );
   return statementCsv(report, 'previous balance date', [['Assets less liabilities and equity', report.difference]], [], late);
+}
+
+const disagrees = {
+  profit: 'the net profit of the boxes differs from the profit and loss by',
+  balance: "total assets less total liabilities differs from owners' equity by",
+};
+
+export function yearEndCsv(report: YearEnd): string {
+  const { boxes, checks, unconverted, currency, to, oneMoment, changedWhileReading } = report;
+  const imported = report.imported?.amount;
+  const why = imported ? 'an import can be withdrawn' : undefined;
+  const failed = checks
+    .filter(({ difference }) => difference.amount !== '0')
+    .map(({ key, difference }) => `${disagrees[key]} ${formatAmount(BigInt(difference.amount), difference.currency)}`);
+  const note = [
+    ...failed,
+    unconverted.length ? 'some foreign amounts are not in the boxes' : '',
+    notes(report, to, oneMoment, why),
+    changedWhileReading ? 'the books changed while they were read' : '',
+    imported ? 'holds figures from an imported file, not proved against the books' : '',
+  ].filter(Boolean).join('; ');
+  return writeCsv(
+    ['form', 'box', 'name', 'code', 'account', 'currency', 'amount', 'note'],
+    [
+      ...boxes.flatMap((box) => {
+        const row = (code: string, account: string, value: Money | null, said: string): Cell[] =>
+          [report.form.name, box.box, box.name, code, account, currency, amount(value), said];
+        const filled = box.amount ? note : 'not filled from the books: not zero';
+        return [...box.accounts.map((held) => row(held.code, held.name, held.amount, note)), row('', 'Box total', box.amount, filled)];
+      }),
+      ...unconverted.map((held) => [
+        'not converted',
+        '',
+        '',
+        held.code,
+        held.name,
+        held.currency,
+        amount(held.debit ?? held.credit),
+        `${held.debit ? 'debit' : 'credit'}, not in the boxes`,
+      ]),
+    ],
+  );
 }
 
 export function fxPositionCsv({ currency, rows, difference, unsettled, closedThrough }: FxPosition): string {

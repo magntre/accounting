@@ -2,6 +2,8 @@ import type { BalanceSheet, Figure, StatementSection } from '../../../../libs/ap
 import type { AccountType, ReportLines } from '../countries/report.ts';
 import type { Database } from '../database/database.ts';
 import { bankBookedLater, lateRows } from './booked-later.ts';
+import { atCarried } from './carried.ts';
+import { heldAt } from './fx-position.ts';
 import { holds, importedYear, marksOf, placedEverywhere } from './imported.ts';
 import type { Rate } from '../fx/rate.ts';
 import { rateOn } from '../fx/rates.ts';
@@ -119,7 +121,7 @@ export async function balanceSheet(
   database: Database,
   ledger: Reads,
   tenant: string,
-  { date, compare, maxAgeDays }: { date: string; compare: boolean; maxAgeDays: number },
+  { date, compare, maxAgeDays, carried = false }: { date: string; compare: boolean; maxAgeDays: number; carried?: boolean },
 ): Promise<BalanceSheet | Refused> {
   const base = await held(database, tenant);
   if ('refused' in base) return base;
@@ -151,6 +153,11 @@ export async function balanceSheet(
       return rates;
     });
   };
+  const asCarried = async (day: string, net: Net): Promise<Net> => {
+    const foreign = foreignHeld(chart, currency, net).length > 0;
+    const held = foreign ? await database.withTenant(tenant, (client) => heldAt(client, tenant, day, currency)) : [];
+    return atCarried(chart, currency, net, held);
+  };
   const column = async (day: string) => {
     const year = await importedYear(database, tenant, day);
     const booked = opening && day < opening.date ? undefined : await read(day);
@@ -160,8 +167,10 @@ export async function balanceSheet(
       return { reads: booked?.reads ?? [], changed: false, balances, imported: true, notAdded };
     }
     if (!booked) return undefined;
-    const rates = await closing(day, booked.balances.at);
-    return { ...booked, balances: { ...booked.balances, rates }, imported: false, notAdded: false };
+    const valued = carried
+      ? { at: await asCarried(day, booked.balances.at) }
+      : { rates: await closing(day, booked.balances.at) };
+    return { ...booked, balances: { ...booked.balances, ...valued }, imported: false, notAdded: false };
   };
   const current = await column(date);
   if (!current) return refused({ code: 'before_opening', message: `the books start on ${opening?.date}` });
