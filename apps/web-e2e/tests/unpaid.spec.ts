@@ -1,4 +1,4 @@
-import { accessibilityFaults, expect, test } from './fixtures.ts';
+import { accessibilityFaults, dismissedDialog, expect, test } from './fixtures.ts';
 
 test.use({ baseURL: 'https://accounting:8443' });
 
@@ -72,16 +72,13 @@ test('one typed by hand is checked, saved and the form cleared, and typed text i
   await form.getByLabel('GST in it').fill('15');
   expect(await accessibilityFaults(page)).toEqual([]);
 
-  let asked = '';
-  page.once('dialog', (dialog) => {
-    asked = dialog.message();
-    return dialog.dismiss();
-  });
+  const asked = dismissedDialog(page);
   await form.getByRole('button', { name: 'Back to the file' }).click();
-  expect(asked).toBe('What you typed is not saved. Go on without it?');
+  await expect.poll(asked).toBe('What you typed is not saved. Go on without it?');
   await expect(form.getByLabel('Its number')).toHaveValue('7');
-  page.once('dialog', (dialog) => dialog.dismiss());
+  const askedAgain = dismissedDialog(page);
   await page.getByRole('link', { name: 'Opening balances', exact: true }).click();
+  await expect.poll(askedAgain).toBe('What you typed is not saved. Go on without it?');
   await expect(form.getByLabel('Its number')).toHaveValue('7');
 
   await form.getByRole('button', { name: 'Check it' }).click();

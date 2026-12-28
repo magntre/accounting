@@ -1,6 +1,6 @@
 import { draft, draftBill, plan } from './drafts.ts';
 import { journalChoices } from './journals.ts';
-import { accessibilityFaults, expect, test } from './fixtures.ts';
+import { accessibilityFaults, dismissedDialog, expect, test } from './fixtures.ts';
 
 test.use({ baseURL: 'https://accounting:8443' });
 
@@ -130,8 +130,9 @@ test('a saved draft is changed by keyboard', async ({ page }) => {
   await expect(page.getByLabel('Account')).toBeVisible();
   expect(await sticking()).toBe(0);
   await page.getByLabel('Note').fill('Paid by card');
-  page.once('dialog', (dialog) => void dialog.dismiss());
+  const asked = dismissedDialog(page);
   await page.getByRole('link', { name: 'Cancel' }).press('Enter');
+  await expect.poll(asked).toBe('What you typed is not saved. Go on without it?');
   await expect(page.getByLabel('Note')).toHaveValue('Paid by card');
   await page.getByLabel('Note').press('Enter');
 
@@ -167,8 +168,9 @@ test('receipts are added from their files, each as a draft', async ({ page }) =>
   const arrived = Promise.withResolvers<void>();
   await chooseTwoReceipts(page, arrived.promise);
   await expect(page.getByText('Adding 1 of 2.')).toBeVisible();
-  page.once('dialog', (dialog) => void dialog.dismiss());
+  const asked = dismissedDialog(page);
   await page.getByRole('main').getByRole('link', { name: 'Bills' }).press('Enter');
+  await expect.poll(asked).toBe('Files are still being added. If you leave, you will not see which were added. Leave this page?');
   await expect(page).toHaveURL('/purchases/bills/add');
   arrived.resolve();
   await expect(page.getByText('2 added.')).toBeVisible();
@@ -197,8 +199,9 @@ test('added and dropped receipts are written up one after another', async ({ pag
   await page.getByLabel('Supplier', { exact: true }).press('Enter');
   await expect(page.getByRole('heading', { name: 'Receipt 2 of 2' })).toBeVisible();
   await page.getByLabel('Supplier', { exact: true }).fill('Harbour Hardware');
-  page.once('dialog', (dialog) => void dialog.dismiss());
+  const asked = dismissedDialog(page);
   await page.getByRole('button', { name: 'Skip this one' }).press('Enter');
+  await expect.poll(asked).toBe('What you typed is not saved. Go on without it?');
   await expect(page.getByLabel('Supplier', { exact: true })).toHaveValue('Harbour Hardware');
   page.once('dialog', (dialog) => void dialog.accept());
   await page.getByRole('button', { name: 'Stop writing up' }).press('Enter');

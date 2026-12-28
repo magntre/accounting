@@ -7,6 +7,7 @@ test('a row of the trial balance opens the lines of its account for that day', a
   await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, businessName: 'Kowhai Joinery', currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
   await standInReports(page);
   await page.goto('/reports/trial-balance');
+  await expect(page.getByRole('link', { name: 'Everyday account' })).toBeVisible();
   await expect(page.locator('#main').getByText('Kowhai Joinery')).toBeHidden();
   await page.emulateMedia({ media: 'print' });
   await expect(page.locator('#main').getByText('Kowhai Joinery')).toBeVisible();
