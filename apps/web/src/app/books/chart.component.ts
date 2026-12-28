@@ -41,9 +41,12 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
           <form (submit)="check($event, chosen)">
             <label>
               Chart file (CSV)
-              <input #chosen type="file" accept=".csv,text/csv" [disabled]="busy" (change)="store.forget()" />
+              <input #chosen type="file" accept=".csv,text/csv" [disabled]="busy" (change)="noFile.set(false); store.forget()" />
             </label>
             <p class="muted">The first row is <code>code,name,type</code>. Checking changes nothing.</p>
+            @if (noFile()) {
+              <app-notice wrong>Choose a file first.</app-notice>
+            }
             <button type="submit" [disabled]="busy">Check file</button>
           </form>
           <div class="outcome" tabindex="-1">
@@ -118,6 +121,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 })
 export class ChartComponent {
   protected readonly store = new ChartStore(inject(API));
+  protected readonly noFile = signal(false);
   protected readonly session = journalSession();
   protected readonly opened = signal<boolean | undefined>(undefined);
   protected readonly own = ownAccounts;
@@ -136,6 +140,7 @@ export class ChartComponent {
   protected async check(event: Event, chosen: HTMLInputElement): Promise<void> {
     event.preventDefault();
     const file = chosen.files?.[0];
+    this.noFile.set(!file);
     if (!file) return chosen.focus();
     await this.store.check(file);
     this.#showOutcome();

@@ -63,6 +63,9 @@ test('a balance that could not be read is not shown as nothing', () => {
 test('a refusal is said in words, and a lost answer is not called a failure', () => {
   const refused = new ApiError(400, 'refused', '', [{ code: 'account_taken' }]);
   assert.equal(saveProblem(refused, 'added'), 'Nothing was added. This account in the chart is a bank account already.');
+  const undated = new ApiError(400, 'refused', '', [{ code: 'first_date' }]);
+  assert.equal(saveProblem(undated, 'added', true), 'Nothing was added. Give the first day of its lines: these books have no opening balances yet to take it from.');
+  assert.match(saveProblem(undated, 'added'), /This first day does not work/);
   assert.match(saveProblem(new ApiError(0, 'unreachable', ''), 'saved'), /could not tell whether it was saved/);
   assert.match(saveProblem(new ApiError(403, 'forbidden', ''), 'added'), /permission/);
 });
@@ -98,6 +101,7 @@ const server = (post: () => Response | Promise<Response> = () => json({ id: 'b',
       if (path.endsWith('/mapping')) return json({ mapping });
       if (path.endsWith('/balances')) return json({}, 503);
       if (path === '/api/accounts') return json({ accounts: [] });
+      if (path === '/api/opening') return json({ opening: null });
       lists++;
       return json({ accounts: [view] });
     }),
@@ -110,6 +114,37 @@ test('the list is shown without balances when they cannot be read', async () => 
   await store.load();
   const now = store.list();
   assert.deepEqual(now.kind === 'ready' && [now.accounts.length, now.balances instanceof ApiError && now.balances.status, now.chart], [1, 503, []]);
+});
+
+test('a first day is asked for only with no account and no opening balances that stand', async () => {
+  const entry = { state: 'booked', reversed: false };
+  const unread = 'unread';
+  for (const [accounts, opening, noStart] of [
+    [[], null, true],
+    [[], { ...entry, reversed: true }, true],
+    [[], { ...entry, state: 'refused' }, true],
+    [[], { ...entry, state: 'pending' }, false],
+    [[], { ...entry, state: 'conflicted' }, false],
+    [[], entry, false],
+    [[view], null, false],
+    [[], undefined, false],
+    [[], unread, false],
+  ] as const) {
+    const store = new AccountsStore(api((path) => (path !== '/api/opening' ? json({ accounts, balances: [] }) : json({ opening }, opening === unread ? 503 : 200))));
+    await store.load();
+    const now = store.list();
+    assert.deepEqual([now.kind, now.kind === 'ready' && now.noStart], ['ready', noStart]);
+  }
+});
+
+test('a refused account with its day left empty asks for the day', async () => {
+  const { store } = server(async () => json({ error: { code: 'refused', requestId: 'r', details: [{ code: 'first_date' }] } }, 400));
+  await store.load();
+  for (const [firstDate, undated] of [[undefined, true], ['2025-04-01', false]] as const) {
+    await store.add({ code: '1010', label: 'Savings', mapping, firstDate });
+    const save = store.save();
+    assert.equal(save.kind === 'failed' && save.undated, undated);
+  }
 });
 
 test('an added account closes the form and reads the list again', async () => {
