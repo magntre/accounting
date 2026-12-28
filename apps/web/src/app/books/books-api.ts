@@ -1,5 +1,5 @@
 import { isAccountRole } from '../../../../../libs/api/src/account-roles.ts';
-import { routes, type GstSource, type Account, type AccountUsed, type AccountRoleChosen, type AccountRoles, type Imported, type Opening, type OpeningEntry, type OpeningGstMoved, type OpeningGstView, type OpeningItemList, type OpeningItemRemoved, type OpeningItems, type OpeningLine, type OpeningPlan } from '../../../../../libs/api/src/routes.ts';
+import { routes, type GstSource, type Account, type AccountAdded, type AccountChanged, type AccountOffer, type AccountUsed, type AccountRoleChosen, type AccountRoles, type Imported, type Opening, type OpeningEntry, type OpeningGstMoved, type OpeningGstView, type OpeningItemList, type OpeningItemRemoved, type OpeningItems, type OpeningLine, type OpeningPlan } from '../../../../../libs/api/src/routes.ts';
 import { ApiError, type Api } from '../api.ts';
 
 export type { Account, Imported, OpeningEntry, OpeningGstMoved, OpeningGstView, OpeningItemList, OpeningItemRemoved, OpeningItems, OpeningLine, OpeningPlan };
@@ -22,6 +22,24 @@ export async function useAccount(api: Api, code: string, inUse: boolean, dryRun 
   const body = (await api.post(`/${routes.accountsUse}${dryRun ? '?dryRun=true' : ''}`, { code, inUse })) as Partial<AccountUsed> | undefined;
   if (typeof body?.changed !== 'boolean' || !Array.isArray(body.balances)) throw badAnswer();
   return body as AccountUsed;
+}
+
+export async function offerAccount(api: Api, name: string, type: string): Promise<AccountOffer> {
+  const body = (await api.post(`/${routes.accountsOffer}`, { name, type })) as Partial<AccountOffer> | undefined;
+  if (!Array.isArray(body?.lines) || typeof body.usual !== 'string') throw badAnswer();
+  return body as AccountOffer;
+}
+
+export async function addAccount(api: Api, account: { code: string; name: string; type: string; reportLine: string | null }): Promise<AccountAdded> {
+  const body = (await api.post(`/${routes.accountsAdd}`, account)) as Partial<AccountAdded> | undefined;
+  if (!isAccount(body ?? {})) throw badAnswer();
+  return body as AccountAdded;
+}
+
+export async function changeAccount(api: Api, account: { code: string; name: string; type: string }): Promise<AccountChanged> {
+  const body = (await api.post(`/${routes.accountsChange}`, account)) as Partial<AccountChanged> | undefined;
+  if (typeof body?.changed !== 'boolean') throw badAnswer();
+  return body as AccountChanged;
 }
 
 export async function importChart(api: Api, file: Blob, dryRun: boolean): Promise<Imported> {

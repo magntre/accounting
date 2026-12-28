@@ -5,6 +5,7 @@ import { codingProblems, differenceText, exchangeText, paidAbroadText, preparedP
 import type { CodingChoices } from './coding-api.ts';
 import { EntryStore, firstAsked, offered, takesShare, transferHints, payeeName, type EntryState, type Typed } from './entry-state.ts';
 import { found, options } from './find.ts';
+import { codingChoices } from './coding-api.ts';
 
 type Ready = Extract<EntryState, { kind: 'ready' }>;
 
@@ -591,4 +592,39 @@ test('a share of nothing or of the whole or more is refused in words, when typed
   await entry.go();
   assert.deepEqual(ready().problems, ['A share is more than 0% and less than 100%.']);
   assert.equal(sent.length, 1);
+});
+
+test('an earlier line split in two is offered, and pressed fills both accounts with the same shares', async () => {
+  const split = { date: '2026-02-12', text: 'Coast Power FEB', parts: [{ account: '400', amount: '16909' }, { account: '880', amount: '7246' }] };
+  const accounts = [{ code: '400', name: 'Power', type: 'expense', role: null }, { code: '880', name: 'Drawings', type: 'equity', role: null }];
+  const offering: CodingChoices = { ...choices, registered: false, taxCodes: [], accounts, last: null, split };
+  const { entry, ready } = await opened((path) => (path.endsWith('choices') ? [200, offering] : undefined), -30001n);
+  const line = { id: 'l', amount: -30001n, currency: 'NZD', decimals: 2, text: 'Coast Power MAR', date: '2026-03-12' };
+  assert.equal(offered(offering, line, ready().parts)?.account, '70% 400 Power, 30% 880 Drawings');
+  entry.repeat();
+  assert.deepEqual(ready().parts.map(({ find, amount, share }) => [find, amount, share]), [['400 Power', '210.01', '70%'], ['880 Drawings', '90.00', undefined]]);
+  assert.equal(offered(offering, line, ready().parts), undefined);
+  const third = { ...split, parts: [{ account: '400', amount: '100' }, { account: '880', amount: '200' }] };
+  const empty = (await opened((path) => (path.endsWith('choices') ? [200, offering] : undefined), -30001n)).ready().parts;
+  assert.equal(offered({ ...offering, split: third }, line, empty)?.account, '33.3% 400 Power, 66.7% 880 Drawings');
+});
+
+test('an earlier split offers only two parts that can be picked, keeps their tax codes and repeats an uneven share to the cent', async () => {
+  const taxCodes = ['standard_purchase', 'outside'].map((code) => ({ code, label: code, direction: 'purchase' as const, supplyInfo: false, reasons: [] }));
+  const accounts = [{ code: '400', name: 'Power', type: 'expense', role: null }, { code: '880', name: 'Drawings', type: 'equity', role: null }];
+  const parts = [{ account: '400', tax: 'standard_purchase', amount: '1000000' }, { account: '880', tax: 'outside', amount: '2000000' }];
+  const offering: CodingChoices = { ...choices, registered: true, taxCodes, accounts, last: null };
+  const line = { id: 'l', amount: -3000000n, currency: 'NZD', decimals: 2, text: 'Coast Power MAR', date: '2026-03-12' };
+  const empty = (await opened((path) => (path.endsWith('choices') ? [200, offering] : undefined), line.amount)).ready().parts;
+  const split = (of: typeof parts) => offered({ ...offering, split: { date: '2026-02-12', text: 'Coast Power FEB', parts: of } }, line, empty);
+  assert.deepEqual(split(parts)?.filled.map(({ tax, amount }) => [tax, amount]), [['standard_purchase', '10000.00'], ['outside', '0.00']]);
+  assert.equal(split(parts)?.account, '33.33% 400 Power, 66.67% 880 Drawings');
+  assert.equal(split(parts)?.filled[0]?.share, undefined);
+  const one = { account: '400', date: '2026-02-12', text: 'Coast Power FEB' };
+  assert.equal(offered({ ...offering, alike: one, split: { ...one, parts } }, line, empty)?.account, '400 Power');
+  const number = { ...offering, split: { ...one, parts: [{ account: '400', amount: 1 }] } };
+  await assert.rejects(codingChoices({ get: async () => number } as unknown as Parameters<typeof codingChoices>[0], 'l'));
+  assert.equal(split([parts[0]!]), undefined);
+  assert.equal(split([...parts, parts[0]!]), undefined);
+  assert.equal(split([parts[0]!, { ...parts[1]!, account: '999' }]), undefined);
 });

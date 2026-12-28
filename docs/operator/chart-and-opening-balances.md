@@ -26,7 +26,8 @@ CRLF and the header `code,name,type`. A mistake names its row, counted from the
 header as row 1. A code is 1 to 20 ASCII letters, digits, points or hyphens, compared exactly; a name up
 to 100 characters without tabs or other control characters; a type `asset`, `liability`, `equity`, `income` or `expense`.
 A new code is added, a known one takes the new name, and accounts not in the file
-stay. An account keeps its type: a row with another is a mistake.
+stay. A file never changes a type: a row with another is a mistake.
+`POST /api/accounts/change` can, while the account is used for nothing.
 
 In this file, and in every other CSV file read here, a row with nothing in any
 column, such as `,,`, is skipped as an empty line is.

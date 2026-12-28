@@ -43,16 +43,48 @@ export function useProblem(error: ApiError): string {
   return `It was not saved.${error.requestId && ` Reference: ${error.requestId}`}`;
 }
 
+export const accountTypes = [
+  { type: 'income', label: 'Income' },
+  { type: 'expense', label: 'Expense' },
+  { type: 'asset', label: 'Asset' },
+  { type: 'liability', label: 'Liability' },
+  { type: 'equity', label: 'Equity' },
+] as const;
+
 export const importLabel = (result: Imported) => `Import ${count(changes(result), 'account')}`;
+
 
 const words: Words = {
   bad_code: 'Use 1 to 20 letters, digits, dots or hyphens.',
   repeated_code: 'This code is in the file twice.',
   bad_name: 'Give a name of 1 to 100 characters.',
   bad_type: 'Use asset, liability, equity, income or expense.',
-  type_changed: 'This account already has another type, and a type cannot change.',
+  type_changed: 'This account already has another type, and a file cannot change it.',
   bad_header: 'The first row must be code,name,type.',
 };
+
+const badFields: Readonly<Record<string, string>> = {
+  bad_code: 'Use 1 to 20 letters, digits, dots or hyphens for the code.',
+  bad_name: words.bad_name!,
+  bad_type: 'Choose a type.',
+  no_account: 'No account has this code any more. Load the page again.',
+  code_taken: 'Another account already has this code.',
+  report_line: 'This report line does not fit the type. Choose another.',
+};
+
+export function accountProblem(error: ApiError): string {
+  const codes = error.details.map(({ code }) => code);
+  if (codes.includes('type_booked')) return 'The type stays: something is already booked on this account. The name can still change.';
+  if (codes.includes('type_held')) {
+    const held = error.details.find(({ code }) => Object.hasOwn(holding, code));
+    return `The type stays while ${held ? holding[held.code]!(held.value ?? '') : 'the account is in use'}. The name can still change.`;
+  }
+  const bad = codes.filter((code) => Object.hasOwn(badFields, code));
+  if (bad.length) return bad.map((code) => badFields[code]).join(' ');
+  if (error.status === 403) return 'You are not allowed to change the chart.';
+  if (error.retryable) return 'We could not tell whether it was saved. Look at the list, then try again.';
+  return `It was not saved.${error.requestId && ` Reference: ${error.requestId}`}`;
+}
 
 export const rowProblem = (detail: ErrorDetail) => describe(detail, words);
 

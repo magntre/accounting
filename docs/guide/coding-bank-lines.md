@@ -18,8 +18,11 @@ the top of **Lines to code** leads there.
    is booked until you press **Book**. Otherwise, when an earlier line differs
    only in month names and in pieces with digits, and at least two other words
    are left, a button such as **Code it as on 3 Oct: Coast Power OCT, 520 Power**
-   fills in the form from it, if that line went to one account. It does not
-   answer whether you hold the tax invoice.
+   fills in the form from it, if that line went to one account. If it was split
+   in two, the button names both accounts with their shares, such as **70% 520
+   Power, 30% 880 Drawings**, and fills in both parts with the same shares of
+   this line. The button does not answer whether you hold the tax invoice. A
+   line that paid an invoice or bill, or was in another currency, is not offered.
 3. In **Account, invoice or bill**, type an account's code or name, such as `500` or
    `Rent`, and pick it. When one open invoice or bill fits the line, a button
    such as **Match this bill** or **Match this invoice** picks it for you. The

@@ -23,7 +23,7 @@ export const menu: readonly Section[] = [
   {
     id: 'purchases',
     label: 'Purchases',
-    pages: [page('purchases', 'bills', 'Bills'), page('purchases', 'contacts', 'Contacts')],
+    pages: [page('purchases', 'bills', 'Bills'), { path: 'purchases/pay-runs', label: 'Pay runs', permission: 'payroll.runs.read' }, page('purchases', 'contacts', 'Contacts')],
   },
   { id: 'tax', label: 'Tax', pages: [page('tax', 'return', 'GST return'), { path: 'tax/account', label: 'GST account check', permission: 'tax.returns.read' }] },
   {
@@ -75,7 +75,7 @@ export function sectionAt(url: string, sections: readonly Section[] = menu): Sec
 export function listedAt(url: string): string | undefined {
   const [path, query] = url.replace(/^\//, '').split(/[?#]/);
   if (path === 'overview/refused') return 'overview/summary';
-  const listed = /^(sales\/invoices|purchases\/bills|settings\/journals|(?:sales|purchases)\/contacts)\/./.exec(path!)?.[1];
+  const listed = /^(sales\/invoices|purchases\/(?:bills|pay-runs)|settings\/journals|(?:sales|purchases)\/contacts)\/./.exec(path!)?.[1];
   if (listed) return listed;
   if (path !== 'reports/account-lines') return path;
   const asked = new URLSearchParams(query);

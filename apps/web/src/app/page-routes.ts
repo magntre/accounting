@@ -38,6 +38,7 @@ const built: Record<string, Pick<Route, 'loadComponent' | 'data' | 'canDeactivat
     loadComponent: () => import('./settings/invoice-settings.component.ts').then((file) => file.InvoiceSettingsComponent),
   },
   'settings/payroll': { loadComponent: () => import('./books/pay-accounts.component.ts').then((file) => file.PayAccountsComponent) },
+  'purchases/pay-runs': { loadComponent: () => import('./pay-runs/pay-runs.component.ts').then((file) => file.PayRunsComponent) },
   'settings/gst': { loadComponent: () => import('./tax/registration.component.ts').then((file) => file.TaxRegistrationComponent) },
   'settings/close': { loadComponent: () => import('./books/close.component.ts').then((file) => file.CloseBooksComponent) },
   'settings/rates': { loadComponent: () => import('./rates/rates.component.ts').then((file) => file.RatesComponent) },
@@ -83,6 +84,11 @@ export const pageRoutes: Routes = [
     path: 'overview/refused',
     title: titled('Refused bookings'),
     loadComponent: () => import('./overview/refused.component.ts').then((file) => file.RefusedBookingsComponent),
+  },
+  {
+    path: 'purchases/pay-runs/:id',
+    title: titled('Pay run'),
+    loadComponent: () => import('./pay-runs/pay-run.component.ts').then((file) => file.PayRunComponent),
   },
   {
     path: 'settings/journals/new',

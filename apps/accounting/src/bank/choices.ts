@@ -1,5 +1,5 @@
 import type { PoolClient } from 'pg';
-import type { CodingChoices, LastTax } from '../../../../libs/api/src/routes.ts';
+import type { CodedSplit, CodingChoices, LastTax } from '../../../../libs/api/src/routes.ts';
 import type { TaxRules, TaxSettings } from '../countries/tax.ts';
 import { creditedOn } from '../documents/credited.ts';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
@@ -180,11 +180,44 @@ export function agreed(newestTwo: Proposed[]): (Proposed & { account: string }) 
   return same ? { ...newest, account: newest.account } : undefined;
 }
 
-type Alike = Pick<Last, 'match' | 'posting' | 'bank' | 'paid'> & { date: string; text: string };
+type Alike = Pick<Last, 'match' | 'posting' | 'bank' | 'paid'> & { date: string; text: string; amount: string };
+
+type Booked = { code: string; role: string | null; amount: string };
+
+type Taxed = { code: string; reason: string | null; net: string; gross: string };
+
+const size = (value: string) => (value.startsWith('-') ? BigInt(value.slice(1)) : BigInt(value));
+
+export function splitInTwo(total: string, entry: Booked[], rows: Taxed[], paid = false): CodedSplit['parts'] | undefined {
+  if (paid || entry.some(({ role }) => currencyRoles.includes(role ?? ''))) return undefined;
+  const own = entry.filter(({ role }) => !taxRoles.includes(role ?? ''));
+  if (own.length !== 2 || (rows.length !== 0 && rows.length !== 2)) return undefined;
+  if (rows.some((row, index) => size(row.net) !== BigInt(own[index]!.amount))) return undefined;
+  const amounts = own.map(({ amount }, index) => (rows[index] ? size(rows[index].gross) : BigInt(amount)));
+  if (amounts[0]! + amounts[1]! !== size(total)) return undefined;
+  return own.map(({ code }, index) => {
+    const row = rows[index];
+    return { account: code, amount: String(amounts[index]), ...(row && { tax: row.code, ...(row.reason === null ? {} : { reason: row.reason }) }) };
+  });
+}
+
+async function splitAs(client: PoolClient, tenant: string, earlier: Alike): Promise<CodedSplit | undefined> {
+  const entry = await client.query<Booked>(
+    `SELECT a.code, a.role, l.amount FROM posting_lines l JOIN accounts a ON a.tenant_id = l.tenant_id AND a.id = l.account_id
+     WHERE l.tenant_id = $1 AND l.posting_id = $2 AND a.id <> $3 ORDER BY l.position`,
+    [tenant, earlier.posting, earlier.bank],
+  );
+  const taxed = await client.query<Taxed>(
+    'SELECT code, reason, net, gross FROM tax_rows WHERE tenant_id = $1 AND match_id = $2 ORDER BY position',
+    [tenant, earlier.match],
+  );
+  const parts = splitInTwo(earlier.amount, entry.rows, taxed.rows, earlier.paid);
+  return parts && { date: earlier.date, text: earlier.text, parts };
+}
 
 const longestWord = (words: string) => words.split(' ').reduce((longest, word) => (word.length > longest.length ? word : longest), '');
 
-async function codedBefore(client: PoolClient, tenant: string, line: string): Promise<Pick<CodingChoices, 'again' | 'alike'>> {
+async function codedBefore(client: PoolClient, tenant: string, line: string): Promise<Pick<CodingChoices, 'again' | 'alike' | 'split'>> {
   const asked = await client.query<{ description: string; bank: string; incoming: boolean }>(
     `SELECT description, bank_account_id AS bank, amount > 0 AS incoming FROM bank_line_versions
      WHERE tenant_id = $1 AND line_id = $2 ORDER BY number DESC LIMIT 1`,
@@ -197,7 +230,7 @@ async function codedBefore(client: PoolClient, tenant: string, line: string): Pr
     const known = searched.get(word);
     if (known) return known;
     const { rows } = await client.query<Alike>(
-      `SELECT m.id AS match, m.posting_id AS posting, b.account_id AS bank, v.line_date::text AS date, v.description AS text,
+      `SELECT m.id AS match, m.posting_id AS posting, b.account_id AS bank, v.line_date::text AS date, v.description AS text, v.amount,
          EXISTS (SELECT FROM allocations a WHERE a.tenant_id = m.tenant_id AND a.match_id = m.id) AS paid
        FROM bank_line_versions v
        JOIN bank_matches m ON m.tenant_id = v.tenant_id AND m.line_id = v.line_id AND m.line_version = v.number AND m.released_at IS NULL
@@ -222,7 +255,9 @@ async function codedBefore(client: PoolClient, tenant: string, line: string): Pr
   if (both) return { again: { ...both, date: same[0]!.date, text: same[0]!.text } };
   const [latest] = await reading(plainWords);
   const used = latest && (await codedAs(client, tenant, latest));
-  return used?.account ? { alike: { ...used, account: used.account, date: latest.date, text: latest.text } } : {};
+  if (used?.account) return { alike: { ...used, account: used.account, date: latest.date, text: latest.text } };
+  const split = latest && (await splitAs(client, tenant, latest));
+  return split ? { split } : {};
 }
 
 type Proposed = { account?: string; tax?: string; reason?: string };

@@ -19,6 +19,9 @@ export const routes = {
   assistantConnection: 'api/assistants/connections/:id',
   accounts: 'api/accounts',
   accountsImport: 'api/accounts/import',
+  accountsAdd: 'api/accounts/add',
+  accountsChange: 'api/accounts/change',
+  accountsOffer: 'api/accounts/offer',
   accountsStarter: 'api/accounts/starter',
   accountsUse: 'api/accounts/use',
   opening: 'api/opening',
@@ -157,6 +160,8 @@ export const routes = {
   accountRoles: 'api/accounts/roles',
   payrollAccounts: 'api/payroll/accounts',
   payrollUnbooked: 'api/payroll/runs/unbooked',
+  payrollRuns: 'api/payroll/runs',
+  payrollRun: 'api/payroll/runs/:id',
 } as const;
 
 export const shownPermissions = [
@@ -302,6 +307,9 @@ export type Balance = Money & { decimals: number };
 export type AccountUsed = { changed: boolean; balances: Balance[] };
 
 export type Imported = { added: number; renamed: number; unchanged: number; stopped?: number };
+export type AccountOffer = { lines: { key: string; name: string }[]; usual: string; suggested: string | null };
+export type AccountAdded = { code: string; name: string; type: string };
+export type AccountChanged = { changed: boolean };
 export type StarterAdded = { accounts: { code: string; name: string; type: string }[] };
 
 export type Money = { amount: string; currency: string };
@@ -527,6 +535,8 @@ export type LastTax = { tax: string; reason?: string; date: string; text: string
 
 export type CodedEarlier = { account: string; tax?: string; reason?: string; date: string; text: string };
 
+export type CodedSplit = { date: string; text: string; parts: { account: string; tax?: string; reason?: string; amount: string }[] };
+
 export type CodingChoices = {
   registered: boolean;
   taxCodes: {
@@ -542,6 +552,7 @@ export type CodingChoices = {
   billed?: { id: string; number: string; party: string; total: Money; account?: string; usedBefore?: true; refundedFrom?: string }[];
   again?: CodedEarlier;
   alike?: CodedEarlier;
+  split?: CodedSplit;
   transfers?: TransferSuggestions;
   last: { account?: string; tax?: string; reason?: string; contact: { id: string; name: string } | null } | null;
 };
@@ -1380,6 +1391,23 @@ export type MenuFigures = {
   payRuns?: { held: number; notBooked: number; refused?: number };
   openingGst?: boolean;
   gstReturn?: (TaxPeriod & { days: number }) | null;
+};
+
+export type PayRunState = 'booked' | 'reversed' | 'replaced' | 'cancels' | 'on_the_way' | 'refused' | 'conflicted' | 'held_account' | 'held_opening';
+
+export type PayRunRef = { id: string; payDate: string };
+
+export type PayRunSummary = PayRunRef & { state: PayRunState; cost: Money; decimals: number };
+
+export type PayRunList = { runs: PayRunSummary[]; total: number };
+
+export type PayRunDetail = PayRunSummary & {
+  bookedDate: string | null;
+  reversedDate: string | null;
+  lines: { role: PayrollRole; amount: Money; dueDate: string | null }[];
+  entry: { code: string | null; name: string; side: 'debit' | 'credit'; amount: Money }[] | null;
+  replaces: PayRunRef | null;
+  replacedBy: PayRunRef[];
 };
 
 export type RefusedStep = 'journal' | 'invoice' | 'invoice_credit' | 'bill_credit' | 'payment' | 'bill' | 'rounding' | 'pay_run';

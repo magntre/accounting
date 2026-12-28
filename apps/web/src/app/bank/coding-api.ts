@@ -44,6 +44,7 @@ export async function codingChoices(api: Api, line: string): Promise<CodingChoic
     all(body.taxCodes, (code) => texts(code, ['code', 'label']) && typeof code.supplyInfo === 'boolean' && all(code.reasons, (reason) => texts(reason, ['code', 'label']))) &&
     all(body.accounts, (account) => texts(account, ['code', 'name']) && (account.last === undefined || texts(account.last, ['tax', 'date', 'text'])) && (account.holds === undefined || (Array.isArray(account.holds) && account.holds.every((each) => typeof each === 'string')))) &&
     [body.again, body.alike].every((earlier) => earlier === undefined || texts(earlier, ['account', 'date', 'text'])) &&
+    (body.split === undefined || (texts(body.split, ['date', 'text']) && all(body.split.parts, (part) => texts(part, ['account', 'amount'])))) &&
     all(body.documents, isDocument) &&
     (body.foreignDocuments === undefined || all(body.foreignDocuments, isDocument)) &&
     (body.billed === undefined || all(body.billed, isBilled)) &&
