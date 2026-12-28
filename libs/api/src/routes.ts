@@ -1158,6 +1158,8 @@ export type BillDraft = BillDraftRequest & { revision: number };
 
 export type BillDraftDetail = BillDraft & { repeated: boolean };
 
+export type InvoiceDraftLine = BillDraftLine & { taxReason?: string };
+
 export type InvoiceDraftFields = {
   customer: string | null;
   date: string | null;
@@ -1165,7 +1167,7 @@ export type InvoiceDraftFields = {
   currency: string | null;
   reference: string | null;
   note: string | null;
-  lines: BillDraftLine[];
+  lines: InvoiceDraftLine[];
 };
 
 export type InvoiceDraftRequest = InvoiceDraftFields & { id: string };

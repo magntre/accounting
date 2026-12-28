@@ -16,6 +16,14 @@ test('an invoice draft keeps what it was given and nothing else', () => {
   });
 });
 
+test('a line of an invoice draft keeps why it is zero-rated, and nothing when it gives no reason', () => {
+  const lines = (line: object) => readInvoiceFields({ lines: [line] })?.lines;
+  assert.equal(lines({ taxReason: 'exported_goods' })![0]!.taxReason, 'exported_goods');
+  assert.ok(!('taxReason' in lines({ taxReason: null })![0]!));
+  assert.equal(lines({ taxReason: 'Exported goods' }), undefined);
+  assert.deepEqual([40, 41].map((length) => lines({ taxReason: 'a'.repeat(length) }) !== undefined), [true, false]);
+});
+
 test('an invoice draft with a field out of shape is not read', () => {
   for (const given of [
     null,

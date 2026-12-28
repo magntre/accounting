@@ -7,7 +7,9 @@ import { invoiceDraftPage, oneInvoiceDraft } from './invoice-drafts-api.ts';
 import { warned } from './approve-texts.ts';
 import { InvoiceApproveStore } from './invoice-approve-state.ts';
 import { dueFrom, InvoiceFormStore, invoiceFields, invoiceProblem, type InvoiceText } from './invoice-form-state.ts';
-import { forSales, needsReason } from './repeat-draft.ts';
+import { textOf } from './bill-draft.ts';
+import { changedLine, forSales, needsReason } from './repeat-draft.ts';
+import type { InvoiceDraftFields } from '../../../../../libs/api/src/routes.ts';
 
 const line = { key: 1, description: 'Painting', account: '4000', taxCode: 'standard_sale', amount: '115.00', tax: null };
 const typed: InvoiceText = { customer: ' Harbour Cafe ', date: '2026-12-20', dueDate: '2027-01-03', reference: '', note: '', lines: [line] };
@@ -223,7 +225,7 @@ test('a refused approval is said in the words of an invoice', async () => {
   assert.equal(await store.approve(), undefined);
   assert.deepEqual(store.refusal()?.said, [
     'A tax invoice this large shows the customer\u2019s address or email. Add one to the customer under Contacts.',
-    'Line 2 has a GST code that needs a reason, which cannot be given yet.',
+    'Line 2 is zero-rated and does not say why. Choose the reason on the line.',
     'Only an invoice in the currency of your books can be approved.',
   ]);
   assert.equal(store.sending(), false);
@@ -236,4 +238,15 @@ test('a code that needs a reason is told apart at the line', () => {
     { code: 'zero_sale', label: 'Zero-rated', direction: 'sale' as const, supplyInfo: false, reasons: [{ code: 'export', label: 'Exported' }] },
   ];
   assert.deepEqual(['', 'standard_sale', 'zero_sale'].map((code) => needsReason(codes, code)), [false, false, true]);
+});
+
+test('the reason for zero rating is sent with its line and dropped when the code changes', () => {
+  const zero = changedLine(changedLine(line, { taxCode: 'zero_sale' }), { taxReason: 'exported_goods' });
+  const sent = invoiceFields({ ...typed, lines: [zero] }, 'NZD', 2, true) as InvoiceDraftFields;
+  assert.equal(sent.lines[0]!.taxReason, 'exported_goods');
+  assert.equal(changedLine(zero, { amount: '2.00' }).taxReason, 'exported_goods');
+  const other = changedLine(zero, { taxCode: 'standard_sale' });
+  assert.equal(other.taxReason, '');
+  assert.ok(!('taxReason' in (invoiceFields({ ...typed, lines: [other] }, 'NZD', 2, true) as InvoiceDraftFields).lines[0]!));
+  assert.equal(textOf({ ...saved, supplier: null, number: null, lines: [...sent.lines] }, 'NZD', 2).lines[0]!.taxReason, 'exported_goods');
 });

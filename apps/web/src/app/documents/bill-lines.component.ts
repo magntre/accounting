@@ -36,7 +36,15 @@ import { accountGroups, needsReason, taxed, type Choices, type LineText } from '
                 </select>
               </label>
               @if (selling() && needsReason(choices().taxCodes, line.taxCode)) {
-                <p class="wide muted" role="status">This GST code needs a reason, which cannot be given yet. An invoice with it cannot be approved.</p>
+                <label class="pair">
+                  Why it is zero-rated
+                  <select #reason (change)="changed.emit({ key: line.key, change: { taxReason: reason.value } })">
+                    <option value="" [selected]="!line.taxReason">Choose…</option>
+                    @for (each of reasonsFor(line.taxCode); track each.code) {
+                      <option [value]="each.code" [selected]="each.code === line.taxReason">{{ each.label }}</option>
+                    }
+                  </select>
+                </label>
               }
             }
             <label>{{ saved() && choices().registered ? 'Amount with GST' : 'Amount' }} <input #amount class="figure" inputmode="decimal" autocomplete="off" [value]="line.amount" (input)="changed.emit({ key: line.key, change: { amount: amount.value } })" /></label>
@@ -106,5 +114,6 @@ export class BillLinesComponent {
 
   protected readonly taxed = taxed;
   protected readonly needsReason = needsReason;
+  protected readonly reasonsFor = (chosen: string) => this.choices().taxCodes.find(({ code }) => code === chosen)?.reasons;
   protected readonly groups = computed(() => accountGroups(this.choices().accounts, this.selling() || this.saved()?.kind === 'invoice'));
 }

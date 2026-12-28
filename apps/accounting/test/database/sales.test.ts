@@ -1916,4 +1916,10 @@ test('typed invoices are numbered without a gap, never taken over by a billing o
   assert.equal(await listedSale(), false);
   const next = await approve(await typed('210'));
   assert.ok('number' in gone && 'number' in next && gone.number !== next.number);
+
+  const zero = randomUUID();
+  const abroad = [{ account: '210', amount: '5000', taxCode: 'zero_sale', taxReason: 'exported_goods' }];
+  await createInvoiceDraft(server, tenant, zero, readInvoiceFields({ customer: 'Example Ltd', date: '2026-07-20', lines: abroad })!, context);
+  assert.ok('number' in (await approve({ id: zero, revision: 1 })));
+  assert.deepEqual(await inTenant(`SELECT code, reason, tax::text FROM tax_rows WHERE document_id = '${zero}'`), [{ code: 'zero_sale', reason: 'exported_goods', tax: '0' }]);
 });
