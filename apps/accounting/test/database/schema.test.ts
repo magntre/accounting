@@ -5,6 +5,7 @@ import pg from 'pg';
 import { judge, readFacts } from '../../src/database/check.ts';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
+import { postingsByKey } from '../../src/outbox/by-key.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
 const at = (user: string, database = name) => ({ connectionString: `postgres://${user}@postgres:5432/${database}` });
@@ -231,4 +232,16 @@ test('a ledger account id and an outcome are written once, and a refused posting
     /only the outcome/,
   );
   await run(server, mine, ...insertPosting(mine, randomUUID(), 'acc:opening/1'));
+});
+
+test('under row-level security the server reaches a posting by a joined key through the index', async () => {
+  await run(server, mine, `INSERT INTO postings (tenant_id, id, kind, external_id, posting_date)
+    SELECT $1, gen_random_uuid(), 'opening', 'acc:filler/' || n, '2026-04-01' FROM generate_series(1, 2000) n`, [mine]);
+  await connected('accounting_migrator', (client) => client.query('ANALYZE postings, accounts'));
+  const rows = await run(
+    server,
+    mine,
+    `EXPLAIN (COSTS OFF) SELECT (SELECT p.id FROM ${postingsByKey('p', 'a.tenant_id', "'acc:bill/' || a.id")}) FROM accounts a`,
+  );
+  assert.match(rows.map((row) => row['QUERY PLAN']).join('\n'), /Index Cond: .*external_id = /);
 });

@@ -14,6 +14,7 @@ import { noRole } from './missing-role.ts';
 import { books } from '../reports/reports.ts';
 import type { ChartAccount, Reads } from '../reports/trial-balance.ts';
 import { counts } from './filed.ts';
+import { postingsByKey } from '../outbox/by-key.ts';
 
 const firstDay = '1900-01-01';
 const pageLines = 1000;
@@ -138,8 +139,8 @@ const returnsUpTo = `SELECT r.period_start::text AS start, r.period_end::text AS
     coalesce((SELECT sum(${signed(claimedTax('d'))}) FROM return_items i
       JOIN ${duesOf} ON d.tenant_id = i.tenant_id AND d.id = i.due_id
       WHERE i.tenant_id = r.tenant_id AND i.return_id = r.id), 0)::text AS items,
-    ARRAY(SELECT p.entry_id FROM postings p WHERE p.tenant_id = r.tenant_id AND p.state = 'booked'
-      AND p.external_id = 'acc:ret/' || r.id::text) AS "entryIds"
+    ARRAY(SELECT p.entry_id FROM ${postingsByKey('p', 'r.tenant_id', `'acc:ret/' || r.id::text`)}
+      WHERE p.state = 'booked') AS "entryIds"
   FROM tax_returns r WHERE r.tenant_id = $1 AND r.period_end <= $2 AND r.boxes IS NOT NULL
     AND ${counts('r')}
   ORDER BY r.period_end, r.version`;
