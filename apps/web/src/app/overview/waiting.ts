@@ -32,10 +32,13 @@ function lineRow(accounts: Accounts, of: 'toCode' | 'held', one: string, many: s
   return [{ path: '/bank/lines', query: { account: first.id }, label: count === 1 ? one : many, detail, count, late: false, ...(parts && { parts }) }];
 }
 
-export function waitingRows({ gstReturn, bankAccounts = [], heldInvoices = 0, draftBills = 0, refusedBookings = 0, payRuns }: MenuFigures, today: string): Waiting[] {
+export function waitingRows({ gstReturn, bankAccounts = [], heldInvoices = 0, draftBills = 0, refusedBookings = 0, payRuns, openingGst }: MenuFigures, today: string): Waiting[] {
   const { held = 0, notBooked = 0 } = payRuns ?? {};
   const runs = held + notBooked;
   return [
+    ...(openingGst
+      ? [{ path: '/settings/opening', label: 'GST on unpaid items not settled', detail: 'Paying or crediting them waits for this', count: 1, late: false }]
+      : []),
     ...returnRow(gstReturn, today),
     ...lineRow(bankAccounts, 'toCode', 'Bank line to code', 'Bank lines to code'),
     ...lineRow(bankAccounts, 'held', 'Held bank line', 'Held bank lines'),

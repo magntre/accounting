@@ -1,11 +1,11 @@
 import { signal } from '@angular/core';
 import type { Api, ApiError } from '../api.ts';
-import { bookOpening, chart, checkOpening, failure, readFile, readOpening, type OpeningEntry, type OpeningPlan } from './books-api.ts';
+import { bookOpening, chart, checkOpening, failure, readFile, readOpening, settleOpeningGst, type OpeningEntry, type OpeningGstView, type OpeningPlan } from './books-api.ts';
 
 export type EntryState =
   | { readonly kind: 'loading' }
   | { readonly kind: 'failed'; readonly error: ApiError }
-  | { readonly kind: 'ready'; readonly entry: OpeningEntry | null; readonly sends: boolean; readonly names: ReadonlyMap<string, string> };
+  | { readonly kind: 'ready'; readonly entry: OpeningEntry | null; readonly sends: boolean; readonly names: ReadonlyMap<string, string>; readonly gst: OpeningGstView | null };
 
 export type BookingState =
   | { readonly kind: 'idle' }
@@ -15,12 +15,16 @@ export type BookingState =
   | { readonly kind: 'booked' }
   | { readonly kind: 'failed'; readonly step: 'check' | 'book'; readonly error: ApiError };
 
+export type SettleState = { readonly kind: 'idle' | 'sending' | 'done' } | { readonly kind: 'failed'; readonly error: ApiError };
+
 export class OpeningStore {
   readonly #api: Api;
   readonly #entry = signal<EntryState>({ kind: 'loading' });
   readonly #booking = signal<BookingState>({ kind: 'idle' });
   readonly entry = this.#entry.asReadonly();
   readonly booking = this.#booking.asReadonly();
+  readonly #settling = signal<SettleState>({ kind: 'idle' });
+  readonly settling = this.#settling.asReadonly();
   #turn = 0;
   #reads = 0;
 
@@ -64,11 +68,22 @@ export class OpeningStore {
     await this.#read();
   }
 
+  async settle(difference: string): Promise<void> {
+    if (this.#settling().kind === 'sending') return;
+    this.#settling.set({ kind: 'sending' });
+    const outcome = await settleOpeningGst(this.#api, difference).then(
+      (): SettleState => ({ kind: 'done' }),
+      (error): SettleState => ({ kind: 'failed', error: failure(error) }),
+    );
+    await this.#read();
+    this.#settling.set(outcome);
+  }
+
   async #read(): Promise<void> {
     const read = ++this.#reads;
     try {
-      const [{ opening: entry, sends }, accounts] = await Promise.all([readOpening(this.#api), chart(this.#api)]);
-      if (read === this.#reads) this.#entry.set({ kind: 'ready', entry, sends, names: new Map(accounts.map(({ code, name }) => [code, name])) });
+      const [{ opening: entry, sends, gst = null }, accounts] = await Promise.all([readOpening(this.#api), chart(this.#api)]);
+      if (read === this.#reads) this.#entry.set({ kind: 'ready', entry, sends, gst, names: new Map(accounts.map(({ code, name }) => [code, name])) });
     } catch (error) {
       if (read === this.#reads) this.#entry.set({ kind: 'failed', error: failure(error) });
     }

@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Api } from '../api.ts';
 import { OpeningStore } from './opening-state.ts';
-import { problem } from './opening-texts.ts';
+import { pointsToChart, pointsToOpening, openingGstSentence } from '../missing-role-texts.ts';
+import { gstProblem, problem } from './opening-texts.ts';
 
 const money = (amount: string) => ({ amount, currency: 'NZD' });
 const lines = [{ code: '1000', side: 'debit', amount: money('150000') }];
@@ -106,4 +107,68 @@ test('an answer that does not say whether entries are sent is a failure', async 
     const now = store.entry();
     assert.equal(now.kind === 'failed' && now.error.code, 'bad_answer');
   }
+});
+
+const gst = { date: plan.date, from: '820', to: '835', carried: money('1500'), held: money('0'), difference: money('1500') };
+
+function unsettled(status = 200, code = 'difference') {
+  const posts: unknown[] = [];
+  let moved = false;
+  const api = new Api(async (path, init) => {
+    if (path === '/api/accounts') return Response.json({ accounts: [] });
+    if (init.method === 'GET') return Response.json({ opening, sends: false, gst: moved ? null : gst });
+    posts.push([path, JSON.parse(String(init.body))]);
+    moved = status === 200;
+    return Response.json(moved ? {} : { error: { code: 'refused', details: [{ code }] } }, { status });
+  });
+  return { store: new OpeningStore(api), posts };
+}
+
+const shownGst = (store: OpeningStore) => {
+  const now = store.entry();
+  return now.kind === 'ready' ? now.gst : undefined;
+};
+
+test('the move is sent once with the difference shown, and is done only when the page has read it back', async () => {
+  const { store, posts } = unsettled();
+  await store.load();
+  assert.deepEqual(shownGst(store), gst);
+  const first = store.settle('1500');
+  await store.settle('1500');
+  assert.equal(store.settling().kind, 'sending');
+  await first;
+  assert.deepEqual(posts, [['/api/opening/gst', { difference: '1500' }]]);
+  assert.equal(store.settling().kind, 'done');
+  assert.equal(shownGst(store), null);
+});
+
+test('a refused move says why and shows what still waits', async () => {
+  for (const [status, code, said] of [
+    [422, 'difference', 'The amounts have changed since they were shown. Look at them again.'],
+    [422, 'settled', 'This is settled already.'],
+    [403, 'forbidden', 'You are not allowed to do this.'],
+    [500, 'internal', 'We could not tell whether it was booked. Reload the page to see what the books hold.'],
+    [422, 'other', 'Nothing was booked.'],
+  ] as const) {
+    const { store } = unsettled(status, code);
+    await store.settle('1500');
+    const now = store.settling();
+    assert.equal(now.kind === 'failed' && gstProblem(now.error), said);
+    assert.deepEqual(shownGst(store), gst);
+  }
+});
+
+test('an answer whose unpaid GST lacks an amount is not shown', async () => {
+  const answer = (body: object) => new OpeningStore(new Api(async (path) => Response.json(path === '/api/accounts' ? { accounts: [] } : { opening: null, sends: false, gst: body })));
+  const bad = answer({ ...gst, difference: undefined });
+  await bad.load();
+  assert.equal(bad.entry().kind, 'failed');
+  const needs = answer({ needs: 'tax_pending' });
+  await needs.load();
+  assert.deepEqual(shownGst(needs), { needs: 'tax_pending' });
+});
+
+test('a refusal for unsettled GST links to the opening page only', () => {
+  assert.equal(pointsToOpening(openingGstSentence), true);
+  assert.equal(pointsToChart(openingGstSentence), false);
 });
