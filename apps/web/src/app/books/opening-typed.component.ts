@@ -60,9 +60,7 @@ export class OpeningRowComponent {
             <app-opening-row [account]="account" [currency]="foreign().get(account.code)" [home]="home()" [busy]="busy()" (typed)="type(account.code, $event)" />
           }
         </details>
-        @if (totals()) {
-          <p role="status">{{ totals() }}</p>
-        }
+        <p class="totals" role="status">{{ totals() }}</p>
         <button type="submit" [disabled]="busy()">Check balances</button>
       </form>
     </details>

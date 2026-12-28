@@ -27,6 +27,11 @@ input {
 .heads {
   display: none;
 }
+@media (max-width: 700px) {
+  .totals:empty {
+    position: absolute;
+  }
+}
 @media (min-width: 701px) {
   .line {
     display: grid;
@@ -54,5 +59,21 @@ input {
   input {
     box-sizing: border-box;
     width: 100%;
+    scroll-margin-block: 4rem;
+  }
+  .heads,
+  .totals {
+    position: sticky;
+    background: var(--face);
+  }
+  .heads {
+    top: 0;
+  }
+  .totals {
+    bottom: 0;
+    min-height: 1lh;
+    margin: 0;
+    padding-block: var(--s3);
+    border-top: 1px solid var(--line);
   }
 }
