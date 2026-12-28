@@ -12,7 +12,7 @@ before(async () => {
 
 after(() => books.drop());
 
-for (const seed of [7, 13, 158, 185, 198, 203, 227, 325, 366, 467]) {
+for (const seed of [12, 23, 39, 91, 119, 153, 185, 198, 206, 236, 274, 458]) {
   test(`books made up from seed ${seed} agree with themselves after every step`, async () => {
     const steps = madeUp(seed, 30);
     await keep(books.server, steps, reached).catch(async () => {
@@ -54,9 +54,34 @@ test('money the books refused leaves the invoice or the bill open to be paid aga
     ['refund saved', 'refund refused', 'refund taken back', 'refund dealt with', 'own saved', 'own refused', 'own taken back', 'own dealt with'].map((what) => done.get(what)),
     [2, 1, 1, 1, 2, 1, 1, 1],
   );
+  done.forEach((count, what) => reached.set(what, count));
 });
 
-test('the seeds above reach payouts, bills in NZD and abroad, a close, entries on the first open day and refused entries settled or left out, GST periods filed, bills paid with own money and refunds', () => {
+test('money a supplier owes on a credited bill is set off against another, refused, saved and taken back', async () => {
+  const all = { size: 'all', hundredths: 1 } as const;
+  const done: Reached = new Map();
+  await keep(books.server, [
+    { kind: 'bill', contact: 0, day: 0, amounts: ['10000', '5000'] },
+    { kind: 'settle', of: 0, day: 0, amount: all },
+    { kind: 'billcredit', of: 0, day: 0, line: 0, amount: all, refused: true },
+    { kind: 'billcredit', of: 0, day: 0, line: 0, amount: all },
+    { kind: 'bill', contact: 0, day: 0, amounts: ['20000'] },
+    { kind: 'setoff', of: 1, to: 1, day: 0, amount: { size: 'over', hundredths: 1 } },
+    { kind: 'setoff', of: 1, to: 1, day: 0, amount: all, refused: true },
+    { kind: 'setoff', of: 1, to: 1, day: 0, amount: all },
+    { kind: 'takeback', of: 0 },
+    { kind: 'again', of: 0, dealt: true },
+    { kind: 'settle', of: 1, day: 0, amount: all },
+    { kind: 'setoff', of: 1, to: 1, day: 0, amount: all },
+  ], done);
+  assert.deepEqual(
+    ['bill credited', 'set off outstanding', 'set off saved', 'set off refused', 'set off taken back', 'set off dealt with', 'set off paid_already'].map((what) => done.get(what)),
+    [1, 1, 2, 1, 1, 1, 1],
+  );
+  done.forEach((count, what) => reached.set(what, count));
+});
+
+test('the seeds above reach payouts, bills in NZD and abroad, a close, entries on the first open day and refused entries settled or left out, GST periods filed, bills paid with own money, refunds and set-offs', () => {
   const wanted = [
     'paid out', 'unsettled', 'bill saved', 'bill entry_refused', 'closed', 'first open day', 'held late', 'late payment', 'close waits', 'foreign bill paid',
     'payment booked again', 'credit note booked again', 'journal booked again', 'payment dealt with', 'settled twice', 'owes_less', 'still_owed',
@@ -64,6 +89,8 @@ test('the seeds above reach payouts, bills in NZD and abroad, a close, entries o
     'filing waits', 'filed', 'filed past settled refusals',
     'own saved', 'own refused', 'own taken back', 'own entry_refused', 'own not-built', 'own outstanding',
     'refund saved', 'refund refused', 'refund taken back', 'refund outstanding',
+    'bill credited', 'bill credit credit_amount', 'set off saved', 'set off not_owed', 'set off taken back',
+    'set off outstanding', 'set off paid_already',
   ];
   assert.ok(wanted.every((what) => reached.has(what)), JSON.stringify([...reached]));
 });
