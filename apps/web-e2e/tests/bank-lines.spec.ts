@@ -140,6 +140,32 @@ test('asked about a later day, Enter again takes nothing back', async ({ page })
   await expect(first).toContainText('Coded');
 });
 
+test('a held Enter key neither shows nor books a line filled from last time', async ({ page }) => {
+  await standIn(page);
+  const again = { account: '4000', date: '2026-02-12', text: 'CARD SALES' };
+  const accounts = [{ code: '4000', name: 'Sales', type: 'income', role: null, bank: false }];
+  await page.route('**/api/bank/lines/b/choices', (route) => route.fulfill({ json: { registered: false, taxCodes: [], accounts, documents: [], foreignDocuments: [], last: null, again } }));
+  const sent: string[] = [];
+  page.on('request', (request) => {
+    if (request.method() === 'POST') sent.push(new URL(request.url()).pathname);
+  });
+  await page.goto('/bank/lines');
+  await page.locator('tbody tr.line').first().focus();
+  await page.keyboard.down('Enter');
+  await expect(page.getByRole('button', { name: 'Show what will be booked' })).toBeFocused();
+  await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  expect(sent).toEqual([]);
+  await page.keyboard.down('Enter');
+  await expect(page.getByRole('button', { name: 'Book' })).toBeFocused();
+  await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  expect(sent).toEqual(['/api/bank/lines/b/coding/plan']);
+  await page.keyboard.press('Enter');
+  await expect(page.locator('tbody tr.line')).toHaveCount(2);
+  expect(sent).toEqual(['/api/bank/lines/b/coding/plan', '/api/bank/lines/b/coding']);
+});
+
 const money = (amount: string, currency = 'NZD') => ({ amount, currency });
 
 test('an invoice in US dollars is received into the NZ dollar account with both amounts', async ({ page }) => {

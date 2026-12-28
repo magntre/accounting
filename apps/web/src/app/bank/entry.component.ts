@@ -35,7 +35,7 @@ const firstFields = { pays: '.pays input', invoice: '.invoice', go: 'button[type
       }
       @case ('ready') {
         @let choice = choices();
-        <form (submit)="$event.preventDefault(); go()" aria-label="Code this line" (keydown.enter)="enter($event)">
+        <form (submit)="$event.preventDefault(); go()" aria-label="Code this line" (keydown)="enter($event)">
           @if (choice.fits.length === 1) {
             <p class="muted">One open document fits this line: {{ named(choice.fits[0]!) }}.</p>
             @if (now.parts.length === 1 && !isPaying(now.parts[0]!.pays)) {
@@ -272,10 +272,12 @@ export class EntryComponent implements OnInit {
     else gone(id, outcome.gone);
   }
 
-  protected enter(event: Event): void {
-    if (!(event.target instanceof HTMLSelectElement)) return;
+  protected enter(event: KeyboardEvent): void {
+    if (event.key !== 'Enter') return;
+    const chosen = event.target instanceof HTMLSelectElement && !(event.shiftKey || event.ctrlKey || event.altKey || event.metaKey);
+    if (!event.repeat && !chosen) return;
     event.preventDefault();
-    void this.go();
+    if (!event.repeat) void this.go();
   }
 
   protected rateText(rate: AppliedRate, plan: CodingPlan): string {
