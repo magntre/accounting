@@ -5,6 +5,7 @@ import type { Late } from '../books/first-open-day.ts';
 import { lockPostings } from '../books/opening-balances.ts';
 import type { Database } from '../database/database.ts';
 import { dayAfter } from '../dates.ts';
+import { copyDues } from '../documents/tax-day.ts';
 import { keyOf } from './booking.ts';
 import { lockInvoice } from './lock.ts';
 
@@ -111,6 +112,7 @@ export async function bookUnbookedSale(
      WHERE tenant_id = $1 AND posting_id = $2`,
     [tenant, posting, id],
   );
+  await copyDues(client, tenant, posting, id);
   for (const payment of moved) {
     await client.query('SELECT redate_waiting_payment($1, $2)', [payment.id, dayAfter(closed)]);
   }

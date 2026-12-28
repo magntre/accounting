@@ -13,6 +13,12 @@ import { payOther } from '../../src/documents/paid-other.ts';
 import { createDraft, readFields } from '../../src/documents/drafts.ts';
 import { addCredit, planCredit } from '../../src/documents/credits.ts';
 import { createInvoiceDraft, readInvoiceFields } from '../../src/documents/invoice-drafts.ts';
+import { servedMethods } from '../../../../libs/platform-target/src/method-table.ts';
+import type { DeliveryRequest } from '../../src/invoices/delivery.ts';
+import { listHeld, releaseHeld } from '../../src/invoices/held.ts';
+import { invoiceMethods, invoiceService } from '../../src/invoices/service.ts';
+import { holdUnbookedSales } from '../../src/invoices/unbooked.ts';
+import { bookBillAgain, bookInvoiceAgain } from '../../src/menu/again.ts';
 import { markExternal } from '../../src/tax/filing.ts';
 import { returnAsItStands } from '../../src/tax/returns.ts';
 import { setTax } from '../../src/tax/settings.ts';
@@ -160,4 +166,102 @@ test('on the invoice basis a credit note moves its GST on the GST account only, 
       JOIN documents o ON o.id = c.document_id WHERE o.kind = 'bill'`),
     [{ kind: 'adjustment', tax: 300 }],
   );
+});
+
+const nzd = (amount: string) => ({ amount, currency: 'NZD' });
+
+async function send(id: string, date: string, paid: string | undefined, description = 'Consulting') {
+  const request: DeliveryRequest = {
+    contact: { source_id: 'c1', changed_at: '2026-10-01T00:00:00Z', name: 'Example Ltd', email: '', country: 'NZ', address_lines: [], tax_number: '' },
+    invoice: {
+      id, number: id, billing_date: date, total: nzd('11500'), tax_total: nzd('1500'), closed: false,
+      lines: [{ description, net: nzd('10000'), tax: nzd('1500'), treatment: 'TAX_TREATMENT_UNSPECIFIED', zero_rating_ground: '' }],
+    },
+    payments: paid ? [{ id: `${id}-paid`, gateway: 'card', date: paid, amount: nzd('11500'), applied_amount: null, fee: null }] : [],
+    credit_notes: [], applied_credits: [], refunds: [], sent_at: `${date}T00:00:00Z`,
+  };
+  const receive = servedMethods([invoiceService(server, () => {}, 4, () => context.now)], invoiceMethods)[1]!.handler;
+  const answer = (await receive(request, { tenant, sub: 'billing' } as never, () => {})) as { outcome: string; held_reason?: string };
+  return answer.held_reason || answer.outcome.replace('INVOICE_OUTCOME_', '');
+}
+
+test('an invoice the billing system sends counts once, on the earlier of its date and its payment, however it is booked again', async () => {
+  await rows(`INSERT INTO accounts (tenant_id, id, code, name, type, role) SELECT '${tenant}', gen_random_uuid(), code, code, type, role
+    FROM (VALUES ('201', 'income', 'sales'), ('620', 'asset', 'gateway_clearing')) AS given (code, type, role)`);
+  await rows(`INSERT INTO gateways (tenant_id, gateway, currency, account_id, set_by, set_at)
+    SELECT tenant_id, 'card', 'NZD', id, 'test', now() FROM accounts WHERE code = '620'`);
+  const counted = async (number: string) => {
+    await rows(`UPDATE postings SET state = 'booked', entry_id = 'entry-' || id WHERE state = 'pending'`);
+    const worked = await returnAsItStands(server, tenant, '2026-11-30', context.now);
+    assert.ok('preview' in worked);
+    return worked.preview.current.filter((due) => due.number === number).map(({ date, tax }) => [date, Number(tax)]);
+  };
+  const gstLines = (number: string) => rows(`SELECT p.kind, l.side, l.amount::int FROM documents d
+    JOIN sent_invoices v ON v.tenant_id = d.tenant_id AND v.source_id = d.source_id
+    JOIN postings p ON (p.external_id = v.sale_key AND p.state <> 'refused') OR p.id IN (SELECT posting_id FROM invoice_payments i WHERE i.document_id = d.id)
+    JOIN posting_lines l ON l.posting_id = p.id JOIN accounts a ON a.id = l.account_id
+    WHERE d.number = '${number}' AND a.role LIKE 'tax%'`);
+
+  assert.equal(await send('S-1', '2026-11-03', '2026-11-03'), 'ACCEPTED');
+  assert.deepEqual(await gstLines('S-1'), [{ kind: 'invoice', side: 'credit', amount: 1500 }]);
+  assert.deepEqual(await counted('S-1'), [['2026-11-03', 1500]]);
+  assert.equal(await send('S-1', '2026-11-03', '2026-11-03', 'Changed'), 'CHANGED');
+  assert.deepEqual(await counted('S-1'), [['2026-11-03', 1500]]);
+
+  assert.equal(await send('S-2', '2026-11-05', '2026-10-28'), 'ACCEPTED');
+  assert.deepEqual(await counted('S-2'), [['2026-10-28', 1500]]);
+  const [{ key }] = await rows(`SELECT external_id AS key FROM postings p JOIN invoice_payments i ON i.posting_id = p.id
+    JOIN documents d ON d.id = i.document_id WHERE d.number = 'S-2'`);
+  const early = await planReversal(server, tenant, key);
+  assert.ok(!('refused' in early), JSON.stringify(early));
+  assert.equal(typeof (await saveReversal(server, tenant, early)), 'string');
+  assert.deepEqual(await counted('S-2'), [['2026-11-05', 1500]]);
+
+  assert.equal(await send('S-3', '2026-11-06', undefined), 'ACCEPTED');
+  await rows(`UPDATE postings SET state = 'refused', refusal = 'NO_ACCOUNT' WHERE state = 'pending' AND kind = 'invoice'`);
+  assert.deepEqual(await counted('S-3'), []);
+  await holdUnbookedSales(server, tenant);
+  const held = (await listHeld(server, tenant)).invoices.find(({ invoiceId }) => invoiceId === 'S-3')!;
+  const released = await releaseHeld(server, tenant, 'S-3', held.content, 'fixed', { by: 'test', now: context.now }, 4);
+  assert.ok(!('refused' in released), JSON.stringify(released));
+  assert.deepEqual(await counted('S-3'), [['2026-11-06', 1500]]);
+  assert.equal(await send('S-3', '2026-11-06', '2026-11-07'), 'ACCEPTED');
+  assert.deepEqual(await gstLines('S-3'), [{ kind: 'invoice', side: 'credit', amount: 1500 }]);
+  assert.deepEqual(await counted('S-3'), [['2026-11-06', 1500]]);
+
+  const typed = randomUUID();
+  const sale = readInvoiceFields({ customer: 'Example Ltd', date: '2026-11-08', lines: [{ account: '200', amount: '11500', taxCode: 'standard_sale', tax: '1500' }] })!;
+  await createInvoiceDraft(server, tenant, typed, sale, context);
+  assert.ok('id' in (await approveInvoice(server, null, tenant, { id: typed, revision: 1 }, context)));
+  const [{ posting }] = await rows(`UPDATE postings SET state = 'refused', refusal = 'NO_ACCOUNT' WHERE state = 'pending' AND kind = 'invoice' RETURNING id AS posting`);
+  const [{ number }] = await rows(`SELECT number FROM documents WHERE id = '${typed}'`);
+  const user = randomUUID();
+  await rows(`INSERT INTO users (tenant_id, id, name) VALUES ('${tenant}', '${user}', 'Robin')`);
+  assert.equal(await bookInvoiceAgain(server, { tenant, posting, user, now: context.now, late: {} }), 'booked');
+  assert.deepEqual(await counted(number), [['2026-11-08', 1500]]);
+
+  const id = randomUUID();
+  const bill = readFields({ supplier: 'Example Supplier', number: '2', date: '2026-11-09', currency: 'NZD', lines: [{ account: '400', amount: '34500', taxCode: 'standard_purchase', tax: '4500' }] })!;
+  await createDraft(server, tenant, id, bill, context);
+  assert.deepEqual(await approveDraft(server, null, tenant, { id, revision: 1, supplyInfo: 'held' }, context), { id });
+  const [refusedBill] = await rows(`UPDATE postings SET state = 'refused', refusal = 'NO_ACCOUNT' WHERE state = 'pending' AND kind = 'bill' RETURNING id AS posting`);
+  assert.equal(await bookBillAgain(server, { tenant, posting: refusedBill.posting, user, now: context.now, late: {} }), 'booked');
+  assert.deepEqual(await counted('2'), [['2026-11-09', 4500]]);
+  const back = { id: randomUUID(), number: 'CN-4', date: '2026-11-12', reason: 'returned', lines: [{ line: 1, gross: '34500' }] };
+  assert.equal(await addCredit(server, tenant, 'bill', id, back, context), 'saved');
+  assert.deepEqual(
+    await rows(`SELECT d.kind, d.tax::int FROM tax_dues d JOIN credit_notes c ON c.posting_id = d.posting_id WHERE c.document_id = '${id}'`),
+    [{ kind: 'adjustment', tax: 4500 }],
+  );
+
+  const credit = { id: randomUUID(), number: 'CN-2', date: '2026-11-12', reason: 'returned', lines: [{ line: 1, gross: '11500' }] };
+  for (const [of, note] of [['S-3', { ...credit, id: randomUUID(), number: 'CN-3' }], [number, credit]] as const) {
+    const [{ id: document }] = await rows(`SELECT id FROM documents WHERE number = '${of}'`);
+    assert.equal(await addCredit(server, tenant, 'invoice', document, note, context), 'saved');
+    assert.deepEqual((await counted(of)).map(([, tax]) => tax), [1500, -1500]);
+    assert.deepEqual(
+      await rows(`SELECT d.tax::int FROM tax_dues d JOIN credit_notes c ON c.posting_id = d.posting_id WHERE c.document_id = '${document}'`),
+      [{ tax: -1500 }],
+    );
+  }
 });

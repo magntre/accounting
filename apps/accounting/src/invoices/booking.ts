@@ -8,7 +8,8 @@ import type { BookReason } from './intake.ts';
 export type Books = {
   currency: string;
   settings?: TaxSettings;
-  tax: Pick<TaxRules, 'split' | 'paidInPart'>;
+  tax: Pick<TaxRules, 'split' | 'paidInPart' | 'documentTaxDue'>;
+  dueSinceIssue?: boolean;
   accounts: { receivable: string; sales: string; tax: string; taxPending: string };
   gateway: (gateway: string, currency: string) => string | undefined;
   foreign?: Foreign;
@@ -27,7 +28,7 @@ export type BookedLine = SaleLine & Shares & { home: Shares };
 export type Due = Amounts & { line: number; home: Amounts };
 export type Movement = { account: string; date: string; foreign: bigint; home: bigint };
 export type BookedPayment = { key: string; entry: Entry; dues: Due[]; movement?: Movement; released?: bigint };
-export type Booking = { lines: BookedLine[]; invoice?: Entry; payments: BookedPayment[] };
+export type Booking = { lines: BookedLine[]; invoice?: Entry; issued: Due[]; payments: BookedPayment[] };
 export type Unbookable = { reason: BookReason | 'BAD_VALUE' };
 
 const total = (amounts: bigint[]) => amounts.reduce((sum, amount) => sum + amount, 0n);
@@ -88,24 +89,31 @@ export function bookInvoice(invoiceId: string, sale: Sale, books: Books): Bookin
   if (gross === 0n && tax !== 0n) return { reason: 'BAD_VALUE' };
   if (!books.settings && tax !== 0n) return { reason: 'BAD_VALUE' };
   if (books.settings && refusedForTax(lines, sale.date, books, books.settings)) return { reason: 'BAD_VALUE' };
-  const invoice = gross ? invoiceEntry(keyOf('inv', invoiceId), sale.date, lines, books) : undefined;
-  const payments = bookPayments(sale.currency, lines, 0n, sale.payments, books);
-  return 'reason' in payments ? payments : { lines: payments.lines, invoice, payments: payments.booked };
+  const dueSinceIssue = !!books.settings && books.tax.documentTaxDue(books.settings.basis, 'invoice') === 'issued';
+  const given = { ...books, dueSinceIssue };
+  const invoice = gross ? invoiceEntry(keyOf('inv', invoiceId), sale.date, lines, given) : undefined;
+  const issued = dueSinceIssue && invoice ? lines.map(wholeDue) : [];
+  const payments = bookPayments(sale.currency, lines, 0n, sale.payments, given);
+  return 'reason' in payments ? payments : { lines: payments.lines, invoice, issued, payments: payments.booked };
 }
+
+const wholeDue = ({ net, tax, gross, home }: BookedLine, line: number): Due =>
+  ({ line, net, tax, gross, home: { net: home.net, tax: home.tax, gross: home.gross } });
 
 function invoiceEntry(key: string, date: string, lines: BookedLine[], books: Books): Entry {
   const { accounts, foreign } = books;
-  const { receivable, sales, taxPending } = accounts;
+  const { receivable, sales } = accounts;
+  const gst = books.dueSinceIssue ? accounts.tax : accounts.taxPending;
   const gross = total(lines.map((line) => line.gross));
   const home = total(lines.map((line) => line.home.gross));
   const tax = total(lines.map((line) => line.home.tax));
-  if (!foreign) return saleEntry(key, date, { receivable, taxPending }, [[sales, home - tax]], tax);
+  if (!foreign) return saleEntry(key, date, { receivable, taxPending: gst }, [[sales, home - tax]], tax);
   return entry(key, date, [
     [receivable, gross],
     [foreign.clearing, -gross],
     [foreign.clearing, home, books.currency],
     [sales, tax - home, books.currency],
-    [taxPending, -tax, books.currency],
+    [gst, -tax, books.currency],
   ]);
 }
 
@@ -158,7 +166,7 @@ export function bookPayments(
     const value = foreign ? foreign.toHome(payment.applied, payment.date) : released;
     if (value === undefined) return { reason: 'BAD_VALUE' };
     let dues: Due[] = [];
-    if (books.settings) {
+    if (books.settings && !books.dueSinceIssue) {
       const moved = movedBy(lines, paid, bookable, books);
       const movedHome = foreign ? movedBy(lines.map((line) => line.home), carriedOff, currency, books) : moved;
       if (!moved || !movedHome) return { reason: 'BAD_VALUE' };
@@ -173,11 +181,14 @@ export function bookPayments(
       }));
     }
     const due = total(dues.map(({ home }) => home.tax));
-    const { receivable, tax, taxPending } = books.accounts;
+    const { receivable } = books.accounts;
     const gain: [string, bigint, string?][] = foreign
       ? [[foreign.clearing, value - released, currency], [foreign.result, released - value, currency]]
       : [];
     const homeCurrency = foreign && currency;
+    const paidGst: [string, bigint, string?][] = books.dueSinceIssue
+      ? []
+      : [[books.accounts.taxPending, due, homeCurrency], [books.accounts.tax, -due, homeCurrency]];
     booked.push({
       key: payment.key,
       dues,
@@ -186,8 +197,7 @@ export function bookPayments(
       entry: entry(keyOf('pay', payment.key), payment.date, [
         [clearing, payment.applied],
         [receivable, -payment.applied],
-        [taxPending, due, homeCurrency],
-        [tax, -due, homeCurrency],
+        ...paidGst,
         ...gain,
       ]),
     });

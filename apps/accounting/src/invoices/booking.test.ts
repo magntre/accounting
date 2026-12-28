@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { paidInPart, split } from '../countries/nz/tax.ts';
+import { documentTaxDue, paidInPart, split } from '../countries/nz/tax.ts';
 import { bookInvoice, bookPayments, repaying, type Books, type Booking, type Entry } from './booking.ts';
 import type { Sale, SalePayment } from './delivery.ts';
 
 const books: Books = {
   currency: 'NZD',
   settings: { registered: true, basis: 'payments', filingMonths: 2, cycleEndMonth: 3, balanceMonth: 3, rounding: 'per_line' },
-  tax: { split, paidInPart },
+  tax: { split, paidInPart, documentTaxDue },
   accounts: { receivable: 'receivable', sales: 'sales', tax: 'tax', taxPending: 'pending' },
   gateway: (gateway) => (gateway === 'card' ? 'clearing' : undefined),
 };
@@ -110,6 +110,15 @@ const usd: Books = {
 const inUsd: Sale = { ...sale, currency: 'USD', lines: [{ code: 'standard_sale', net: 100_00n, tax: 15_00n }] };
 const full = (entry?: Entry) =>
   entry?.lines.map(({ account, side, amount, currency = 'USD' }) => `${side} ${account} ${currency} ${amount}`);
+
+test('on the invoice basis a foreign invoice puts its GST on the GST account at the rate of its date', () => {
+  const onInvoice: Books = { ...usd, settings: { ...usd.settings!, basis: 'invoice' } };
+  const { invoice, issued } = booked(inUsd, onInvoice);
+  const gst = invoice!.lines.filter(({ account }) => account === 'tax' || account === 'pending');
+  assert.deepEqual(gst.map(({ account, side }) => [account, side]), [['tax', 'credit']]);
+  assert.equal(issued.length, 1);
+  assert.deepEqual([issued[0]!.tax, issued[0]!.home?.tax], [15_00n, 30_00n]);
+});
 
 test('a foreign invoice is booked at the rate of its date, against the clearing account in both currencies', () => {
   const { invoice, lines } = bookInvoice('i1', inUsd, usd) as Booking;
@@ -225,4 +234,35 @@ test('a foreign invoice without its rate, or paid in another currency, waits', (
   assert.equal(reason({ currency: 'USD' }), 'NO_RATE');
   const other = payment('a', '2026-07-09', 115_00n);
   assert.deepEqual(bookInvoice('i1', { ...inUsd, payments: [other] }, usd), { reason: 'NO_RATE' });
+});
+
+test('on the invoice basis the GST is due when the invoice is booked, and a payment moves none', () => {
+  const onInvoice: Books = { ...books, settings: { ...books.settings!, basis: 'invoice' } };
+  const sameDay = payment('a', '2026-07-01', 145_000n);
+  const { invoice, issued, payments } = booked({ payments: [sameDay] }, onInvoice);
+  assert.deepEqual(shown(invoice), ['debit receivable 145000', 'credit sales 130000', 'credit tax 15000']);
+  assert.deepEqual(issued.map(({ line, net, tax, gross }) => [line, net, tax, gross]), [
+    [0, 100_000n, 15_000n, 115_000n],
+    [1, 30_000n, 0n, 30_000n],
+  ]);
+  assert.deepEqual(payments[0]!.dues, []);
+  assert.deepEqual(shown(payments[0]!.entry), ['debit clearing 145000', 'credit receivable 145000']);
+  assert.deepEqual(booked({ payments: [sameDay] }).issued, []);
+});
+
+test('on the invoice basis a payment dated before the invoice moves no GST either, and no unpaid GST account is asked for', () => {
+  const accounts = {
+    ...books.accounts,
+    get taxPending(): string {
+      throw new Error('there is no unpaid GST account on this basis');
+    },
+  };
+  const onInvoice: Books = { ...books, accounts, settings: { ...books.settings!, basis: 'invoice' } };
+  const { invoice, issued, payments } = booked({ payments: [payment('a', '2026-06-20', 50_000n)] }, onInvoice);
+  assert.equal(invoice!.date, '2026-07-01');
+  assert.deepEqual(issued.map(({ line, net, tax, gross }) => [line, net, tax, gross]), [
+    [0, 100_000n, 15_000n, 115_000n],
+    [1, 30_000n, 0n, 30_000n],
+  ]);
+  assert.deepEqual(shown(payments[0]!.entry), ['debit clearing 50000', 'credit receivable 50000']);
 });
