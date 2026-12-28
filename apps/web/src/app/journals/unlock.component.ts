@@ -23,7 +23,7 @@ import { journalSession } from './session.ts';
       }
       @case ('ready') {
         @if (!now.state.setUp) {
-          <app-notice wrong>This server is not set up for authenticator codes, so journals cannot be written here. Ask whoever runs it.</app-notice>
+          <app-notice wrong>This server is not set up for authenticator codes, so journals cannot be written here. Ask the person who runs the server.</app-notice>
         } @else if (!now.state.enrolled) {
           <app-notice>Writing and undoing journals needs a code from an authenticator app. <a routerLink="/account">Set one up under Your account</a>.</app-notice>
         } @else if (now.state.unlockedUntil) {

@@ -2,14 +2,29 @@ import type { AccountBalance, AccountLine, AccountLinesPage, Money } from '../..
 import { formatDay, numbered } from '../../../../../libs/web/src/format.ts';
 import { closedNote, figure, standing, unsettledNotes } from './report-texts.ts';
 
-const kinds: Record<string, string> = { opening: 'Opening balances', bank: 'Bank line', reversal: 'Reversal' };
+const kinds: Record<string, string> = {
+  opening: 'Opening balances',
+  bank: 'Bank line',
+  reversal: 'Reversal',
+  invoice: 'Invoice',
+  bill: 'Bill',
+  payment: 'Payment',
+  journal: 'Journal',
+  credit: 'Credit note',
+  return: 'GST return',
+  pay_run: 'Pay run',
+  paid_other: 'Bill payment',
+  refund: 'Invoice refund',
+  set_off: 'Set-off',
+  tax_writeoff: 'GST not claimed',
+};
 const documentKinds: Record<string, string> = { invoice: 'Invoice', bill: 'Bill' };
 
 const currencyOf = (sides: { debit: Money | null; credit: Money | null }) => (sides.debit ?? sides.credit)?.currency;
 
 function whatOf({ kind, description, key }: AccountLine): string {
   if (description) return kind === 'reversal' ? `Reversal: ${description}` : description;
-  return (kind && kinds[kind]) || key;
+  return kind && Object.hasOwn(kinds, kind) ? kinds[kind]! : `Entry, system reference ${key}`;
 }
 
 const documentsOf = ({ documents }: AccountLine) => documents.map(({ kind, number, party }) => `${numbered(documentKinds[kind] ?? kind, number)}, ${party}`).join('; ');

@@ -23,9 +23,13 @@ test('each kind that waits is one row with its count and where to go', () => {
     ['Held bank line', 'In Everyday', 1, false, '/bank/lines', { account: 'Everyday', line: 'held in Everyday' }],
     ['Held invoices', 'Waiting for your decision', 2, false, '/sales/held', undefined],
     ['Draft bill to approve', 'Not in the books yet', 1, false, '/purchases/bills', { show: 'drafts' }],
-    ['Booking the books refused', 'Why, and what to do', 1, false, '/overview/refused', undefined],
+    ['Refused booking', 'Why, and what to do', 1, false, '/overview/refused', undefined],
     ['Pay runs not booked', '1 held until its set-up is fixed, 2 not yet booked', 3, false, undefined, undefined],
   ]);
+});
+
+test('more than one refused booking is said in the plural', () => {
+  assert.equal(waitingRows({ refusedBookings: 2 }, '2026-04-02')[0]!.label, 'Refused bookings');
 });
 
 test('each account of a row that spans several has its own way to its lines', () => {

@@ -12,7 +12,7 @@ const words: Record<string, string> = {
   written_off: 'This GST is written off already. Load the page again.',
   write_off_exists: 'An earlier try is stored already. Load the page again to see whether it stands.',
   not_booked: 'The books have not answered for this yet: try again shortly.',
-  conflicted: 'The write-off stands: the books hold another entry where its reversal would go. An administrator has to look, and trying again does not help.',
+  conflicted: 'The write-off stands: the books hold another entry where its reversal would go. The person who runs the server has to look, and trying again does not help.',
 };
 
 export function notWrittenOff(error: ApiError, year: number, undoing = false): Stopped {

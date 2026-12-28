@@ -50,7 +50,7 @@ export function waitingRows({ gstReturn, bankAccounts = [], heldInvoices = 0, dr
       ? [{ path: '/purchases/bills', query: { show: 'drafts' }, label: draftBills === 1 ? 'Draft bill to approve' : 'Draft bills to approve', detail: 'Not in the books yet', count: draftBills, late: false }]
       : []),
     ...(refusedBookings
-      ? [{ path: '/overview/refused', label: refusedBookings === 1 ? 'Booking the books refused' : 'Bookings the books refused', detail: 'Why, and what to do', count: refusedBookings, late: false }]
+      ? [{ path: '/overview/refused', label: refusedBookings === 1 ? 'Refused booking' : 'Refused bookings', detail: 'Why, and what to do', count: refusedBookings, late: false }]
       : []),
     ...(runs
       ? [{

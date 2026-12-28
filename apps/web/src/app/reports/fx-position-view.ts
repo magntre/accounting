@@ -35,7 +35,7 @@ function total({ difference, currency }: FxPosition, decimals: number): string {
 export function fxPositionView(report: FxPosition, decimals: number) {
   const { refused, waiting } = unsettledNotes(report.unsettled);
   return {
-    title: `As at the end of ${formatDay(report.date, 0)}. Nothing is posted, and the figures move with the rate.`,
+    title: `As at the end of ${formatDay(report.date, 0)}. Nothing is booked, and the figures move with the rate.`,
     warnings: refused ? [refused] : [],
     waiting,
     closed: closedNote(report),

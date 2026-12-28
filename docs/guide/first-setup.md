@@ -23,17 +23,17 @@ lists your first steps at the top and shows which are done:
 1. [Import a chart of accounts](chart-of-accounts.md).
 2. [Say whether you are registered for GST](#gst-registration).
 3. [Enter opening balances](opening-balances.md).
-4. Add a bank account, under **Bank**, then **Accounts**.
+4. Add a bank account, under **Bank**, then **Bank accounts**.
 
 When all four are done, the list goes away.
 
 Below it the Summary has these parts, side by side on a wide window:
 
 - **What waits** counts what needs you: a GST return that has ended, bank lines to
-  code, held bank lines and invoices, draft bills to approve, bookings the books
-  refused and pay runs not yet booked. A late return is marked **Late**. A kind
+  code, held bank lines and invoices, draft bills to approve, refused
+  bookings and pay runs not yet booked. A late return is marked **Late**. A kind
   with nothing waiting is not listed. Draft bills are counted only for someone who
-  may approve them. **Bookings the books refused** opens a list saying why each was
+  may approve them. **Refused bookings** opens a list saying why each was
   refused and what to do.
   The GST return row opens the period it names, and the held bank lines row opens
   the list at the newest held line.
@@ -42,11 +42,11 @@ Below it the Summary has these parts, side by side on a wide window:
 - **Owed to you** and **Owed by you** give what is still to be paid on your open
   invoices and on your open bills, for each currency, and how much of it is past
   its due date. A credit still to be given back comes off the total and is never counted as overdue.
-- **Profit** gives sales and net profit for the period the profit and loss opens
+- **Profit and loss** gives sales and net profit for the period the profit and loss opens
   with. It needs the balance date of your books.
 
 **Arrange this page**, at the top, lets you hide a part, move it up or down, and
-put it in the left or right column. Profit always takes the full width. **Save**
+put it in the left or right column. Profit and loss always takes the full width. **Save**
 keeps the arrangement for you in these books; other people keep theirs. **Use the
 usual page** goes back to how it was. On a narrow window the parts stand one under
 another.
@@ -82,8 +82,12 @@ chart already has one, choose it first on **Settings**, then **Chart of
 accounts**, under **Accounts the books need**. Otherwise the account `GSTUNPAID`
 is added.
 
-Once saved, a registration cannot be taken back. A change of how often you file is
-recorded by the person running the server.
+If you saved the wrong answer, press **Take back the registration…** and record
+it again. This is possible until GST is booked or a return is recorded, filed
+elsewhere included: take those back first, on the
+[GST return](gst-return.md#returns-filed-in-your-old-system) page. After that the
+start stays, and a change of how often you file is recorded by the person running
+the server.
 
 Say there, too, which account in your chart holds GST.
 

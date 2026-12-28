@@ -18,15 +18,20 @@ a wide window and below the return on a narrow one.
    including**.
 2. Press **Record as filed there…**. It says which periods that covers and which
    return is next. If these books already hold entries in those periods, it says
-   how many and their GST: they will be in no return here, so they must be in the
-   return you filed in the old system. If one was not, cancel and choose an
-   earlier period.
+   how many and their GST: they will be in no return here, so they must be in what
+   you filed in the old system. If something was not, cancel and choose an earlier
+   period.
 3. Press **Record**.
 
 No figures are stored for those periods. Every booking up to the last one has to
 be in the ledger first. Only periods that began by the day of your opening
-balances are offered. **Once recorded this cannot be taken back.** You need
-the right to record a return.
+balances are offered. You need the right to record a return.
+
+If you chose too many, take them back. At **Take back what was recorded, from the
+latest back to**, choose the earliest period that was wrong, press **Take
+back…**, and then **Take back**. That period and the ones recorded after it are
+no longer recorded here. This is possible until you record a return here for a
+later period, or a change to one of these.
 
 ## Before you look
 
@@ -47,7 +52,7 @@ choose what it says to see that line.
 Box 9, adjustments, holds GST you give back because a
 [supplier's credit note](credit-notes.md#a-suppliers-credit-note) left less on a
 bill than you had claimed. It also holds an adjustment you type yourself, such as
-for entertainment, with the reason you give: ask whoever runs your books to
+for entertainment, with the reason you give: ask the person who runs the server to
 [record it as a journal](../operator/journals.md).
 
 If such a credit moved money you had paid from one line of a bill to another, the

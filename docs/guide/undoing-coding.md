@@ -14,9 +14,8 @@ back**: the books add an opposite entry, and you code the line again.
    is back, [code the line](coding-bank-lines.md) again.
 
 If the page says the line was **not** taken back, the coding still counts. Read
-the reason shown. If it says an administrator has to sort it out, tell the person
-who runs the server.
-Do the same when it says an administrator has to look: the books hold another entry
+the reason shown. If it says to tell the person who runs the server, do so.
+Do the same when it says the person who runs the server has to look: the books hold another entry
 where the reversal would go, so nothing was taken back and trying again does not
 help. This goes for any undo, of a payment or a journal too.
 

@@ -109,7 +109,7 @@ test('the account and code of the supplier’s last bill are offered, and fill o
   assert.deepEqual(store.suppliers(), ['Cloud Tools']);
   assert.equal(asked.filter(({ path }) => path.startsWith('/api/contacts')).length, 1);
   await store.chosen();
-  assert.deepEqual(store.last(), { number: 'CT-6', account: '6100', taxCode: 'outside' });
+  assert.deepEqual(store.last(), { number: 'CT-6', account: '6100', accountName: 'Software', taxCode: 'outside' });
   const second = store.addLine();
   store.line(second, { account: '6200' });
   store.useLast();
