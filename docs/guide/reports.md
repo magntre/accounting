@@ -34,6 +34,10 @@ Something with no due date is owed but never counted as overdue. **Owed by age**
 still needs a place for it, so it ages it from its own date. The page says so
 under the report, and the downloaded file in the note of its row.
 
+**Owed by age** shows 200 invoices or bills of a list at a time, with a button for
+more and a line saying how many are shown. A name's figures and the total count
+all of them, shown or not, and printing includes them all.
+
 ## The general ledger
 
 To take every entry of every account to your accountant, open **Profit and loss**, show

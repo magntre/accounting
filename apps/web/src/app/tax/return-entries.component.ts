@@ -1,13 +1,13 @@
-import { ChangeDetectorRef, Component, inject, input, signal } from '@angular/core';
+import { Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { shownNote } from '../list-page.ts';
+import { pagedList } from '../paged-list.ts';
 import type { Entry } from './return-view.ts';
-
-const page = 200;
 
 @Component({
   selector: 'app-return-entries',
   imports: [RouterLink],
-  host: { '(window:beforeprint)': 'print(true)', '(window:afterprint)': 'print(false)' },
+  host: { '(window:beforeprint)': 'list.print(true)', '(window:afterprint)': 'list.print(false)' },
   template: `
     <table class="rows" role="table">
       <thead>
@@ -18,7 +18,7 @@ const page = 200;
         </tr>
       </thead>
       <tbody>
-        @for (entry of entries().slice(0, whole() || printing() ? entries().length : shown()); track entry.id) {
+        @for (entry of entries().slice(0, whole() || list.printing() ? entries().length : list.shown()); track entry.id) {
           <tr role="row">
             <td role="cell" class="day">{{ entry.date }}</td>
             <td role="cell" class="details">
@@ -37,8 +37,13 @@ const page = 200;
         }
       </tbody>
     </table>
-    @if (entries().length > shown()) {
-      <p class="no-print"><button type="button" (click)="more()">Show more entries</button></p>
+    @if (entries().length > list.shown()) {
+      <p class="no-print">
+        <button type="button" (click)="list.more()">Show more entries</button>
+        @if (counts()) {
+          <span class="muted">{{ note() }}</span>
+        }
+      </p>
     }
   `,
   styleUrl: '../reports/reports.css',
@@ -62,18 +67,9 @@ const page = 200;
   `,
 })
 export class ReturnEntriesComponent {
+  protected readonly list = pagedList();
   readonly entries = input.required<readonly Entry[]>();
   readonly whole = input(false);
-  protected readonly shown = signal(page);
-  protected readonly printing = signal(false);
-  readonly #changes = inject(ChangeDetectorRef);
-
-  protected print(printing: boolean): void {
-    this.printing.set(printing);
-    this.#changes.detectChanges();
-  }
-
-  protected more(): void {
-    this.shown.update((count) => count + page);
-  }
+  readonly counts = input('');
+  protected readonly note = computed(() => shownNote(this.list.shown(), this.entries().length, this.counts()));
 }

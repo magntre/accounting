@@ -4,6 +4,7 @@ import { formatDay, formatFigure, numbered } from '../../../../../libs/web/src/f
 import { twoDecimals } from '../documents/draft-view.ts';
 import { figure, reportProblem, unsettledNotes } from '../reports/report-texts.ts';
 import { booksNeedSentence } from '../missing-role-texts.ts';
+import { shownNote } from '../list-page.ts';
 
 const day = (date: string) => formatDay(date, 0);
 const said = (money: Money) => figure(money, 2);
@@ -48,11 +49,9 @@ const kinds = {
 
 export type UnpaidRow = { key: string; link: string[]; name: string; party: string; date: string; amount: string };
 
-export const unpaidPage = 200;
-
 export const unpaidVisible = (rows: readonly UnpaidRow[], shown: number, printing: boolean) => ({
   rows: printing ? rows : rows.slice(0, shown),
-  more: rows.length > shown,
+  more: rows.length > shown ? shownNote(shown, rows.length, 'The figure above counts them all.') : '',
 });
 
 function unpaid({ by, unlisted }: NonNullable<TaxAccountCheck['pending']>) {
