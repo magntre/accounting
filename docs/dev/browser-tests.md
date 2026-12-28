@@ -46,6 +46,8 @@ assertion or leave part of a page out of an accessibility check. `./dev nx test 
 
 After a press that moves the focus or loads something, wait for where the focus lands, or for something that was not
 there before, and only then press or type again: an address or a heading can be true before the page has moved the focus.
+The same holds for an event a test sends by hand, such as `beforeprint`: wait for what the event acts on, since a
+heading can be true before the page has read the rest.
 
 ## Pictures
 
