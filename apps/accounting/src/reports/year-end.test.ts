@@ -12,7 +12,7 @@ import type { Held } from './fx-position.ts';
 import { buildProfitAndLoss, type PlacedAccount } from './profit-and-loss.ts';
 import type { Reads } from './trial-balance.ts';
 import { buildMoved, movementsOf, type Movement } from './year-end-moved.ts';
-import { buildYearEnd, unplaced, yearEndPack } from './year-end.ts';
+import { buildYearEnd, latestYearEnd, unplaced, yearEndPack } from './year-end.ts';
 
 const account = (code: string, type: string, role: string | null = null, reportLine: string | null = null) =>
   ({ id: code, code, name: `Account ${code}`, type, role, bank: role === 'bank', reportLine, ledgerAccount: `l${code}` }) as PlacedAccount;
@@ -161,7 +161,7 @@ test('a foreign balance that what was booked does not explain stays in its curre
   assert.deepEqual(atCarried(chart, 'NZD', at, held), net({ '100': 1000n }, 'USD'));
 });
 
-async function yearRead(answered: [RegExp, object[]][] = []) {
+async function yearRead(answered: [RegExp, object[]][] = [], asked: { to?: string; now: Date } = { to: '2027-03-31', now: new Date() }) {
   const chartRows = [account('100', 'asset', 'bank'), account('300', 'equity'), account('400', 'income')];
   const movement = { code: '100', name: 'Account 100', currency: 'USD', balance: '1000', carried: '1700' };
   const answers: [RegExp, object[]][] = [
@@ -185,7 +185,7 @@ async function yearRead(answered: [RegExp, object[]][] = []) {
       locked_through: '2027-03-31',
     }),
   }) as unknown as Reads;
-  const found = await yearEndPack(database, ledger, 'tenant', { to: '2027-03-31', maxAgeDays: 7, now: new Date() });
+  const found = await yearEndPack(database, ledger, 'tenant', { ...asked, maxAgeDays: 7 });
   assert.ok(!('refused' in found), JSON.stringify(found));
   return found;
 }
@@ -366,4 +366,28 @@ test('only the last day of a financial year is asked for, and there must be a ba
   };
   assert.deepEqual(await code('2027-03-30', [{ startsOn: '2000-01-01', balanceMonth: 3 }]), ['not_year_end']);
   assert.deepEqual(await code('2027-03-31', []), ['no_balance_date']);
+  const early = await yearEndPack(books([{ startsOn: '2000-01-01', balanceMonth: 3 }]), {} as Reads, 'tenant', { to: '2027-03-30', maxAgeDays: 7, now: new Date() });
+  assert.equal('refused' in early && early.refused[0]!.value, '2027-03-31');
+});
+
+test('with no day asked the last ended year is shown, or the first year while none has ended', () => {
+  const march = [{ startsOn: '2000-01-01', balanceMonth: 3 }];
+  assert.equal(latestYearEnd('2026-12-28', null, march), '2026-03-31');
+  assert.equal(latestYearEnd('2026-03-31', null, march), '2025-03-31');
+  assert.equal(latestYearEnd('2027-05-01', { date: '2027-03-30' }, march), '2027-03-31');
+  assert.equal(latestYearEnd('2027-05-01', { date: '2027-03-31' }, march), '2028-03-31');
+  assert.equal(latestYearEnd('2027-05-01', { date: '2027-04-01' }, march), '2028-03-31');
+});
+
+test('with no day asked the year that has ended is the one by the date in the books’ time zone', async () => {
+  const zone: [RegExp, object[]] = [/^SELECT time_zone/, [{ timeZone: 'Pacific/Auckland' }]];
+  const found = await yearRead([zone], { now: new Date('2027-03-31T12:00:00Z') });
+  assert.equal(found.to, '2027-03-31');
+});
+
+test('books opened with the balances at a year’s end show the year that follows', async () => {
+  const zone: [RegExp, object[]] = [/^SELECT time_zone/, [{ timeZone: 'Pacific/Auckland' }]];
+  const opened: [RegExp, object[]] = [/AS date, EXISTS/, [{ date: '2026-03-31', profit: false }]];
+  const found = await yearRead([zone, opened], { now: new Date('2026-05-01T00:00:00Z') });
+  assert.equal(found.to, '2027-03-31');
 });

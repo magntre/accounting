@@ -172,6 +172,8 @@ export const shownPermissions = [
   'reports.profit_and_loss.read',
   'reports.profit_and_loss.export',
   'reports.balance_sheet.read',
+  'reports.year_end.read',
+  'reports.year_end.export',
   'reports.balance_sheet.export',
   'reports.fx_position.read',
   'reports.fx_position.export',
