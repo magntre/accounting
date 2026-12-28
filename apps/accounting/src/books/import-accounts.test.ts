@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { refused } from '../refusal.ts';
-import { judgeChart } from './import-accounts.ts';
+import type { Database } from '../database/database.ts';
+import { importAccounts, judgeChart } from './import-accounts.ts';
 
 const judged = (...accounts: [string, string, string?][]) =>
   judgeChart(accounts.map(([code, name, type = 'asset'], index) => ({ row: index + 2, fields: { code, name, type } })))
@@ -23,4 +24,17 @@ test('only the first problems are listed, and the rest counted', () => {
   const result = refused(...Array.from({ length: 23 }, () => problem));
   assert.equal(result.refused.length, 20);
   assert.equal(result.more, 3);
+});
+
+test('an import that writes takes the tenant lock before it reads, and a look takes none', async () => {
+  const asked: string[] = [];
+  const query = async (text: string) => (asked.push(text), { rows: /^SELECT 1 FROM books/.test(text) ? [{}] : [] });
+  const database = { withTenant: async (_: string, work: (client: object) => unknown) => work({ query }) } as unknown as Database;
+  const file = Buffer.from('code,name,type\n1000,Bank,asset\n');
+  const tenant = '00000000-0000-4000-8000-000000000001';
+  await importAccounts(database, tenant, file, { by: { user: 'u' }, dryRun: true });
+  assert.ok(!asked.some((text) => text.includes('advisory')));
+  asked.length = 0;
+  await importAccounts(database, tenant, file, { by: { user: 'u' } });
+  assert.match(asked[0]!, /pg_advisory_xact_lock/);
 });

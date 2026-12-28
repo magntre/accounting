@@ -3,6 +3,7 @@ import { readCsv, type CsvRow } from '../csv.ts';
 import { isTenant, type Database } from '../database/database.ts';
 import { refused, type Refusal, type Refused } from '../refusal.ts';
 import { record, type Actor } from '../users/events.ts';
+import { lockPostings } from './opening-balances.ts';
 import { chartRows, type ChartMapping, type Read } from './own-columns.ts';
 
 export const chartFile = { header: ['code', 'name', 'type'], maxBytes: 256 * 1024, maxRows: 500 };
@@ -24,6 +25,7 @@ export async function importAccounts(
   if ('refused' in file) return file;
   const problems = judgeChart(file.rows);
   return database.withTenant(tenant, async (client) => {
+    if (!dryRun) await lockPostings(client, tenant);
     const books = await client.query('SELECT 1 FROM books WHERE tenant_id = $1', [tenant]);
     if (!books.rows.length) return refused({ code: 'no_books', message: 'the books are not set up: run setup first' });
     const { rows } = await client.query<Account>('SELECT code, name, type, stopped_at IS NOT NULL AS stopped FROM accounts WHERE tenant_id = $1', [tenant]);

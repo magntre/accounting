@@ -6,6 +6,7 @@ test.use({ baseURL: 'https://accounting:8443' });
 test('opening balances are checked, then booked', async ({ page }) => {
   await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
   await standInBooks(page);
+  await page.route('**/api/bank/accounts', (route) => route.fulfill({ json: { accounts: [] } }));
   const money = (amount: string) => ({ amount, currency: 'NZD' });
   let booked = false;
   const dollars = { code: '1020', side: 'debit', amount: { amount: '123456789', currency: 'USD' }, home: money('198765432') };

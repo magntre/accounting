@@ -2,7 +2,7 @@
 
 **Opening balances** are what each account held on the day before you start
 keeping the books here: money in the bank, loans, GST owing and so on. You enter
-them once, from a CSV file.
+them once, by [typing them](#type-them-in) or from a CSV file.
 
 [Import your chart of accounts](chart-of-accounts.md) first.
 
@@ -12,6 +12,24 @@ The balances are those at the end of one day. If you will bring in bank
 transactions from 1 April, use 31 March. If you have already added a bank
 account, the date has to be the day before the first day of its lines.
 **Check file** refuses a date that does not fit, and nothing is booked.
+
+## Type them in
+
+For a short list you need no file:
+
+1. Open **Settings**, then **Opening balances**, and set **Balances as at the end
+   of**.
+2. Press **Type the balances here instead**.
+3. Fill in **Debit** or **Credit** for each account that has a balance, and leave
+   the others empty. Income and expense accounts are folded away under **Income
+   and expenses**.
+4. A US dollar or euro bank account also has a box for what the money was
+   [worth in New Zealand dollars](#money-in-us-dollars-or-euros).
+5. Press **Check balances**, compare what is shown, then press **Book opening
+   balances**, as [for a file](#check-and-book).
+
+Money in another currency on any other account, such as money owed to you, goes
+in by file. What you type is not kept if you leave the page before booking.
 
 ## Make the file
 
