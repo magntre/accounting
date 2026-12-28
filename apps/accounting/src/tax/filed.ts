@@ -1,4 +1,5 @@
 import { dueCode } from './adjustment.ts';
+import { paidBeforeIssue } from '../documents/tax-day.ts';
 import type { PoolClient } from 'pg';
 import type { Day, Period } from '../countries/tax.ts';
 import { dayAfter } from '../dates.ts';
@@ -8,11 +9,12 @@ import { settingsOn, type Registration } from './settings.ts';
 import { latestCodingSupply, latestSupply } from './supply.ts';
 
 export const supplyJoins = `${latestSupply('t')}
-  ${latestCodingSupply('t')}`;
+  ${latestCodingSupply('t')}
+  LEFT JOIN LATERAL ${paidBeforeIssue('t', 'd')} paid_early ON true`;
 
 export const heldLater = 'coalesce(s.held_on, k.held_on)';
 
-export const countsOn = `greatest(d.due_date, CASE WHEN t.supply_info <> 'held' OR (s.withdrawn AND t.supply_info IS NOT NULL) THEN ${heldLater} END)`;
+export const countsOn = `greatest(least(d.due_date, paid_early.day), CASE WHEN t.supply_info <> 'held' OR (s.withdrawn AND t.supply_info IS NOT NULL) THEN ${heldLater} END)`;
 
 export const countedOn = `coalesce(i.counted_on, ${countsOn})`;
 
