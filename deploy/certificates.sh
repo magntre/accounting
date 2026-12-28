@@ -13,7 +13,7 @@ self_sign() {
 
 issue() {
   openssl req -new -key "$1" -subj "/CN=$6" -out "$3/request.csr"
-  printf 'keyUsage=digitalSignature\nextendedKeyUsage=%s\nsubjectAltName=DNS:%s\n' "$5" "$6" > "$3/request.ext"
+  printf 'keyUsage=digitalSignature\nextendedKeyUsage=%s\nsubjectAltName=DNS:%s%s\n' "$5" "$6" "${also_named:+,DNS:$also_named}" > "$3/request.ext"
   openssl x509 -req -in "$3/request.csr" -CA "$3/$4.pem" -CAkey "$3/$4.key" -CAcreateserial \
     -days "$7" -extfile "$3/request.ext" -out "$2.new" 2> "$3/request.log" || {
     cat "$3/request.log" >&2
@@ -26,6 +26,15 @@ issue() {
 new_secret() {
   openssl rand -base64 32 | tr '+/' '-_' | tr -d '=\n' > "$1.new"
   mv "$1.new" "$1"
+}
+
+digest() {
+  value=$(printf %s "$(cat "$1")" | openssl dgst -sha384 -binary |
+    openssl base64 -A | tr '+/' '-_' | tr -d '=\n')
+  case $value in
+    *[!A-Za-z0-9_-]* | '') echo "setup: the digest of $1 is not one" >&2; exit 1 ;;
+  esac
+  printf %s "$value"
 }
 
 authority() {

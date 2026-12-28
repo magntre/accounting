@@ -12,15 +12,6 @@ password_file() {
   mv "$1.new" "$1"
 }
 
-digest() {
-  value=$(printf %s "$(cat "$1")" | openssl dgst -sha384 -binary |
-    openssl base64 -A | tr '+/' '-_' | tr -d '=\n')
-  case $value in
-    *[!A-Za-z0-9_-]* | '') echo "setup: the digest of $1 is not one" >&2; exit 1 ;;
-  esac
-  printf %s "$value"
-}
-
 accounting_caller() {
   secret=$(digest "$bundle/accounting/core.secret")
   tenant=$(cat "$bundle/tenant")

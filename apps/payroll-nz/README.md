@@ -659,8 +659,9 @@ CNSA 2.0 TLS only, with a token of the core for `accounting.payroll`:
 | `PAYROLL_NZ_ACCOUNTING_ADDRESS`, `PAYROLL_NZ_ACCOUNTING_CA` | the same two for accounting |
 
 The core has to allow payroll as a caller of the target `accounting` with the
-scope `accounting.payroll` for the tenant. The command has not yet been run against
-accounting's side.
+scope `accounting.payroll` for the tenant. An installation
+[beside accounting](../../deploy/payroll-nz/README.md#beside-accounting) runs
+`journal run` as the service `sender`.
 
 ## Comparing past pay runs
 

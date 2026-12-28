@@ -56,6 +56,9 @@ services:
   postgres:
     <<: *service
     image: *postgres
+    networks:
+      back:
+        aliases: [payroll-postgres]
     environment:
       POSTGRES_PASSWORD_FILE: /etc/magntre-postgres/superuser.password
     command:
@@ -135,10 +138,34 @@ services:
       postgres:
         condition: service_healthy
 
+  sender:
+    <<: [*service, *hardened, *payroll]
+    profiles: [journal]
+    command: ["journal", "run", "--tenant", "${PAYROLL_TENANT:-}"]
+    stop_grace_period: 15s
+    networks: [back, accounting]
+    environment:
+      PAYROLL_NZ_DATABASE: postgres://payroll_nz_sender@payroll-postgres:5432/payroll_nz
+      PAYROLL_NZ_DATABASE_PASSWORD_FILE: /pki/database.password
+      NODE_EXTRA_CA_CERTS: /pki/database-ca.pem
+      PAYROLL_NZ_CORE_ADDRESS: core:8443
+      PAYROLL_NZ_CORE_CA: /pki/accounting-core-ca.pem
+      PAYROLL_NZ_CORE_SECRET_FILE: /pki/core.secret
+      PAYROLL_NZ_ACCOUNTING_ADDRESS: accounting-feed:8443
+      PAYROLL_NZ_ACCOUNTING_CA: /pki/accounting-server-ca.pem
+    volumes:
+      - ${PAYROLL_HOME:?}/journal:/pki:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
 networks:
   back:
     internal: true
   front:
+  accounting:
+    external: true
+    name: ${PAYROLL_ACCOUNTING_NETWORK:-magntre_back}
 
 volumes:
   database:
