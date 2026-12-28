@@ -42,8 +42,10 @@ charges New Zealand GST.
    what it is on, if your role lets you see files. Choose **Remove the new draft** if it is the same one, or
    leave it.
 4. Choose **Write them up**. The first one opens with its file beside the form.
-   Write the bill and press Enter, or choose **Save and next receipt**. **Skip
-   this one** leaves a draft as it is, and **Stop writing up** brings you back.
+   Write the bill and press Enter, or choose **Save and next receipt**; on the
+   last one the button is **Save and finish**. **Skip this one** leaves a draft
+   as it is, and **Stop writing up** brings you back. If you reload the page,
+   every draft is still in **Drafts**, with what you had saved.
 5. At the end the page says how many are ready to approve, with a link to
    Drafts.
 
