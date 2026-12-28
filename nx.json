@@ -2,5 +2,6 @@
   "$schema": "./node_modules/nx/schemas/nx-schema.json",
   "analytics": false,
   "parallel": 5,
+  "maxCacheSize": "500MB",
   "neverConnectToCloud": true
 }
