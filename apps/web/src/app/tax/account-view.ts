@@ -48,8 +48,6 @@ const kinds = {
 
 export type UnpaidRow = { key: string; link: string[]; name: string; party: string; date: string; amount: string };
 
-export const unpaidPage = 200;
-
 export const unpaidVisible = (rows: readonly UnpaidRow[], shown: number, printing: boolean) => ({
   rows: printing ? rows : rows.slice(0, shown),
   more: rows.length > shown,

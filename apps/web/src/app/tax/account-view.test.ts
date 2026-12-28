@@ -4,7 +4,8 @@ import type { TaxAccountCheck } from '../../../../../libs/api/src/routes.ts';
 import { ApiError, type Api } from '../api.ts';
 import { taxAccountCheck } from './account-api.ts';
 import { reportProblem } from '../reports/report-texts.ts';
-import { accountCheckProblem, accountCheckView, unpaidPage, unpaidVisible } from './account-view.ts';
+import { listPage } from '../list-page.ts';
+import { accountCheckProblem, accountCheckView, unpaidVisible } from './account-view.ts';
 
 const nzd = (amount: string) => ({ amount, currency: 'NZD' });
 
@@ -111,10 +112,10 @@ test('the unpaid list shows 200 at a time, and all of it in print', () => {
     const visible = unpaidVisible(of, shown, printing);
     return [visible.rows.length, visible.more];
   };
-  assert.deepEqual(seen(unpaidPage, false), [200, true]);
-  assert.deepEqual(seen(unpaidPage, true), [201, true]);
-  assert.deepEqual(seen(unpaidPage * 2, false), [201, false]);
-  assert.deepEqual(seen(unpaidPage, false, rows.slice(1)), [200, false]);
+  assert.deepEqual(seen(listPage, false), [200, true]);
+  assert.deepEqual(seen(listPage, true), [201, true]);
+  assert.deepEqual(seen(listPage * 2, false), [201, false]);
+  assert.deepEqual(seen(listPage, false, rows.slice(1)), [200, false]);
 });
 
 test('books without a GST account, or with too much in it, are told what to do', () => {

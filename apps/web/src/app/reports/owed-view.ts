@@ -67,6 +67,19 @@ function table(side: OwedSide, currency: string, decimals: number | null, kind: 
   };
 }
 
+export type OwedTable = ReturnType<typeof table>;
+
+export function owedVisible<Contact extends { documents: readonly unknown[] }>(contacts: readonly Contact[], shown: number, printing: boolean) {
+  let room = printing ? Infinity : shown;
+  const visible = contacts.flatMap((contact) => {
+    if (room <= 0) return [];
+    const documents: Contact['documents'] = contact.documents.slice(0, room);
+    room -= documents.length;
+    return [{ ...contact, documents }];
+  });
+  return { contacts: visible, more: contacts.reduce((count, contact) => count + contact.documents.length, 0) > shown };
+}
+
 function sideView(side: OwedSide, kind: keyof typeof words) {
   const held = new Map([...side.control, ...side.totals].map(({ currency, decimals }) => [currency, decimals]));
   const tables = [...held].sort(([left], [right]) => left.localeCompare(right)).map(([currency, decimals]) => table(side, currency, decimals, kind));

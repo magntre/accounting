@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Owed, OwedDocument, OwedSide } from '../../../../../libs/api/src/routes.ts';
 import { Api, ApiError } from '../api.ts';
-import { owedView } from './owed-view.ts';
+import { listPage } from '../list-page.ts';
+import { owedView, owedVisible } from './owed-view.ts';
 import { reportProblem } from './report-texts.ts';
 import { owed, owedExport } from './reports-api.ts';
 
@@ -23,6 +24,20 @@ const receivable: OwedSide = {
   control: [control('12500', '12500', '0')],
 };
 const report: Owed = { date: '2026-03-31', currency: 'NZD', oneMoment: true, final: false, receivable, payable: nothing, unsettled: { count: 0, postings: [] }, closedThrough: null };
+
+test('a long list shows 200 documents at a time, and all of them in print', () => {
+  const rows = (count: number) => Array.from({ length: count }, (_, at) => at);
+  const contacts = [{ name: 'A', documents: rows(150) }, { name: 'B', documents: rows(150) }, { name: 'C', documents: rows(1) }];
+  const seen = (shown: number, printing: boolean) => {
+    const visible = owedVisible(contacts, shown, printing);
+    return [visible.contacts.map((contact) => [contact.name, contact.documents.length]), visible.more];
+  };
+  assert.deepEqual(seen(listPage, false), [[['A', 150], ['B', 50]], true]);
+  assert.deepEqual(seen(listPage * 2, false), [[['A', 150], ['B', 150], ['C', 1]], false]);
+  assert.deepEqual(seen(listPage, true), [[['A', 150], ['B', 150], ['C', 1]], true]);
+  assert.equal(owedVisible([contacts[0]!, { name: 'B', documents: rows(50) }], listPage, false).more, false);
+  assert.deepEqual(owedVisible(contacts.slice(0, 1), 150, false), { contacts: contacts.slice(0, 1), more: false });
+});
 
 test('each contact is summed by age, and each document says how late it is', () => {
   const view = owedView(report);
