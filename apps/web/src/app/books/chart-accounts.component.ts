@@ -106,6 +106,18 @@ import { listCaption, stoppedHeading, stopQuestion, useProblem } from './chart-t
     details + details {
       margin-block-start: 1rem;
     }
+    @media (max-width: 700px) {
+      td.details {
+        overflow-wrap: break-word;
+      }
+      .use button {
+        display: block;
+        margin-inline-start: auto;
+      }
+      .use button + button {
+        margin-inline-start: auto;
+      }
+    }
   `,
 })
 export class ChartAccountsComponent {

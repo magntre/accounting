@@ -46,6 +46,10 @@ export class OpeningStore {
     await this.#read();
   }
 
+  refresh(): Promise<void> {
+    return this.#read();
+  }
+
   forget(): void {
     this.#turn++;
     this.#booking.set({ kind: 'idle' });

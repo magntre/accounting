@@ -235,3 +235,10 @@ export function undoProblems(error: ApiError, sent = true): string[] {
   if (error.status === 0) return ['The app is not answering. Check your connection.'];
   return ['The coding could not be taken back. Try again.'];
 }
+
+const neitherSaleNorPurchase = new Set(['exempt', 'outside']);
+
+export function taxedText(label: string, { code, tax, net }: { code: string; tax: string; net: string }, paidOut: boolean, decimals: number): string {
+  const shown = (amount: string) => formatFigure(paidOut && neitherSaleNorPurchase.has(code) ? String(-BigInt(amount)) : amount, decimals);
+  return `${label}: ${shown(tax)} tax on ${shown(net)}`;
+}

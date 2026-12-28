@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, linkedSignal, resource } from '@angular/core';
+import { Component, computed, inject, input, linkedSignal, resource } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
@@ -28,8 +28,7 @@ import { BookAgainComponent } from './book-again.component.ts';
 import { VoidDocumentComponent } from './void.component.ts';
 import { WriteOffComponent } from './write-off.component.ts';
 import { documentsProblem, pageWords } from './documents-view.ts';
-
-const lookAgainAfter = [1000, 2000, 4000, 8000, 16000];
+import { lookAgain } from '../look-again.ts';
 
 @Component({
   selector: 'app-document',
@@ -444,20 +443,11 @@ export class DocumentComponent {
   }
 
   constructor() {
-    effect((onCleanup) => {
-      if (this.document.isLoading() || !this.document.hasValue()) return;
-      if (!waitingForLedger(this.document.value())) {
-        this.looked.set(0);
-        return;
-      }
-      const after = lookAgainAfter[this.looked()];
-      if (after === undefined) return;
-      const timer = setTimeout(() => {
-        this.looked.update((times) => times + 1);
-        this.document.reload();
-      }, after);
-      onCleanup(() => clearTimeout(timer));
-    });
+    lookAgain(
+      () => (this.document.isLoading() || !this.document.hasValue() ? undefined : waitingForLedger(this.document.value())),
+      () => this.document.reload(),
+      this.looked,
+    );
   }
 
   protected changedNow(): void {

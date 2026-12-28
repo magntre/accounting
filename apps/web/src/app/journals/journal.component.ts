@@ -9,6 +9,7 @@ import { today } from '../reports/report-texts.ts';
 import { checkUndo, choices, journal, undoJournal, type Moved } from './journals-api.ts';
 import { problems, stateWords, undoRefused } from './journals-texts.ts';
 import { movedWords } from '../moved-words.ts';
+import { lookAgain } from '../look-again.ts';
 import { journalSession } from './session.ts';
 import { UnlockComponent } from './unlock.component.ts';
 import { ChartLinkComponent } from '../chart-link.component.ts';
@@ -171,6 +172,13 @@ export class JournalComponent {
       };
     });
   });
+
+  constructor() {
+    lookAgain(
+      () => (this.found.isLoading() || !this.found.hasValue() ? undefined : this.found.value().journal.state === 'pending' || this.found.value().journal.undo === 'pending'),
+      () => this.found.reload(),
+    );
+  }
 
   protected loadProblem(): string {
     const error = this.found.error();

@@ -4,7 +4,7 @@
 keeping the books here: money in the bank, loans, GST owing and so on. You enter
 them once, by [typing them](#type-them-in) or from a CSV file.
 
-[Import your chart of accounts](chart-of-accounts.md) first.
+[Set up your chart of accounts](chart-of-accounts.md) first.
 
 ## Choose the date
 

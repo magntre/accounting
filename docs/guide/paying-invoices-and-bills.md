@@ -118,7 +118,9 @@ newer lines are not shown with it, **Show the newest lines** brings them back.
 **History** on the same page lists what happened to it, oldest first: when, what
 and who did it.
 
-Invoices and bills are not made on these screens. Those unpaid on your opening
-date are loaded by the person who runs the server, and a bank line can pay them.
-Sales invoices sent in by another system are listed too, but are paid through
-that system, not from a bank line.
+New ones are made under **Sales** and **Purchases**: see
+[draft invoices](draft-invoices.md) and [draft bills](draft-bills.md). Those
+unpaid on your opening date are added under
+[Unpaid invoices and bills](opening-balances.md#invoices-and-bills-not-paid-at-the-start),
+and a bank line can pay them. Sales invoices sent in by another system are listed
+too, but are paid through that system, not from a bank line.

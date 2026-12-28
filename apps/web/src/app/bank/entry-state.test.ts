@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Api, ApiError } from '../api.ts';
-import { codingProblems, differenceText, exchangeText, paidAbroadText, preparedPaidText, settledText } from './coding-texts.ts';
+import { codingProblems, differenceText, exchangeText, paidAbroadText, preparedPaidText, settledText, taxedText } from './coding-texts.ts';
 import type { CodingChoices } from './coding-api.ts';
 import { EntryStore, firstAsked, offered, takesShare, transferHints, payeeName, type EntryState, type Typed } from './entry-state.ts';
 import { found, options } from './find.ts';
@@ -630,4 +630,13 @@ test('an earlier split offers only two parts that can be picked, keeps their tax
   assert.equal(split([parts[0]!]), undefined);
   assert.equal(split([...parts, parts[0]!]), undefined);
   assert.equal(split([parts[0]!, { ...parts[1]!, account: '999' }]), undefined);
+});
+
+test('money paid out that is neither a sale nor a purchase reads without a minus', () => {
+  const row = (code: string, tax: string, net: string) => ({ code, tax, net });
+  assert.equal(taxedText('Outside GST', row('outside', '0', '-80000'), true, 2), 'Outside GST: 0.00 tax on 800.00');
+  assert.equal(taxedText('Exempt', row('exempt', '0', '-80000'), true, 2), 'Exempt: 0.00 tax on 800.00');
+  assert.equal(taxedText('Outside GST', row('outside', '0', '80000'), false, 2), 'Outside GST: 0.00 tax on 800.00');
+  assert.equal(taxedText('Purchase with GST', row('standard_purchase', '1500', '10000'), true, 2), 'Purchase with GST: 15.00 tax on 100.00');
+  assert.equal(taxedText('Sale with GST', row('standard_sale', '-300', '-2000'), true, 2), 'Sale with GST: −3.00 tax on −20.00');
 });

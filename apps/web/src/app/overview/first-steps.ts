@@ -21,7 +21,7 @@ function gstStep(gst: Gst | null): Step {
 }
 
 export function firstSteps(accounts: readonly Account[], opening: OpeningEntry | null, banks: number | null, gst: Gst | null): readonly Step[] {
-  const count = ownAccounts(accounts).length ? accounts.length : 0;
+  const count = ownAccounts(accounts).length;
   const current = opening && !opening.reversed ? opening : null;
   return [
     {

@@ -56,3 +56,14 @@ test('the books are closed by keyboard after seeing what is left', async ({ page
   await expect(page.getByRole('heading', { name: 'History' })).toBeVisible();
   await expect(page.getByRole('button', { name: /Look before closing|Reopen the books/ })).toHaveCount(0);
 });
+
+test('setting up an authenticator is offered only to someone who has none', async ({ page }) => {
+  await page.route('**/api/session', (route) => route.fulfill({ json: owner }));
+  await page.route('**/api/books/closes', (route) => route.fulfill({ json: { closedThrough: null, offer: '2026-02-28', history: [] } }));
+  await page.goto('/settings/close');
+  await expect(page.getByText('No authenticator yet?')).toBeVisible();
+  await page.route('**/api/session/authenticator', (route) => route.fulfill({ json: { setUp: true, enrolled: true, enrolWithoutCode: false, unlockedUntil: null, waitUntil: null, refusedCodes: null } }));
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Look before closing' })).toBeVisible();
+  await expect(page.getByText('No authenticator yet?')).toHaveCount(0);
+});
