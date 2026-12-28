@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Api } from '../api.ts';
 import { byReason, HeldInvoicesStore, type HeldList } from './held-state.ts';
-import { reasonWords } from './held-texts.ts';
+import { reasonWords, startingNote } from './held-texts.ts';
 
 type Ready = Extract<HeldList, { kind: 'ready' }>;
 
@@ -208,6 +208,11 @@ test('a first open day that has moved is read again', async () => {
   assert.equal(one.list().openDay, '2026-07-15');
   assert.deepEqual(one.sent, [{ invoice: 'c', content: 'f'.repeat(64), note: 'paid late', bookOn: '2026-07-11' }]);
   assert.match(one.words(), /^Still held\. It is dated in a closed period\./);
+});
+
+test('only an invoice dated in a closed period starts with a note', () => {
+  assert.equal(startingNote('PERIOD_CLOSED'), 'Arrived late, dated in a closed period');
+  assert.equal(startingNote('NO_RATE'), '');
 });
 
 test('a batch without a note sends nothing', async () => {

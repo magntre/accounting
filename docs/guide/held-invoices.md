@@ -6,7 +6,8 @@ When another system sends a sales invoice that the books cannot take, it is
 1. Open **Sales**, then **Held**.
 2. Invoices are listed under the reason they are held. Press **Decide** on one.
 3. Write a **Note** of one line saying what you checked. Both choices need it,
-   and it is kept with your name.
+   and it is kept with your name. For an invoice dated in a closed period the note
+   is already filled in, and you can change it.
 4. Choose one:
    - **Try to book it**, once the person who runs the server has added what was
      missing, such as an account for a payment service.
@@ -23,8 +24,8 @@ invoice you listed with your opening balances.
 An invoice is held too when it, or a new payment on it, is dated in a closed
 period. It is booked on the first open day and keeps its own date for GST. Press
 **Decide**, then **Book it on** that day. To book all of those shown together,
-write one note above them and press the button under it, which says how many and
-on which day.
+press the button above them, which says how many and on which day. The note
+above it is kept for each.
 
 If a held invoice is itself wrong, correct it in the system that made it. The
 corrected copy is taken in when that system sends it, without pressing anything.

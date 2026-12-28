@@ -4,7 +4,7 @@ import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts
 import { API, SESSION } from '../services.ts';
 import type { HeldInvoice } from './held-api.ts';
 import { byReason, HeldInvoicesStore, isClosed, type Decision } from './held-state.ts';
-import { listProblem, reasonWords } from './held-texts.ts';
+import { listProblem, reasonWords, startingNote } from './held-texts.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { RateLinkComponent } from '../rates/rate-link.component.ts';
 import { ChartLinkComponent } from '../chart-link.component.ts';
@@ -65,7 +65,7 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
                         <p class="muted">They are booked on {{ day(now.openDay) }}, the first open day, and keep their own dates for GST.</p>
                         <label>
                           Note
-                          <input name="note" autocomplete="off" maxlength="500" />
+                          <input name="note" autocomplete="off" maxlength="500" [value]="startingNote(group.reason)" />
                         </label>
                         <p class="actions">
                           <button class="go" type="submit" [disabled]="busy">Book {{ now.next === null ? 'all' : 'these' }} {{ group.invoices.length }} on {{ day(now.openDay) }}</button>
@@ -92,7 +92,7 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
                         <form novalidate [attr.aria-label]="'Decide on ' + (chosen!.number || 'the invoice with no number')" (submit)="decide($event, 'release')" (keydown.escape)="close()">
                           <label>
                             Note
-                            <input name="note" autocomplete="off" maxlength="500" aria-describedby="note-help" />
+                            <input name="note" autocomplete="off" maxlength="500" aria-describedby="note-help" [value]="startingNote(chosen!.reason)" />
                           </label>
                           <p class="muted" id="note-help">Say what you checked or why. It is kept with your name.</p>
                           @if (closed(chosen!) && now.openDay) {
@@ -161,6 +161,7 @@ export class HeldInvoicesComponent {
   protected readonly problem = listProblem;
   protected readonly groups = byReason;
   protected readonly closed = isClosed;
+  protected readonly startingNote = startingNote;
 
   constructor() {
     void this.store.load();

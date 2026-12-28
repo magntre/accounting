@@ -39,6 +39,8 @@ export function batchWords(booked: readonly string[], held: readonly string[], g
   return said.filter(Boolean).join(' ');
 }
 
+export const startingNote = (reason: string): string => (reason === 'PERIOD_CLOSED' ? 'Arrived late, dated in a closed period' : '');
+
 export const noteProblem = (note: string): string | null => (note === '' || note.length > 500 ? 'Write a note of 1 to 500 characters first.' : null);
 
 export function decideProblem(error: ApiError): string {

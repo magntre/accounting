@@ -41,8 +41,17 @@ test('invoices dated in a closed period are booked together, each named', async 
   await page.goto('/sales/held');
 
   const form = page.getByRole('form', { name: 'Book all dated in a closed period' });
-  await form.getByLabel('Note').fill('Paid after the period was closed');
+  await expect(form.getByLabel('Note')).toHaveValue('Arrived late, dated in a closed period');
+  await expect(form.getByLabel('Note')).toBeEditable();
+  for (const [number, note] of [['INV-1042', ''], ['INV-1043', 'Arrived late, dated in a closed period']] as const) {
+    await page.getByRole('button', { name: `Decide on ${number}` }).click();
+    const one = page.getByRole('form', { name: `Decide on ${number}` });
+    await expect(one.getByLabel('Note')).toHaveValue(note);
+    await one.getByRole('button', { name: 'Close' }).click();
+  }
+  const sent = page.waitForRequest('**/api/invoices/held/release');
   await form.getByRole('button', { name: /^Book all 2 on 11 Jul/ }).press('Enter');
+  expect((await sent).postDataJSON()).toMatchObject({ invoice: 'inv-2', note: 'Arrived late, dated in a closed period' });
 
   await expect(page.getByRole('status').filter({ hasText: 'INV-1043' })).toContainText('INV-1043, INV-1044.');
   await expect(page.getByRole('button', { name: 'Decide on INV-1042' })).toBeVisible();
