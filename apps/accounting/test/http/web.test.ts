@@ -402,6 +402,8 @@ test('every route is listed with its permission', () => {
     ['POST /api/reports/lines', 'reports.lines.update'],
     ['POST /api/reports/year-end/lines', 'reports.year_end.update'],
     ['POST /api/reports/year-end/lines/remove', 'reports.year_end.update'],
+    ['POST /api/reports/year-end/versions', 'reports.year_end.finalise'],
+    ['POST /api/reports/year-end/versions/take-back', 'reports.year_end.finalise'],
     ['GET /api/reports/profit-and-loss', 'reports.profit_and_loss.read'],
     ['GET /api/reports/profit-and-loss/export', 'reports.profit_and_loss.export'],
     ['GET /api/reports/balance-sheet', 'reports.balance_sheet.read'],
@@ -1378,6 +1380,8 @@ test('a report reads the books of the tenant of the session, and needs a ledger'
     },
   }));
   try {
+    const unkept = await send('GET', '/api/reports/year-end/export?version=nope', session('s'));
+    assert.deepEqual([...codeOf(unkept), JSON.parse(unkept.body).error.details], [400, 'refused', [{ code: 'no_version' }]]);
     const balance = JSON.parse((await send('GET', path, session('s'))).body);
     assert.deepEqual([balance.accounts[0].code, balance.totals[0].debits.amount], ['100', '5']);
     const answer = await send('GET', path.replace('?', '/export?'), session('t'));

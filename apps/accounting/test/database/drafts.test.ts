@@ -574,7 +574,7 @@ test('a bill in dollars keeps its rate and the home value of its lines and tax',
   };
   assert.deepEqual(await code(), ['no_role']);
   const unready = await planApproval(server, mine, { id, revision: 1, supplyInfo: 'held' }, context);
-  assert.deepEqual('refused' in unready && unready.refused.map((refusal) => refusal.code), ['no_role']);
+  assert.deepEqual('refused' in unready && unready.refused.map((refusal) => 'value' in refusal && refusal.value), ['fx_clearing fx_result']);
   await server.withTenant(mine, async (client) => {
       await client.query(`INSERT INTO accounts (tenant_id, id, code, name, type, role)
         VALUES ($1, gen_random_uuid(), '830', 'FX clearing', 'liability', 'fx_clearing')`, [mine]);

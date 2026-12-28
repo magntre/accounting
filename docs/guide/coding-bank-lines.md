@@ -121,7 +121,9 @@ Press **Split** to divide a line into parts. Give each part its account, tax
 code and amount. Type each amount without a minus sign, whether the money came
 in or went out. Use a minus only for a part that goes the other way, such as a
 refund taken off a bill. The parts must add up to the line. The last part holds
-what is left of it until you type a figure in that part.
+what is left of it until you type a figure in that part. If the other parts come
+to more than the line, the last part shows 0.00 and the page says by how much; a
+minus figure is only ever one you type.
 
 With two parts you can type a share in the first one instead, such as **70%**
 for the business use of a phone, or type **70** and press the **%** button beside
@@ -156,6 +158,14 @@ refund, not of the day of the sale or purchase.
 Open the line, open **Leave this line out instead**, write why and press **Leave
 out**. To undo that, untick **Only lines still to code**, open the line and press
 **Put it back**.
+
+## Money in another currency
+
+The first time, the books need two accounts: one for money moving between
+currencies and one for exchange gains and losses. Press **Add the accounts for
+other currencies** where the page asks for them, when coding a bank line or
+approving a bill or an invoice, or under Settings, Chart of accounts, in
+**Accounts the books need**. Then carry on where you were.
 
 ## Money between your own accounts
 

@@ -3,6 +3,7 @@ import { menu } from './menu.ts';
 import { NotFoundComponent } from './pages.component.ts';
 import { titled } from './routes.ts';
 import type { BillFormComponent } from './documents/bill-form.component.ts';
+import type { InvoiceSettingsComponent } from './settings/invoice-settings.component.ts';
 import type { InvoiceFormComponent } from './documents/invoice-form.component.ts';
 import type { ReceiptsComponent } from './documents/receipts.component.ts';
 import type { ReportLinesComponent } from './books/report-lines.component.ts';
@@ -36,6 +37,7 @@ const built: Record<string, Pick<Route, 'loadComponent' | 'data' | 'canDeactivat
   'settings/journals': { loadComponent: () => import('./journals/journals.component.ts').then((file) => file.JournalsComponent) },
   'settings/invoices': {
     loadComponent: () => import('./settings/invoice-settings.component.ts').then((file) => file.InvoiceSettingsComponent),
+    canDeactivate: [(page: InvoiceSettingsComponent | null) => page?.mayLeave() ?? true],
   },
   'settings/payroll': { loadComponent: () => import('./books/pay-accounts.component.ts').then((file) => file.PayAccountsComponent) },
   'purchases/pay-runs': { loadComponent: () => import('./pay-runs/pay-runs.component.ts').then((file) => file.PayRunsComponent) },

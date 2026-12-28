@@ -1,5 +1,5 @@
 import { isAccountRole } from '../../../../../libs/api/src/account-roles.ts';
-import { routes, type GstSource, type Account, type AccountAdded, type AccountChanged, type AccountOffer, type AccountUsed, type AccountRoleChosen, type AccountRoles, type Imported, type Opening, type OpeningEntry, type OpeningGstMoved, type OpeningGstView, type OpeningItemList, type OpeningItemRemoved, type OpeningItems, type OpeningLine, type OpeningPlan } from '../../../../../libs/api/src/routes.ts';
+import { routes, type GstSource, type Account, type AccountAdded, type AccountChanged, type AccountOffer, type AccountUsed, type AccountRoleChosen, type AccountRoles, type Imported, type Opening, type OpeningEntry, type OpeningGstMoved, type StarterAdded, type StarterKind, type OpeningGstView, type OpeningItemList, type OpeningItemRemoved, type OpeningItems, type OpeningLine, type OpeningPlan } from '../../../../../libs/api/src/routes.ts';
 import { ApiError, type Api } from '../api.ts';
 
 export type { Account, Imported, OpeningEntry, OpeningGstMoved, OpeningGstView, OpeningItemList, OpeningItemRemoved, OpeningItems, OpeningLine, OpeningPlan };
@@ -42,14 +42,20 @@ export async function changeAccount(api: Api, account: { code: string; name: str
   return body as AccountChanged;
 }
 
+export async function starterChart(api: Api, kind: StarterKind, dryRun: boolean): Promise<StarterAdded> {
+  const body = (await api.post(`/${routes.accountsStarter}${dryRun ? '?dryRun=true' : ''}`, { kind })) as Partial<StarterAdded> | undefined;
+  if (!Array.isArray(body?.accounts) || !body.accounts.every(isAccount)) throw badAnswer();
+  return body as StarterAdded;
+}
+
 export async function importChart(api: Api, file: Blob, dryRun: boolean): Promise<Imported> {
   const body = (await api.postCsv(`/${routes.accountsImport}${dryRun ? '?dryRun=true' : ''}`, file)) as Partial<Imported> | undefined;
   if (!isCount(body?.added) || !isCount(body?.renamed) || !isCount(body?.unchanged)) throw badAnswer();
   return body as Imported;
 }
 
-export async function readFile(chosen: Blob): Promise<Blob> {
-  if (chosen.size > largestFile) throw new ApiError(413, 'too_large', '');
+export async function readFile(chosen: Blob, largest = largestFile): Promise<Blob> {
+  if (chosen.size > largest) throw new ApiError(413, 'too_large', '');
   const bytes = await chosen.arrayBuffer().catch(() => {
     throw new ApiError(0, 'unreadable', '');
   });

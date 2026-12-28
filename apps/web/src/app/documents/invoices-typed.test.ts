@@ -308,3 +308,26 @@ test('an invoice nobody has written on is unchanged, though its line has an acco
   await store.save();
   assert.deepEqual(sent, [[]]);
 });
+
+test('whoever may not read the settings still gets the form, with the due date left to them', async () => {
+  const store = new InvoiceFormStore(new Api(async (path) => {
+    const refused = String(path).includes('invoice-settings');
+    return new Response(JSON.stringify(refused ? { error: { code: 'forbidden', requestId: 'r' } } : offered), { status: refused ? 403 : 200, headers: { 'content-type': 'application/json' } });
+  }));
+  await store.load(books);
+  assert.deepEqual([store.text().date, store.text().dueDate], ['2026-12-28', '']);
+  await store.date('2026-12-30');
+  assert.equal(store.text().dueDate, '');
+  store.change({ dueDate: '2027-01-15' });
+  await store.date('2026-12-31');
+  assert.equal(store.text().dueDate, '2027-01-15');
+});
+
+test('any other failure to read the settings offers to try again instead of leaving the date empty', async () => {
+  const store = new InvoiceFormStore(new Api(async (path) => {
+    const failing = String(path).includes('invoice-settings');
+    return new Response(JSON.stringify(failing ? { error: { code: 'internal', requestId: 'r' } } : offered), { status: failing ? 500 : 200, headers: { 'content-type': 'application/json' } });
+  }));
+  await store.load(books);
+  assert.equal(store.opened().kind, 'failed');
+});

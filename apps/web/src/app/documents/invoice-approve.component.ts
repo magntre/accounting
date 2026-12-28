@@ -4,6 +4,8 @@ import { formatDay } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { ChartLinkComponent } from '../chart-link.component.ts';
+import { AddExchangeComponent } from '../books/add-exchange.component.ts';
+import { pointsToExchange } from '../missing-role-texts.ts';
 import { movedDay, movedWords } from '../moved-words.ts';
 import { today } from '../reports/report-texts.ts';
 import { API, SESSION } from '../services.ts';
@@ -13,7 +15,7 @@ import { PreviewComponent } from './preview.component.ts';
 
 @Component({
   selector: 'app-invoice-approve',
-  imports: [ChartLinkComponent, NoticeComponent, PageComponent, PreviewComponent, RouterLink],
+  imports: [AddExchangeComponent, ChartLinkComponent, NoticeComponent, PageComponent, PreviewComponent, RouterLink],
   template: `
     @let now = store.draft();
     <app-page heading="Approve invoice">
@@ -53,6 +55,9 @@ import { PreviewComponent } from './preview.component.ts';
               }
               <app-chart-link [said]="refusal.said" />
             </app-notice>
+            @if (needsExchange(refusal.said)) {
+              <app-add-exchange (added)="store.load()" />
+            }
           }
         }
         <div class="bar">
@@ -76,6 +81,7 @@ import { PreviewComponent } from './preview.component.ts';
   `,
 })
 export class InvoiceApproveComponent implements OnInit {
+  protected readonly needsExchange = pointsToExchange;
   readonly #session = inject(SESSION);
   readonly #router = inject(Router);
   protected readonly id = inject(ActivatedRoute).snapshot.paramMap.get('id')!;

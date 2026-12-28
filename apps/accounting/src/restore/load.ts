@@ -67,6 +67,8 @@ export const loadOrder = [
   'bank_transfers',
   'year_end_lines',
   'year_end_removals',
+  'year_end_versions',
+  'year_end_take_backs',
   'coding_supply_information',
   'allocations',
   'tax_rows',

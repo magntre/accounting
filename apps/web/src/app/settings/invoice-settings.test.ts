@@ -30,9 +30,13 @@ test('saved settings show as stored, and a failed save keeps what was typed', as
     },
   } as unknown as Api;
   const store = new InvoiceSettingsStore(api);
+  assert.equal(store.changed(), false);
   await store.load();
+  assert.equal(store.changed(), false);
   store.write({ phone: '00 000 0000' });
+  assert.equal(store.changed(), true);
   await store.save();
+  assert.equal(store.changed(), false);
   assert.deepEqual(sent, [{ ...stored, phone: '00 000 0000' }]);
   assert.equal(store.saving().kind, 'saved');
   const shown = store.shown();
@@ -45,4 +49,5 @@ test('saved settings show as stored, and a failed save keeps what was typed', as
   const now = store.shown();
   assert.equal(now.kind === 'ready' && now.text.website, 'example.com');
   assert.equal(store.saving().kind, 'failed');
+  assert.equal(store.changed(), true);
 });

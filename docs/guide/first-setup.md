@@ -20,7 +20,8 @@ The commands they use are in the [operator guide](../operator/commands.md).
 After signing in, open **Overview**, then **Summary**. Until set-up is complete it
 lists your first steps at the top and shows which are done:
 
-1. [Import a chart of accounts](chart-of-accounts.md).
+1. [Set up your chart of accounts](chart-of-accounts.md): start with the
+   ready-made one, or import yours.
 2. [Say whether you are registered for GST](#gst-registration).
 3. [Enter opening balances](opening-balances.md).
 4. Add a bank account, under **Bank**, then **Bank accounts**.
