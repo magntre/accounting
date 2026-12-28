@@ -4,24 +4,17 @@ import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts
 import { focusAfterRender } from '../../../../../libs/web/src/focus.ts';
 import { today } from '../reports/report-texts.ts';
 import { API, SESSION } from '../services.ts';
-import { VoidStore, voidLabel } from './void-state.ts';
+import { VoidStore, voidLabel, voidMeans } from './void-state.ts';
+import type { Kind } from './documents-api.ts';
 import { ChartLinkComponent } from '../chart-link.component.ts';
 
 @Component({
-  selector: 'app-void-bill',
+  selector: 'app-void-document',
   imports: [NoticeComponent, ChartLinkComponent],
   template: `
     @if (asking()) {
       <form (submit)="send($event)">
-        <p>
-          @if (kept()) {
-            This bill is void, but its reversal is not in the books.
-          } @else if (unbooked()) {
-            The ledger did not take this bill, so there is nothing to reverse. Voiding takes it off what you owe. It cannot be undone.
-          } @else {
-            Voiding takes this bill off what you owe and reverses it in the books: {{ total() }}, dated {{ openDay() || day() }}, with its GST. It cannot be undone.
-          }
-        </p>
+        <p>{{ means(kind(), kept() ? 'kept' : unbooked() ? 'unbooked' : 'booked', total(), openDay() || day()) }}</p>
         @if (!kept()) {
           <label>
             Why is it void?
@@ -35,12 +28,12 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
           <app-notice wrong>{{ stopped.said }} <app-chart-link [said]="stopped.said" /></app-notice>
         }
         <div>
-          <button type="submit" [disabled]="store.sending()">{{ label(kept(), openDay()) }}</button>
+          <button type="submit" [disabled]="store.sending()">{{ label(kind(), kept(), openDay()) }}</button>
           <button type="button" class="quiet" data-keep [disabled]="store.sending()" (click)="ask(false)">Keep it</button>
         </div>
       </form>
     } @else {
-      <button type="button" class="quiet" data-ask (click)="ask(true)">{{ label(kept()) }}</button>
+      <button type="button" class="quiet" data-ask (click)="ask(true)">{{ label(kind(), kept()) }}</button>
     }
   `,
   styles: `
@@ -63,7 +56,8 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
     }
   `,
 })
-export class VoidBillComponent {
+export class VoidDocumentComponent {
+  readonly kind = input.required<Kind>();
   readonly id = input.required<string>();
   readonly total = input.required<string>();
   readonly day = input.required<string>();
@@ -71,11 +65,13 @@ export class VoidBillComponent {
   readonly unbooked = input(false);
   readonly done = output();
   protected readonly label = voidLabel;
+  protected readonly means = voidMeans;
 
   readonly #session = inject(SESSION);
   readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly #injector = inject(Injector);
-  protected readonly store = new VoidStore(inject(API));
+  readonly #api = inject(API);
+  protected readonly store = new VoidStore(this.#api);
   protected readonly asking = signal(false);
   readonly #year = computed(() => {
     const now = this.#session.state();
@@ -99,7 +95,7 @@ export class VoidBillComponent {
   protected async send(event: Event): Promise<void> {
     event.preventDefault();
     const before = this.openDay();
-    if ((await this.store.send(this.id(), this.#year(), this.kept())) === 'done') return this.done.emit();
+    if ((await this.store.send(this.kind(), this.id(), this.#year(), this.kept())) === 'done') return this.done.emit();
     if (this.openDay() && this.openDay() !== before) focusAfterRender(this.#host.nativeElement, '[data-keep]', this.#injector);
   }
 }

@@ -27,3 +27,28 @@ You only see **New invoice** if your role lets you write invoices.
 **Drafts** on the Invoices page lists them. Choose one to change it, then
 **Save changes**. **Discard draft** removes it after asking; it cannot be
 brought back.
+
+## Voiding an approved invoice
+
+There is no page to approve a draft yet. An invoice approved another way can be
+voided while nothing is paid on it. It is not removed.
+
+1. Open the invoice and choose **Void this invoice**, below **About this
+   invoice**.
+2. Under **Why is it void?**, write the reason. It is kept with the invoice.
+3. Choose **Void this invoice**.
+
+The invoice is then no longer owed to you, leaves the lists of invoices, and its
+reversal is booked on the invoice's date, or on the first open day, which the
+button then names, when the books are closed on that date. Its number is not used again. It cannot
+be undone. You only see the button if your role lets you void invoices.
+
+- If your customer already has the invoice, write a
+  [credit note](credit-notes.md) instead.
+- An invoice with a payment on it cannot be voided. Take the payment back first
+  (**Take back** beside it).
+- An invoice with a credit note on it cannot be voided.
+- An invoice from your billing system, or one loaded with your opening balances,
+  is not voided here.
+- Closed books and a reversal the ledger does not take are handled as
+  [for a bill](draft-bills.md#voiding-an-approved-bill).

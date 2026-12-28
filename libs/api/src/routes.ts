@@ -76,6 +76,7 @@ export const routes = {
   salesDraftApprovePlan: 'api/sales/drafts/:id/approve/plan',
   salesInvoices: 'api/sales/invoices',
   salesInvoice: 'api/sales/invoices/:id',
+  salesInvoiceVoid: 'api/sales/invoices/:id/void',
   salesInvoiceFiles: 'api/sales/invoices/:id/files',
   salesInvoiceFileRemove: 'api/sales/invoices/:id/files/:file/remove',
   purchaseBills: 'api/purchases/bills',
@@ -171,6 +172,7 @@ export const shownPermissions = [
   'sales.read',
   'sales.drafts.write',
   'sales.drafts.approve',
+  'sales.invoices.void',
   'reports.lines.read',
   'reports.lines.update',
   'invoices.held.read',
@@ -1350,6 +1352,7 @@ export type RefusedBooking = {
   action: string;
   canDeal?: boolean;
   bill?: string;
+  invoice?: string;
 };
 
 export type RefusedBookings = { total: number; bookings: RefusedBooking[] };

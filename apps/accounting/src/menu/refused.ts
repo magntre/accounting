@@ -67,6 +67,7 @@ const again: Record<string, string> = {
   pay_run: 'Correct the pay run in the payroll system.',
   credit: 'Enter the credit note again.',
   void: 'Void the bill again.',
+  void_invoice: 'Void the invoice again.',
   paid_other: 'Record the payment on the bill again.',
   set_off: 'Set the credit off against the bill again.',
   refund: 'Record the refund on the invoice again.',
@@ -204,12 +205,14 @@ export async function listRefused(client: PoolClient, tenant: string): Promise<R
     const subject = about.get(id);
     const what = subject ? whatOf(subject) : (names[posting.kind] ?? posting.kind);
     const bill = subject?.kind === 'bill' ? subject.document : null;
-    const voiding = bill && subject!.reversal && !posting.refusal?.startsWith('ALREADY_REVERSED');
-    const why = explain({ ...posting, kind: voiding ? 'void' : posting.kind });
+    const invoice = subject?.kind === 'invoice' && subject.typed ? subject.document : null;
+    const voidKind = bill ? 'void' : invoice ? 'void_invoice' : undefined;
+    const voiding = voidKind && subject!.reversal && !posting.refusal?.startsWith('ALREADY_REVERSED');
+    const why = explain({ ...posting, kind: voiding ? voidKind : posting.kind });
     const step = stepFor(state, subject);
     const canDeal = step !== 'invoice' && step !== 'bill' && !owed.has(id);
     const next = step && { step, action: offered(step, canDeal), ...(canDeal && { canDeal }) };
-    return { posting: id, key, date, what, amounts, state, ...why, ...next, ...(bill && { bill }) };
+    return { posting: id, key, date, what, amounts, state, ...why, ...next, ...(bill && { bill }), ...(invoice && { invoice }) };
   });
   return { total: rows[0]?.total ?? 0, bookings };
 }

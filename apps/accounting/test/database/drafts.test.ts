@@ -17,7 +17,7 @@ import { recordSupplyInfo, withdrawSupplyInfo } from '../../src/documents/supply
 import { menuFigures } from '../../src/menu/figures.ts';
 import { undoCredit } from '../../src/documents/credit-undo.ts';
 import { documentDetail, documentList } from '../../src/documents/pages.ts';
-import { voidBill } from '../../src/documents/void.ts';
+import { voidDocument } from '../../src/documents/void.ts';
 import { numberBill } from '../../src/documents/number-bill.ts';
 import { planSetOff, setOff, type SetOff } from '../../src/documents/set-off.ts';
 import { payOther, planOtherPayment, undoOtherPayment, type OtherPayment } from '../../src/documents/paid-other.ts';
@@ -441,7 +441,7 @@ test('a voided bill is reversed once, stays readable with the reason, and frees 
   const sent: string[] = [];
   const send = async (tenant: string) => void sent.push(tenant);
   const undo = (id: string, tenant = mine, reason = 'wrong supplier', bookOn?: string, lockedThrough?: string) =>
-    voidBill(server, send, tenant, { id, reason, bookOn, lockedThrough }, context);
+    voidDocument(server, send, tenant, { kind: 'bill', id, reason, bookOn, lockedThrough }, context);
   const refusal = async (id: string, bookOn?: string) => {
     const answer = await undo(id, mine, 'wrong supplier', bookOn);
     return 'refused' in answer ? answer.refused[0]!.code : answer;
@@ -490,7 +490,7 @@ test('a voided bill is reversed once, stays readable with the reason, and frees 
   assert.deepEqual([await listedOpen(id), await owedRows(id)], [[['2300', true, undefined]], ['2300']]);
   const closedEarlier = await undo(id, mine, 'wrong supplier', undefined, '2027-04-10');
   assert.equal('refused' in closedEarlier && closedEarlier.refused[0]!.value, '2027-04-11');
-  const unread = await voidBill(server, send, mine, { id, reason: 'wrong supplier', lockedThrough: '2027-04-10', ledgerUnread: true }, context);
+  const unread = await voidDocument(server, send, mine, { kind: 'bill', id, reason: 'wrong supplier', lockedThrough: '2027-04-10', ledgerUnread: true }, context);
   assert.equal('refused' in unread && unread.refused[0]!.value, '2027-05-01');
   const listed = (await server.withTenant(mine, (client) => listRefused(client, mine))).bookings.find(({ bill }) => bill === id)!;
   assert.deepEqual([listed.what, listed.action], ['Reversal of bill m1, Mistaken', 'Void the bill again.']);
@@ -639,7 +639,7 @@ test('a bill dated in a locked period is booked on the first open day, and repor
 
   await server.withTenant(mine, (client) =>
     client.query(`UPDATE postings SET state = 'booked', entry_id = id::text WHERE external_id = $1`, [`acc:bill/${id}/1`]));
-  assert.deepEqual(await voidBill(server, null, mine, { id, reason: 'wrong supplier', lockedThrough }, context), { id });
+  assert.deepEqual(await voidDocument(server, null, mine, { kind: 'bill', id, reason: 'wrong supplier', lockedThrough }, context), { id });
   assert.deepEqual(await reports(lockedThrough), before);
   assert.equal((await documentDetail(server, mine, 'bill', id, () => true))!.bookedOn, undefined);
   await server.withTenant(mine, (client) =>
@@ -807,7 +807,7 @@ test('a bill paid with other money is settled with its tax and history, listed w
         [state, refusal, asked.id, `acc:bill/${bill}/1`]));
   await settle('booked', null);
   assert.ok((await detail()).actions.includes('undo_payment'));
-  const paying = await voidBill(server, null, mine, { id: bill, reason: 'paid by mistake' }, context);
+  const paying = await voidDocument(server, null, mine, { kind: 'bill', id: bill, reason: 'paid by mistake' }, context);
   assert.equal('refused' in paying && paying.refused[0]!.code, 'bill_paid');
   const closed = { document: bill, payment: asked.id, lockedThrough: '2027-04-02' };
   assert.equal(await codeOf(undoOtherPayment(server, null, mine, closed, who)), 'period_locked');
@@ -819,7 +819,7 @@ test('a bill paid with other money is settled with its tax and history, listed w
   await server.withTenant(mine, (client) =>
     client.query(`UPDATE postings SET state = 'booked', entry_id = id::text WHERE state = 'pending' AND reverses_posting_id IS NOT NULL`));
   assert.equal((await detail()).owing.amount, '11500');
-  assert.deepEqual(await voidBill(server, null, mine, { id: bill, reason: 'paid by mistake' }, context), { id: bill });
+  assert.deepEqual(await voidDocument(server, null, mine, { kind: 'bill', id: bill, reason: 'paid by mistake' }, context), { id: bill });
 
   const other = randomUUID();
   await createDraft(server, mine, other, readFields({ supplier: 'Own Pocket', number: 'o2', date: '2027-04-01', lines })!, context);
@@ -925,7 +925,7 @@ test('tax that will not be claimed goes back to the line account, and holds the 
   assert.deepEqual(held && 'refused' in held && [held.refused[0].code, held.refused[0].value], ['written_off', asked.id]);
   const closed = { document: bill, writeOff: asked.id, lockedThrough: '2027-04-02' };
   assert.equal(await codeOf(undoWriteOff(server, null, mine, closed, who)), 'period_locked');
-  const voiding = await voidBill(server, null, mine, { id: bill, reason: 'entered twice' }, context);
+  const voiding = await voidDocument(server, null, mine, { kind: 'bill', id: bill, reason: 'entered twice' }, context);
   assert.equal('refused' in voiding! && voiding.refused[0]!.code, 'bill_paid');
   const shownNow = { ...standing, undoable: true };
   assert.deepEqual((await onPayment()).written, [shownNow]);
@@ -1152,7 +1152,7 @@ test('a supplier credit takes the unpaid part of a bill, so later payments claim
   const paid = (await detail(bill))!;
   assert.deepEqual([paid.owing.amount, paid.credits.map(({ amount }) => amount.amount), paid.actions.includes('credit')], ['0', ['2300'], true]);
 
-  const voiding = () => voidBill(server, null, mine, { id: another, reason: 'entered twice' }, context);
+  const voiding = () => voidDocument(server, null, mine, { kind: 'bill', id: another, reason: 'entered twice' }, context);
   const refused = await voiding();
   assert.equal(refused && 'refused' in refused && refused.refused[0].code, 'bill_credited');
   const credited = (await detail(another))!;

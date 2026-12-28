@@ -22,7 +22,7 @@ export const notInBooks = (d: string) => `((${d}.kind = 'bill' AND ${approvedFro
 export const voidRefused = (d: string) => `(${d}.removed_at IS NOT NULL
   AND EXISTS (SELECT FROM document_voids o WHERE o.tenant_id = ${d}.tenant_id AND o.document_id = ${d}.id)
   AND (SELECT bool_and(k.state IN ('refused', 'conflicted') AND coalesce(k.refusal, '') NOT LIKE 'ALREADY_REVERSED%')
-    FROM ${postingsByKey('k', `${d}.tenant_id`, `'acc:bill/' || ${d}.id || '/1/void'`)}) IS TRUE)`;
+    FROM ${postingsByKey('k', `${d}.tenant_id`, `${ownKey(d)} || '/void'`)}) IS TRUE)`;
 
 export const inForce = (where: string, live = 'removed_at IS NULL', tail = '') => `(SELECT * FROM documents WHERE tenant_id = $1 AND ${live} AND ${where} ${tail})
   UNION ALL (SELECT * FROM documents WHERE tenant_id = $1 AND source_id IS NULL

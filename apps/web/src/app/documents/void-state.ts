@@ -1,30 +1,46 @@
 import { signal } from '@angular/core';
 import { formatDay } from '../../../../../libs/web/src/format.ts';
 import { ApiError, type Api } from '../api.ts';
-import { voidBill } from './documents-api.ts';
+import { voidDocument, type Kind } from './documents-api.ts';
 
 export type Stopped = { readonly said: string; readonly openDay?: string };
 
-const words: Record<string, string> = {
-  bill_paid: 'A payment is recorded on this bill: press Take back beside it first.',
-  bill_credited: 'A credit note is recorded on this bill: undo the credit note first.',
-  not_booked: 'The books have not answered for this bill yet: try again shortly.',
-  conflicted: 'The books hold another entry for this bill: an operator has to settle it first.',
-  open_item: 'This bill was loaded with your opening balances, so it cannot be voided here. Ask the person who runs the server to remove it.',
-};
+const nouns: Record<Kind, 'invoice' | 'bill'> = { sales: 'invoice', purchases: 'bill' };
 
-export function notVoided(error: ApiError, year: number): Stopped {
+const refusals = (noun: string): Record<string, string> => ({
+  [`${noun}_paid`]: `A payment is recorded on this ${noun}: press Take back beside it first.`,
+  [`${noun}_credited`]: `A credit note is recorded on this ${noun}: undo the credit note first.`,
+  not_booked: `The books have not answered for this ${noun} yet: try again shortly.`,
+  conflicted: `The books hold another entry for this ${noun}: an operator has to settle it first.`,
+  open_item: noun === 'bill'
+    ? 'This bill was loaded with your opening balances, so it cannot be voided here. Ask the person who runs the server to remove it.'
+    : 'This invoice was not raised here, so it cannot be voided here.',
+});
+
+export function notVoided(error: ApiError, year: number, kind: Kind): Stopped {
+  const noun = nouns[kind];
+  const words = refusals(noun);
   const [first] = error.details;
   if (first && (first.code === 'period_locked' || first.code === 'book_on') && first.value) {
-    return { said: `The books are closed on the bill's date. The reversal can be booked on ${formatDay(first.value, year)}, the first open day.`, openDay: first.value };
+    return { said: `The books are closed on the ${noun}'s date. The reversal can be booked on ${formatDay(first.value, year)}, the first open day.`, openDay: first.value };
   }
   if (first && Object.hasOwn(words, first.code)) return { said: words[first.code]! };
-  if (error.status === 403) return { said: 'You are not allowed to void bills.' };
-  if (error.retryable) return { said: 'It may not have been voided. Press the button again: a bill is only voided once.' };
-  return { said: `The bill was not voided.${error.requestId && ` Reference: ${error.requestId}`}` };
+  if (error.status === 403) return { said: `You are not allowed to void ${noun}s.` };
+  if (error.retryable) return { said: `It may not have been voided. Press the button again: ${noun === 'bill' ? 'a bill' : 'an invoice'} is only voided once.` };
+  return { said: `The ${noun} was not voided.${error.requestId && ` Reference: ${error.requestId}`}` };
 }
 
-export const voidLabel = (kept: string, openDay = '') => (openDay ? `Void it, booked on ${openDay}` : kept ? 'Book the reversal' : 'Void this bill');
+export const voidLabel = (kind: Kind, kept: string, openDay = '') =>
+  openDay ? `Void it, booked on ${openDay}` : kept ? 'Book the reversal' : `Void this ${nouns[kind]}`;
+
+export function voidMeans(kind: Kind, state: 'kept' | 'unbooked' | 'booked', total: string, day: string): string {
+  const noun = nouns[kind];
+  const owed = kind === 'sales' ? 'what you are owed' : 'what you owe';
+  if (state === 'kept') return `This ${noun} is void, but its reversal is not in the books.`;
+  if (state === 'unbooked') return `The ledger did not take this ${noun}, so there is nothing to reverse. Voiding takes it off ${owed}. It cannot be undone.`;
+  const means = `Voiding takes this ${noun} off ${owed} and reverses it in the books: ${total}, dated ${day}, with its GST. It cannot be undone.`;
+  return kind === 'sales' ? `${means} If your customer already has this invoice, write a credit note instead.` : means;
+}
 
 export class VoidStore {
   readonly #api: Api;
@@ -45,7 +61,7 @@ export class VoidStore {
     this.#stopped.set(null);
   }
 
-  async send(id: string, year: number, kept = ''): Promise<'done' | 'here'> {
+  async send(kind: Kind, id: string, year: number, kept = ''): Promise<'done' | 'here'> {
     if (this.#sending()) return 'here';
     const reason = kept || this.reason().trim();
     this.#unsaid.set(!reason);
@@ -53,12 +69,12 @@ export class VoidStore {
     const bookOn = this.#stopped()?.openDay;
     this.#sending.set(true);
     try {
-      await voidBill(this.#api, id, { reason, ...(bookOn && { bookOn }) });
+      await voidDocument(this.#api, kind, id, { reason, ...(bookOn && { bookOn }) });
       return 'done';
     } catch (error) {
       if (!(error instanceof ApiError)) throw error;
       if (error.status === 404) return 'done';
-      this.#stopped.set(notVoided(error, year));
+      this.#stopped.set(notVoided(error, year, kind));
       return 'here';
     } finally {
       this.#sending.set(false);

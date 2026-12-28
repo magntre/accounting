@@ -45,7 +45,7 @@ import { setTax } from '../../src/tax/settings.ts';
 import { likelyTwice } from '../../src/documents/likely.ts';
 import { approveDraft, planApproval } from '../../src/documents/approve.ts';
 import { createDraft, readFields } from '../../src/documents/drafts.ts';
-import { voidBill } from '../../src/documents/void.ts';
+import { voidDocument } from '../../src/documents/void.ts';
 import { lateRows } from '../../src/reports/booked-later.ts';
 import { causeLinks } from '../../src/compare/answer.ts';
 import { missingReasons, seenReasons } from '../../src/compare/reasons.ts';
@@ -595,13 +595,13 @@ test('a line that pays a bill stores what it paid and what fell due, until it is
   };
   assert.equal(await run(['reverse', '--tenant', mine, '--posting', first.key], {}, output, host), exit.refusedInput);
   assert.match(said.join(), /bank undo/);
-  const voiding = await voidBill(server, null, mine, { id: document, reason: 'wrong' }, { by: { operator: 'Olive' }, now: new Date() });
+  const voiding = await voidDocument(server, null, mine, { kind: 'bill', id: document, reason: 'wrong' }, { by: { operator: 'Olive' }, now: new Date() });
   assert.equal('refused' in voiding && voiding.refused[0]!.code, 'bill_paid');
   const original = await planReversal(server, mine, first.key);
   assert.ok(!('refused' in original));
   const reversal = (await saveReversal(server, mine, original)) as string;
   await settle(reversal, 'booked');
-  const unapproved = await voidBill(server, null, mine, { id: document, reason: 'wrong' }, { by: { operator: 'Olive' }, now: new Date() });
+  const unapproved = await voidDocument(server, null, mine, { kind: 'bill', id: document, reason: 'wrong' }, { by: { operator: 'Olive' }, now: new Date() });
   assert.equal('refused' in unapproved && unapproved.refused[0]!.code, 'open_item');
   await inTenant(`UPDATE accounts SET ledger_account_id = 'bank-ledger' WHERE code = '100' AND ledger_account_id IS NULL`);
   const books = asTheLedger({

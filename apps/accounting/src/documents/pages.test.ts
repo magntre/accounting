@@ -5,11 +5,11 @@ import { actionsOf } from './pages.ts';
 const [wanted, unwanted] = [{ wanted: true, withdrawable: false }, { wanted: false, withdrawable: false }];
 
 test('crediting is offered to who may write credit notes, while something can be credited', () => {
-  assert.deepEqual(actionsOf(() => true, [], unwanted, false, false, 'sales.credits.write'), ['credit', 'add_file']);
-  assert.deepEqual(actionsOf(() => true, [], unwanted, false, false, undefined, true), ['refund', 'add_file']);
-  assert.deepEqual(actionsOf((permission) => permission !== 'sales.credits.write', [], unwanted, false, false, 'sales.credits.write'), ['add_file']);
-  assert.deepEqual(actionsOf((permission) => permission !== 'sales.credits.write', [], unwanted, false, false, undefined, true), ['add_file']);
-  assert.deepEqual(actionsOf((permission) => permission !== 'purchases.credits.write', [], unwanted, false, false, 'purchases.credits.write'), ['add_file']);
+  assert.deepEqual(actionsOf(() => true, [], unwanted, false, undefined, 'sales.credits.write'), ['credit', 'add_file']);
+  assert.deepEqual(actionsOf(() => true, [], unwanted, false, undefined, undefined, true), ['refund', 'add_file']);
+  assert.deepEqual(actionsOf((permission) => permission !== 'sales.credits.write', [], unwanted, false, undefined, 'sales.credits.write'), ['add_file']);
+  assert.deepEqual(actionsOf((permission) => permission !== 'sales.credits.write', [], unwanted, false, undefined, undefined, true), ['add_file']);
+  assert.deepEqual(actionsOf((permission) => permission !== 'purchases.credits.write', [], unwanted, false, undefined, 'purchases.credits.write'), ['add_file']);
 });
 
 test('a document offers only what there is to do and the user may do', () => {
