@@ -96,7 +96,7 @@ export const partiesOfEntries = `WITH entries AS MATERIALIZED (
   SELECT DISTINCT ON (entry_id) entry_id AS "entryId", ${sameName('name')} AS key, btrim(name) AS name
     FROM found WHERE btrim(name) <> '' ORDER BY entry_id, rank`;
 
-const importedWithin = `SELECT FROM history_imports
+export const importedWithin = `SELECT FROM history_imports
   WHERE tenant_id = $1 AND kind = 'tb' AND withdrawn_at IS NULL AND starts_on <= $3 AND ends_on >= $2 LIMIT 1`;
 
 export async function partyTotals(
