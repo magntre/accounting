@@ -20,7 +20,7 @@ const kinds: Record<Kind, { readonly heading: string; readonly advice: string }>
 const words: Words = {
   bad_amount: 'This is not an amount in the currency of your books.',
   both_sides: 'Debit and credit are both filled in.',
-  no_account: 'The row has an amount and no account code.',
+  no_account: 'The row has an amount and no account code. Every entry needs one, and only one total row can be named.',
   bad_date: 'This is not a date as chosen.',
   long_text: 'The description or reference of the row is too long.',
   no_rows: 'The file has no row with an amount.',
