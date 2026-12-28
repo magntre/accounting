@@ -6,6 +6,7 @@ import { OpeningLinesComponent } from './opening-lines.component.ts';
 import { OpeningStore } from './opening-state.ts';
 import { difference, entryWords, gstMove, gstProblem, gstShut, mayEnter, neverSent, problem, rowProblem, stateWords } from './opening-texts.ts';
 import { refusalWords } from '../journals/journals-texts.ts';
+import { askServer, codeToTell } from '../../../../../libs/api/src/refusals.ts';
 import { booksNeedSentence } from '../missing-role-texts.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { ChartLinkComponent } from '../chart-link.component.ts';
@@ -37,7 +38,7 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
             <app-notice [wrong]="!entry.reversed && (entry.state === 'refused' || entry.state === 'conflicted')">
               {{ stateWords(entry) }}, as at the end of {{ day(entry.date) }}. {{ entryWords(entry, now.sends) }}
               @if (entry.refusal) {
-                An administrator has to look at it: {{ why(entry.refusal) }}.
+                Why: {{ why(entry.refusal) }}. {{ tell(entry.refusal) }}
               }
             </app-notice>
           </div>
@@ -154,6 +155,7 @@ export class OpeningComponent {
   protected readonly store = new OpeningStore(inject(API));
   protected readonly stateWords = stateWords;
   protected readonly why = refusalWords;
+  protected readonly tell = (refusal: string) => codeToTell(refusal) || askServer;
   protected readonly gstMove = gstMove;
   protected readonly gstProblem = gstProblem;
   protected readonly gstShut = gstShut;

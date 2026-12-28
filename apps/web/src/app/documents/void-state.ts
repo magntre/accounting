@@ -7,10 +7,10 @@ export type Stopped = { readonly said: string; readonly openDay?: string };
 
 const words: Record<string, string> = {
   bill_paid: 'A payment is recorded on this bill: undo that first.',
-  bill_credited: 'A credit note is recorded on this bill, so it cannot be voided.',
+  bill_credited: 'A credit note is recorded on this bill: undo the credit note first.',
   not_booked: 'The books have not answered for this bill yet: try again shortly.',
   conflicted: 'The books hold another entry for this bill: an operator has to settle it first.',
-  open_item: 'This is an open item, not a bill approved here: an operator removes it.',
+  open_item: 'This bill was loaded with your opening balances, so it cannot be voided here. Ask the person who runs the server to remove it.',
 };
 
 export function notVoided(error: ApiError, year: number): Stopped {

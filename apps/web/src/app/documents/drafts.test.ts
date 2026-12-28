@@ -122,7 +122,7 @@ test('a refused approval is said in plain words', () => {
     { text: 'This supplier has another bill for the same amount.', bill: 'b' },
   ]);
   assert.deepEqual(refused('refused', [detail('supply_info'), detail('likely_bill', { value: 'b' })]), { changed: false, said: ['Say whether you hold the tax invoice.'], twice: [] });
-  assert.deepEqual(refused('conflict', [detail('bill_exists')], 409).said, ['This supplier already has a bill with this number.']);
+  assert.deepEqual(refused('conflict', [detail('bill_exists')], 409).said, ['This supplier already has a bill with this number. Open it under Bills, and change the number only if this is a different bill.']);
   assert.equal(refused('conflict', [], 409).changed, true);
   assert.deepEqual(refused('forbidden', [], 403).said, ['You are not allowed to approve bills.']);
   assert.deepEqual(refused('unavailable', [], 503).said, ['It may not have been approved. Press Approve again: a bill is only booked once.']);
