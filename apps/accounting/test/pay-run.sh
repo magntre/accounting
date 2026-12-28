@@ -27,6 +27,20 @@ accounting() {
 payroll() {
   compose run --rm -T payroll apps/payroll-nz/src/main.ts "$@" --tenant "$tenant"
 }
+sender() {
+  (
+    export PAYROLL_DATABASE=postgres://payroll_nz_sender@postgres:5432/payroll_nz
+    payroll journal "$@"
+  )
+}
+told() {
+  for _ in $(seq 120); do
+    said=$(docker logs "$project-sender" 2>&1)
+    printf '%s' "$said" | grep -q -- "$1" && return 0
+    sleep 1
+  done
+  fail "journal run did not say: $1"
+}
 driver() {
   what=$1
   shift
@@ -130,7 +144,7 @@ run=$(driver pay 2027-03-01 2027-03-07 2027-03-10)
 
 for _ in $(seq 60); do
   code=0
-  said=$(payroll journal send 2>&1 < /dev/null) || code=$?
+  said=$(sender send 2>&1 < /dev/null) || code=$?
   [ "$code" = 1 ] || break
   sleep 1
 done
@@ -140,21 +154,49 @@ echo 'ok: held, because no account takes the student loan'
 expect accounting 0 "$run 2027-03-10 HELD UNMAPPED_ROLE" pay-runs list < /dev/null
 
 pay_account student_loan_payable 803
-expect payroll 0 "run $run paid 2027-03-10: SAVED" journal send < /dev/null
+expect sender 0 "run $run paid 2027-03-10: SAVED" send < /dev/null
 expect accounting 0 "acc:pay-run/$run 2027-03-10 booked" outbox deliver < /dev/null
-expect payroll 0 "run $run paid 2027-03-10: BOOKED" journal send < /dev/null
+expect sender 0 "run $run paid 2027-03-10: BOOKED" send < /dev/null
 lines_are "$run" '400 debit 120000\n410 debit 4200\n800 credit 23139\n801 credit 735\n802 credit 7665\n803 credit 8832\n804 credit 83829'
 balances_are '400 120000\n410 4200\n800 -23139\n801 -735\n802 -7665\n803 -8832\n804 -83829'
 
 driver worked 600 2027-03-05
 replacement=$(driver pay 2027-03-01 2027-03-07 2027-03-10 "$run")
-expect payroll 0 "run $replacement paid 2027-03-10: SAVED" journal send < /dev/null
+compose stop accounting-feed
+(
+  export PAYROLL_DATABASE=postgres://payroll_nz_sender@postgres:5432/payroll_nz
+  compose run -d --name "$project-sender" payroll apps/payroll-nz/src/main.ts journal run --tenant "$tenant" > /dev/null
+)
+told 'nothing was sent'
+compose up --detach accounting-feed
+told "run $replacement paid 2027-03-10: SAVED"
+docker rm -f "$project-sender" > /dev/null
+echo 'ok: journal run waited for accounting and then sent the replacement'
 expect accounting 0 "acc:pay-run/$replacement 2027-03-10 booked" outbox deliver < /dev/null
 printf '%s' "$said" | grep -q "acc:pay-run/$run/void 2027-03-10 booked" || fail 'the replaced run was not reversed'
-expect payroll 0 "run $replacement paid 2027-03-10: BOOKED, what it replaces was reversed on 2027-03-10" \
-  journal send < /dev/null
+expect sender 0 "run $replacement paid 2027-03-10: BOOKED, what it replaces was reversed on 2027-03-10" \
+  send < /dev/null
 lines_are "$replacement" '400 debit 114000\n410 debit 3990\n800 credit 21234\n801 credit 682\n802 credit 7298\n803 credit 8112\n804 credit 80664'
 balances_are '400 114000\n410 3990\n800 -21234\n801 -682\n802 -7298\n803 -8112\n804 -80664'
 [ "$(query ledger 'SELECT count(*) FROM entries')" = 3 ] || fail 'not the run, its reversal and the replacement'
-expect payroll 0 'nothing is due' journal send < /dev/null
+expect sender 0 'nothing is due' send < /dev/null
+
+accounting users add --by test --provider google --name Owner < /dev/null > /dev/null || fail 'accounting users add'
+query accounting "INSERT INTO book_closes (tenant_id, seq, to_date, user_id) SELECT tenant_id, 1, '2027-03-10', id FROM users"
+driver worked 800 2027-03-05
+later=$(driver pay 2027-03-01 2027-03-07 2027-03-17 "$replacement")
+expect sender 0 "run $later paid 2027-03-17: SAVED" send < /dev/null
+expect accounting 1 "acc:pay-run/$replacement/void 2027-03-10 refused PERIOD_LOCKED" outbox deliver < /dev/null
+expect accounting 0 "acc:pay-run/$replacement/void 2027-03-11 booked" outbox deliver < /dev/null
+expect sender 0 "run $later paid 2027-03-17: SAVED" send < /dev/null
+expect accounting 0 "acc:pay-run/$later 2027-03-17 booked" outbox deliver < /dev/null
+expect sender 0 "run $later paid 2027-03-17: BOOKED, what it replaces was reversed on 2027-03-11" send < /dev/null
+lines_are "$later" '400 debit 120000\n410 debit 4200\n800 credit 23139\n801 credit 735\n802 credit 7665\n803 credit 8832\n804 credit 83829'
+balances_are '400 120000\n410 4200\n800 -23139\n801 -735\n802 -7665\n803 -8832\n804 -83829'
+driver worked 800 2027-03-08 2027-03-09 2027-03-10 2027-03-11 2027-03-12
+closed=$(driver pay 2027-03-08 2027-03-14 2027-03-10)
+expect sender 0 "run $closed paid 2027-03-10: SAVED" send < /dev/null
+expect accounting 1 "acc:pay-run/$closed 2027-03-10 refused PERIOD_LOCKED" outbox deliver < /dev/null
+expect sender 2 "run $closed paid 2027-03-10: REFUSED PERIOD_LOCKED" send < /dev/null
+balances_are '400 120000\n410 4200\n800 -23139\n801 -735\n802 -7665\n803 -8832\n804 -83829'
 echo 'ok: the pay run end-to-end test passed'
