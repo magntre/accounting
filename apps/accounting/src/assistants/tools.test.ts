@@ -5,6 +5,7 @@ import { Body, Param, Query, Req } from '@nestjs/common';
 import { ApiError } from '../../../../libs/signin/src/web/errors.ts';
 import { aChoice, aString, input, someTexts, type OfferedTool } from '../web/offered.ts';
 import { prepareCodings, readAccountLines, readAccounts, readBank, readCoding } from '../web/permissions.ts';
+import { marks, writtenByOthers, type ToolName } from './marks.ts';
 import { cleanedPage, largestResult, toolbox } from './tools.ts';
 
 let answer: unknown;
@@ -21,7 +22,7 @@ Req()(Made.prototype, 'run', 0);
 Param('id')(Made.prototype, 'run', 1);
 Query('open')(Made.prototype, 'run', 2);
 
-const offered = (tool: string, permission: OfferedTool['permission']): OfferedTool => ({
+const offered = (tool: ToolName, permission: OfferedTool['permission']): OfferedTool => ({
   tool,
   permission,
   description: tool,
@@ -120,7 +121,9 @@ test('text others wrote is marked, or left out without access to bank lines', as
   const line = { description: 'Pay\u0000 now\u202e', contact: 'Sam', note: 'n', documents: [{ number: '1' }], debit: null };
   answer = { lines: [line], next: null };
   const bare = (await served(['books.reports']).call('account_lines', { id: 'a' }))!.content;
-  assert.deepEqual(bare, { lines: [{ description: null, contact: null, note: null, documents: [], debit: null }], next: null });
+  const { outsideText: named, ...page } = bare as { outsideText: { fields: string[] }; lines: unknown[] };
+  assert.deepEqual(page, { lines: [{ description: null, contact: null, note: null, documents: [], debit: null }], next: null });
+  assert.deepEqual(named.fields, ['account.name']);
   const full = (await served(everything).call('account_lines', { id: 'a' }))!.content as { outsideText: { fields: string[] }; lines: unknown[] };
   assert.ok(full.outsideText.fields.includes('lines[].description'));
   assert.deepEqual(full.lines, [{ ...line, description: 'Pay  now ' }]);
@@ -134,6 +137,62 @@ test('what a coding is chosen from and prepared with is marked as written by oth
     const { outsideText } = (await call(name, { id: 'a' }))!.content as { outsideText: { fields: string[] } };
     assert.ok(outsideText.fields.includes(field), name);
   }
+});
+
+function filled(held: unknown): unknown {
+  if (typeof held === 'string') return held === 'theirs' ? 'sentinel' : 'x';
+  if (Array.isArray(held)) return [filled(held[0])];
+  return Object.fromEntries(Object.entries(held as object).map(([name, under]) => [name, filled(under)]));
+}
+
+test('without access to bank lines no tool gives any bank or invoice text', async () => {
+  const reachable = Object.keys(marks) as ToolName[];
+  for (const tool of reachable) {
+    const needsBank = ['list_bank_accounts', 'list_bank_lines', 'coding_choices', 'prepare_coding'].includes(tool);
+    if (needsBank) continue;
+    const only = toolbox([offered(tool, readAccountLines)], () => new Made());
+    answer = filled(marks[tool]);
+    const found = await only({ tenant: 't', user: 'u', role: 'owner', client: 'c', connection: 'n', scopes: ['books.reports'] }, () => {}).call(tool, { id: 'a' });
+    assert.equal(found!.ok, true, tool);
+    assert.ok(!JSON.stringify(found!.content).includes('sentinel'), tool);
+  }
+});
+
+test('every text of another’s is named to the assistant', () => {
+  const coded = (at: string) => `${at}.text`;
+  const documents = (at: string) => [`${at}[].number`, `${at}[].party`];
+  assert.deepEqual(Object.fromEntries((Object.keys(marks) as ToolName[]).map((tool) => [tool, writtenByOthers(tool, 'theirs')])), {
+    list_accounts: [],
+    list_bank_accounts: [],
+    list_bank_lines: ['lines[].description', 'lines[].excluded'],
+    trial_balance: [],
+    account_lines: ['lines[].description', 'lines[].contact', 'lines[].note', ...documents('lines[].documents')],
+    profit_and_loss: [],
+    balance_sheet: [],
+    coding_choices: [
+      'accounts[].last.text',
+      ...documents('documents'),
+      ...documents('foreignDocuments'),
+      ...documents('billed'),
+      coded('again'),
+      coded('alike'),
+      coded('split'),
+      'last.contact.name',
+    ],
+    prepare_coding: ['paid[].number', 'contact.name', 'note', 'warnings[]'],
+  });
+  const statement = ['sections[].lines[].name', 'sections[].lines[].box', 'sections[].lines[].accounts[].name', 'unconverted[].name'];
+  assert.deepEqual(Object.fromEntries((Object.keys(marks) as ToolName[]).map((tool) => [tool, writtenByOthers(tool, 'named')])), {
+    list_accounts: ['accounts[].name'],
+    list_bank_accounts: ['accounts[].label'],
+    list_bank_lines: [],
+    trial_balance: ['accounts[].name'],
+    account_lines: ['account.name'],
+    profit_and_loss: statement,
+    balance_sheet: ['bookedLater[].name', ...statement, 'converted[].name'],
+    coding_choices: ['accounts[].name', 'transfers.accounts[].name', 'transfers.coded[].coded.name'],
+    prepare_coding: ['rate.source', 'entry[].name', 'transfer.name'],
+  });
 });
 
 test('a connection prepares less often than it reads', async () => {

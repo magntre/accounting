@@ -11,6 +11,7 @@ import {
   readTrialBalance,
   type Permission,
 } from './permissions.ts';
+import type { Results, ToolName } from '../assistants/marks.ts';
 
 type Text = { type: 'string'; description: string; enum?: string[] };
 type Texts = { type: 'object'; properties: Record<string, Text>; required: string[]; additionalProperties: false };
@@ -24,7 +25,7 @@ export type Input = {
   additionalProperties: false;
 };
 
-export type Offer = { tool: string; description: string; input: Input };
+export type Offer = { tool: ToolName; description: string; input: Input };
 
 export type OfferedTool = Offer & { permission: Permission; controller: Type<object>; method: string };
 
@@ -41,7 +42,10 @@ export const offerable: readonly Permission[] = [
   prepareCodings,
 ];
 
-export const Offered = (offer: Offer) => SetMetadata(offeredKey, offer);
+type Route<Name extends ToolName> = (...given: never[]) => Promise<Results[Name]>;
+
+export const Offered = <Name extends ToolName>(offer: Offer & { tool: Name }) =>
+  SetMetadata(offeredKey, offer) as <Method extends Route<Name>>(target: object, key: string, descriptor: TypedPropertyDescriptor<Method>) => void;
 
 export function input<const Name extends string = never>(
   properties = {} as Record<Name, Input['properties'][string]>,
