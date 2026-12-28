@@ -60,16 +60,19 @@ test('each kind of document asks for its own files, and only pictures are previe
 
 test('a draft takes files with the right to write drafts, a bill with the rights to files', () => {
   const offered = (of: 'draft' | 'purchases', ...permissions: Parameters<typeof mayWithFiles>[1] & {}) => Object.values(mayWithFiles(of, permissions));
-  assert.deepEqual(offered('draft', 'files.read', 'purchases.drafts.write'), [true, true, true]);
-  assert.deepEqual(offered('purchases', 'files.read', 'purchases.drafts.write'), [true, false, false]);
-  assert.deepEqual(offered('purchases', 'files.read', 'documents.files.add'), [true, true, false]);
-  assert.deepEqual(offered('purchases', 'files.read', 'documents.files.remove'), [true, false, true]);
-  assert.deepEqual(offered('draft', 'documents.files.add'), [false, false, false]);
+  assert.deepEqual(offered('draft', 'files.read', 'purchases.drafts.write'), [true, true, true, false]);
+  assert.deepEqual(offered('purchases', 'files.read', 'purchases.drafts.write'), [true, false, false, false]);
+  assert.deepEqual(offered('purchases', 'files.read', 'documents.files.add'), [true, true, false, false]);
+  assert.deepEqual(offered('purchases', 'files.read', 'documents.files.remove'), [true, false, true, false]);
+  assert.deepEqual(offered('draft', 'documents.files.add'), [false, false, false, false]);
 });
 
 test('a bank line takes files with its own rights', () => {
-  assert.deepEqual(Object.values(mayWithFiles('line', ['files.read', 'bank.lines.files.add'])), [true, true, false]);
-  assert.deepEqual(Object.values(mayWithFiles('line', ['files.read', 'documents.files.add', 'bank.lines.files.remove'])), [true, false, true]);
+  assert.deepEqual(Object.values(mayWithFiles('line', ['files.read', 'bank.lines.files.add'])), [true, true, false, false]);
+  assert.deepEqual(Object.values(mayWithFiles('line', ['files.read', 'documents.files.add', 'bank.lines.files.remove'])), [true, false, true, false]);
+  assert.equal(mayWithFiles('line', ['files.read', 'bank.lines.files.remove', 'purchases.drafts.write']).keep, true);
+  assert.equal(mayWithFiles('line', ['bank.lines.files.remove', 'purchases.drafts.write']).keep, false);
+  assert.equal(mayWithFiles('line', ['files.read', 'purchases.drafts.write']).keep, false);
   assert.equal(holderOf('line', 'a').remove, routes.bankLineFileRemove);
 });
 

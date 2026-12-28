@@ -3,6 +3,7 @@ import type { PoolClient } from 'pg';
 import { maxUploadBytes, type AttachedFile, type FileElsewhere, type WaitingReceipts } from '../../../../libs/api/src/routes.ts';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
 import { record, type Actor } from '../users/events.ts';
+import { insertDraft } from '../documents/drafts.ts';
 
 export const maxFileBytes = maxUploadBytes;
 
@@ -172,8 +173,8 @@ const mostReceipts = 100;
 
 export async function waitingReceipts(database: Database, tenant: string): Promise<WaitingReceipts> {
   const { rows } = await database.withTenant(tenant, (client) =>
-    client.query<{ draft: string; file: string; name: string; addedAt: Date }>(
-      `SELECT b.id AS draft, f.id AS file, f.name, b.created_at AS "addedAt" FROM bill_drafts b
+    client.query<{ draft: string; file: string; name: string; type: string; addedAt: Date }>(
+      `SELECT b.id AS draft, f.id AS file, f.name, f.media_type AS type, b.created_at AS "addedAt" FROM bill_drafts b
        JOIN file_links l ON l.tenant_id = b.tenant_id AND l.draft_id = b.id AND l.removed_at IS NULL
        JOIN files f ON f.tenant_id = l.tenant_id AND f.id = l.file_id
        WHERE b.tenant_id = $1 AND ${untouched} ORDER BY b.created_at DESC, b.id DESC LIMIT $2`,
@@ -203,6 +204,33 @@ export async function useReceipt(database: Database, tenant: string, draft: stri
     await client.query('UPDATE bill_drafts SET discarded_at = $3 WHERE tenant_id = $1 AND id = $2', [tenant, draft, context.now]);
     await record(client, { tenant, at: context.now, by: context.by, action: 'bill_draft_discarded', subject: draft });
     return 'used';
+  });
+}
+
+const nothing = { supplier: null, number: null, date: null, dueDate: null, currency: null, reference: null, note: null, lines: [] };
+
+export async function keepReceipt(database: Database, tenant: string, file: string, line: string, context: Context): Promise<'kept' | 'elsewhere' | 'unknown_target'> {
+  if (!isUuid(file) || !isUuid(line)) return 'unknown_target';
+  return database.withTenant(tenant, async (client) => {
+    await client.query("SET LOCAL lock_timeout = '8s'");
+    await lockFiles(client, tenant);
+    const taken = await client.query(
+      `SELECT FROM file_links WHERE tenant_id = $1 AND file_id = $2 AND bank_line_id = $3
+       HAVING count(*) > 0 AND bool_and(removed_at IS NOT NULL)`,
+      [tenant, file, line],
+    );
+    if (!taken.rowCount) return 'unknown_target';
+    const waiting = await client.query(
+      `SELECT FROM file_links l JOIN bill_drafts b ON b.tenant_id = l.tenant_id AND b.id = l.draft_id
+       WHERE l.tenant_id = $1 AND l.file_id = $2 AND l.removed_at IS NULL AND ${untouched}`,
+      [tenant, file],
+    );
+    if (waiting.rowCount) return 'kept';
+    if (await elsewhere(client, tenant, file, { kind: 'bank_line', id: line })) return 'elsewhere';
+    const draft = randomUUID();
+    await insertDraft(client, tenant, draft, nothing, context);
+    await link(client, tenant, file, { kind: 'draft', id: draft }, context);
+    return 'kept';
   });
 }
 

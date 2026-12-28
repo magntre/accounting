@@ -49,6 +49,7 @@ export const routes = {
   bankLineReceipts: 'api/bank/lines/:line/receipts',
   bankLineFiles: 'api/bank/lines/:line/files',
   bankLineFileRemove: 'api/bank/lines/:line/files/:file/remove',
+  bankLineFileKeep: 'api/bank/lines/:line/files/:file/keep',
   fileContent: 'api/files/:id',
   bankUploads: 'api/bank/accounts/:id/uploads',
   bankUploadRemove: 'api/bank/uploads/:upload/remove',
@@ -378,7 +379,7 @@ export type FileStorage = { usedBytes: number; quotaBytes: number; nearlyFull: b
 
 export type LineFiles = { files: AttachedFile[]; storage: FileStorage };
 
-export type WaitingReceipt = { draft: string; file: string; name: string; addedAt: string };
+export type WaitingReceipt = { draft: string; file: string; name: string; type: string; addedAt: string };
 export type WaitingReceipts = { receipts: WaitingReceipt[]; more: boolean };
 
 export type FileElsewhere = { kind: 'draft' | 'bill' | 'invoice' | 'line' | 'journal'; id: string };

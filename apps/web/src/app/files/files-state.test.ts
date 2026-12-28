@@ -99,3 +99,23 @@ test('a removal reads the list again and says what was done, or why not, in the 
     assert.deepEqual([reads, now.said, now.problem], [2, said, problem]);
   }
 });
+
+test('keeping a removed file says it was kept, and a refusal keeps the button only while another try could work', async () => {
+  for (const [answer, said, problem, off] of [
+    [[200, {}], 'Kept as a waiting receipt.', /^$/, ''],
+    [refusal(503, 'unavailable'), '', /could not tell/, 'f'],
+    [refusal(409, 'conflict'), '', /not made a waiting receipt/, ''],
+  ] as const) {
+    const api = new Api(async (path, init) => {
+      const [status, body] = init.method !== 'POST' ? listed : path.endsWith('/keep') ? answer : [200, {}];
+      return new Response(JSON.stringify(body), { status });
+    });
+    const store = new FilesStore(api, holderOf('line', 'a'));
+    await store.load();
+    await store.remove(file);
+    await store.keep();
+    const now = store.state() as Ready;
+    assert.deepEqual([now.said, now.off], [said, off]);
+    assert.match(now.problem, problem);
+  }
+});

@@ -3,12 +3,12 @@ import { maxUploadBytes } from '../../../../../libs/api/src/routes.ts';
 import { ApiError, type Api } from '../api.ts';
 import { attach, filesAt, takeOff, type AttachedFile, type LineFiles } from './files-api.ts';
 
-export type Holder = { readonly list: string; readonly remove: string; readonly id: string; readonly noun: 'line' | 'bill' | 'invoice' | 'draft' };
+export type Holder = { readonly list: string; readonly remove: string; readonly keep?: string; readonly id: string; readonly noun: 'line' | 'bill' | 'invoice' | 'draft' };
 
 export type FilesState =
   | { readonly kind: 'loading' }
   | { readonly kind: 'failed'; readonly problem: string }
-  | ({ readonly kind: 'ready'; readonly said: string; readonly problem: string; readonly busy: '' | 'attaching' | 'removing' } & LineFiles);
+  | ({ readonly kind: 'ready'; readonly said: string; readonly problem: string; readonly busy: '' | 'attaching' | 'removing' | 'keeping'; readonly off: string } & LineFiles);
 
 const readable: readonly string[] = ['application/pdf', 'image/jpeg', 'image/png'];
 const refusals: Readonly<Record<string, string>> = {
@@ -40,6 +40,8 @@ export function refusal(error: ApiError, noun: Holder['noun']): string {
   return `${outcome}${error.requestId ? ` Reference: ${error.requestId}` : ''}`;
 }
 
+const onAnother = 'This file is on a draft or another record already, so it was not made a waiting receipt.';
+
 export class FilesStore {
   readonly #api: Api;
   readonly #holder: Holder;
@@ -51,11 +53,11 @@ export class FilesStore {
     this.#holder = holder;
   }
 
-  async load(said = '', problem = ''): Promise<void> {
+  async load(said = '', problem = '', off = ''): Promise<void> {
     if (this.#state().kind === 'failed') this.#state.set({ kind: 'loading' });
     try {
       const found = await filesAt(this.#api, this.#holder.list, this.#holder.id);
-      this.#state.set({ kind: 'ready', ...found, said, problem, busy: '' });
+      this.#state.set({ kind: 'ready', ...found, said, problem, off, busy: '' });
     } catch (error) {
       failure(error);
       this.#state.set({ kind: 'failed', problem: problem || said });
@@ -63,7 +65,7 @@ export class FilesStore {
   }
 
   hush(): void {
-    this.#state.update((now) => (now.kind === 'ready' ? { ...now, said: '' } : now));
+    this.#state.update((now) => (now.kind === 'ready' ? { ...now, said: '', off: '' } : now));
   }
 
   async add(file: File): Promise<string | undefined> {
@@ -79,20 +81,35 @@ export class FilesStore {
   }
 
   async remove({ id: file, name }: AttachedFile): Promise<void> {
-    const { remove, id, noun } = this.#holder;
-    await this.#change('removing', '', `Taken off the ${noun}: ${name}.`, () => takeOff(this.#api, remove, id, file));
+    const { remove, keep, id, noun } = this.#holder;
+    await this.#change('removing', '', `Taken off the ${noun}: ${name}.`, () => takeOff(this.#api, remove, id, file), keep ? file : '');
   }
 
-  async #change(busy: 'attaching' | 'removing', problem: string, said: string, send: () => Promise<void>): Promise<void> {
+  async keep(): Promise<void> {
+    const now = this.#state();
+    const { keep, id, noun } = this.#holder;
+    if (!keep || now.kind !== 'ready' || now.busy || !now.off) return;
+    this.#state.set({ ...now, said: '', problem: '', busy: 'keeping' });
+    const route = keep.replace(':line', encodeURIComponent(id)).replace(':file', encodeURIComponent(now.off));
+    try {
+      await this.#api.post(`/${route}`, {});
+    } catch (error) {
+      const refused = failure(error);
+      return refused.status === 409 ? this.load('', onAnother) : this.load('', refusal(refused, noun), now.off);
+    }
+    await this.load('Kept as a waiting receipt.');
+  }
+
+  async #change(busy: 'attaching' | 'removing', problem: string, said: string, send: () => Promise<void>, off = ''): Promise<void> {
     const now = this.#state();
     if (now.kind !== 'ready' || now.busy) return;
     if (problem) return this.#state.set({ ...now, said: '', problem });
-    this.#state.set({ ...now, said: '', problem: '', busy });
+    this.#state.set({ ...now, said: '', problem: '', off: '', busy });
     try {
       await send();
     } catch (error) {
       return this.load('', refusal(failure(error), this.#holder.noun));
     }
-    await this.load(said);
+    await this.load(said, '', off);
   }
 }

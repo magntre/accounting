@@ -132,8 +132,8 @@ test('a line is coded by keyboard, then all lines are walked and older ones aske
 
 test('a receipt added earlier is put on a line', async ({ page }) => {
   await standIn(page);
-  await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland', permissions: ['menu.read', 'files.read', 'bank.lines.files.add', 'purchases.drafts.write'] } }));
-  await page.route('**/api/purchases/receipts', (route) => route.fulfill({ json: { receipts: [{ draft: 'd1', file: 'f', name: 'gate hinges.pdf', addedAt: '2026-03-12T02:00:00Z' }], more: false } }));
+  await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland', permissions: ['menu.read', 'files.read', 'bank.lines.files.add', 'bank.lines.files.remove', 'purchases.drafts.write'] } }));
+  await page.route('**/api/purchases/receipts', (route) => route.fulfill({ json: { receipts: [{ draft: 'd1', file: 'f', name: 'gate hinges.pdf', type: 'application/pdf', addedAt: '2026-03-12T02:00:00Z' }], more: false } }));
   await page.route('**/api/bank/lines/*/receipts', (route) => route.fulfill({ json: {} }));
   let used = false;
   const held = { id: 'f', name: 'gate hinges.pdf', type: 'application/pdf', bytes: 2400, addedAt: '2026-03-12T02:00:00Z' };
@@ -144,11 +144,23 @@ test('a receipt added earlier is put on a line', async ({ page }) => {
   const receipt = page.getByRole('list', { name: 'Waiting receipts' }).getByRole('button', { name: 'gate hinges.pdf' });
   await expect(receipt).toContainText('added 12 Mar');
   expect(await accessibilityFaults(page)).toEqual([]);
+  await page.route('**/api/files/f', (route) => route.fulfill({ contentType: 'application/pdf', body: '%PDF-1.4' }));
+  await receipt.press('Enter');
+  await expect(page.getByRole('button', { name: 'Use this one' })).toBeVisible();
   used = true;
   const sent = page.waitForRequest('**/api/bank/lines/b/receipts');
   await receipt.press('Enter');
   expect((await sent).postDataJSON()).toEqual({ draft: 'd1' });
   await expect(page.getByRole('link', { name: 'gate hinges.pdf' })).toBeVisible();
+  await page.route('**/api/bank/lines/*/files/f/remove', (route) => route.fulfill({ json: {} }));
+  await page.route('**/api/bank/lines/*/files/f/keep', (route) => route.fulfill({ json: {} }));
+  used = false;
+  await page.getByRole('button', { name: 'Remove this file' }).press('Enter');
+  await page.getByRole('button', { name: 'Remove it' }).press('Enter');
+  const kept = page.waitForRequest('**/api/bank/lines/b/files/f/keep');
+  await page.getByRole('button', { name: 'Keep it as a waiting receipt' }).press('Enter');
+  await kept;
+  await expect(page.getByText('Kept as a waiting receipt.')).toBeVisible();
 });
 
 test('asked about a later day, Enter again takes nothing back', async ({ page }) => {

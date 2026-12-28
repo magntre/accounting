@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ApiError, type Api } from '../api.ts';
-import { WaitingReceiptsStore } from './waiting-receipts-state.ts';
+import { nearFirst, WaitingReceiptsStore } from './waiting-receipts-state.ts';
 
-const receipt = { draft: 'd1', file: 'f1', name: 'taxi.jpg', addedAt: '2026-07-03T00:00:00.000Z' };
+const receipt = { draft: 'd1', file: 'f1', name: 'taxi.jpg', type: 'image/jpeg', addedAt: '2026-07-03T00:00:00.000Z' };
 
 test('a waiting receipt is put on the line, and one that stopped waiting says so and reads the list again', async () => {
   const sent: unknown[] = [];
@@ -42,4 +42,19 @@ test('when no answer comes the line says to look before trying again', async () 
   const now = store.state();
   assert.ok(now.kind === 'ready');
   assert.match(now.problem, /Look at the files on the line/);
+});
+
+test('receipts added within three days of the line come first, each group newest first', () => {
+  const on = (draft: string, day: string) => ({ ...receipt, draft, addedAt: day });
+  const listed = [on('later', '2026-07-20'), on('after', '2026-07-05'), on('old', '2026-06-28'), on('before', '2026-06-29')];
+  assert.deepEqual(nearFirst(listed, '2026-07-02', ({ addedAt }) => addedAt).map(({ draft }) => draft), ['after', 'before', 'later', 'old']);
+});
+
+test('showing a receipt sends nothing', async () => {
+  const api = { get: async () => ({ receipts: [receipt], more: false }) } as unknown as Api;
+  const store = new WaitingReceiptsStore(api, () => 'line');
+  await store.toggle();
+  store.show(receipt);
+  const now = store.state();
+  assert.ok(now.kind === 'ready' && now.shown === 'd1' && !now.using);
 });
