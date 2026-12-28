@@ -38,6 +38,8 @@ const stopped = `(SELECT p.*, ${nextAttempt} AS next_id FROM postings p
   LEFT JOIN bank_lines l ON l.tenant_id = m.tenant_id AND l.id = m.line_id
   WHERE coalesce(p.refusal, '') NOT IN ('ABANDONED', 'REPLACED')
     AND (p.state = 'conflicted' OR l.excluded_reason IS NULL AND l.gone_at IS NULL AND l.removed_at IS NULL)
+    AND NOT EXISTS (SELECT FROM sent_invoices v JOIN documents x ON x.tenant_id = v.tenant_id AND x.source_id = v.source_id
+      WHERE v.tenant_id = $1 AND v.sale_key = p.external_id AND x.removed_at IS NOT NULL)
     AND NOT EXISTS (SELECT FROM postings q WHERE q.tenant_id = $1
       AND q.external_id = ANY(ARRAY[p.external_id, p.next_id]) AND (q.created_at, q.id) > (p.created_at, p.id))`;
 

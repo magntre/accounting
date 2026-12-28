@@ -202,6 +202,13 @@ The browser API offers the same three:
   `paid_before_opening`, `gst_before_books` or `open_item_differs` in the cases
   above. The `value` of `open_item_differs` says in words what differs.
 - `POST /api/invoices/held/dismiss` with the same body answers `dismissed`.
+- `POST /api/invoices/held/leave-out` with the same body answers `leftOut`. It
+  takes only an invoice the ledger refused, with no payment, credit note or
+  refund of it recorded: it answers 400 `refused` with the detail
+  `not_leavable` for any other invoice and `recorded` when one of those is. The
+  same content sent again then answers `UNCHANGED` and another copy `HELD` as
+  `DISMISSED_BEFORE`, also one that only cancels the unpaid sale, though nothing
+  then waits for a person. Its number is free for another invoice.
 
 A release or dismiss of an invoice with nothing held, also one sent a second time,
 answers 409 `conflict` with the detail `not_held`, and with `held_changed` when a

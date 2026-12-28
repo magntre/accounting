@@ -1,7 +1,7 @@
 import { signal } from '@angular/core';
 import { ApiError, type Api } from '../api.ts';
 import type { HeldInvoices } from '../../../../../libs/api/src/routes.ts';
-import { dismissInvoice, heldInvoices, releaseInvoice, type HeldInvoice } from './held-api.ts';
+import { dismissInvoice, heldInvoices, leaveOutInvoice, releaseInvoice, type HeldInvoice } from './held-api.ts';
 import { batchWords, decideProblem, dismissedWords, heldWords, noteProblem } from './held-texts.ts';
 
 export type HeldList =
@@ -15,7 +15,7 @@ export type HeldStep =
   | { readonly kind: 'refused'; readonly words: string }
   | { readonly kind: 'done'; readonly words: string };
 
-export type Decision = 'release' | 'dismiss';
+export type Decision = 'release' | 'dismiss' | 'leaveOut';
 
 const idle: HeldStep = { kind: 'idle' };
 
@@ -111,6 +111,10 @@ export class HeldInvoicesStore {
       if (how === 'dismiss') {
         await dismissInvoice(this.#api, request);
         return this.#gone(invoice, dismissedWords(invoice));
+      }
+      if (how === 'leaveOut') {
+        await leaveOutInvoice(this.#api, request);
+        return this.#gone(invoice, `${named(invoice)} is left out of the books. It is not booked and nothing is owed on it.`);
       }
       const { outcome, reason, customer } = await releaseInvoice(this.#api, request);
       if (outcome === 'released') return this.#gone(invoice, `${named(invoice)} is booked.`);

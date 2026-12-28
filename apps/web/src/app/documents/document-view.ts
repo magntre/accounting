@@ -126,8 +126,10 @@ export function documentView(document: DocumentDetail, kind: Kind, books: Books 
   const over = { ...document.owing, amount: String(-owing) };
   const overLabel = BigInt(document.credited.amount) > 0n ? row.over : 'Overpaid by';
   const day = (date: string) => formatDay(date, Number(books.today.slice(0, 4)));
-  const { voided } = document;
-  const owed = voided
+  const { voided, leftOutBy } = document;
+  const owed = document.leftOut
+    ? 'Left out of the books: nothing is booked or owed on it.'
+    : voided
     ? `Void since ${day(today(books.timeZone, new Date(voided.at)))}: nothing is owed on it.`
     : owing > 0n
       ? `${full(document.owing)} ${side.say}, of ${figure(document.total)}.`
@@ -140,6 +142,7 @@ export function documentView(document: DocumentDetail, kind: Kind, books: Books 
     owed,
     due: owing > 0n && !voided ? `${row.due}.` : '',
     late: row.late && !voided,
+    leftOut: leftOutBy ? `Left out on ${day(today(books.timeZone, new Date(leftOutBy.at)))} by ${leftOutBy.name}: ${leftOutBy.note}` : '',
     voided: voided ? { reason: voided.reason, ...reversals[reversalOf(voided.booking)] } : null,
     sold: side.sold,
     currency: document.currency,
@@ -177,8 +180,8 @@ export function documentView(document: DocumentDetail, kind: Kind, books: Books 
       undo: credit.booked === 'booked' && !credit.undoing ? credit.id : undefined,
       ...(credit.undoing ? { state: reversals.pending.state, wrong: false } : credits[credit.booked]),
     })),
-    left: voided ? null : owing < 0n ? { label: overLabel, amount: figure(over) } : { label: side.left, amount: figure(document.owing) },
-    refusal: document.booking.state === 'refused' ? notBookedWhy(document.booking.refusal) : '',
+    left: voided || document.leftOut ? null : owing < 0n ? { label: overLabel, amount: figure(over) } : { label: side.left, amount: figure(document.owing) },
+    refusal: !document.leftOut && document.booking.state === 'refused' ? notBookedWhy(document.booking.refusal) : '',
     notBooked: row.notBooked,
     taxInvoice: document.actions.includes('supply_information') ? 'Not held'
       : !document.taxInvoice ? ''
@@ -199,7 +202,7 @@ export function documentView(document: DocumentDetail, kind: Kind, books: Books 
       ['Due', document.dueDate === null ? 'No due date' : day(document.dueDate)],
       ['Reference', document.reference],
       ['Note', document.note],
-      ['In the books', voided ? '' : inBooks[document.booking.state]],
+      ['In the books', voided ? '' : document.leftOut ? 'No' : inBooks[document.booking.state]],
       ['Came from', document.sent ? 'Another system' : ''],
     ].flatMap(([label, value]) => (value ? [{ label: label!, value }] : [])),
   };

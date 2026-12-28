@@ -348,7 +348,7 @@ async function create(
 
 async function numberTaken(client: PoolClient, tenant: string, sourceId: string, number: string): Promise<boolean> {
   const { rowCount } = await client.query(
-    `SELECT FROM documents WHERE tenant_id = $1 AND number = $2 AND source_id IS NOT NULL
+    `SELECT FROM documents WHERE tenant_id = $1 AND number = $2 AND source_id IS NOT NULL AND removed_at IS NULL
      UNION ALL SELECT FROM sent_invoices WHERE tenant_id = $1 AND unbooked_number = $2 AND source_id <> $3`,
     [tenant, number, sourceId],
   );

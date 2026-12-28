@@ -9,6 +9,7 @@ export type Kept = {
   held?: { hash: string; reason: IntakeReason; envelope: boolean };
   dismissed?: Record<string, IntakeReason>;
   dueDate?: string;
+  leftOut?: boolean;
 };
 
 export type Verdict =
@@ -29,7 +30,12 @@ function difference(accepted: Content, given: Content): IntakeReason | undefined
   return changed ? 'CHANGED' : undefined;
 }
 
-export function judgeDelivery({ newestSentAt, accepted, held, dismissed }: Kept, delivery: Delivery): Verdict {
+function onlyCancelled(accepted: Content, given: Content): boolean {
+  const paidNoMore = Object.keys(given.payments).length === Object.keys(accepted.payments).length;
+  return given.closed && !accepted.closed && !difference(accepted, given) && paidNoMore;
+}
+
+export function judgeDelivery({ newestSentAt, accepted, held, dismissed, leftOut }: Kept, delivery: Delivery): Verdict {
   const { content, sentAt } = delivery;
   const rejected = dismissed?.[content.hash];
   const good = sentAt !== undefined && delivery.contact !== undefined;
@@ -37,6 +43,9 @@ export function judgeDelivery({ newestSentAt, accepted, held, dismissed }: Kept,
   if (held && !held.envelope && held.hash === content.hash) return { outcome: 'HELD', reason: held.reason, repeat: true };
   if (sentAt !== undefined && newestSentAt !== undefined && sentAt < newestSentAt) return { outcome: 'STALE' };
   if (dismissed && !accepted) return hold('DISMISSED_BEFORE');
+  if (leftOut && accepted && accepted.hash !== content.hash) {
+    return { outcome: 'HELD', reason: 'DISMISSED_BEFORE', repeat: onlyCancelled(accepted, content) };
+  }
   if (sentAt === undefined || !delivery.contact) return hold('BAD_VALUE');
   if (accepted?.hash === content.hash) return { outcome: 'UNCHANGED' };
   const reason = (accepted && difference(accepted, content)) ?? delivery.held ?? (delivery.again && 'DISMISSED_BEFORE');

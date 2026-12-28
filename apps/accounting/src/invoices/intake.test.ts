@@ -18,6 +18,15 @@ test('a new invoice is accepted with its payments, or held for its reason', () =
   assert.deepEqual(judge({}, { held: 'TAX_RATE' }), holding('TAX_RATE'));
 });
 
+test('a left out invoice stays out, and only a cancelled unpaid copy is taken without asking', () => {
+  const left = { newestSentAt: 10n, accepted: content, dismissed: {}, leftOut: true };
+  const sent = (change: Partial<Content>) => judge(left, { content: { ...content, ...change } });
+  assert.deepEqual(sent({}), { outcome: 'UNCHANGED' });
+  assert.deepEqual(sent({ hash: 'h2', payments: { p1: 't1', p2: 't2' } }), holding('DISMISSED_BEFORE'));
+  assert.deepEqual(sent({ hash: 'h2', closed: true }), holding('DISMISSED_BEFORE', true));
+  assert.deepEqual(sent({ hash: 'h2', closed: true, fields: 'other' }), holding('DISMISSED_BEFORE'));
+});
+
 test('a held delivery sent again is answered as held, whatever its time and its cause', () => {
   assert.deepEqual(judge({ newestSentAt: 30n, held }), holding('LINES_TOTAL', true));
   assert.deepEqual(judge({ held }, { sentAt: undefined }), holding('LINES_TOTAL', true));

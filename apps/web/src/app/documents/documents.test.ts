@@ -52,6 +52,13 @@ test('a payment left out is said with who left it out, when and why', () => {
   assert.deepEqual(documentView(detail, 'sales', books).paymentsLeftOut, []);
 });
 
+test('a left out invoice says that nothing is owed on it, and who left it out', () => {
+  const leftOutBy = { name: 'Sam Example', at: '2026-07-05T01:00:00Z', note: 'sold in error' };
+  const shown = documentView({ ...detail, leftOut: true, leftOutBy, owing: money('0'), booking: { state: 'refused', refusal: 'NO_ACCOUNT' } }, 'sales', books);
+  assert.deepEqual([shown.owed, shown.left, shown.refusal], ['Left out of the books: nothing is booked or owed on it.', null, '']);
+  assert.equal(shown.leftOut, 'Left out on 5 Jul by Sam Example: sold in error');
+});
+
 test('a document page says what is still owed, in the words of its side', () => {
   const shown = documentView(detail, 'sales', books);
   assert.equal(shown.title, 'Invoice A Harbour Cafe');

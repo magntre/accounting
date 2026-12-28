@@ -4,7 +4,7 @@ import { keepContact } from './contacts.ts';
 import type { Delivery } from './delivery.ts';
 import { judgeDelivery, type BookReason, type Kept, type Verdict } from './intake.ts';
 import { lockInvoice } from './lock.ts';
-import { holdSale, unbookedSale } from './unbooked.ts';
+import { holdSale, leftOut, unbookedSale } from './unbooked.ts';
 
 export type Book = (client: PoolClient, delivery: Delivery, payments: string[]) => Promise<BookReason | undefined>;
 
@@ -28,6 +28,7 @@ type Row = {
   envelope: boolean | null;
   dismissed: Kept['dismissed'] | null;
   dueDate: string | null;
+  leftOut: boolean;
 };
 
 async function readKept(client: PoolClient, tenant: string, invoiceId: string): Promise<Kept> {
@@ -40,17 +41,18 @@ async function readKept(client: PoolClient, tenant: string, invoiceId: string): 
     `SELECT newest_sent_at::text AS "newestSentAt", accepted, held_hash AS hash, held_reason AS reason,
        held_envelope AS envelope, due_date::text AS "dueDate",
        (SELECT jsonb_object_agg(r.content_sha256, r.reason) FROM held_resolutions r
-        WHERE r.tenant_id = s.tenant_id AND r.source_id = s.source_id AND r.resolution = 'dismissed') AS dismissed
+        WHERE r.tenant_id = s.tenant_id AND r.source_id = s.source_id AND r.resolution = 'dismissed') AS dismissed, ${leftOut('s.tenant_id', 's.source_id')} AS "leftOut"
      FROM sent_invoices s WHERE tenant_id = $1 AND source_id = $2`,
     [tenant, invoiceId],
   );
-  const { newestSentAt, accepted, hash, reason, envelope, dismissed, dueDate } = rows[0]!;
+  const { newestSentAt, accepted, hash, reason, envelope, dismissed, dueDate, leftOut: left } = rows[0]!;
   return {
     newestSentAt: newestSentAt === null ? undefined : BigInt(newestSentAt),
     accepted: accepted ?? undefined,
     held: hash === null ? undefined : { hash, reason: reason!, envelope: envelope! },
     dismissed: dismissed ?? undefined,
     dueDate: dueDate ?? undefined,
+    leftOut: left,
   };
 }
 
