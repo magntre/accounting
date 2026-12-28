@@ -37,11 +37,11 @@ async function documentsFor(
 }
 
 async function billedFor(client: PoolClient, tenant: string, line: string, { amount, currency }: Offered, home: string): Promise<NonNullable<CodingChoices['billed']>> {
-  if (amount <= 0n) return [];
-  const { rows } = await client.query<{ number: string; party: string; total: string; currency: string; account: string | null; used: boolean }>(
+  if (!amount) return [];
+  const { rows } = await client.query<{ id: string; number: string; party: string; total: string; currency: string; account: string | null; used: boolean }>(
     `WITH newest AS (
        SELECT tenant_id, id, number, party, currency, document_date FROM documents
-       WHERE tenant_id = $1 AND kind = 'invoice' AND removed_at IS NULL AND source_id IS NOT NULL AND (currency = $3 OR $3 = $7)
+       WHERE tenant_id = $1 AND kind = 'invoice' AND removed_at IS NULL AND source_id IS NOT NULL AND (currency = $3 OR ($3 = $7 AND $2::bigint > 0))
        ORDER BY document_date DESC, id DESC LIMIT $6),
      named AS (
        SELECT d.tenant_id, d.id, d.number, d.party, d.currency, sum(l.gross) AS total
@@ -49,9 +49,9 @@ async function billedFor(client: PoolClient, tenant: string, line: string, { amo
        GROUP BY d.tenant_id, d.id, d.number, d.party, d.currency, d.document_date
        ORDER BY position(lower(d.number) in (SELECT lower(description) FROM bank_line_versions
          WHERE tenant_id = $1 AND line_id = $4 ORDER BY number DESC LIMIT 1)) = 0,
-         d.currency <> $3 OR sum(l.gross) <> $2, d.document_date DESC, d.number DESC
+         d.currency <> $3 OR sum(l.gross) <> abs($2::bigint), d.document_date DESC, d.number DESC
        LIMIT $5)
-     SELECT number, party, total::text AS total, currency, used IS NOT NULL AS used, coalesce(used,
+     SELECT id, number, party, total::text AS total, currency, used IS NOT NULL AS used, coalesce(used,
        (SELECT min(code) FROM accounts WHERE tenant_id = $1 AND role = 'gateway_clearing' HAVING count(*) = 1)) AS account
      FROM (SELECT d.*, (SELECT a.code FROM invoice_payments i
           JOIN posting_lines p ON p.tenant_id = i.tenant_id AND p.posting_id = i.posting_id AND p.side = 'debit'
@@ -61,7 +61,8 @@ async function billedFor(client: PoolClient, tenant: string, line: string, { amo
        FROM named d) n`,
     [tenant, String(amount), currency, line, mostDocuments, mostSearched, home],
   );
-  return rows.map(({ number, party, total, currency, account, used }) => ({
+  return rows.map(({ id, number, party, total, currency, account, used }) => ({
+    id,
     number,
     party,
     total: { amount: total, currency },

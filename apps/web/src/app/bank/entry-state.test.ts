@@ -411,13 +411,13 @@ test('a filled line asks first for the tax invoice where its tax code has one', 
 });
 
 test('invoices of a billing system are read with and without an account, and a wrong shape is refused', async () => {
-  const invoice = { number: 'INV-8', party: 'Kowhai Cafe', total: money('4600') };
+  const invoice = { id: 'i8', number: 'INV-8', party: 'Kowhai Cafe', total: money('4600') };
   const read = async (billed: unknown) => {
     const { entry } = await opened((path) => (path.endsWith('choices') ? [200, { ...choices, billed }] : undefined));
     return entry.state().kind;
   };
   assert.equal(await read([invoice, { ...invoice, account: '620', usedBefore: true }]), 'ready');
-  for (const wrong of [{}, [{ ...invoice, account: null }], [{ ...invoice, usedBefore: 'yes' }], [{ ...invoice, total: '4600' }], [{ ...invoice, number: 8 }]]) {
+  for (const wrong of [{}, [{ ...invoice, account: null }], [{ ...invoice, usedBefore: 'yes' }], [{ ...invoice, total: '4600' }], [{ ...invoice, number: 8 }], [{ ...invoice, id: undefined }]]) {
     assert.notEqual(await read(wrong), 'ready', JSON.stringify(wrong));
   }
 });
