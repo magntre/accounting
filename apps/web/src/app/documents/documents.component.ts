@@ -4,7 +4,7 @@ import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts
 import { today } from '../reports/report-texts.ts';
 import { API, SESSION } from '../services.ts';
 import { documentShows, openOnes, type Kind } from './documents-api.ts';
-import { mayDiscard } from './draft-view.ts';
+import { mayDiscard, mayDraftInvoices } from './draft-view.ts';
 import { DraftsComponent } from './drafts.component.ts';
 import { RepeatsComponent } from './repeats.component.ts';
 import { DocumentsStore } from './documents-state.ts';
@@ -12,6 +12,7 @@ import { askedFor, documentLine, documentsProblem, emptyList, pageWords, showWor
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 
 const otherLeads = {
+  invoiceDrafts: 'Invoices not yet approved. They are not in the books.',
   drafts: 'Bills not yet approved. They are not in the books.',
   repeats: 'Each makes a draft bill once its date has come. Nothing is booked until you approve the draft.',
 };
@@ -22,17 +23,20 @@ const otherLeads = {
   template: `
     @let now = store.list();
     <app-page [heading]="words.heading">
-      <p say class="muted">{{ other ? otherLeads[other] : words.leads[asked.show] }}</p>
+      <p say class="muted">{{ other ? otherLeads[other === 'drafts' && section === 'sales' ? 'invoiceDrafts' : other] : words.leads[asked.show] }}</p>
       <div bar class="bar">
         <nav class="shows" [attr.data-section]="section" [attr.aria-label]="'Which ' + words.many">
           @for (choice of shows; track choice) {
             <a routerLink="." [queryParams]="{ show: choice === 'open' ? null : choice }" queryParamsHandling="merge" [attr.aria-current]="!other && choice === asked.show ? 'true' : null">{{ showWords[choice] }}</a>
           }
+          <a routerLink="." [queryParams]="{ show: 'drafts' }" [attr.aria-current]="other === 'drafts' ? 'true' : null">Drafts</a>
           @if (section === 'purchases') {
-            <a routerLink="." [queryParams]="{ show: 'drafts' }" [attr.aria-current]="other === 'drafts' ? 'true' : null">Drafts</a>
             <a routerLink="." [queryParams]="{ show: 'repeats' }" [attr.aria-current]="other === 'repeats' ? 'true' : null">Repeating</a>
           }
         </nav>
+        @if (section === 'sales' && mayWriteInvoices()) {
+          <a class="go" routerLink="/sales/invoices/new">New invoice</a>
+        }
         @if (section === 'purchases' && other !== 'repeats' && mayEnter()) {
           <a class="go" routerLink="/purchases/bills/new">New bill</a>
           <a class="add-files" routerLink="/purchases/bills/add">Add receipts or bills</a>
@@ -198,7 +202,7 @@ export class DocumentsComponent implements OnChanges {
   readonly show = input<string>();
   readonly search = input<string>();
   protected asked = openOnes;
-  protected other: keyof typeof otherLeads | null = null;
+  protected other: 'drafts' | 'repeats' | null = null;
   protected readonly otherLeads = otherLeads;
   protected readonly shows = documentShows;
   protected readonly showWords = showWords;
@@ -209,6 +213,10 @@ export class DocumentsComponent implements OnChanges {
   protected readonly mayEnter = computed(() => {
     const now = this.#session.state();
     return now.kind === 'signed-in' && mayDiscard(now.session.permissions);
+  });
+  protected readonly mayWriteInvoices = computed(() => {
+    const now = this.#session.state();
+    return now.kind === 'signed-in' && mayDraftInvoices(now.session.permissions);
   });
   readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly #injector = inject(Injector);
@@ -230,7 +238,7 @@ export class DocumentsComponent implements OnChanges {
 
   ngOnChanges(): void {
     const show = this.show();
-    this.other = this.#kind === 'purchases' && (show === 'drafts' || show === 'repeats') ? show : null;
+    this.other = show === 'drafts' || (show === 'repeats' && this.#kind === 'purchases') ? show : null;
     this.asked = askedFor(this.show(), this.search());
     if (!this.other) void this.store.load(this.asked);
   }

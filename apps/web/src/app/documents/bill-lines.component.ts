@@ -1,4 +1,4 @@
-import { Component, computed, input, output } from '@angular/core';
+import { booleanAttribute, Component, computed, input, output } from '@angular/core';
 import { accountGroups, taxed, type Choices, type LineText } from './repeat-draft.ts';
 
 @Component({
@@ -99,6 +99,8 @@ export class BillLinesComponent {
   readonly removed = output<number>();
   readonly saved = input<{ readonly kind: 'invoice' | 'bill'; readonly abroad: string | null }>();
 
+  readonly selling = input(false, { transform: booleanAttribute });
+
   protected readonly taxed = taxed;
-  protected readonly groups = computed(() => accountGroups(this.choices().accounts, this.saved()?.kind === 'invoice'));
+  protected readonly groups = computed(() => accountGroups(this.choices().accounts, this.selling() || this.saved()?.kind === 'invoice'));
 }

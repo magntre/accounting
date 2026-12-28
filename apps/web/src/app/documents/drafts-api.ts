@@ -12,12 +12,14 @@ const minor = (value: unknown) => value === null || (typeof value === 'string' &
 
 const isLine = (line: Partial<BillDraftLine> | null) => [line?.description, line?.account, line?.taxCode].every(optional) && [line?.amount, line?.tax].every(minor);
 
-const isDraft = (draft: Partial<BillDraft> | undefined) =>
+export const isSharedDraft = (draft: Partial<Omit<BillDraft, 'supplier' | 'number'>> | undefined, ...own: unknown[]) =>
   text(draft?.id) &&
   Number.isSafeInteger(draft.revision) &&
-  [draft.supplier, draft.number, draft.date, draft.dueDate, draft.currency, draft.reference, draft.note].every(optional) &&
+  [draft.date, draft.dueDate, draft.currency, draft.reference, draft.note, ...own].every(optional) &&
   Array.isArray(draft.lines) &&
   draft.lines.every(isLine);
+
+const isDraft = (draft: Partial<BillDraft> | undefined) => isSharedDraft(draft, draft?.supplier, draft?.number);
 
 const money = (value: Partial<Money> | undefined) => typeof value?.amount === 'string' && /^-?\d{1,30}$/.test(value.amount) && text(value.currency);
 const all = <T>(list: readonly T[] | undefined, is: (each: Partial<T> | undefined) => boolean) => Array.isArray(list) && list.every(is);
@@ -35,7 +37,7 @@ const isPlan = (plan: Partial<BillPlan> | undefined): plan is BillPlan =>
 
 export const draftLines = (lines: unknown) => Array.isArray(lines) && lines.every(isLine);
 
-const path = (route: string, id: string) => `/${route.replace(':id', encodeURIComponent(id))}`;
+export const path = (route: string, id: string) => `/${route.replace(':id', encodeURIComponent(id))}`;
 
 export async function draftPage(api: Api, after: string | null): Promise<BillDraftList> {
   const query = after === null ? '' : `?${new URLSearchParams({ after })}`;

@@ -765,3 +765,42 @@ test('GST of a paid bill is written off, undone and then claimed by keyboard', a
   await expect(page.getByRole('button', { name: 'I have the tax invoice for this bill' })).toBeVisible();
   await expect(page.getByText('Tax invoice recorded. The GST is claimed')).toBeHidden();
 });
+
+test('a draft invoice is written and discarded by keyboard, after being asked', async ({ page }) => {
+  const saved: Record<string, unknown>[] = [];
+  await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, permissions: ['sales.drafts.write'], currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
+  await page.route(/\/api\/journals\/choices/, (route) =>
+    route.fulfill({ json: { ...journalChoices, accounts: [{ code: '4100', name: 'Sales', type: 'income', role: 'sales' }], taxCodes: [{ code: 'standard_sale', label: 'GST on income', direction: 'sale', reasons: [], supplyInfo: false }] } }),
+  );
+  await page.route(/\/api\/contacts/, (route) => route.fulfill({ json: { contacts: [], next: null } }));
+  await page.route('**/api/sales/drafts', (route) => {
+    if (route.request().method() !== 'POST') return route.fulfill({ json: { drafts: saved, next: null } });
+    saved.push({ ...route.request().postDataJSON(), revision: 1 });
+    return route.fulfill({ json: saved[0] });
+  });
+  await page.route(/\/api\/sales\/drafts\/[0-9a-f-]+$/, (route) => route.fulfill({ json: saved[0] }));
+  await page.route(/\/api\/sales\/drafts\/[0-9a-f-]+\/discard$/, (route) => {
+    saved.length = 0;
+    return route.fulfill({ json: {} });
+  });
+
+  await page.goto('/sales/invoices/new');
+  await page.getByLabel('Customer').fill('Harbour Cafe');
+  await page.getByLabel('Description').fill('Painting');
+  await page.getByLabel('Account').selectOption('4100');
+  await page.getByLabel('GST code').selectOption('standard_sale');
+  await page.getByLabel('Amount', { exact: true }).fill('115.00');
+  expect(await accessibilityFaults(page)).toEqual([]);
+  await page.getByRole('button', { name: 'Save draft' }).press('Enter');
+
+  await page.getByRole('link', { name: 'Harbour Cafe' }).press('Enter');
+  await page.getByRole('button', { name: 'Discard draft' }).press('Enter');
+  await expect(page.getByRole('button', { name: 'Keep it' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Discard draft' })).toBeFocused();
+  expect(saved).toMatchObject([{ customer: 'Harbour Cafe', lines: [{ amount: '11500' }] }]);
+  await page.getByRole('button', { name: 'Discard draft' }).press('Enter');
+  await page.getByRole('button', { name: 'Discard it' }).press('Enter');
+  await expect(page.getByText('No draft invoices.')).toBeVisible();
+  await expect(page).toHaveURL('/sales/invoices?show=drafts');
+});

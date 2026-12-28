@@ -30,6 +30,8 @@ export function refusalWords(error: ApiError, notAllowed: string): string {
 
 const newer = 'This draft was changed while you were here, by someone else or a program. What was saved is shown now. What you had typed was not saved.';
 
+const undiscarded = 'The app did not answer as it should. The draft may or may not have been discarded: discarding it again is safe.';
+
 export abstract class DraftFormStore<Text extends { readonly date: string; readonly lines: readonly LineText[] }, Fields> {
   protected readonly api: Api;
   protected readonly id: string;
@@ -154,6 +156,23 @@ export abstract class DraftFormStore<Text extends { readonly date: string; reado
       this.#saving.set({ kind: 'writing', problem: this.problem(refused), ...(refused.status === 409 && { saved: this.id }) });
       return null;
     }
+  }
+
+  protected async away(send: () => Promise<void>): Promise<boolean> {
+    if (this.#saving().kind === 'sending') return false;
+    this.#saving.set({ kind: 'sending' });
+    try {
+      await send();
+    } catch (error) {
+      const refused = failure(error);
+      if (refused.status !== 404) {
+        const unanswered = refused.status === 0 || refused.status >= 500;
+        this.#saving.set({ kind: 'writing', problem: unanswered ? referenced(undiscarded, refused) : this.problem(refused) });
+        return false;
+      }
+    }
+    this.#kept = this.#text();
+    return true;
   }
 
   #written(text: Text): Fields | string {

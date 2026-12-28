@@ -3,6 +3,7 @@ import { menu } from './menu.ts';
 import { NotFoundComponent } from './pages.component.ts';
 import { titled } from './routes.ts';
 import type { BillFormComponent } from './documents/bill-form.component.ts';
+import type { InvoiceFormComponent } from './documents/invoice-form.component.ts';
 import type { ReceiptsComponent } from './documents/receipts.component.ts';
 import type { ReportLinesComponent } from './books/report-lines.component.ts';
 import type { UnpaidComponent } from './books/unpaid.component.ts';
@@ -90,6 +91,13 @@ export const pageRoutes: Routes = [
     title: titled('Journal'),
     loadComponent: () => import('./journals/journal.component.ts').then((file) => file.JournalComponent),
   },
+  ...['new', 'drafts/:id'].map((path) => ({
+    path: `sales/invoices/${path}`,
+    title: titled(path === 'new' ? 'New invoice' : 'Change a draft invoice'),
+    data: { kind: 'sales' },
+    canDeactivate: [(page: InvoiceFormComponent | null) => page?.mayLeave() ?? true],
+    loadComponent: () => import('./documents/invoice-form.component.ts').then((file) => file.InvoiceFormComponent),
+  })),
   {
     path: 'sales/invoices/:id',
     title: titled('Invoice'),

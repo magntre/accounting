@@ -45,11 +45,17 @@ export function accountGroups(accounts: Choices['accounts'], selling = false) {
   ].filter((group) => group.accounts.length);
 }
 
-export const forBills = ({ registered, accounts, taxCodes }: JournalChoices): Choices => ({
-  registered,
-  accounts: accounts.filter(({ role }) => !role || role === 'sales'),
-  taxCodes: taxCodes.filter(({ direction }) => direction !== 'sale'),
-});
+const choicesWithout =
+  (other: 'sale' | 'purchase') =>
+  ({ registered, accounts, taxCodes }: JournalChoices): Choices => ({
+    registered,
+    accounts: accounts.filter(({ role }) => !role || role === 'sales'),
+    taxCodes: taxCodes.filter(({ direction }) => direction !== other),
+  });
+
+export const forBills = choicesWithout('sale');
+
+export const forSales = choicesWithout('purchase');
 
 export const emptyLine = (key: number): LineText => ({ key, description: '', account: '', taxCode: '', amount: '', tax: null });
 
