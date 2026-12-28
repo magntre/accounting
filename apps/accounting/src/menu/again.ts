@@ -3,11 +3,12 @@ import type { PoolClient } from 'pg';
 import { bookJournal, type Journal } from '../books/journal.ts';
 import type { Late } from '../books/first-open-day.ts';
 import type { Database } from '../database/database.ts';
+import { NoRoleAccount, payAgain } from '../invoices/record.ts';
 import { addCredit, type Credited } from '../documents/credits.ts';
 import { lockPostings } from '../books/opening-balances.ts';
 import { formatAmount } from '../money.ts';
-import type { Refused } from '../refusal.ts';
-import { bookedAgain, notListed } from './dealt.ts';
+import { refused, type Refused } from '../refusal.ts';
+import { bookedAgain, notListed, replace } from './dealt.ts';
 import { isOffered } from './refused.ts';
 
 type Asked = { tenant: string; posting: string; user: string; now: Date; late: Late };
@@ -87,6 +88,26 @@ export async function bookCreditAgain(
   const done = await addCredit(database, tenant, of, document, fields, { by: { user }, now, replaces: { posting, user }, ...late });
   if (done === undefined) return notListed();
   return typeof done === 'string' ? 'booked' : settled(database, tenant, posting, done);
+}
+
+export async function bookPaymentAgain(
+  database: Database,
+  maxAgeDays: number,
+  { tenant, posting, user, now, late }: Asked,
+): Promise<'booked' | Refused | undefined> {
+  const done = database.withTenant(tenant, async (client) => {
+    await lockPostings(client, tenant);
+    if (await bookedAgain(client, tenant, posting)) return 'booked' as const;
+    if (!(await isOffered(client, tenant, posting))) return notListed();
+    const made = await payAgain(client, tenant, posting, maxAgeDays, late);
+    if (typeof made !== 'string') return made;
+    await replace(client, tenant, { posting, again: made, user, now });
+    return 'booked' as const;
+  });
+  return done.catch((error: unknown) => {
+    if (!(error instanceof NoRoleAccount)) throw error;
+    return refused({ code: 'no_role', value: error.roles, message: error.message });
+  });
 }
 
 export async function markDealt(

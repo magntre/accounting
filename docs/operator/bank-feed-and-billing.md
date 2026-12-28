@@ -156,7 +156,8 @@ other refusal. The sender's answers do not change. Nothing is booked against the
 invoice in the ledger until it is released: a payment of it waits, unsent. Releasing it books the
 entry again, on the first open day where its day is closed, and the waiting
 payments with it. It cannot be dismissed, only released. A payment refused before invoices were held this way shows in
-`books outbox list` with a key starting `acc:pay/`; nothing books it again yet.
+`books outbox list` with a key starting `acc:pay/`. Once its invoice is in the books,
+its line under **Refused bookings** has **Try to book it**.
 
 An invoice billed on or before the opening day and paid after it, which matches no
 open item, is `BEFORE_OPENING_UNMATCHED`. Released with `--book-on` set to the day

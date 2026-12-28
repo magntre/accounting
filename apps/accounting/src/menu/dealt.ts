@@ -4,6 +4,9 @@ import { refused } from '../refusal.ts';
 export const notListed = () =>
   refused({ code: 'dealt_already', message: 'this refused line can no longer be booked again or marked as dealt with' });
 
+export const bookedAnew = (row: string) => `EXISTS (SELECT FROM refused_dealt z
+  WHERE z.tenant_id = ${row}.tenant_id AND z.posting_id = ${row}.posting_id AND z.again_posting_id IS NOT NULL)`;
+
 export async function bookedAgain(client: PoolClient, tenant: string, posting: string): Promise<boolean> {
   const { rowCount } = await client.query(
     'SELECT FROM refused_dealt WHERE tenant_id = $1 AND posting_id = $2 AND again_posting_id IS NOT NULL',

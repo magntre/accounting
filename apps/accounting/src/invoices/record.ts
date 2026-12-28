@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { creditedLine, creditsOf } from '../documents/credited.ts';
 import { closedThrough, laterLock } from '../books/closes.ts';
-import type { Late } from '../books/first-open-day.ts';
+import { bookingDay, type Late } from '../books/first-open-day.ts';
+import { refused, type Refused } from '../refusal.ts';
 import { lockPostings, openingDate } from '../books/opening-balances.ts';
 import { dayAfter } from '../dates.ts';
 import type { Stored } from '../fx/guard.ts';
@@ -15,6 +16,7 @@ import { registration, settingsOn } from '../tax/settings.ts';
 import {
   bookInvoice,
   bookPayments,
+  keyOf,
   repaying,
   suppliedOn,
   type BookedLine,
@@ -237,6 +239,7 @@ async function pay(
   currency: string,
   books: Given,
   dated: Dated,
+  attempt = 1,
 ): Promise<BookReason | undefined> {
   for (const planned of booked) {
     const account = planned.movement?.account;
@@ -248,9 +251,9 @@ async function pay(
     const posting = await post(client, tenant, 'payment', open, currency, trueDate);
     if (!posting) return 'PAYMENT_ID_IN_USE';
     const { rowCount } = await client.query(
-      `INSERT INTO invoice_payments (tenant_id, gateway, payment_id, document_id, posting_id, paid_on, amount, home_released)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT DO NOTHING`,
-      [tenant, payment.gateway, payment.id, document, posting, payment.date, String(payment.applied), home],
+      `INSERT INTO invoice_payments (tenant_id, gateway, payment_id, document_id, posting_id, paid_on, amount, home_released, attempt)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT DO NOTHING`,
+      [tenant, payment.gateway, payment.id, document, posting, payment.date, String(payment.applied), home, attempt],
     );
     if (!rowCount) return 'PAYMENT_ID_IN_USE';
     if (movement) {
@@ -274,6 +277,53 @@ async function pay(
     }
   }
   return undefined;
+}
+
+export async function payAgain(
+  client: PoolClient,
+  tenant: string,
+  posting: string,
+  maxAgeDays: number,
+  { lockedThrough = '', bookOn }: Late,
+): Promise<string | Refused | undefined> {
+  await lockPostings(client, tenant);
+  const { rows } = await client.query<Record<'sourceId' | 'gateway' | 'id' | 'date' | 'saleDate' | 'amount', string> & { attempt: number }>(
+    `SELECT d.source_id AS "sourceId", i.gateway, i.payment_id AS id, i.paid_on::text AS date,
+       d.document_date::text AS "saleDate", i.amount::text AS amount, i.attempt
+     FROM invoice_payments i JOIN documents d ON d.tenant_id = i.tenant_id AND d.id = i.document_id
+     WHERE i.tenant_id = $1 AND i.posting_id = $2`,
+    [tenant, posting],
+  );
+  if (!rows[0]) return undefined;
+  const { sourceId, gateway, id, date, saleDate, amount, attempt } = rows[0];
+  const standing = (await standingOf(client, tenant, sourceId))!;
+  const { currency, lines, paid } = standing;
+  const applied = BigInt(amount);
+  if (applied > lines.reduce((sum, { gross }) => sum + gross, 0n) - paid) {
+    return refused({ code: 'owes_less', message: 'the invoice no longer owes as much as this payment' });
+  }
+  const closed = laterLock(await closedThrough(client, tenant), lockedThrough);
+  const day = bookingDay(date, { lockedThrough: closed, bookOn });
+  if ('refused' in day) return day;
+  const books = await booksOn(client, tenant, saleDate, { currency, dates: [date], maxAgeDays });
+  const taxRows = lines.map(({ taxRow }) => taxRow);
+  const key = JSON.stringify([gateway, id]);
+  const payment = { key, id, gateway, date, applied, currency };
+  const settings = taxRows.some((row) => row !== null) ? books.settings : undefined;
+  const planned = bookPayments(currency, lines, paid, [payment], { ...books, settings }, standing.released);
+  const reason =
+    'reason' in planned
+      ? planned.reason
+      : await pay(client, tenant, standing.id, taxRows, [payment], planned.booked, currency, books, (entry) => [
+          { ...entry, date: day.date },
+          day.trueDate,
+        ], attempt + 1);
+  if (reason) return refused({ code: 'not_bookable', value: reason, message: `the payment cannot be booked: ${reason}` });
+  const made = await client.query<{ id: string }>(
+    `SELECT id FROM postings WHERE tenant_id = $1 AND external_id = $2 AND state <> 'refused'`,
+    [tenant, keyOf('pay', key)],
+  );
+  return made.rows[0]!.id;
 }
 
 const sender = (id: string) => `SELECT id FROM contacts WHERE tenant_id = $1 AND source_id = ${id}`;

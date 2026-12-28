@@ -3,15 +3,17 @@ import { routes, type MenuFigures, type RefusedBookings } from '../../../../libs
 import type { Send } from '../books/submit-opening.ts';
 import { Database, isTenant as isUuid } from '../database/database.ts';
 import type { Credited } from '../documents/credits.ts';
-import { bookCreditAgain, bookJournalAgain, markDealt } from '../menu/again.ts';
+import { bookCreditAgain, bookJournalAgain, bookPaymentAgain, markDealt } from '../menu/again.ts';
 import type { Reads } from '../reports/trial-balance.ts';
 import { menuFigures } from '../menu/figures.ts';
 import { listRefused } from '../menu/refused.ts';
 import { sendPending } from './books.controller.ts';
 import { ApiError, rejected } from './errors.ts';
 import { requestedLate } from './late.ts';
+import type { RateSettings } from '../fx/settings.ts';
+import { ratesConfigured } from './rates.controller.ts';
 import { Needs } from './needs.ts';
-import { allowed, bookJournals, markRefusedDealt, readMenu, readPostings, writeBillCredits, writeCredits } from './permissions.ts';
+import { allowed, bookJournals, markRefusedDealt, readMenu, readPostings, releaseHeldInvoice, writeBillCredits, writeCredits } from './permissions.ts';
 import { ledgerReads } from './reports.controller.ts';
 import type { SignedInRequest } from './session.controller.ts';
 
@@ -37,14 +39,18 @@ export class MenuController {
 
   #ledger: Reads | null;
 
+  #maxAgeDays: number;
+
   constructor(
     @Inject(Database) database: Database,
     @Inject(sendPending) send: Send | null,
     @Inject(ledgerReads) ledger: Reads | null,
+    @Inject(ratesConfigured) { maxAgeDays }: RateSettings,
   ) {
     this.#database = database;
     this.#send = send;
     this.#ledger = ledger;
+    this.#maxAgeDays = maxAgeDays;
   }
 
   @Get(routes.menuFigures)
@@ -82,6 +88,15 @@ export class MenuController {
     return this.#again(asked(request, posting), query.bookOn, 'bill');
   }
 
+  @Post(routes.refusedPayment)
+  @HttpCode(200)
+  @Needs(releaseHeldInvoice)
+  async payment(@Req() request: SignedInRequest, @Param('posting') posting: string, @Query() query: Record<string, unknown>) {
+    const given = asked(request, posting);
+    const late = await requestedLate(this.#database, this.#ledger, given.tenant, query.bookOn);
+    return this.#done(given.tenant, await bookPaymentAgain(this.#database, this.#maxAgeDays, { ...given, late }));
+  }
+
   @Post(routes.refusedDealt)
   @HttpCode(200)
   @Needs(markRefusedDealt)
@@ -96,9 +111,13 @@ export class MenuController {
     const done = of
       ? await bookCreditAgain(this.#database, of, { ...given, late })
       : await bookJournalAgain(this.#database, { ...given, late });
+    return this.#done(given.tenant, done);
+  }
+
+  async #done(tenant: string, done: Awaited<ReturnType<typeof bookJournalAgain>>): Promise<object> {
     if (done === undefined) throw new ApiError('not_found');
     if (typeof done !== 'string') throw rejected(done);
-    await this.#send?.(given.tenant);
+    await this.#send?.(tenant);
     return {};
   }
 }
