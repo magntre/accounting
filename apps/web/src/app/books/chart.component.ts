@@ -86,7 +86,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
           <p><a routerLink="/settings/report-lines">Choose the report line of each account</a></p>
         }
         @if (now.accounts.length && session.may('accounts.roles.update')) {
-          <app-chart-roles [accounts]="now.accounts" />
+          <app-chart-roles [accounts]="now.accounts" (added)="store.refresh()" />
         }
         @if (now.accounts.length) {
           <app-chart-accounts [store]="store" [accounts]="now.accounts" />

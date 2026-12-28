@@ -75,6 +75,8 @@ all of them but `gateway_clearing`. The choices stand open while one is missing.
 Where the account chosen already has entries and the one holding the role has
 none, so the choice could not be changed afterwards, the page asks before it
 saves. A refusal elsewhere in the browser for a missing role links to that page.
+For `transfers`, both that page and a refused transfer offer to add the account
+"Money moving between your accounts" and give it the role.
 
 ## Payroll accounts
 

@@ -92,8 +92,8 @@ after(async () => {
 test('two sides of a transfer are linked, a refused one leaves the other waiting, and the list says what is missing', async () => {
   const out = await arrived(everyday, '2025-05-01', -5000);
   const first = await coded(out, { account: '120', amount: '-50.00' });
-  assert.deepEqual((await oneSided()).map(({ amount, from, to, missing }) => [amount, from.code, to.code, missing]), [
-    [{ amount: '5000', currency: 'NZD' }, '100', '120', { kind: 'not_taken_in' }],
+  assert.deepEqual((await oneSided()).map(({ amount, from, to, other, missing }) => [amount, from.code, to.code, other.code, missing]), [
+    [{ amount: '5000', currency: 'NZD' }, '100', '120', '120', { kind: 'not_taken_in' }],
   ]);
   const later = await arrived(card, '2025-05-20', 1);
   assert.equal((await oneSided())[0]!.missing.kind, 'not_found');

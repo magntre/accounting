@@ -551,6 +551,7 @@ export type WaitingTransfer = {
   amount: Money;
   from: { code: string; name: string };
   to: { code: string; name: string };
+  other: { code: string; name: string };
   missing:
     | { kind: 'uncoded'; line: string; date: string }
     | { kind: 'coded'; line: string; date: string; coded: { code: string; name: string } }
