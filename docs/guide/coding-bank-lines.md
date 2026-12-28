@@ -187,10 +187,20 @@ the currency, then give:
 itself shows, and any exchange gain or loss against what the money in the gateway
 account was booked at.
 
-If a refund came out of the same payout, **Split** it. The first part is the
-payout: under **Amount that arrived** give the line plus the refund in NZ dollars,
-and under **Taken out of the gateway** include the dollars refunded. The second
-part is the sales account with the refund as a minus amount.
+A refund that came out of the same payout is handled by where its sale is:
+
+- **The invoice is in these books:** [record the refund on the
+  invoice](credit-notes.md#money-paid-back-through-a-payment-gateway) and leave
+  it out here. **Taken out of the gateway** is then what the payout took without
+  the refund. Do not enter it here as well, or it is taken off twice.
+- **There is no invoice here,** such as for a sale from before your opening date:
+  **Split** the payout. In the first part, give under **Amount that arrived** the
+  line plus the refund in NZ dollars, and include what was refunded under **Taken
+  out of the gateway**. The second part is the income account the sale went to,
+  with the tax code the sale had and the refund in NZ dollars as a minus amount.
+  Work those out at the payout's own rate: the line, divided by the dollars or
+  euros the gateway turned into it (what it took, less the fee and the refund),
+  times the dollars or euros refunded.
 
 Not built yet: sending NZ dollars into a US dollar or euro gateway account.
 
