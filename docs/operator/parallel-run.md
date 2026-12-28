@@ -68,8 +68,9 @@ Under an account left over is what is not explained. On what customers or
 suppliers owe, where no cause touched it, each invoice or bill open here for
 exactly the difference is named. Two accounts with no cause, left out by the
 same amount in opposite ways, are named together at the end. When nearly every
-income and expense account stays out after the causes, it says that the file may
-hold one month instead of the year to date.
+income and expense account stays out after the causes with their figure smaller
+on the same side, it says that the file may hold one month instead of the year
+to date.
 
 A file whose debits and credits differ is refused, and so are books without a
 balance date, and books with income or expense held in a foreign currency.
