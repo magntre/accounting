@@ -2,10 +2,10 @@ import type { BillDraftLine, InvoiceApprovalRefusal, InvoiceDraftFields } from '
 import { invoiceMustShow } from '../countries/nz/invoice.ts';
 import { saleEntry, typedKey, type Entry } from '../invoices/booking.ts';
 import { refused, refusedAll, type Refusal, type Refused } from '../refusal.ts';
-import { judgeBasics, judgeTax, type BillContext, type BillLine, type Report } from './approval.ts';
+import { gstOf, judgeBasics, judgeTax, type BillContext, type BillLine, type Report } from './approval.ts';
 
 export type SaleContext = Pick<BillContext, 'currency' | 'openingDate' | 'accounts' | 'country' | 'settingsAt'> & {
-  control: { receivable: string; taxPending: string };
+  control: { receivable: string; taxPending: string; tax?: string };
 };
 
 export type TypedSale = {
@@ -16,6 +16,7 @@ export type TypedSale = {
   lines: BillLine[];
   total: bigint;
   entry: Entry;
+  taxDue: 'issued' | 'paid';
 };
 
 type Stop = Refusal & { code: InvoiceApprovalRefusal };
@@ -58,7 +59,9 @@ export function bookSale(id: string, fields: InvoiceDraftFields, reachable: bool
     problems.push({ code: 'buyer_contact', column: 'customer', message: 'a tax invoice this large shows an address or email of the customer: add one to the contact' });
   }
   if (problems.length) return refused(...problems);
-  const { receivable, taxPending } = context.control;
+  const gst = gstOf('invoice', settings, context);
+  if ('refused' in gst) return gst;
+  const { receivable } = context.control;
   const tax = lines.reduce((sum, line) => sum + line.tax, 0n);
   const sold = lines.map(({ account, net }): [string, bigint] => [account, net]);
   return {
@@ -68,6 +71,7 @@ export function bookSale(id: string, fields: InvoiceDraftFields, reachable: bool
     currency: context.currency,
     lines,
     total,
-    entry: saleEntry(typedKey(id), date, { receivable, taxPending }, sold, tax),
+    taxDue: gst.taxDue,
+    entry: saleEntry(typedKey(id), date, { receivable, taxPending: gst.account }, sold, tax),
   };
 }

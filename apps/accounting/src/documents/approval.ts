@@ -7,8 +7,9 @@ import { atHome, billKey, entry, type Amounts, type Entry } from '../invoices/bo
 import { foreignCurrencies, formatAmount } from '../money.ts';
 import { refused, refusedAll, type Refusal, type Refused } from '../refusal.ts';
 import { documentLineProblem, type Account, type Context, type ItemLine } from './items.ts';
+import { noRole } from '../tax/missing-role.ts';
 
-export type BillContext = Omit<Context, 'openingDate'> & { openingDate?: string; control: { payable: string; taxPending: string };
+export type BillContext = Omit<Context, 'openingDate'> & { openingDate?: string; control: { payable: string; taxPending: string; tax?: string };
   foreign?: ForeignBill;
 };
 export type ForeignBill = {
@@ -27,6 +28,7 @@ export type Bill = {
   lines: BillLine[];
   rate?: Stored;
   entry: Entry;
+  taxDue: 'issued' | 'paid';
 };
 
 export type Stop = Refusal & { code: BillApprovalRefusal };
@@ -97,6 +99,17 @@ export function judgeTax(side: 'sale' | 'purchase', line: InvoiceDraftLine, gros
   return { code: found.code, direction: found.direction, net: gross - tax, tax, gross };
 }
 
+export function gstOf(
+  kind: 'bill' | 'invoice',
+  settings: TaxSettings | undefined,
+  { country, control }: { country: BillContext['country']; control: { taxPending: string; tax?: string } },
+): { account: string; taxDue: Bill['taxDue'] } | Refused<BillApprovalRefusal> {
+  const taxDue = settings ? country.tax.documentTaxDue(settings.basis, kind) : 'paid';
+  const account = taxDue === 'issued' ? control.tax : control.taxPending;
+  if (!account) return refused<BillApprovalRefusal>({ ...noRole('tax'), code: 'no_chart' });
+  return { account, taxDue };
+}
+
 export function bookBill(id: string, fields: BillDraftFields, supplyInfo: SupplyInfo | undefined, context: BillContext): Bill | Refused {
   const problems = judgeHeader(fields, context);
   const { date } = fields;
@@ -120,7 +133,9 @@ export function bookBill(id: string, fields: BillDraftFields, supplyInfo: Supply
   }
   if (documentGross <= 0n) problems.push({ code: 'total', column: 'lines', message: 'a bill totals more than zero' });
   if (problems.length) return refused(...problems);
-  const { payable, taxPending } = context.control;
+  const gst = gstOf('bill', settings, context);
+  if ('refused' in gst) return gst;
+  const { payable } = context.control;
   const { foreign } = context;
   const home = foreign && atHome(lines, foreign.toHome);
   if (foreign && !home) return refused<BillApprovalRefusal>({ code: 'too_large', column: 'lines', message: 'the home value of the bill is too large' });
@@ -142,9 +157,10 @@ export function bookBill(id: string, fields: BillDraftFields, supplyInfo: Supply
     currency: foreign?.currency ?? context.currency,
     lines: booked,
     rate: foreign?.rate,
+    taxDue: gst.taxDue,
     entry: entry(billKey(id), date, [
       ...costs,
-      [taxPending, homeGross - costed, foreign && context.currency],
+      [gst.account, homeGross - costed, foreign && context.currency],
       [payable, -documentGross],
       ...paired,
     ]),

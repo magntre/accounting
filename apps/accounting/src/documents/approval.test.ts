@@ -167,3 +167,27 @@ test('a bill in a currency with no rate for its date is refused, as is a currenc
   const huge = bookBill('d1', bill({ currency: 'USD' }), 'held', { ...dollars, foreign: { ...dollars.foreign!, toHome: () => undefined } });
   assert.deepEqual('refused' in huge && huge.refused.map(({ code }) => code), ['too_large']);
 });
+
+const onInvoices: BillContext = {
+  ...context,
+  settingsAt: () => ({ registered: true, basis: 'invoice', filingMonths: 2, cycleEndMonth: 3, balanceMonth: 3, rounding: 'per_line' }),
+  control: { payable: 'owing', taxPending: 'pending', tax: 'gst' },
+};
+
+test('on the invoice basis the GST of a bill goes straight to the GST account and is due at issue', () => {
+  const result = bookBill('d1', bill(), 'held', onInvoices);
+  assert.ok(!('refused' in result));
+  assert.equal(result.taxDue, 'issued');
+  assert.deepEqual(result.entry.lines, [
+    { account: 'costs', side: 'debit', amount: 10000n },
+    { account: 'gst', side: 'debit', amount: 1500n },
+    { account: 'owing', side: 'credit', amount: 11500n },
+  ]);
+  assert.equal(booked(bill()).taxDue, 'paid');
+});
+
+test('on the invoice basis a bill is refused when no account holds GST', () => {
+  const result = bookBill('d1', bill(), 'held', { ...onInvoices, control: { payable: 'owing', taxPending: 'pending' } });
+  assert.ok('refused' in result);
+  assert.deepEqual(result.refused.map(({ code }) => code), ['no_chart']);
+});

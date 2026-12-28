@@ -1,6 +1,6 @@
 import type { Money } from '../../money.ts';
 import { refused, type Refused } from '../../refusal.ts';
-import type { PaidLine, SplitRefusal, TaxAmounts, TaxCode, TaxLine, TaxSettings } from '../tax.ts';
+import type { PaidLine, SplitRefusal, TaxAmounts, TaxCode, TaxLine, TaxRules, TaxSettings } from '../tax.ts';
 import { share } from './rounding.ts';
 
 const zeroReasons = ['exported_goods', 'service_to_non_resident', 'going_concern', 'land'];
@@ -79,6 +79,9 @@ export function split({ code, reason, gross, documentGross, date }: TaxLine, set
 
 const holdsAstray = ({ gross, dueGross }: PaidLine) =>
   dueGross < (gross < 0n ? gross : 0n) || dueGross > (gross > 0n ? gross : 0n);
+
+export const documentTaxDue: TaxRules['documentTaxDue'] = (basis, kind) =>
+  basis === 'invoice' || (basis === 'hybrid' && kind === 'invoice') ? 'issued' : 'paid';
 
 export function paidInPart(lines: readonly PaidLine[], { minor: paidToDate, currency }: Money): TaxAmounts[] | Refused {
   if (lines.some((line) => line.currency !== currency)) {

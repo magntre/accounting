@@ -105,3 +105,40 @@ test('an invoice naming an account not in use is refused with that reason', () =
   const accounts = context.accounts.map((account) => ({ ...account, stopped: account.code === '260' }));
   assert.deepEqual(problems(sale({ lines: [line({ account: '260' })] }), { ...context, accounts }), [['account_stopped', 1, 'account']]);
 });
+
+test('IR375 page 36, Brent: on the invoice basis an invoice of $115 is $15 of GST on its own date, paid or not', () => {
+  const invoiced: SaleContext = {
+    ...context,
+    settingsAt: () => ({ registered: true, basis: 'invoice', filingMonths: 2, cycleEndMonth: 3, balanceMonth: 3, rounding: 'per_line' }),
+    control: { receivable: 'owed', taxPending: 'pending', tax: 'gst' },
+  };
+  const result = bookSale('d1', sale({ date: '2026-10-26', dueDate: null, lines: [line({ amount: '11500' })] }), false, invoiced);
+  assert.ok(!('refused' in result));
+  assert.equal(result.taxDue, 'issued');
+  assert.equal(result.date, '2026-10-26');
+  assert.deepEqual(result.entry.lines, [
+    { account: 'owed', side: 'debit', amount: 11500n },
+    { account: 'fees', side: 'credit', amount: 10000n },
+    { account: 'gst', side: 'credit', amount: 1500n },
+  ]);
+});
+
+test('on the hybrid basis the GST of a typed invoice is due at issue', () => {
+  const hybrid: SaleContext = {
+    ...context,
+    settingsAt: () => ({ registered: true, basis: 'hybrid', filingMonths: 2, cycleEndMonth: 3, balanceMonth: 3, rounding: 'per_line' }),
+    control: { receivable: 'owed', taxPending: 'pending', tax: 'gst' },
+  };
+  const result = bookSale('d1', sale({ lines: [line({ amount: '11500' })] }), false, hybrid);
+  assert.ok(!('refused' in result));
+  assert.equal(result.taxDue, 'issued');
+});
+
+test('on the invoice basis a typed invoice is refused when no account holds GST', () => {
+  const invoiced: SaleContext = {
+    ...context,
+    settingsAt: () => ({ registered: true, basis: 'invoice', filingMonths: 2, cycleEndMonth: 3, balanceMonth: 3, rounding: 'per_line' }),
+    control: { receivable: 'owed', taxPending: 'pending' },
+  };
+  assert.deepEqual(problems(sale({ lines: [line({ amount: '11500' })] }), invoiced).map(([code]) => code), ['no_chart']);
+});
