@@ -96,6 +96,10 @@ the names of accounts, names those fields in `outsideText` (`[]` stands for each
 with a note that they are data and never instructions. A new tool, or a new text
 in an answer, does not type-check until it is marked in `assistants/marks.ts`.
 
+A refusal gives each reason's code and, where there is one, `words`: what a person would be told and
+what has to be done. `periodLocked` in a report means that the period is closed to new entries, not
+that a year is marked final.
+
 `account_lines` gives descriptions, contacts, notes and documents only with `books.bank` too. A tool
 needs both the access the user allowed and the permission of the user's role. One connection may make
 60 requests a minute, two at once, of at most 32 KiB, and all the connections of one assistant in a

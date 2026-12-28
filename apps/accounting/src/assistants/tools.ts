@@ -10,6 +10,7 @@ import type { Input, OfferedTool, Property } from '../web/offered.ts';
 import { allowed, prepareCodings, readBank, readCoding } from '../web/permissions.ts';
 import { writtenByOthers, type ToolName } from './marks.ts';
 import type { Served } from './protocol.ts';
+import { refusalSentence } from './sentences.ts';
 
 export type Caller = { tenant: string; user: string; role: string; client: string; connection: string; scopes: string[] };
 
@@ -62,7 +63,7 @@ function cleaned(value: unknown): unknown {
   if (typeof value === 'string') return value.replace(/[\p{Cc}\p{Cf}]/gu, ' ').slice(0, longestText).toWellFormed();
   if (Array.isArray(value)) return value.map(cleaned);
   if (typeof value !== 'object' || value === null) return value;
-  return Object.fromEntries(Object.entries(value).map(([name, held]) => [name, cleaned(held)]));
+  return Object.fromEntries(Object.entries(value).map(([name, held]) => [name === 'final' && typeof held === 'boolean' ? 'periodLocked' : name, cleaned(held)]));
 }
 
 export const cleanedPage = (page: object): object => ({ ...(cleaned(page) as object), ...('next' in page && { next: page.next }) });
@@ -80,28 +81,32 @@ function shown(tool: ToolName, result: object, bank: boolean): object {
   return fields.length ? { outsideText: { fields, note }, ...page } : page;
 }
 
-const refusal = (error: unknown, code: ErrorCode) => ({
-  ok: false,
-  content: { code, message: errors[code].message, ...(error instanceof ApiError && { details: error.details }) },
-});
+function refusal(error: unknown, code: ErrorCode, tool: ToolName) {
+  const details = error instanceof ApiError ? error.details : undefined;
+  const said = details?.map((detail) => {
+    const words = refusalSentence(tool, detail.code, detail.value, detail.column);
+    return words ? { ...detail, words } : detail;
+  });
+  return { ok: false, content: { code, message: errors[code].message, ...(error instanceof ApiError && { details: said }) } };
+}
 
 export function toolbox(offered: OfferedTool[], controller: (type: Type<object>) => object, now: Clock = Date.now) {
   const prepared = new RateLimit(preparedPerConnection, now);
   return ({ tenant, user, role, client, connection, scopes }: Caller, failed: Failed): Served => {
     const may = (tool: OfferedTool) => allowed(role, tool.permission) && scopesOf(tool).every((scope) => scopes.includes(scope));
-    const refused = (code: ErrorCode, error: unknown) => {
+    const refused = (tool: ToolName, code: ErrorCode, error: unknown) => {
       failed(code, error);
-      return refusal(error, code);
+      return refusal(error, code, tool);
     };
     return {
       tools: offered.filter(may).map(({ tool, description, input }) => ({ name: tool, description, inputSchema: input })),
       async call(name, args) {
         const found = offered.find((tool) => tool.tool === name);
         if (!found) return undefined;
-        if (!may(found)) return refused('forbidden', new ApiError('forbidden'));
-        if (!fits(found.input, args)) return refused('bad_request', new ApiError('bad_request'));
+        if (!may(found)) return refused(found.tool, 'forbidden', new ApiError('forbidden'));
+        if (!fits(found.input, args)) return refused(found.tool, 'bad_request', new ApiError('bad_request'));
         if (found.permission === prepareCodings && prepared.take(connection)) {
-          return refused('too_many_requests', new ApiError('too_many_requests'));
+          return refused(found.tool, 'too_many_requests', new ApiError('too_many_requests'));
         }
         try {
           for (const pageLines of [assistantPageLines, smallerPageLines]) {
@@ -110,9 +115,9 @@ export function toolbox(offered: OfferedTool[], controller: (type: Type<object>)
             const content = shown(found.tool, result, scopes.includes(bankScope));
             if (Buffer.byteLength(JSON.stringify(content)) <= largestResult) return { ok: true, content };
           }
-          return refused('too_large', new ApiError('too_large'));
+          return refused(found.tool, 'too_large', new ApiError('too_large'));
         } catch (error) {
-          return refused(codeFor(error), error);
+          return refused(found.tool, codeFor(error), error);
         }
       },
     };
