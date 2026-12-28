@@ -75,6 +75,9 @@ export class ChooseFileComponent {
       flex-basis: 100%;
       margin: 0;
     }
+    p:empty {
+      position: absolute;
+    }
   `,
 })
 export class FilesNewsComponent {

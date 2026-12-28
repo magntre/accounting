@@ -63,7 +63,7 @@ import { nearFirst, WaitingReceiptsStore } from './waiting-receipts-state.ts';
       margin: 0;
     }
     ul {
-      margin-top: var(--s2);
+      margin: var(--s2) calc(-1 * var(--s1)) 0;
       padding: var(--s1);
       scroll-padding: var(--s1);
       list-style: none;
@@ -92,7 +92,8 @@ import { nearFirst, WaitingReceiptsStore } from './waiting-receipts-state.ts';
       width: 100%;
       max-width: 32rem;
       align-items: center;
-      gap: var(--s3);
+      gap: 0 var(--s3);
+      padding-block: var(--s2);
       text-align: left;
       overflow-wrap: anywhere;
     }
