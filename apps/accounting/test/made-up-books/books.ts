@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
+import { status } from '@grpc/grpc-js';
 import { servedMethods } from '../../../../libs/platform-target/src/method-table.ts';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import { addCredit } from '../../src/documents/credits.ts';
+import { keyOf } from '../../src/invoices/booking.ts';
 import type { DeliveryRequest } from '../../src/invoices/delivery.ts';
+import { dismissHeld, listHeld, releaseHeld } from '../../src/invoices/held.ts';
 import { invoiceMethods, invoiceService } from '../../src/invoices/service.ts';
 import { patient } from '../../src/outbox/attempt.ts';
 import { deliverPending } from '../../src/outbox/deliver.ts';
@@ -14,6 +17,7 @@ import { owed } from '../../src/reports/owed.ts';
 import { unpaidTax } from '../../src/tax/account-check.ts';
 import { setTax } from '../../src/tax/settings.ts';
 import { memoryLedger } from '../memory-ledger.ts';
+import { answer as ledgerAnswer } from '../outbox.ts';
 import { amountOf, credited, dayFrom, dueRange, gstOn, owing, paidOn, paymentAnswer, taxRange, total, type Invoice } from './expected.ts';
 import { contacts, firstDay, lastDay, type Payment, type Step } from './steps.ts';
 
@@ -21,7 +25,7 @@ const now = new Date(`${lastDay}T00:00:00Z`);
 const nzd = (amount: bigint) => ({ amount: String(amount), currency: 'NZD' });
 const codes = { receivable: '610', sales: '200', tax: '820', pending: '830', gateway: '620' };
 
-type Sent = { request: DeliveryRequest; answer: string };
+type Sent = { request: DeliveryRequest; answer: string; dismissed?: true };
 type Kept = Invoice & { id: string; accepted: DeliveryRequest['payments']; sent: Sent[] };
 export type Refusals = Map<string, number>;
 
@@ -85,6 +89,8 @@ export async function keep(server: Database, steps: Step[], refusals: Refusals =
   const invoices: Kept[] = [];
   const actor = { operator: 'test' };
   let sequence = 0;
+  const refusing = new Set<string>();
+  const by = { by: 'test', now };
 
   const service = invoiceService(server, () => {}, 4, () => now);
   const receive = servedMethods([service], invoiceMethods)[1]!.handler;
@@ -158,25 +164,29 @@ export async function keep(server: Database, steps: Step[], refusals: Refusals =
         day: dayFrom(firstDay, step.day),
         lines: step.nets.map((net) => ({ net: BigInt(net), tax: gstOn(BigInt(net)), credited: 0n, credits: 0n })),
         paid: 0n,
+        unbooked: false,
         accepted: [],
         sent: [],
       };
       invoices.push(invoice);
+      if (step.refused) refuseSale(invoice);
       if (step.paid) await pay(invoice, step.paid);
       if (!step.paid || invoice.sent[0]!.answer !== 'ACCEPTED') await deliver(invoice, request(invoice, []), 'ACCEPTED');
       return;
     }
     if (!invoices.length) return;
+    if (step.kind === 'release') return release(step);
     const invoice = invoices[step.of % invoices.length]!;
     if (step.kind === 'pay') return pay(invoice, step.payments);
     if (step.kind === 'repeat' || step.kind === 'late') {
       const at = step.kind === 'repeat' ? invoice.sent.length - 1 : step.which % invoice.sent.length;
-      const { request: asked, answer } = invoice.sent[at]!;
+      const { request: asked, answer, dismissed } = invoice.sent[at]!;
       const newest = invoice.sent.every(({ request }) => request.sent_at <= asked.sent_at);
-      const expected = !newest ? 'STALE' : answer === 'ACCEPTED' ? 'UNCHANGED' : answer;
+      const expected = dismissed ? answer : !newest ? 'STALE' : answer === 'ACCEPTED' ? 'UNCHANGED' : answer;
       assert.equal(await send(asked), expected, `${step.kind} of ${invoice.number}`);
       return;
     }
+    if (invoice.unbooked) return;
     const index = step.line % invoice.lines.length;
     const line = invoice.lines[index]!;
     const left = line.net + line.tax - line.credited;
@@ -201,19 +211,61 @@ export async function keep(server: Database, steps: Step[], refusals: Refusals =
     refusals.set(code, (refusals.get(code) ?? 0) + 1);
   };
 
+  const refuseSale = (invoice: Kept) => {
+    refusing.add(keyOf('inv', invoice.id));
+    invoice.unbooked = true;
+  };
+
+  const heldList = async () => (await listHeld(server, tenant, { limit: 1_000_000 })).invoices;
+
+  const heldItem = async ({ id, number }: Kept, held?: Awaited<ReturnType<typeof heldList>>) => {
+    const item = (held ?? (await heldList())).find(({ invoiceId }) => invoiceId === id);
+    assert.ok(item, `${number} is held while its sale is not booked`);
+    return item;
+  };
+
+  const release = async ({ of, refused }: Extract<Step, { kind: 'release' }>) => {
+    const waiting = invoices.filter(({ unbooked }) => unbooked);
+    if (!waiting.length) return;
+    const invoice = waiting[of % waiting.length]!;
+    let item = await heldItem(invoice);
+    if (item.dismissable) {
+      assert.equal(await dismissHeld(server, tenant, invoice.id, item.content, 'not this copy', by), true);
+      invoice.sent.findLast(({ answer }) => answer.startsWith('HELD'))!.dismissed = true;
+      await book();
+      item = await heldItem(invoice);
+    }
+    assert.equal(item.dismissable, false, `${invoice.number} can only be booked`);
+    const done = await releaseHeld(server, tenant, invoice.id, item.content, 'the cause is gone', by, 4);
+    assert.equal('refused' in done ? done.refused[0]!.code : done.outcome, 'UNCHANGED', `release of ${invoice.number}`);
+    if (refused) refuseSale(invoice);
+    else invoice.unbooked = false;
+  };
+
   const documentOf = async (invoice: Kept) => {
     const [found] = await inTenant("SELECT id FROM documents WHERE kind = 'invoice' AND number = $1", [invoice.number]);
     return found.id as string;
   };
 
+  const appendEntry: typeof ledger.appendEntry = async (asked, id, entry) => {
+    if (refusing.has(entry.external_id)) throw ledgerAnswer(status.INVALID_ARGUMENT);
+    return ledger.appendEntry(asked, id, entry);
+  };
+
   const book = async () => {
-    const delivered = await deliverPending({
+    const delivery = {
       tenant,
       store: postingStore(server, tenant),
-      ledger: () => ({ ...ledger, getEntry: async () => assert.fail('nothing is read back') }),
+      ledger: () => ({ ...ledger, appendEntry, getEntry: async () => assert.fail('nothing is read back') }),
       clock: patient,
-    });
-    assert.deepEqual(delivered.filter(({ state }) => state !== 'booked'), []);
+    };
+    const stopped = [];
+    for (let sent = await deliverPending(delivery); sent.length; sent = await deliverPending(delivery)) {
+      assert.ok(sent.every(({ state }) => state !== 'pending'), 'the ledger answered every posting');
+      stopped.push(...sent.filter(({ state }) => state !== 'booked').map(({ key, state }) => `${state} ${key}`));
+    }
+    assert.deepEqual(stopped, [...refusing].map((key) => `refused ${key}`), 'what the ledger refused');
+    refusing.clear();
   };
 
   const check = async () => {
@@ -229,7 +281,8 @@ export async function keep(server: Database, steps: Step[], refusals: Refusals =
     const held = await inTenant(`SELECT a.code, a.ledger_account_id AS account,
         coalesce(sum(CASE l.side WHEN 'debit' THEN l.amount ELSE -l.amount END), 0)::text AS balance
       FROM accounts a
-      LEFT JOIN posting_lines l ON l.tenant_id = a.tenant_id AND l.account_id = a.id
+      LEFT JOIN (posting_lines l JOIN postings p ON p.tenant_id = l.tenant_id AND p.id = l.posting_id AND p.state = 'booked')
+        ON l.tenant_id = a.tenant_id AND l.account_id = a.id
       GROUP BY a.code, a.ledger_account_id`);
     const balances = new Map<string, bigint>();
     for (const { code, account, balance } of held) {
@@ -238,19 +291,24 @@ export async function keep(server: Database, steps: Step[], refusals: Refusals =
       balances.set(code, BigInt(balance));
     }
 
-    const sum = (of: (invoice: Kept) => bigint) => invoices.reduce((all, invoice) => all + of(invoice), 0n);
+    const booked = invoices.filter(({ unbooked }) => !unbooked);
+    const sum = (of: (invoice: Kept) => bigint) => booked.reduce((all, invoice) => all + of(invoice), 0n);
+    const onHold = booked.length < invoices.length ? await heldList() : [];
+    for (const invoice of invoices) if (invoice.unbooked) await heldItem(invoice, onHold);
     assert.equal(balances.get(codes.receivable), sum(owing), 'the receivable account');
     assert.equal(balances.get(codes.gateway), sum(({ paid }) => paid), 'the gateway account');
 
     const report = await owed(server, ledger, tenant, lastDay);
     assert.ok(!('refused' in report));
-    const listed = report.receivable.contacts.flatMap(({ name, documents }) =>
-      documents.map(({ number, owing }) => `${name} ${number} ${owing.amount}`),
-    );
-    const open = invoices.filter((invoice) => owing(invoice) !== 0n);
+    const unbooked = new Set(invoices.filter((invoice) => invoice.unbooked).map(({ number }) => number));
+    const all = report.receivable.contacts.flatMap(({ name, documents }) => documents.map((document) => ({ name, ...document })));
+    const listed = all.filter(({ number }) => !unbooked.has(number)).map(({ name, number, owing }) => `${name} ${number} ${owing.amount}`);
+    const open = booked.filter((invoice) => owing(invoice) !== 0n);
     const wanted = open.map((invoice) => `Customer ${invoice.contact} ${invoice.number} ${owing(invoice)}`);
     assert.deepEqual(listed.sort(), wanted.sort(), 'what customers owe');
-    assert.deepEqual(report.receivable.control.filter(({ difference }) => difference.amount !== '0'), []);
+    const listedUnbooked = all.filter(({ number }) => unbooked.has(number)).reduce((total, { owing }) => total + BigInt(owing.amount), 0n);
+    const off = report.receivable.control.reduce((total, { difference }) => total + BigInt(difference.amount), 0n);
+    assert.equal(off, -listedUnbooked, 'the control account differs only by sales that are not booked');
 
     const due = await inTenant(`SELECT c.number, coalesce(sum(d.tax), 0)::text AS tax FROM documents c
       JOIN tax_rows t ON t.tenant_id = c.tenant_id AND t.document_id = c.id
@@ -265,6 +323,7 @@ export async function keep(server: Database, steps: Step[], refusals: Refusals =
       const near = (given: bigint, { tax, off }: { tax: bigint; off: bigint }, what: string) =>
         assert.ok(given >= tax - off && given <= tax + off, `${what} of ${invoice.number} is ${given}, not ${tax} within ${off}`);
       near(fallen, dueRange(invoice), 'the GST due');
+      if (invoice.unbooked) continue;
       near(fallen + pending, taxRange(invoice), 'the GST');
       allDue += fallen;
       allWaiting += pending;

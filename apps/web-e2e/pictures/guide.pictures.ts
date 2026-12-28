@@ -29,9 +29,9 @@ test('lines to code, and what will be booked', async ({ page }) => {
   await expect(rows).toHaveCount(4);
   await picture(page, 'lines-to-code', rows.last());
   await rows.nth(1).click();
-  await page.getByLabel('Account or document').pressSequentially('300');
-  await page.getByLabel('Tax code').selectOption('standard_sale');
-  await page.getByLabel('Tax code').press('Enter');
+  await page.getByLabel('Account, invoice or bill').pressSequentially('300');
+  await page.getByLabel('GST code').selectOption('standard_sale');
+  await page.getByLabel('GST code').press('Enter');
   await expect(page.getByRole('table', { name: 'What will be booked' })).toContainText('2,100.00');
   await picture(page, 'what-will-be-booked', page.getByRole('button', { name: 'Book', exact: true }));
 });

@@ -38,7 +38,7 @@ test('what will be booked is shown first, and booking sends the plan that was se
 test('nothing is sent while a part is unfinished, and a change drops the plan', async () => {
   const { entry, sent, ready } = await opened();
   await entry.go();
-  assert.deepEqual(ready().problems, ['Choose an account or a document.']);
+  assert.deepEqual(ready().problems, ['Choose an account, an invoice or a bill.']);
   assert.equal(sent.length, 1);
   entry.change(0, { pays: { account: '4000' } });
   await entry.go();
@@ -47,7 +47,7 @@ test('nothing is sent while a part is unfinished, and a change drops the plan', 
   entry.split();
   assert.equal(ready().parts[1]?.amount, '1.00');
   await entry.go();
-  assert.deepEqual(ready().problems, ['Part 2: choose an account or a document.']);
+  assert.deepEqual(ready().problems, ['Part 2: choose an account, an invoice or a bill.']);
   entry.remove(1);
   entry.remove(0);
   assert.equal(ready().parts.length, 1);
@@ -194,7 +194,7 @@ test('a refused booking drops the plan, reads the choices again and says what ch
   current = { ...current, accounts: [{ ...account, role: 'gateway_clearing' }] };
   save = refusal(400, { code: 'account', row: 1 });
   await entry.go();
-  assert.deepEqual(ready().problems, ['This account takes only the tax code Outside GST.']);
+  assert.deepEqual(ready().problems, ['This account takes only the GST code Outside GST.']);
   entry.change(0, { tax: 'outside' });
   await entry.go();
   await entry.go();

@@ -1,5 +1,5 @@
 import { signal } from '@angular/core';
-import { ApiError, type Api } from '../api.ts';
+import { ApiError, unanswered, type Api } from '../api.ts';
 import { declineTax, registerForTax, takeBackRegistration, taxRegistration, type Asked, type TaxRegistrationState } from './registration-api.ts';
 import { registrationProblem } from './registration-texts.ts';
 
@@ -45,7 +45,10 @@ export class RegistrationStore {
 
   async takeBack(): Promise<void> {
     if (this.#step().kind !== 'taking-back') return;
-    await this.#send(() => takeBackRegistration(this.#api));
+    await this.#send(
+      () => takeBackRegistration(this.#api),
+      ({ history }) => !history.length,
+    );
   }
 
   forget(): void {
@@ -66,23 +69,37 @@ export class RegistrationStore {
   async register(): Promise<void> {
     const step = this.#step();
     if (step.kind !== 'confirming') return;
-    await this.#send(() => registerForTax(this.#api, step.asked));
+    const { from, filingMonths, cycleEndMonth } = step.asked;
+    await this.#send(
+      () => registerForTax(this.#api, step.asked),
+      ({ history }) => history.some((each) => each.from === from && String(each.filingMonths) === filingMonths && String(each.cycleEndMonth) === cycleEndMonth),
+    );
   }
 
   async decline(): Promise<void> {
-    await this.#send(() => declineTax(this.#api));
+    await this.#send(
+      () => declineTax(this.#api),
+      ({ declined }) => declined,
+    );
   }
 
-  async #send(change: () => Promise<TaxRegistrationState>): Promise<void> {
+  #holds(asked: (now: TaxRegistrationState) => boolean): boolean | undefined {
+    const now = this.#state();
+    return now.kind === 'ready' ? asked(now) : undefined;
+  }
+
+  async #send(change: () => Promise<TaxRegistrationState>, asked: (now: TaxRegistrationState) => boolean): Promise<void> {
     if (this.#busy()) return;
     this.#busy.set(true);
     this.#problem.set('');
+    const lacked = this.#holds(asked) === false;
     try {
       this.#state.set({ kind: 'ready', ...(await change()) });
       this.#step.set(choosing);
     } catch (error) {
       if (!(error instanceof ApiError)) throw error;
       await this.load();
+      if (unanswered(error) && lacked && this.#holds(asked)) return this.#step.set(choosing);
       const step = this.#step();
       if (step.kind === 'confirming') this.#step.set({ kind: 'filling', asked: step.asked });
       if (step.kind === 'taking-back') this.#step.set(choosing);

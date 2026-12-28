@@ -1,11 +1,13 @@
 import { signal } from '@angular/core';
-import { ApiError, type Api } from '../api.ts';
+import { ApiError, unanswered, type Api } from '../api.ts';
 import { addRate, ratesPage, type NewRate, type RateView } from './rates-api.ts';
 import { added, bigChange, notAdded, unwritten } from './rates-texts.ts';
 
 export type ShownRates =
   | { readonly kind: 'loading' | 'failed' }
   | { readonly kind: 'ready'; readonly rates: readonly RateView[]; readonly next: string | null };
+
+const plain = (rate: string) => (rate.includes('.') ? rate.replace(/0+$/, '').replace(/\.$/, '') : rate);
 
 export class RatesStore {
   readonly #api: Api;
@@ -61,6 +63,8 @@ export class RatesStore {
       return false;
     }
     this.#busy.set(true);
+    const corrects = this.#has(entry);
+    const lacked = this.#shown().kind === 'ready' && !this.#holds(entry);
     try {
       const done = await addRate(this.#api, entry, confirmed);
       this.#said.set(added(done));
@@ -68,12 +72,27 @@ export class RatesStore {
       return true;
     } catch (error) {
       if (!(error instanceof ApiError)) throw error;
+      if (unanswered(error)) await this.load();
+      if (unanswered(error) && lacked && this.#holds(entry)) {
+        this.#said.set(added({ added: 1, corrected: Number(corrects) }));
+        return true;
+      }
       this.#problem.set(notAdded(error));
       this.#anyway.set(bigChange(error) ? entry : null);
       return false;
     } finally {
       this.#busy.set(false);
     }
+  }
+
+  #has({ date, quote }: NewRate): boolean {
+    const now = this.#shown();
+    return now.kind === 'ready' && now.rates.some((each) => each.date === date && each.quote === quote);
+  }
+
+  #holds({ date, quote, rate }: NewRate): boolean {
+    const now = this.#shown();
+    return now.kind === 'ready' && now.rates.some((each) => each.date === date && each.quote === quote && plain(each.rate) === plain(rate));
   }
 
   async #read(before: string | null): Promise<void> {

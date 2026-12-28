@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Api, ApiError, type Send } from './api.ts';
+import { Api, ApiError, unanswered, type Send } from './api.ts';
 
 function server(status: number, body?: unknown) {
   const calls: { path: string; init: RequestInit }[] = [];
@@ -89,4 +89,8 @@ test('a refused file keeps the rows that were refused', async () => {
     assert.deepEqual(error.details, details);
     return true;
   });
+});
+
+test('only no answer and a server failure leave the outcome unknown', () => {
+  assert.deepEqual([0, 400, 409, 499, 500, 503].map((status) => unanswered({ status })), [true, false, false, false, true, true]);
 });

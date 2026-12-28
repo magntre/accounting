@@ -1,4 +1,4 @@
-import type { ApiError } from '../api.ts';
+import { unanswered, type ApiError } from '../api.ts';
 import { formatDay } from '../../../../../libs/web/src/format.ts';
 import { today } from '../reports/report-texts.ts';
 import type { BankUploadEntry } from './uploads-api.ts';
@@ -35,6 +35,6 @@ export function removalProblem(error: ApiError): string {
   if (error.details.some(({ code }) => code === 'no_upload')) return 'It was removed already.';
   const said = error.details.map(({ code }) => (Object.hasOwn(refusals, code) ? refusals[code] : 'This could not be accepted.'));
   if (said.length) return `Nothing was removed. ${said.join(' ')}`;
-  if (error.status === 0 || error.status >= 500) return 'We could not tell whether it was removed. Look at the list before doing it again.';
+  if (unanswered(error)) return 'We could not tell whether it was removed. Look at the list before doing it again.';
   return 'Nothing was removed. Try again.';
 }

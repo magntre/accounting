@@ -1,6 +1,7 @@
 import { signal } from '@angular/core';
-import { ApiError, type Api } from '../api.ts';
+import { ApiError, unanswered, type Api } from '../api.ts';
 import { chart, failure, importChart, readFile, type Account, type Imported } from './books-api.ts';
+import { changes } from './chart-texts.ts';
 
 export type ListState = { readonly kind: 'loading' } | { readonly kind: 'failed'; readonly error: ApiError } | { readonly kind: 'ready'; readonly accounts: readonly Account[] };
 
@@ -58,6 +59,10 @@ export class ChartStore {
       if (turn === this.#turn) this.#import.set({ kind: 'failed', step: 'import', error: failure(error) });
     }
     await this.#read();
+    const now = this.#import();
+    if (turn !== this.#turn || now.kind !== 'failed' || !unanswered(now.error)) return;
+    const again = await importChart(this.#api, checked.file, true).catch(() => undefined);
+    if (turn === this.#turn && again && !changes(again)) this.#import.set({ kind: 'imported', result: checked.result });
   }
 
   async #read(): Promise<void> {

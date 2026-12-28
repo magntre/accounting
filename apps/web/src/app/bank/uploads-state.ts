@@ -1,5 +1,5 @@
 import { signal } from '@angular/core';
-import type { Api, ApiError } from '../api.ts';
+import { unanswered, type Api, type ApiError } from '../api.ts';
 import { failure } from '../books/books-api.ts';
 import { bankUploads, removeUpload, type BankUploadEntry } from './uploads-api.ts';
 
@@ -82,5 +82,8 @@ export class UploadsStore {
     if (account !== this.#account) return;
     this.#removal.set(done);
     await this.load();
+    const read = this.#list();
+    const gone = read.kind === 'ready' ? read.uploads.find(({ id, removedAt }) => id === asked.upload && removedAt !== null) : undefined;
+    if (done.kind === 'failed' && unanswered(done.error) && gone && this.#removal() === done) this.#removal.set({ kind: 'removed', lines: gone.lines });
   }
 }
