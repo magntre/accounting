@@ -14,7 +14,7 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
   template: `
     @if (asking()) {
       <form (submit)="send($event)">
-        <p>{{ means(kind(), kept() ? 'kept' : unbooked() ? 'unbooked' : 'booked', total(), openDay() || day()) }}</p>
+        <p>{{ means(kind(), kept() ? 'kept' : unbooked() ? 'unbooked' : 'booked', total(), day(), openDay() || bookedOn()) }}</p>
         @if (!kept()) {
           <label>
             Why is it void?
@@ -28,7 +28,7 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
           <app-notice wrong>{{ stopped.said }} <app-chart-link [said]="stopped.said" /></app-notice>
         }
         <div>
-          <button type="submit" [disabled]="store.sending()">{{ label(kind(), kept(), openDay()) }}</button>
+          <button type="submit" [disabled]="store.sending()">{{ label(kind(), kept(), openDay() || bookedOn()) }}</button>
           <button type="button" class="quiet" data-keep [disabled]="store.sending()" (click)="ask(false)">Keep it</button>
         </div>
       </form>
@@ -61,6 +61,7 @@ export class VoidDocumentComponent {
   readonly id = input.required<string>();
   readonly total = input.required<string>();
   readonly day = input.required<string>();
+  readonly bookedOn = input('');
   readonly kept = input('');
   readonly unbooked = input(false);
   readonly done = output();

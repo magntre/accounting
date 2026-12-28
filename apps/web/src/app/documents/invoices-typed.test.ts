@@ -31,6 +31,10 @@ test('what was typed is sent as a sales draft, and refused in the words of an in
   assert.equal(invoiceFields({ ...typed, dueDate: '2026-12-19' }, 'NZD', 2, true, ''), 'The due date is before the invoice date.');
   const nothing = { ...typed, customer: '', date: '', lines: [{ ...line, description: '', account: '', taxCode: '', amount: '' }] };
   assert.equal(invoiceFields(nothing, 'NZD', 2, true, ''), 'Write something on the invoice first.');
+  const asOpened = { ...nothing, date: '2026-12-20', dueDate: '2027-01-03', lines: [{ ...nothing.lines[0]!, account: '4000' }] };
+  assert.equal(invoiceFields(asOpened, 'NZD', 2, true, '4000'), 'Write something on the invoice first.');
+  assert.equal(invoiceFields({ ...asOpened, note: ' ', reference: ' ' }, 'NZD', 2, true, '4000'), 'Write something on the invoice first.');
+  for (const one of [{ customer: 'Harbour Cafe' }, { note: 'Thank you' }, { reference: 'PO 7' }, { lines: [{ ...asOpened.lines[0]!, amount: '10' }] }]) assert.equal(typeof invoiceFields({ ...asOpened, ...one }, 'NZD', 2, true, '4000'), 'object');
   assert.equal(invoiceProblem({ status: 403 } as Parameters<typeof invoiceProblem>[0]), 'You are not allowed to write invoices.');
 });
 
@@ -281,6 +285,9 @@ test('an invoice nobody has written on is unchanged, though its line has an acco
   await store.load(books);
   assert.equal(store.changed(), false);
   assert.equal(store.text().lines[0]!.account, '4000');
+  assert.equal(await store.save(), null);
+  assert.deepEqual(sent, []);
+  store.change({ note: 'Thank you' });
   await store.save();
   assert.deepEqual(sent, [[]]);
 });

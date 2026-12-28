@@ -384,6 +384,8 @@ test('a bill booked later than its date says on which day', () => {
   const booked = (more: object) => documentView({ ...detail, ...more }, 'purchases', books).about.find(({ label }) => label === 'Booked on')?.value;
   assert.equal(booked({}), undefined);
   assert.match(booked({ bookedOn: '2026-09-01' })!, /^1 Sep.*, the first open day$/);
+  assert.match(documentView({ ...detail, bookedOn: '2026-09-01' }, 'purchases', books).bookedOn, /^1 Sep/);
+  assert.equal(documentView(detail, 'purchases', books).bookedOn, '');
 });
 
 test('a bill says whether its tax invoice is held, and since when if that was recorded later', () => {
@@ -419,6 +421,10 @@ test('voiding a typed invoice speaks of the invoice and points to a credit note'
   assert.equal(
     voidMeans('sales', 'booked', '115.00 NZD', '1 Aug'),
     'Voiding takes this invoice off what you are owed and reverses it in the books: 115.00 NZD, dated 1 Aug, with its GST. It cannot be undone. If your customer already has this invoice, write a credit note instead.',
+  );
+  assert.equal(
+    voidMeans('purchases', 'booked', '23.00 NZD', '25 Oct', '26 Oct'),
+    'Voiding takes this bill off what you owe and reverses it in the books: 23.00 NZD, booked on 26 Oct, with its GST. It cannot be undone.',
   );
   assert.equal(voidMeans('sales', 'unbooked', '', ''), 'The ledger did not take this invoice, so there is nothing to reverse. Voiding takes it off what you are owed. It cannot be undone.');
   assert.equal(voidMeans('purchases', 'booked', '23.00 NZD', '2 Aug'), 'Voiding takes this bill off what you owe and reverses it in the books: 23.00 NZD, dated 2 Aug, with its GST. It cannot be undone.');
