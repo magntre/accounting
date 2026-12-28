@@ -166,8 +166,9 @@ export class EntryStore {
   #filled(part: Entered, pays: Entered['pays']): Partial<Entered> {
     const now = this.#state();
     if (now.kind !== 'ready' || !pays || !('account' in pays)) return {};
-    const last = now.choices.accounts.find(({ code }) => code === pays.account)?.last;
-    return lastUsed(part, now.choices.taxCodes.some(({ code }) => code === last?.tax) ? last : undefined);
+    const account = now.choices.accounts.find(({ code }) => code === pays.account);
+    const from = account?.last ?? (account?.usual && { tax: account.usual.tax, usual: account.usual.of });
+    return lastUsed(part, now.choices.taxCodes.some(({ code }) => code === from?.tax) ? from : undefined);
   }
 
   change(index: number, patch: Partial<Entered>): void {

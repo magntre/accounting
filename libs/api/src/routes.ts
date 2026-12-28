@@ -548,6 +548,8 @@ export type CodingPlan = {
 
 export type LastTax = { tax: string; reason?: string; date: string; text: string };
 
+export type UsualTax = { tax: string; of: string };
+
 export type CodedEarlier = { account: string; tax?: string; reason?: string; date: string; text: string };
 
 export type CodedSplit = { date: string; text: string; parts: { account: string; tax?: string; reason?: string; amount: string }[] };
@@ -561,7 +563,7 @@ export type CodingChoices = {
     supplyInfo: boolean;
     reasons: { code: string; label: string }[];
   }[];
-  accounts: { code: string; name: string; type: string; role: string | null; last?: LastTax; holds?: string[] }[];
+  accounts: { code: string; name: string; type: string; role: string | null; last?: LastTax; usual?: UsualTax; holds?: string[] }[];
   documents: { id: string; kind: 'invoice' | 'bill'; number: string; party: string; date: string; outstanding: Money }[];
   foreignDocuments?: CodingChoices['documents'];
   billed?: { id: string; number: string; party: string; total: Money; account?: string; usedBefore?: true; refundedFrom?: string }[];
