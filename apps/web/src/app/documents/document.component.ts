@@ -152,6 +152,9 @@ const lookAgainAfter = [1000, 2000, 4000, 8000, 16000];
             } @else {
               <p class="muted">No payments yet.</p>
             }
+            @for (said of shown.paymentsLeftOut; track $index) {
+              <p class="muted left-out">{{ said }}</p>
+            }
             @if (shown.left; as left) {
               <dl class="totals">
                 <dt class="strong">{{ left.label }}</dt>
@@ -259,6 +262,15 @@ const lookAgainAfter = [1000, 2000, 4000, 8000, 16000];
     }
     h2 {
       margin: 0 0 var(--s2);
+    }
+    .left-out {
+      margin-top: var(--s2);
+      padding-inline: var(--s3);
+    }
+    @media (max-width: 700px) {
+      .left-out {
+        padding-inline: var(--s1);
+      }
     }
     .credit,
     .repeat {

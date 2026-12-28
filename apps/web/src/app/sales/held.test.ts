@@ -2,13 +2,13 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Api } from '../api.ts';
 import { byReason, HeldInvoicesStore, type HeldList } from './held-state.ts';
-import { reasonWords, startingNote } from './held-texts.ts';
+import { asideWords, batchDayWords, bookAllWords, lateDayWords, leavesOutWords, leftAgainWords, leftBeforeWords, reasonWords, startingNote } from './held-texts.ts';
 
 const none = { startDay: null, leftOut: { count: 0, invoices: [] } };
 
 type Ready = Extract<HeldList, { kind: 'ready' }>;
 
-const invoice = (invoiceId: string) => ({ invoiceId, content: 'f'.repeat(64), number: invoiceId.toUpperCase(), customer: 'Example Ltd', date: '2026-07-01', total: { amount: '11500', currency: 'NZD' }, decimals: 2, reason: 'LINES_TOTAL', alike: [] as string[], dismissable: true });
+const invoice = (invoiceId: string) => ({ invoiceId, content: 'f'.repeat(64), number: invoiceId.toUpperCase(), customer: 'Example Ltd', date: '2026-07-01', total: { amount: '11500', currency: 'NZD' }, decimals: 2, reason: 'LINES_TOTAL', alike: [] as string[], leftBefore: [] as string[], leavesOut: 0, dismissable: true });
 const listed: [number, unknown] = [200, { invoices: [invoice('a'), invoice('b')], next: null, openDay: null, ...none }];
 const refusal = (code: string): [number, unknown] => [409, { error: { code: 'conflict', requestId: 'r', details: [{ code }] } }];
 
@@ -287,4 +287,20 @@ test('a release stopped by a differing open invoice says which and how, and a ba
   const batch = await answered([differs, released], closedList('2026-07-11', 'c', 'd'), closedList('2026-07-11', 'c'));
   await batch.store.bookAll('PERIOD_CLOSED', 'paid late', (day) => day);
   assert.equal(batch.words(), 'Booked on 2026-07-11: D. Still held: C.');
+});
+
+test('one invoice to book together is spoken of as one', () => {
+  assert.equal(bookAllWords(1, false, '1 Apr'), 'Book this one on 1 Apr');
+  assert.equal(bookAllWords(2, false, '1 Apr'), 'Book these 2 on 1 Apr');
+  assert.equal(bookAllWords(2, true, '1 Apr'), 'Book all 2 on 1 Apr');
+  for (const words of [batchDayWords('1 Apr', 1), lateDayWords('1 Apr', 1), asideWords(1)]) assert.doesNotMatch(words, /They|each|Those|them/);
+  assert.match(batchDayWords('1 Apr', 2), /^They .* each sale/);
+  assert.match(leavesOutWords(1), /the payment on it that is not in your books/);
+  assert.match(leavesOutWords(3), /the 3 payments on it that are not/);
+  const books = 'Try to book it takes everything new on the invoice, ';
+  assert.equal(leftAgainWords(1, 1), `${books}this payment included. Dismiss leaves the payment out again.`);
+  assert.equal(leftAgainWords(2, 2), `${books}these payments included. Dismiss leaves the payments out again.`);
+  assert.equal(leftAgainWords(1, 2), `${books}this payment included. Dismiss leaves this payment out again, and the other payment on it that is not in your books.`);
+  assert.equal(leftAgainWords(1, 3), `${books}this payment included. Dismiss leaves this payment out again, and the 2 other payments on it that are not in your books.`);
+  assert.equal(leftBeforeWords(['p1']), 'You left payment p1 out before. It has come again with another amount or date.');
 });

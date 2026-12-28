@@ -23,7 +23,7 @@ import {
   type Entry,
 } from './booking.ts';
 import type { Delivery, Sale, SalePayment } from './delivery.ts';
-import { sameName, type Contact } from './contacts.ts';
+import type { Contact } from './contacts.ts';
 import type { BookReason } from './intake.ts';
 import { paidFromBank } from '../bank/coding.ts';
 

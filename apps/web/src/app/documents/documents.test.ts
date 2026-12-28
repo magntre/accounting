@@ -46,6 +46,12 @@ const detail: DocumentDetail = {
   actions: [],
 };
 
+test('a payment left out is said with who left it out, when and why', () => {
+  const left = { amount: money('5000'), date: '2026-07-03', by: 'Sam Example', at: '2026-07-05T01:00:00Z', note: 'paid twice' };
+  assert.deepEqual(documentView({ ...detail, paymentsLeftOut: [left] }, 'sales', books).paymentsLeftOut, ['A payment of 50.00 on 3 Jul was left out by Sam Example on 5 Jul: paid twice.']);
+  assert.deepEqual(documentView(detail, 'sales', books).paymentsLeftOut, []);
+});
+
 test('a document page says what is still owed, in the words of its side', () => {
   const shown = documentView(detail, 'sales', books);
   assert.equal(shown.title, 'Invoice A Harbour Cafe');

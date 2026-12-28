@@ -793,6 +793,8 @@ export type HeldInvoice = {
   reason: string;
   alike: string[];
   dismissable: boolean;
+  leftBefore: string[];
+  leavesOut: number;
 };
 
 export type LeftInvoice = Pick<HeldInvoice, 'number' | 'customer' | 'date' | 'total' | 'decimals'>;
@@ -1157,6 +1159,7 @@ export type DocumentDetail = DocumentRow & {
   booking: { state: 'booked' | 'pending' | 'refused' | 'none'; refusal: string | null };
   bookedOn?: string;
   taxInvoice?: { heldOn: string | null };
+  paymentsLeftOut?: { amount: Money; date: string; by: string; at: string; note: string }[];
   voided: { at: string; reason: string; booking: DocumentDetail['booking'] } | null;
   history: DocumentEvent[];
   actions: ('void' | 'credit' | 'refund' | 'undo_payment' | 'undo_credit' | 'write_off_tax' | 'undo_write_off' | 'supply_information' | 'withdraw_supply_information' | 'add_file' | 'remove_file')[];

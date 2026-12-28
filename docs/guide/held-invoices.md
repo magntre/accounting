@@ -54,6 +54,15 @@ is not on it yet:
 
 A further change holds it again, still compared with the first version.
 
+**Dismiss** also leaves out every payment in what is held that is not in your
+books yet. The held page says how many before you press, and the invoice's page
+then lists each under its payments: the amount, its date, who left it out, when
+and the note. Later copies are taken without that payment, and other new payments
+are booked as usual. If it comes again with another amount or date, the invoice
+is held and names it: **Try to book it** books what is new, and **Dismiss** leaves
+it out again. A payment left out by mistake cannot be booked afterwards yet, so
+dismiss only what you are sure of.
+
 For any other change there is nothing to enter by hand yet. A total that went up,
 or a payment that is gone while the customer still owes, stays as it was.
 

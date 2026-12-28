@@ -13,6 +13,8 @@ const held = {
   reason: 'LINES_TOTAL',
   alike: [],
   dismissable: true,
+  leftBefore: [],
+  leavesOut: 0,
 };
 
 test('a held invoice is dismissed with a note, by keyboard', async ({ page }) => {

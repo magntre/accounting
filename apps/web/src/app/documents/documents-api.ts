@@ -141,6 +141,9 @@ export async function oneDocument(api: Api, kind: Kind, id: string): Promise<Doc
   if (body.bookedOn !== undefined && !(text(body.bookedOn) && !Number.isNaN(Date.parse(body.bookedOn)))) throw badAnswer();
   const heldOn = body.taxInvoice?.heldOn;
   if (body.taxInvoice !== undefined && !(heldOn === null || (text(heldOn) && !Number.isNaN(Date.parse(heldOn))))) throw badAnswer();
+  const leftOut = (each: Partial<NonNullable<DocumentDetail['paymentsLeftOut']>[number]> | null) =>
+    [each?.date, each?.by, each?.note].every(text) && text(each!.at) && !Number.isNaN(Date.parse(each!.at)) && isMoney(each!.amount);
+  if (body.paymentsLeftOut !== undefined && !(Array.isArray(body.paymentsLeftOut) && body.paymentsLeftOut.every(leftOut))) throw badAnswer();
   return body as DocumentDetail;
 }
 
