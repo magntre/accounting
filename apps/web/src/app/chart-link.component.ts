@@ -5,6 +5,7 @@ import { pointsToBank, pointsToChart, pointsToGateways, pointsToOpening, pointsT
 @Component({
   selector: 'app-chart-link',
   imports: [RouterLink],
+  styles: 'a + a { margin-inline-start: 1em; }',
   template: `
     @if (points(said())) { <a routerLink="/settings/chart">Open Chart of accounts</a> }
     @if (opening(said())) { <a routerLink="/settings/opening">Open Opening balances</a> }
