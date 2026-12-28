@@ -1,0 +1,139 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { Api } from '../api.ts';
+import { draftRow, mayDraftInvoices } from './draft-view.ts';
+import { DraftsStore } from './drafts-state.ts';
+import { invoiceDraftPage, oneInvoiceDraft } from './invoice-drafts-api.ts';
+import { dueFrom, InvoiceFormStore, invoiceFields, invoiceProblem, type InvoiceText } from './invoice-form-state.ts';
+import { forSales } from './repeat-draft.ts';
+
+const line = { key: 1, description: 'Painting', account: '4000', taxCode: 'standard_sale', amount: '115.00', tax: null };
+const typed: InvoiceText = { customer: ' Harbour Cafe ', date: '2026-12-20', dueDate: '2027-01-03', reference: '', note: '', lines: [line] };
+
+test('an invoice falls due 14 days after its date, over a month and a year', () => {
+  assert.deepEqual(['2026-12-20', '2028-02-20', '2026-07-01', ''].map(dueFrom), ['2027-01-03', '2028-03-05', '2026-07-15', '']);
+});
+
+test('what was typed is sent as a sales draft, and refused in the words of an invoice', () => {
+  assert.deepEqual(invoiceFields(typed, 'NZD', 2, true), {
+    customer: 'Harbour Cafe',
+    date: '2026-12-20',
+    dueDate: '2027-01-03',
+    currency: 'NZD',
+    reference: null,
+    note: null,
+    lines: [{ description: 'Painting', account: '4000', amount: '11500', taxCode: 'standard_sale', tax: null }],
+  });
+  assert.equal(invoiceFields({ ...typed, dueDate: '2026-12-19' }, 'NZD', 2, true), 'The due date is before the invoice date.');
+  const nothing = { ...typed, customer: '', date: '', lines: [{ ...line, description: '', account: '', taxCode: '', amount: '' }] };
+  assert.equal(invoiceFields(nothing, 'NZD', 2, true), 'Write something on the invoice first.');
+  assert.equal(invoiceProblem({ status: 403 } as Parameters<typeof invoiceProblem>[0]), 'You are not allowed to write invoices.');
+});
+
+test('draft invoices are listed with their customer and total', async () => {
+  const draft = { id: 'd', revision: 1, customer: 'Harbour Cafe', date: null, dueDate: null, currency: 'NZD', reference: null, note: null, lines: [{ description: null, account: null, amount: '11500', taxCode: null, tax: null }] };
+  const store = new DraftsStore(new Api(async () => new Response(JSON.stringify({ drafts: [draft], next: null }), { headers: { 'content-type': 'application/json' } })), invoiceDraftPage);
+  await store.load();
+  const now = store.list();
+  assert.equal(now.kind, 'ready');
+  const row = draftRow((now as Extract<typeof now, { kind: 'ready' }>).drafts[0]!, { currency: 'NZD', decimals: 2, today: '2026-12-28' });
+  assert.deepEqual([row.name, row.total], ['Harbour Cafe', '115.00']);
+});
+
+const books = { currency: 'NZD', decimals: 2, today: '2026-12-28' };
+const saved = { id: 'd', revision: 3, customer: 'Harbour Cafe', date: '2026-12-20', dueDate: '2027-01-03', currency: 'NZD', reference: null, note: null, lines: [{ description: 'Painting', account: '4000', amount: '11500', taxCode: 'standard_sale', tax: null }] };
+const offered = { registered: true, accounts: [{ code: '4000', role: null }, { code: '2300', role: 'gst' }], taxCodes: [{ code: 'standard_sale', direction: 'sale' }, { code: 'standard_purchase', direction: 'purchase' }] };
+
+type Sent = { path: string; body: Record<string, unknown> };
+
+const server = (posted: (sent: Sent) => [number, unknown], stored = () => saved) => {
+  const sent: Sent[] = [];
+  const api = new Api(async (path, init) => {
+    let [status, body]: [number, unknown] = [200, String(path).includes('choices') ? offered : stored()];
+    if (init?.method === 'POST') {
+      sent.push({ path: String(path), body: JSON.parse(String(init.body)) });
+      [status, body] = posted(sent.at(-1)!);
+    }
+    return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+  });
+  return { api, sent };
+};
+
+const opened = async (api: Api) => {
+  const store = new InvoiceFormStore(api, 'd', true);
+  await store.load(books);
+  return store;
+};
+
+test('a change is sent with the revision it was made on', async () => {
+  const { api, sent } = server(() => [200, saved]);
+  const store = await opened(api);
+  store.change({ note: 'Thank you' });
+  assert.equal(await store.save(), 'd');
+  assert.deepEqual([sent[0]!.body['revision'], sent[0]!.body['note']], [3, 'Thank you']);
+});
+
+test('a change someone else got in before is not saved, and what they saved is shown', async () => {
+  const stored = { ...saved };
+  const { api } = server(() => [409, {}], () => stored);
+  const store = await opened(api);
+  store.change({ note: 'Thank you' });
+  Object.assign(stored, { revision: 4, reference: 'Job 7' });
+  assert.equal(await store.save(), null);
+  assert.equal(store.text().reference, 'Job 7');
+  assert.match((store.saving() as { problem: string }).problem, /by someone else/);
+});
+
+test('a new invoice saved again after a failure keeps its id', async () => {
+  const { api, sent } = server(() => [503, {}]);
+  const store = new InvoiceFormStore(api);
+  await store.load(books);
+  await store.customer('H');
+  await store.save();
+  await store.save();
+  assert.equal(sent.length, 2);
+  assert.equal(sent[0]!.body['id'], sent[1]!.body['id']);
+});
+
+test('an invoice offers what is sold, to those who may write one', () => {
+  const choices = forSales(offered as unknown as Parameters<typeof forSales>[0]);
+  assert.deepEqual([choices.accounts.map((each) => each.code), choices.taxCodes.map((each) => each.code)], [['4000'], ['standard_sale']]);
+  assert.deepEqual([mayDraftInvoices(['sales.drafts.write']), mayDraftInvoices(['purchases.drafts.write']), mayDraftInvoices(undefined)], [true, false, false]);
+});
+
+test('the due date follows the invoice date until it is written by hand', async () => {
+  const store = new InvoiceFormStore(server(() => [200, saved]).api);
+  await store.load(books);
+  await store.date('2027-02-20');
+  assert.equal(store.text().dueDate, '2027-03-06');
+  store.change({ dueDate: '2027-04-01' });
+  await store.date('2027-03-01');
+  assert.equal(store.text().dueDate, '2027-04-01');
+});
+
+test('books without GST send no code, and a draft discarded meanwhile is said', async () => {
+  const unregistered = invoiceFields(typed, 'NZD', 2, false) as { lines: { taxCode: string | null }[] };
+  assert.equal(unregistered.lines[0]!.taxCode, null);
+  const { api } = server(() => [404, {}]);
+  const store = await opened(api);
+  store.change({ note: 'Thank you' });
+  assert.equal(await store.save(), null);
+  assert.equal(store.opened().kind, 'closed');
+});
+
+test('a discard of a draft already gone is done, and a failed one is said', async () => {
+  let status = 503;
+  const { api, sent } = server(() => [status, {}]);
+  const store = await opened(api);
+  assert.equal(await store.discard(), false);
+  assert.match((store.saving() as { problem: string }).problem, /may or may not have been discarded/);
+  status = 404;
+  assert.equal(await store.discard(), true);
+  assert.deepEqual(sent.map((each) => each.path), ['/api/sales/drafts/d/discard', '/api/sales/drafts/d/discard']);
+});
+
+test('a draft in another currency is not changed here, and an answer of another shape is not read', async () => {
+  const store = await opened(server(() => [200, saved], () => ({ ...saved, currency: 'USD' })).api);
+  assert.equal(store.opened().kind, 'closed');
+  await assert.rejects(oneInvoiceDraft(server(() => [200, saved], () => ({ ...saved, customer: 7 }) as unknown as typeof saved).api, 'd'));
+});

@@ -1,0 +1,88 @@
+import type { InvoiceDraftFields } from '../../../../../libs/api/src/routes.ts';
+import type { ApiError, Api } from '../api.ts';
+import { billFields, started, textOf, type BillText } from './bill-draft.ts';
+import { DraftFormStore, refusalWords, type Shown, type Stored } from './draft-form-state.ts';
+import type { DraftBooks } from './draft-view.ts';
+import { changeInvoiceDraft, createInvoiceDraft, discardInvoiceDraft, oneInvoiceDraft } from './invoice-drafts-api.ts';
+import { emptyLine, forSales, type Choices } from './repeat-draft.ts';
+
+export type InvoiceText = Pick<BillText, 'date' | 'dueDate' | 'reference' | 'note' | 'lines'> & { readonly customer: string };
+
+const dueAfter = 14;
+
+export function dueFrom(date: string): string {
+  const day = Date.parse(date);
+  return Number.isNaN(day) ? '' : new Date(day + dueAfter * 86_400_000).toISOString().slice(0, 10);
+}
+
+const asBill = ({ customer, ...text }: InvoiceText, currency: string): BillText => ({ ...text, supplier: customer, number: '', currency });
+
+export function invoiceFields(text: InvoiceText, currency: string, decimals: number, registered: boolean): InvoiceDraftFields | string {
+  if (!started(asBill(text, currency))) return 'Write something on the invoice first.';
+  if (text.date && text.dueDate && text.dueDate < text.date) return 'The due date is before the invoice date.';
+  const fields = billFields(asBill(text, currency), decimals, registered);
+  if (typeof fields === 'string') return fields;
+  const { supplier, number: _, ...rest } = fields;
+  return { customer: supplier, ...rest };
+}
+
+export function invoiceProblem(error: ApiError): string {
+  return refusalWords(error, 'You are not allowed to write invoices.');
+}
+
+const gone = 'This draft is no longer here: it was discarded.';
+
+const empty: InvoiceText = { customer: '', date: '', dueDate: '', reference: '', note: '', lines: [emptyLine(1)] };
+
+export class InvoiceFormStore extends DraftFormStore<InvoiceText, InvoiceDraftFields> {
+  readonly customers = this.names;
+
+  constructor(api: Api, id: string = crypto.randomUUID(), editing = false) {
+    super(api, id, editing, empty, forSales, gone);
+  }
+
+  change(change: Partial<Pick<InvoiceText, 'dueDate' | 'reference' | 'note'>>): void {
+    this.write((text) => ({ ...text, ...change }));
+  }
+
+  customer(name: string): Promise<void> {
+    this.write((text) => ({ ...text, customer: name }));
+    return this.search(name);
+  }
+
+  date(date: string): Promise<void> {
+    return this.datedTo(date, (text) => ({ ...text, date, dueDate: !text.dueDate || text.dueDate === dueFrom(text.date) ? dueFrom(date) : text.dueDate }));
+  }
+
+  discard(): Promise<boolean> {
+    return this.away(() => discardInvoiceDraft(this.api, this.id));
+  }
+
+  protected async blank(books: DraftBooks): Promise<Shown<InvoiceText>> {
+    return { choices: await this.choicesOn(books.today), text: { ...empty, date: books.today, dueDate: dueFrom(books.today) } };
+  }
+
+  protected async stored({ currency, decimals }: DraftBooks): Promise<Stored<InvoiceText>> {
+    const draft = await oneInvoiceDraft(this.api, this.id);
+    if ((draft.currency ?? currency) !== currency) return { closed: `This draft is not in ${currency} and cannot be changed here.` };
+    const { supplier: _, number: __, currency: ___, ...text } = textOf({ ...draft, supplier: null, number: null }, currency, decimals);
+    return { choices: await this.choicesOn(draft.date ?? ''), revision: draft.revision, text: { customer: draft.customer ?? '', ...text } };
+  }
+
+  protected fields(text: InvoiceText, choices: Choices): InvoiceDraftFields | string {
+    const { currency, decimals } = this.books!;
+    return invoiceFields(text, currency, decimals, choices.registered);
+  }
+
+  protected create(fields: InvoiceDraftFields): Promise<void> {
+    return createInvoiceDraft(this.api, this.id, fields);
+  }
+
+  protected update(revision: number, fields: InvoiceDraftFields): Promise<void> {
+    return changeInvoiceDraft(this.api, this.id, revision, fields);
+  }
+
+  protected problem(error: ApiError): string {
+    return invoiceProblem(error);
+  }
+}

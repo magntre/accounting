@@ -14,17 +14,19 @@ function failure(error: unknown): ApiError {
 
 export class DraftsStore {
   readonly #api: Api;
+  readonly #page: typeof draftPage;
   readonly #list = signal<Drafts>({ kind: 'loading' });
   readonly list = this.#list.asReadonly();
 
-  constructor(api: Api) {
+  constructor(api: Api, page = draftPage) {
     this.#api = api;
+    this.#page = page;
   }
 
   async load(): Promise<void> {
     this.#list.set({ kind: 'loading' });
     try {
-      this.#list.set({ kind: 'ready', ...(await draftPage(this.#api, null)), more: 'idle' });
+      this.#list.set({ kind: 'ready', ...(await this.#page(this.#api, null)), more: 'idle' });
     } catch (error) {
       this.#list.set({ kind: 'failed', error: failure(error) });
     }
@@ -35,7 +37,7 @@ export class DraftsStore {
     if (now.kind !== 'ready' || now.next === null || now.more === 'reading') return;
     this.#list.set({ ...now, more: 'reading' });
     try {
-      const page = await draftPage(this.#api, now.next);
+      const page = await this.#page(this.#api, now.next);
       this.#list.set({ kind: 'ready', drafts: [...now.drafts, ...page.drafts], next: page.next, more: 'idle' });
     } catch (error) {
       this.#list.set({ ...now, more: failure(error) });

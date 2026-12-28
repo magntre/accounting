@@ -38,6 +38,7 @@ If a word is new to you, see [Words used here](words.md).
 - [Payment gateways](payment-gateways.md)
 - [Payroll accounts](payroll-accounts.md)
 - [Draft bills](draft-bills.md)
+- [Draft invoices](draft-invoices.md)
 - [Exchange rates](exchange-rates.md)
 - [Contacts](contacts.md)
 

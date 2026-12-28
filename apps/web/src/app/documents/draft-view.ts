@@ -23,14 +23,16 @@ export function figures(draft: Pick<BillDraft, 'currency' | 'lines'>, books: Dra
 export const mayApprove = (permissions: readonly string[] | undefined) => permissions?.includes('purchases.drafts.approve') ?? false;
 export const mayDiscard = (permissions: readonly string[] | undefined) => permissions?.includes('purchases.drafts.write') ?? false;
 
+export const mayDraftInvoices = (permissions: readonly string[] | undefined) => permissions?.includes('sales.drafts.write') ?? false;
+
 const dayIn = (books: Books) => (date: string | null) => (date === null ? 'Not given' : formatDay(date, Number(books.today.slice(0, 4))));
 
-export function draftRow(draft: BillDraftListed, books: DraftBooks) {
+export function draftRow(draft: BillDraftListed, books: DraftBooks, unnamed = 'No supplier yet') {
   const day = dayIn(books)(draft.date);
   const number = draft.number ?? 'No number';
   return {
     id: draft.id,
-    name: draft.supplier ?? 'No supplier yet',
+    name: draft.supplier ?? unnamed,
     number,
     day,
     under: `${number}, ${draft.date === null ? 'no date' : `dated ${day}`}`,

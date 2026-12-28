@@ -1,11 +1,14 @@
 import { afterNextRender, Component, computed, ElementRef, inject, Injector } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { today } from '../reports/report-texts.ts';
 import { API, SESSION } from '../services.ts';
 import { draftRow, type DraftBooks } from './draft-view.ts';
 import { DraftsStore } from './drafts-state.ts';
 import { documentsProblem } from './documents-view.ts';
+import type { Kind } from './documents-api.ts';
+import { draftPage } from './drafts-api.ts';
+import { invoiceDraftPage } from './invoice-drafts-api.ts';
 
 @Component({
   selector: 'app-drafts',
@@ -30,8 +33,10 @@ import { documentsProblem } from './documents-view.ts';
           <table class="rows">
             <thead>
               <tr>
-                <th scope="col">Supplier</th>
-                <th scope="col" class="wide">Number</th>
+                <th scope="col">{{ sales ? 'Customer' : 'Supplier' }}</th>
+                @if (!sales) {
+                  <th scope="col" class="wide">Number</th>
+                }
                 <th scope="col" class="wide">Date</th>
                 <th scope="col" class="amount">Total</th>
               </tr>
@@ -40,13 +45,15 @@ import { documentsProblem } from './documents-view.ts';
               @for (line of lines(); track line.id) {
                 <tr class="line" (click)="open($event, line.id)">
                   <td class="details">
-                    <a class="name" [attr.data-draft]="line.id" [routerLink]="['/purchases/bills/drafts', line.id]">{{ line.name }}</a>
+                    <a class="name" [attr.data-draft]="line.id" [routerLink]="[at, line.id]">{{ line.name }}</a>
                     <span class="muted narrow-only">{{ line.under }}</span>
                     @if (line.file !== null) {
                       <span class="muted">File: {{ line.file }}</span>
                     }
                   </td>
-                  <td class="wide nowrap">{{ line.number }}</td>
+                  @if (!sales) {
+                    <td class="wide nowrap">{{ line.number }}</td>
+                  }
                   <td class="wide nowrap">{{ line.day }}</td>
                   <td class="amount">{{ line.total }}</td>
                 </tr>
@@ -54,7 +61,7 @@ import { documentsProblem } from './documents-view.ts';
             </tbody>
           </table>
         } @else {
-          <p role="status">No draft bills.</p>
+          <p role="status">No draft {{ sales ? 'invoices' : 'bills' }}.</p>
         }
         @if (now.next !== null) {
           @if (now.more !== 'idle' && now.more !== 'reading') {
@@ -100,7 +107,9 @@ export class DraftsComponent {
   readonly #router = inject(Router);
   readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly #injector = inject(Injector);
-  protected readonly store = new DraftsStore(inject(API));
+  protected readonly sales = (inject(ActivatedRoute).snapshot.data['kind'] as Kind) === 'sales';
+  protected readonly at = this.sales ? '/sales/invoices/drafts' : '/purchases/bills/drafts';
+  protected readonly store = new DraftsStore(inject(API), this.sales ? invoiceDraftPage : draftPage);
   protected readonly problem = documentsProblem;
 
   protected readonly lines = computed(() => {
@@ -109,7 +118,10 @@ export class DraftsComponent {
     if (now.kind !== 'ready' || session.kind !== 'signed-in') return [];
     const { currency, decimals, timeZone } = session.session;
     const books: DraftBooks = { currency, decimals, today: today(timeZone) };
-    return now.drafts.map((draft) => draftRow(draft, books));
+    return now.drafts.map((draft) => {
+      const row = draftRow(draft, books, this.sales ? 'No customer yet' : undefined);
+      return this.sales ? { ...row, under: draft.date === null ? 'No date' : `Dated ${row.day}` } : row;
+    });
   });
 
   constructor() {
@@ -117,7 +129,7 @@ export class DraftsComponent {
   }
 
   protected open(event: Event, id: string): void {
-    if (!(event.target as Element).closest('a')) void this.#router.navigate(['/purchases/bills/drafts', id]);
+    if (!(event.target as Element).closest('a')) void this.#router.navigate([this.at, id]);
   }
 
   protected async more(): Promise<void> {
