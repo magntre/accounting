@@ -65,6 +65,14 @@ side only counts as zero on the other. A row of their file that matches no
 account here is listed too. When two accounts are left out by the same amount,
 opposite ways, they are named together: look for one entry on those two.
 
+Each account listed links to its lines for the month of the day you compared, so
+you can set them beside the old system's. To see earlier ones, change From there. For income
+and expense, the balances on that page count every year, so after a year end they
+differ from the column Ours, which counts this financial year only.
+Compare with old system, at the top of that page, takes you back and compares the
+same file again, so that what you corrected shows. The page holds the file only
+while it stays open: after a reload, choose it again.
+
 What is left of five cents or less is listed apart with its sum. It often comes
 from tax rounded on each line in one system and on the whole invoice in the
 other.

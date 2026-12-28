@@ -10,6 +10,7 @@ import type { GstComparison } from './compare-api.ts';
 import { CompareGstStore } from './compare-gst-state.ts';
 import { firstEnded, gstProblem, gstView, typedBoxes } from './compare-gst-view.ts';
 import { comparisonView } from './compare-view.ts';
+import { keep, keptFor, type Kept } from './compare-kept.ts';
 import type { Comparison, CompareMatching } from './compare-api.ts';
 
 const text = 'Trial balance\nAccount Code,Account,Debit,Credit\n100,Cheque account,1150.00,\n4000,Sales,,1000.00\n"",Total,1150.00,1000.00\nX9,Old rent,5.00,\n';
@@ -88,8 +89,29 @@ test('causes are worded with their pages, and what is left is shown ours less th
   assert.deepEqual([view.differences[0]!.difference, view.differences[0]!.unexplained], ['−95.00', '5.00']);
   assert.deepEqual(view.differences[0]!.open, [{ label: 'invoice 17 of 2 Mar 2026', path: '/sales/invoices/i1' }]);
   assert.equal(view.smallSum, '0.03');
+  assert.deepEqual(view.small[0]!.entries, [{ label: '2200 GST', query: { account: '2200', from: '2026-03-01', to: '2026-03-31', back: 'compare' } }]);
   assert.equal(view.pairs[0], 'Nothing here explains 5.00 between 6100 Rent and 6200 Power: look for one entry on those two.');
   assert.equal(view.agrees, false);
+});
+
+test('a row with no account code has no lines to link to', () => {
+  const view = comparisonView({ ...answer, differences: [{ ...answer.differences[1]!, code: null }], pairs: [] }, []);
+  assert.deepEqual(view.differences[0]!.entries, []);
+});
+
+test('a row of accounts held as one links to the lines of each', () => {
+  const view = comparisonView({ ...answer, differences: [{ ...answer.differences[1]!, code: '6100 + 6200', name: 'Rent + Power' }], pairs: [] }, [{ code: '6100', name: 'Rent' }, { code: '6200', name: 'Power' }]);
+  assert.deepEqual(view.differences[0]!.entries.map(({ label, query }) => [label, query.account]), [['6100 Rent', '6100'], ['6200 Power', '6200']]);
+});
+
+test('a comparison is kept for the sign-in that made it only, until another file is chosen', () => {
+  const [session, other] = [{}, {}];
+  const comparison = { date: '2026-03-31' } as Kept;
+  keep(session, comparison);
+  keep(null, comparison);
+  assert.deepEqual([keptFor(session), keptFor(other), keptFor(null)], [comparison, undefined, undefined]);
+  keep(session, null);
+  assert.equal(keptFor(session), undefined);
 });
 
 test('a comparison saves the matching first and forgets an answer that came too late', async () => {

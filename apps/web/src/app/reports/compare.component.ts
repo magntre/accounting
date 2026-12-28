@@ -6,6 +6,7 @@ import { fileRows, headingAt, headings, shownForWidth, type FileRow } from '../b
 import { largestFile } from '../books/books-api.ts';
 import { API, SESSION } from '../services.ts';
 import { CompareGstComponent } from './compare-gst.component.ts';
+import { keep, keptFor, type Chosen } from './compare-kept.ts';
 import { CompareMatchingComponent } from './compare-matching.component.ts';
 import { changedSince, draftFor, matchingOf, ready, theirAccounts, unmatched, type Draft } from './compare-matching.ts';
 import { CompareStore } from './compare-state.ts';
@@ -14,8 +15,6 @@ import { comparisonView } from './compare-view.ts';
 import { lastMonthEnd, reportProblem, today } from './report-texts.ts';
 import { unrated } from '../rates/rates-texts.ts';
 import { RateLinkComponent } from '../rates/rate-link.component.ts';
-
-type Chosen = { readonly file: File; readonly text: string; readonly rows: readonly FileRow[] };
 
 @Component({
   selector: 'app-compare',
@@ -48,6 +47,9 @@ type Chosen = { readonly file: File; readonly text: string; readonly rows: reado
                 Their trial balance (CSV)
                 <input type="file" accept=".csv,text/csv" (change)="read($event)" />
               </label>
+              @if (again()) {
+                <p class="muted">Compared again with {{ again() }}, chosen before.</p>
+              }
               <p class="muted">Nothing is booked, and the file is not kept. The columns and the matching are remembered.</p>
               @if (unread()) {
                 <app-notice wrong>That file could not be read as CSV in UTF-8 of at most {{ size }} KB.</app-notice>
@@ -146,7 +148,19 @@ type Chosen = { readonly file: File; readonly text: string; readonly rows: reado
                         @for (line of part.lines; track $index) {
                           <tr>
                             <th scope="row" class="details">
-                              {{ line.account }}
+                              @if (line.entries.length === 1) {
+                                <a class="account" routerLink="/reports/account-lines" [queryParams]="line.entries[0]!.query">{{ line.account }}</a>
+                              } @else {
+                                {{ line.account }}
+                                @if (line.entries.length) {
+                                  <span class="muted">
+                                    Lines of
+                                    @for (entry of line.entries; track entry.query.account) {
+                                      <a routerLink="/reports/account-lines" [queryParams]="entry.query">{{ entry.label }}</a>
+                                    }
+                                  </span>
+                                }
+                              }
                               @if (line.foreign) {
                                 <span class="muted">Foreign: it may be the rate.</span>
                               }
@@ -205,7 +219,9 @@ export class CompareComponent {
   protected readonly notes = signal<readonly string[]>([]);
   readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly #injector = inject(Injector);
-  protected readonly asked: string;
+  protected asked: string;
+  protected readonly again = signal('');
+  readonly #session: object | null;
 
   protected readonly names = computed(() => {
     const row = this.chosen()?.rows.find(({ skip }) => skip === this.draft()?.skip);
@@ -227,9 +243,25 @@ export class CompareComponent {
   });
 
   constructor() {
-    const session = inject(SESSION).state();
-    this.asked = lastMonthEnd(today(session.kind === 'signed-in' ? session.session.timeZone : 'UTC'));
-    void this.store.load();
+    const state = inject(SESSION).state();
+    this.#session = state.kind === 'signed-in' ? state.session : null;
+    this.asked = lastMonthEnd(today(state.kind === 'signed-in' ? state.session.timeZone : 'UTC'));
+    void this.#open();
+  }
+
+  async #open(): Promise<void> {
+    const before = keptFor(this.#session);
+    if (before) {
+      this.asked = before.date;
+      this.chosen.set(before.chosen);
+      this.draft.set(before.draft);
+      this.folded.set(true);
+    }
+    await this.store.load();
+    if (before && this.chosen() === before.chosen) {
+      await this.#run(before.date);
+      if (this.store.run().kind === 'compared') this.again.set(before.chosen.file.name);
+    }
   }
 
   protected value(event: Event): string {
@@ -245,6 +277,8 @@ export class CompareComponent {
     const chooser = event.target as HTMLInputElement;
     const file = chooser.files?.[0];
     this.store.forget();
+    keep(this.#session, null);
+    this.again.set('');
     this.chosen.set(null);
     this.unread.set(false);
     if (!file) return;
@@ -278,6 +312,12 @@ export class CompareComponent {
 
   protected async compare(event: Event, date: string): Promise<void> {
     event.preventDefault();
+    this.again.set('');
+    await this.#run(date);
+    afterNextRender(() => this.#host.nativeElement.querySelector<HTMLElement>('.outcome')?.focus(), { injector: this.#injector });
+  }
+
+  async #run(date: string): Promise<void> {
     const file = this.chosen();
     const draft = this.draft();
     const now = this.store.setup();
@@ -286,8 +326,10 @@ export class CompareComponent {
     this.compared.set(date);
     await this.store.compare(file.file, date, matchingOf({ ...draft, left }));
     const compared = this.store.run().kind === 'compared';
-    if (compared) this.notes.set([]);
+    if (compared) {
+      this.notes.set([]);
+      keep(this.#session, { chosen: file, draft, date });
+    }
     this.folded.set(compared);
-    afterNextRender(() => this.#host.nativeElement.querySelector<HTMLElement>('.outcome')?.focus(), { injector: this.#injector });
   }
 }

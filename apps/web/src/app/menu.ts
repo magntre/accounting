@@ -79,6 +79,6 @@ export function listedAt(url: string): string | undefined {
   if (path !== 'reports/account-lines') return path;
   const asked = new URLSearchParams(query);
   const back = asked.get('back');
-  if (back === 'balance-sheet' || back === 'owed-by-age' || back === 'year-end') return `reports/${back}`;
+  if (back === 'balance-sheet' || back === 'compare' || back === 'owed-by-age' || back === 'year-end') return `reports/${back}`;
   return asked.get('since') ? 'reports/profit' : 'reports/trial-balance';
 }
