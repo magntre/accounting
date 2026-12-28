@@ -27,6 +27,7 @@ import { deliverPending } from '../../src/outbox/deliver.ts';
 import { postingStore } from '../../src/outbox/store.ts';
 import { owed } from '../../src/reports/owed.ts';
 import { unpaidTax } from '../../src/tax/account-check.ts';
+import { markExternal } from '../../src/tax/filing.ts';
 import { setTax } from '../../src/tax/settings.ts';
 import { memoryLedger } from '../memory-ledger.ts';
 import { answer as ledgerAnswer } from '../outbox.ts';
@@ -148,7 +149,7 @@ async function newBooks(server: Database) {
     );
   }
   await inTenant("INSERT INTO balance_dates (tenant_id, starts_on, month) VALUES ($1, '1900-01-01', 3)", [tenant]);
-  const given = { from: '2025-04-01', basis: 'payments', filingMonths: '2', cycleEndMonth: '3' };
+  const given = { from: firstDay, basis: 'payments', filingMonths: '1', cycleEndMonth: '3' };
   assert.equal(await setTax(server, tenant, given, { by: 'test', now }), true);
   const added = await addBankAccount(server, tenant, { code: codes.bank, label: 'Bank', firstDate: firstDay, mapping }, { operator: 'test' });
   assert.ok(!('refused' in added));
@@ -498,6 +499,7 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
     if (step.kind === 'bill') return approve(step);
     if (step.kind === 'settle') return settle(step);
     if (step.kind === 'close') return close(step);
+    if (step.kind === 'file') return fileNext();
     if (step.kind === 'journal') return post(step);
     if (step.kind === 'again') return dealWith(step);
     if (!invoices.length) return;
@@ -640,9 +642,8 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
   const close = async (step: Extract<Step, { kind: 'close' }>) => {
     const day = dayFrom(open(), step.day % 40);
     if (day >= lastDay) return;
-    const waits = invoices.some(({ unbooked, accepted }) => unbooked && accepted.some(({ date }) => date <= day));
     const done = await closeBooks(server, tenant, { through: day, user, now });
-    if (waits) {
+    if (paymentsWait(day)) {
       assert.equal('refused' in done && done.refused[0]!.code, 'close_pending', `closing up to ${day} waits for the payment of a sale not booked`);
       reach('close waits');
       return;
@@ -679,15 +680,40 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
     refusing.clear();
   };
 
+  const waitingKeys = () => [
+    ...invoices.filter(({ unbooked, late, out }) => unbooked && !late && !out).map(({ id }) => keyOf('inv', id)),
+    ...bills.filter(({ unbooked }) => unbooked).map(({ id }) => billKey(id)),
+    ...stopped.map(({ key }) => key),
+  ];
+
   const checkRefused = async () => {
-    const waiting = [
-      ...invoices.filter(({ unbooked, late, out }) => unbooked && !late && !out).map(({ id }) => keyOf('inv', id)),
-      ...bills.filter(({ unbooked }) => unbooked).map(({ id }) => billKey(id)),
-      ...stopped.map(({ key }) => key),
-    ];
+    const waiting = waitingKeys();
     const listed = await server.withTenant(tenant, (client) => listRefused(client, tenant));
     assert.equal(listed.total, waiting.length, `refused lines listed: ${listed.bookings.map(({ key, what, action }) => `${key} ${what}. ${action}`).join('; ')}`);
     assert.deepEqual(listed.bookings.filter(({ key }) => !waiting.includes(key)).map(({ key, what }) => `${key} ${what}`), [], 'refused lines that are settled');
+  };
+
+  const paymentsWait = (day: string) => invoices.some(({ unbooked, accepted }) => unbooked && accepted.some(({ date }) => date <= day));
+
+  const periodEnds = ['2026-04-30', '2026-05-31', '2026-06-30'];
+  let filed = 0;
+
+  const fileNext = async () => {
+    const end = periodEnds[filed];
+    if (!end) return;
+    const [refusals] = await inTenant(
+      `SELECT count(*) FILTER (WHERE external_id = ANY($1))::int AS open, count(*) FILTER (WHERE external_id <> ALL($1))::int AS settled
+       FROM postings WHERE state = 'refused' AND posting_date <= $2`,
+      [waitingKeys(), end],
+    );
+    const done = await markExternal(server, tenant, end, { by: { operator: 'test' }, now });
+    if (refusals.open || paymentsWait(end)) {
+      assert.equal('refused' in done && done.refused[0]!.code, 'unsettled', `the period to ${end} waits for what is not booked`);
+      return reach('filing waits');
+    }
+    assert.ok(!('refused' in done), `the period to ${end} is recorded: ${JSON.stringify(done)}`);
+    filed++;
+    reach(refusals.settled ? 'filed past settled refusals' : 'filed');
   };
 
   const check = async () => {

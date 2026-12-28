@@ -20,6 +20,7 @@ export type Step =
   | { kind: 'bill'; contact: number; day: number; amounts: string[]; currency?: Foreign; refused?: true }
   | { kind: 'settle'; of: number; day: number; amount: Amount }
   | { kind: 'close'; day: number }
+  | { kind: 'file' }
   | { kind: 'payout'; currency: Foreign; amount: Amount; received: string; fee: number }
   | { kind: 'credit'; of: number; day: number; line: number; amount: Amount; refused?: true }
   | { kind: 'journal'; day: number; amount: string; refused?: true }
@@ -65,7 +66,8 @@ export function madeUp(seed: number, count: number): Step[] {
     if (chosen < 70) return { kind: 'repeat', of };
     if (chosen < 73) return { kind: 'late', of, which: next(1000) };
     if (chosen < 76) return { kind: 'close', day: next(1000) };
-    if (chosen < 81) {
+    if (chosen < 79) return { kind: 'file' };
+    if (chosen < 82) {
       const [taken, received, fee] = [amount(), String(1 + next(500_000)), next(3) ? 0 : 1 + next(20)];
       return { kind: 'payout', currency: foreign[next(foreign.length)]!, amount: taken, received, fee };
     }
