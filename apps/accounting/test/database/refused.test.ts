@@ -11,7 +11,7 @@ import { setInUse } from '../../src/books/account-use.ts';
 import { reportLineAccounts } from '../../src/reports/lines.ts';
 import { addCredit } from '../../src/documents/credits.ts';
 import { heldAt } from '../../src/reports/fx-position.ts';
-import { bookCreditAgain, bookBillAgain, bookJournalAgain, bookPaymentAgain, markDealt } from '../../src/menu/again.ts';
+import { bookCreditAgain, bookBillAgain, bookJournalAgain, bookPaymentAgain, bookRoundingAgain, markDealt } from '../../src/menu/again.ts';
 import { countRefused, listRefused } from '../../src/menu/refused.ts';
 import { listItems } from '../../src/documents/open-items.ts';
 import { documentDetail } from '../../src/documents/pages.ts';
@@ -385,6 +385,72 @@ test('a period is filed once nobody needs to do anything about a refusal any mor
   for (const refusal of ['ABANDONED', 'REPLACED']) {
     assert.equal(await (await withRefusal('refused', refusal)).filed(), 'filed', refusal);
   }
+});
+
+test('a refused write-off of GST is off the list once the GST is written off again', async () => {
+  const { run, filed, theirs, line } = await withRefusal();
+  await run(`UPDATE bank_lines SET excluded_reason = 'x' WHERE id = $1`, [line]);
+  const due = randomUUID();
+  const write = async (number: number, state: string) => {
+    const posting = randomUUID();
+    await run(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date)
+      VALUES ($1, $2, 'tax_writeoff', $3, '2024-05-01')`, [theirs, posting, `acc:writeoff/${due}/${number}`]);
+    await run(`UPDATE postings SET state = $2, entry_id = CASE WHEN $2 = 'booked' THEN 'entry' END WHERE id = $1`, [posting, state]);
+  };
+  const listed = () => server.withTenant(theirs, async (client) => (await listRefused(client, theirs)).bookings.length);
+  await write(1, 'refused');
+  assert.deepEqual([await listed(), await filed()], [1, 'unsettled']);
+  await write(2, 'booked');
+  assert.deepEqual([await listed(), await filed()], [0, 'filed']);
+});
+
+test('a refused line is off the list and filing goes through once it is redone under its next or same key', async () => {
+  for (const [kind, key, redone] of [
+    ['opening', 'acc:opening/1', 'acc:opening/2'],
+    ['paid_other', 'acc:paid/x/1', 'acc:paid/x/2'],
+    ['refund', 'acc:refund/x/1', 'acc:refund/x/2'],
+    ['set_off', 'acc:set-off/x/1', 'acc:set-off/x/2'],
+    ['reversal', 'acc:journal/x/void', 'acc:journal/x/void'],
+  ] as const) {
+    const { run, filed, theirs, line, posting: refusedLine } = await withRefusal();
+    await run(`UPDATE bank_lines SET excluded_reason = 'x' WHERE id = $1`, [line]);
+    const undone = kind === 'reversal' ? refusedLine : null;
+    const listed = () => server.withTenant(theirs, async (client) => (await listRefused(client, theirs)).bookings.length);
+    const insert = async (external: string, state: string) => {
+      const posting = randomUUID();
+      await run(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date, reverses_posting_id)
+        VALUES ($1, $2, $3, $4, '2024-05-01', $5)`, [theirs, posting, kind, external, undone]);
+      await run(`UPDATE postings SET state = $2, entry_id = CASE WHEN $2 = 'booked' THEN 'entry' END WHERE id = $1`, [posting, state]);
+    };
+    await insert(key, 'refused');
+    assert.equal(await listed(), 1, kind);
+    await insert(redone, 'booked');
+    assert.deepEqual([await listed(), await filed()], [0, 'filed'], kind);
+  }
+});
+
+test('a refused rounding cannot be marked as dealt with, and only a rounding is booked again as one', async () => {
+  const { run, filed, theirs, line } = await withRefusal();
+  await run(`UPDATE bank_lines SET excluded_reason = 'x' WHERE id = $1`, [line]);
+  const user = randomUUID();
+  await run(`INSERT INTO users (tenant_id, id, name, role) VALUES ($1, $2, 'Owner', 'owner')`, [theirs, user]);
+  const insert = async (kind: string) => {
+    const posting = randomUUID();
+    await run(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date) VALUES ($1, $2, $3, $4, '2024-05-01')`,
+      [theirs, posting, kind, posting]);
+    await run(`UPDATE postings SET state = 'refused' WHERE id = $1`, [posting]);
+    return posting;
+  };
+  const asked = async (kind: string) => ({ tenant: theirs, posting: await insert(kind), user, now: new Date(), note: 'entered', late: {} });
+  const journal = await asked('journal');
+  const booked = await bookRoundingAgain(server, journal);
+  assert.equal(typeof booked !== 'string' && booked.refused[0]!.code, 'dealt_already');
+  assert.equal(await markDealt(server, journal), 'dealt');
+  const rounding = await asked('return');
+  assert.equal(await filed(), 'unsettled');
+  const dealt = await markDealt(server, rounding);
+  assert.equal(typeof dealt !== 'string' && dealt.refused[0]!.code, 'book_again');
+  assert.equal(await filed(), 'unsettled');
 });
 
 async function withRefusedBill() {

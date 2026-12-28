@@ -164,6 +164,7 @@ function stepFor(state: Stopped['state'], subject: Subject | undefined): Refused
   if (subject.kind === 'payment') return subject.unsold === false ? 'payment' : undefined;
   if (subject.kind === 'credit') return subject.ofBill ? 'bill_credit' : 'invoice_credit';
   if (subject.kind === 'bill' && subject.document) return 'bill';
+  if (subject.kind === 'return') return 'rounding';
   return undefined;
 }
 
@@ -174,9 +175,11 @@ const dealtByHand = `(p.kind IN ('journal', 'credit') OR p.kind = 'payment'
   AND EXISTS (SELECT FROM invoice_payments i JOIN documents d ON d.tenant_id = i.tenant_id AND d.id = i.document_id
     WHERE i.tenant_id = p.tenant_id AND i.posting_id = p.id AND NOT ${unsold('d')}))`;
 
-export async function isOffered(client: PoolClient, tenant: string, posting: string, of?: 'bill'): Promise<boolean> {
+const bookedOnly = { bill: enteredBill, return: `p.kind = 'return'` };
+
+export async function isOffered(client: PoolClient, tenant: string, posting: string, of?: keyof typeof bookedOnly): Promise<boolean> {
   const { rowCount } = await client.query(
-    `SELECT FROM ${stopped} AND p.id = $2 AND p.state = 'refused' AND ${of ? enteredBill : dealtByHand}`,
+    `SELECT FROM ${stopped} AND p.id = $2 AND p.state = 'refused' AND ${of ? bookedOnly[of] : dealtByHand}`,
     [tenant, posting],
   );
   return rowCount === 1;
@@ -219,7 +222,7 @@ export async function listRefused(client: PoolClient, tenant: string): Promise<R
     const moveStep = subject?.gstMove ? (subject.reversal ? 'gst_move_back' : 'gst_move') : undefined;
     const why = explain({ ...posting, kind: voiding ? voidKind : (moveStep ?? posting.kind) });
     const step = stepFor(state, subject);
-    const canDeal = step !== 'invoice' && step !== 'bill' && !owed.has(id);
+    const canDeal = step !== 'invoice' && step !== 'bill' && step !== 'rounding' && !owed.has(id);
     const next = step && { step, action: offered(step, canDeal), ...(canDeal && { canDeal }) };
     return { posting: id, key, date, what, amounts, state, ...why, ...next, ...(bill && { bill }), ...(invoice && { invoice }) };
   });

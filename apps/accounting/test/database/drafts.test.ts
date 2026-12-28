@@ -1003,10 +1003,22 @@ test('tax that will not be claimed goes back to the line account, and holds the 
   await server.withTenant(mine, (client) =>
     client.query(`UPDATE postings SET state = 'refused', refusal = 'UNBALANCED' WHERE state = 'pending' AND kind = 'tax_writeoff'`));
   assert.equal((await onPayment(other)).written!.length, 1);
+  const stillListed = () => server.withTenant(mine, async (client) =>
+    (await listRefused(client, mine)).bookings.filter(({ key }) => key.startsWith(`acc:writeoff/${unclaimed!.id}/`)).length);
+  assert.equal(await stillListed(), 1);
+  const takenBack = randomUUID();
+  await server.withTenant(mine, (client) =>
+    client.query(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date, reverses_posting_id)
+      SELECT tenant_id, $2, 'reversal', 'taken back/' || id, due_date, posting_id FROM tax_dues WHERE id = $1`, [unclaimed!.id, takenBack]));
+  assert.equal(await stillListed(), 0);
+  await server.withTenant(mine, (client) =>
+    client.query(`UPDATE postings SET state = 'refused', refusal = 'UNBALANCED' WHERE id = $1`, [takenBack]));
+  assert.equal(await stillListed(), 1);
   await server.withTenant(mine, async (client) => {
     await client.query(`INSERT INTO supply_information (tenant_id, document_id, held_on) VALUES ($1, $2, '2027-04-02')`, [mine, other]);
   });
   assert.equal(await give(), 'held_already');
+  assert.equal(await stillListed(), 0);
   assert.deepEqual(await onPayment(other), { actions: [] });
   await server.withTenant(mine, async (client) => {
     const filed = randomUUID();

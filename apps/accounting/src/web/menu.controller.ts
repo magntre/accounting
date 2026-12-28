@@ -3,7 +3,7 @@ import { routes, type MenuFigures, type RefusedBookings } from '../../../../libs
 import type { Send } from '../books/submit-opening.ts';
 import { Database, isTenant as isUuid } from '../database/database.ts';
 import type { Credited } from '../documents/credits.ts';
-import { bookBillAgain, bookCreditAgain, bookInvoiceAgain, bookJournalAgain, bookPaymentAgain, markDealt } from '../menu/again.ts';
+import { bookBillAgain, bookCreditAgain, bookInvoiceAgain, bookJournalAgain, bookPaymentAgain, bookRoundingAgain, markDealt } from '../menu/again.ts';
 import type { Reads } from '../reports/trial-balance.ts';
 import { menuFigures } from '../menu/figures.ts';
 import { listRefused } from '../menu/refused.ts';
@@ -13,7 +13,7 @@ import { requestedLate } from './late.ts';
 import type { RateSettings } from '../fx/settings.ts';
 import { ratesConfigured } from './rates.controller.ts';
 import { Needs } from './needs.ts';
-import { allowed, approveDrafts, approveSalesDrafts, bookJournals, markRefusedDealt, readMenu, readPostings, releaseHeldInvoice, writeBillCredits, writeCredits } from './permissions.ts';
+import { allowed, approveDrafts, approveSalesDrafts, bookJournals, fileTaxReturns, markRefusedDealt, readMenu, readPostings, releaseHeldInvoice, writeBillCredits, writeCredits } from './permissions.ts';
 import { ledgerReads } from './reports.controller.ts';
 import type { SignedInRequest } from './session.controller.ts';
 
@@ -113,6 +113,15 @@ export class MenuController {
     const given = asked(request, posting);
     const late = await requestedLate(this.#database, this.#ledger, given.tenant, query.bookOn);
     return this.#done(given.tenant, await bookBillAgain(this.#database, { ...given, late }));
+  }
+
+  @Post(routes.refusedRounding)
+  @HttpCode(200)
+  @Needs(fileTaxReturns)
+  async rounding(@Req() request: SignedInRequest, @Param('posting') posting: string, @Query() query: Record<string, unknown>) {
+    const given = asked(request, posting);
+    const late = await requestedLate(this.#database, this.#ledger, given.tenant, query.bookOn);
+    return this.#done(given.tenant, await bookRoundingAgain(this.#database, { ...given, late }));
   }
 
   @Post(routes.refusedDealt)

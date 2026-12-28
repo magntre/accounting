@@ -1,4 +1,7 @@
-const nextAttempt = `CASE WHEN p.kind IN ('bank', 'opening', 'paid_other', 'refund', 'set_off') AND p.external_id ~ '/[0-9]+$'
+import { latestSupply, supplyInfoNow } from '../tax/supply.ts';
+import { notTakenBack } from '../tax/written-off.ts';
+
+const nextAttempt = `CASE WHEN p.kind IN ('bank', 'opening', 'paid_other', 'refund', 'set_off', 'tax_writeoff') AND p.external_id ~ '/[0-9]+$'
   THEN regexp_replace(p.external_id, '[0-9]+$', '') || (substring(p.external_id from '[0-9]+$')::numeric + 1)
   ELSE p.external_id END`;
 
@@ -8,8 +11,17 @@ export const postingsWhere = (condition: string) => `(SELECT p.*, ${nextAttempt}
 const voidedDocument = `p.state = 'refused' AND p.kind IN ('bill', 'invoice') AND EXISTS (SELECT FROM document_voids o
     WHERE o.tenant_id = $1 AND o.document_id = CASE WHEN p.kind IN ('bill', 'invoice') THEN split_part(p.external_id, '/', 2)::uuid END)`;
 
+const spentWriteOff = `p.state = 'refused' AND EXISTS (SELECT FROM tax_write_offs w
+    JOIN tax_dues d ON d.tenant_id = w.tenant_id AND d.id = w.due_id
+    JOIN tax_rows t ON t.tenant_id = d.tenant_id AND t.id = d.tax_row_id
+    JOIN postings o ON o.tenant_id = d.tenant_id AND o.id = d.posting_id
+    ${latestSupply('t')}
+    WHERE w.tenant_id = $1 AND w.posting_id = p.id
+      AND (${supplyInfoNow} = 'held' OR NOT ${notTakenBack('o')}))`;
+
 export const waitsForSomebody = `coalesce(p.refusal, '') NOT IN ('ABANDONED', 'REPLACED')
     AND NOT (${voidedDocument})
+    AND NOT (${spentWriteOff})
     AND (p.state = 'conflicted' OR NOT EXISTS (SELECT FROM bank_matches m
       JOIN bank_lines l ON l.tenant_id = m.tenant_id AND l.id = m.line_id
       WHERE m.tenant_id = $1 AND m.posting_id = p.id AND m.leg = 1
