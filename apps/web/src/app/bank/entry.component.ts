@@ -6,14 +6,16 @@ import { API } from '../services.ts';
 import { BookingComponent } from './booking.component.ts';
 import type { AppliedRate } from '../../../../../libs/api/src/routes.ts';
 import type { CodingPlan } from './coding-api.ts';
-import { claimedQuestion, currencyName, differenceText, exchangeText, filledText, paidAbroadText, settledText } from './coding-texts.ts';
-import { EntryStore, payeeName, type Line, type Typed } from './entry-state.ts';
-import { documentsOf, fitting, found, named, options } from './find.ts';
+import { claimedQuestion, currencyName, differenceText, exchangeText, againText, filledText, paidAbroadText, settledText } from './coding-texts.ts';
+import { EntryStore, firstAsked, payeeName, type Line, type Typed } from './entry-state.ts';
+import { documentsOf, fitting, found, named, options, payWords } from './find.ts';
 import { comesBack, foreignDecimals, homePayout, paidOutChange, typedAmount, type Entered } from './parts-draft.ts';
 import { RateLinkComponent } from '../rates/rate-link.component.ts';
 import { ChartLinkComponent } from '../chart-link.component.ts';
 
 let entries = 0;
+
+const firstFields = { pays: '.pays input', invoice: '.invoice', go: 'button[type="submit"]' };
 
 @Component({
   selector: 'app-entry',
@@ -33,9 +35,12 @@ let entries = 0;
       }
       @case ('ready') {
         @let choice = choices();
-        <form (submit)="$event.preventDefault(); go()" aria-label="Code this line" (keydown.enter)="enter($event)">
+        <form (submit)="$event.preventDefault(); go()" aria-label="Code this line" (keydown)="enter($event)">
           @if (choice.fits.length === 1) {
             <p class="muted">One open document fits this line: {{ named(choice.fits[0]!) }}.</p>
+            @if (now.parts.length === 1 && !isPaying(now.parts[0]!.pays)) {
+              <p><button type="button" [disabled]="now.busy" (click)="pay(choice.fits[0]!.id)">{{ payWords(choice.fits[0]!.kind) }}</button></p>
+            }
           }
           <datalist [id]="listId">
             @for (each of choice.options; track each.label) {
@@ -96,7 +101,7 @@ let entries = 0;
                     }
                   </select>
                 </label>
-                @if (part.filled) {
+                @if (part.filled && !part.again) {
                   <p class="muted whole">{{ filledWords(part.filled) }}</p>
                 }
                 @for (code of now.choices.taxCodes; track code.code) {
@@ -126,6 +131,9 @@ let entries = 0;
                     }
                   }
                 }
+              }
+              @if (part.again) {
+                <p class="muted whole">{{ againWords(part.again) }}</p>
               }
               @let currency = abroad(part.pays);
               <label class="sum">
@@ -273,6 +281,7 @@ export class EntryComponent implements OnInit {
     return { fits, options: options(now.choices, fits, this.line()) };
   });
   protected readonly named = named;
+  protected readonly payWords = payWords;
   protected readonly movedWords = movedWords;
   protected readonly movedDay = movedDay;
   readonly #api = inject(API);
@@ -285,7 +294,7 @@ export class EntryComponent implements OnInit {
   }
 
   protected load(): void {
-    void this.store.load().then(() => this.#focus('.pays input'));
+    void this.store.load().then(() => this.#focus(firstFields[firstAsked(this.store.state())]));
   }
 
   protected async go(): Promise<void> {
@@ -298,10 +307,12 @@ export class EntryComponent implements OnInit {
     else gone(id, outcome.gone);
   }
 
-  protected enter(event: Event): void {
-    if (!(event.target instanceof HTMLSelectElement)) return;
+  protected enter(event: KeyboardEvent): void {
+    if (event.key !== 'Enter') return;
+    const chosen = event.target instanceof HTMLSelectElement && !(event.shiftKey || event.ctrlKey || event.altKey || event.metaKey);
+    if (!event.repeat && !chosen) return;
     event.preventDefault();
-    void this.go();
+    if (!event.repeat) void this.go();
   }
 
   protected rateText(rate: AppliedRate, plan: CodingPlan): string {
@@ -379,6 +390,12 @@ export class EntryComponent implements OnInit {
     return (now.kind === 'ready' && now.choices.taxCodes.find((each) => each.code === code)?.label) || code;
   }
 
+  protected pay(id: string): void {
+    const { label, pays } = this.choices().options.find(({ pays }) => 'document' in pays && pays.document === id)!;
+    this.store.change(0, { find: label, pays });
+    this.#focus('button[type="submit"]');
+  }
+
   protected find(index: number, text: string): void {
     this.store.change(index, { find: text, pays: found(this.choices().options, text)?.pays });
   }
@@ -401,6 +418,10 @@ export class EntryComponent implements OnInit {
       },
       { injector: this.#injector },
     );
+  }
+
+  protected againWords(from: { readonly date: string; readonly text: string }): string {
+    return againText(from, new Date().getFullYear());
   }
 
   protected filledWords(from: { readonly date: string; readonly text: string }): string {

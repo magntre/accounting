@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Api } from '../api.ts';
-import { HeldInvoicesStore, type HeldList } from './held-state.ts';
-import { reasonWords } from './held-texts.ts';
+import { byReason, HeldInvoicesStore, type HeldList } from './held-state.ts';
+import { reasonWords, startingNote } from './held-texts.ts';
 
 type Ready = Extract<HeldList, { kind: 'ready' }>;
 
 const invoice = (invoiceId: string) => ({ invoiceId, content: 'f'.repeat(64), number: invoiceId.toUpperCase(), customer: 'Example Ltd', date: '2026-07-01', total: { amount: '11500', currency: 'NZD' }, decimals: 2, reason: 'LINES_TOTAL' });
-const listed: [number, unknown] = [200, { invoices: [invoice('a'), invoice('b')], next: null }];
+const listed: [number, unknown] = [200, { invoices: [invoice('a'), invoice('b')], next: null, openDay: null }];
 const refusal = (code: string): [number, unknown] => [409, { error: { code: 'conflict', requestId: 'r', details: [{ code }] } }];
 
 async function opened(answer: [number, unknown], read = listed) {
@@ -83,7 +83,7 @@ test('a lost answer can be sent again', async () => {
 
 test('the next page is added after the last invoice', async () => {
   const api = new Api(async (path) => {
-    const page = path.endsWith('?after=a') ? { invoices: [invoice('b')], next: null } : { invoices: [invoice('a')], next: 'a' };
+    const page = path.endsWith('?after=a') ? { invoices: [invoice('b')], next: null, openDay: null } : { invoices: [invoice('a')], next: 'a', openDay: null };
     return new Response(JSON.stringify(page));
   });
   const store = new HeldInvoicesStore(api);
@@ -103,7 +103,7 @@ test('a version that cannot be booked any more says to dismiss it', async () => 
 test('an answer that is not a list of held invoices is a failure, not an endless wait', async () => {
   const bad = [null, { ...invoice('a'), total: { amount: '1'.repeat(16), currency: 'NZD' } }, { ...invoice('a'), total: { amount: '1.5', currency: 'NZD' } }, { ...invoice('a'), decimals: 5 }];
   for (const row of bad) {
-    const store = new HeldInvoicesStore(new Api(async () => new Response(JSON.stringify({ invoices: [row], next: null }))));
+    const store = new HeldInvoicesStore(new Api(async () => new Response(JSON.stringify({ invoices: [row], next: null, openDay: null }))));
     await store.load();
     assert.equal(store.list().kind, 'failed');
   }
@@ -113,13 +113,13 @@ test('a page asked for before the list was read again is not added to it', async
   let answer: (page: Response) => void = () => {};
   const api = new Api(async (path) => {
     if (path.endsWith('?after=a')) return new Promise<Response>((done) => (answer = done));
-    return new Response(JSON.stringify({ invoices: [invoice('a')], next: 'a' }));
+    return new Response(JSON.stringify({ invoices: [invoice('a')], next: 'a', openDay: null }));
   });
   const store = new HeldInvoicesStore(api);
   await store.load();
   const late = store.more();
   await store.load();
-  answer(new Response(JSON.stringify({ invoices: [invoice('b')], next: null })));
+  answer(new Response(JSON.stringify({ invoices: [invoice('b')], next: null, openDay: null })));
   await late;
   assert.deepEqual((store.list() as Ready).invoices.map((each) => each.invoiceId), ['a']);
   assert.equal((store.list() as Ready).next, 'a');
@@ -138,7 +138,7 @@ test('an answer to a decision that says nothing changes nothing', async () => {
 test('a next page that fails keeps what was read and can be asked again', async () => {
   const api = new Api(async (path) => {
     if (path.endsWith('?after=a')) return new Response('{}', { status: 503 });
-    return new Response(JSON.stringify({ invoices: [invoice('a')], next: 'a' }));
+    return new Response(JSON.stringify({ invoices: [invoice('a')], next: 'a', openDay: null }));
   });
   const store = new HeldInvoicesStore(api);
   await store.load();
@@ -154,4 +154,81 @@ test('a release that lacks an account role says which', async () => {
   const { store, words } = await opened([400, lacking]);
   await store.decide('release', 'again');
   assert.match(words(), /the books need an account for sales.*Chart of accounts/);
+});
+
+test('those dated in a closed period are booked together on the first open day, each named', async () => {
+  const closed = (id: string) => ({ ...invoice(id), reason: 'PERIOD_CLOSED' });
+  const { store, sent, ids, words } = await opened(
+    [200, { outcome: 'released', reason: null }],
+    [200, { invoices: [closed('c'), invoice('a'), closed('d')], next: null, openDay: '2026-07-11' }],
+  );
+  await store.bookClosed('paid late', (day) => day);
+  assert.deepEqual(sent, ['c', 'd'].map((id) => ({ invoice: id, content: 'f'.repeat(64), note: 'paid late', bookOn: '2026-07-11' })));
+  assert.deepEqual(ids(), ['a']);
+  assert.equal(words(), 'Taken into the books on 2026-07-11: C, D.');
+  assert.deepEqual(byReason((store.list() as Ready).invoices).map(({ reason }) => reason), ['LINES_TOTAL']);
+});
+
+const closedList = (openDay: string | null, ...ids: string[]): [number, unknown] => [200, { invoices: ids.map((id) => ({ ...invoice(id), reason: 'PERIOD_CLOSED' })), next: null, openDay }];
+const released: [number, unknown] = [200, { outcome: 'released', reason: null }];
+const stillClosed: [number, unknown] = [200, { outcome: 'held', reason: 'PERIOD_CLOSED' }];
+
+async function answered(posts: [number, unknown][], first: [number, unknown], later = first) {
+  const sent: unknown[] = [];
+  let reads = 0;
+  const api = new Api(async (_path, init) => {
+    if (init.body) sent.push(JSON.parse(String(init.body)));
+    const [status, body] = init.body ? posts[sent.length - 1]! : reads++ ? later : first;
+    return new Response(JSON.stringify(body), { status });
+  });
+  const store = new HeldInvoicesStore(api);
+  await store.load();
+  const list = () => store.list() as Ready;
+  const words = () => (store.step() as { words: string }).words;
+  return { store, sent, list, words };
+}
+
+test('a batch names those already decided apart, and stops at the first failure', async () => {
+  const { store, sent, list, words } = await answered([refusal('not_held'), released, [500, {}]], closedList('2026-07-11', 'c', 'd', 'e', 'f'), closedList('2026-07-11', 'e', 'f'));
+  await store.bookClosed('paid late', (day) => day);
+  assert.equal(sent.length, 3);
+  assert.deepEqual(list().invoices.map((each) => each.invoiceId), ['e', 'f']);
+  assert.match(words(), /^Taken into the books on 2026-07-11: D\. Already taken into the books or dismissed: C\. Stopped at E\..*Not tried: F\.$/);
+});
+
+test('a first open day that has moved is read again', async () => {
+  const batch = await answered([released, stillClosed], closedList('2026-07-11', 'c', 'd'), closedList('2026-07-15', 'd'));
+  await batch.store.bookClosed('paid late', (day) => day);
+  assert.equal(batch.list().openDay, '2026-07-15');
+  assert.equal(batch.words(), 'Taken into the books on 2026-07-11: C. Still held: D.');
+
+  const one = await answered([stillClosed], closedList('2026-07-11', 'c'), closedList('2026-07-15', 'c'));
+  one.store.choose(one.list().invoices[0]!);
+  await one.store.decide('release', 'paid late');
+  assert.equal(one.list().openDay, '2026-07-15');
+  assert.deepEqual(one.sent, [{ invoice: 'c', content: 'f'.repeat(64), note: 'paid late', bookOn: '2026-07-11' }]);
+  assert.match(one.words(), /^Still held\. It is dated in a closed period\./);
+});
+
+test('only an invoice dated in a closed period starts with a note', () => {
+  assert.equal(startingNote('PERIOD_CLOSED'), 'Arrived late, dated in a closed period');
+  assert.equal(startingNote('NO_RATE'), '');
+});
+
+test('a batch without a note sends nothing', async () => {
+  const { store, sent } = await answered([], closedList('2026-07-11', 'c', 'd'));
+  await store.bookClosed('  ', (day) => day);
+  assert.equal(sent.length, 0);
+});
+
+test('an open day that is not a date is a bad answer', async () => {
+  const { store } = await answered([], closedList('11 July', 'c'));
+  assert.equal(store.list().kind, 'failed');
+});
+
+test('a batch goes on past a newer delivery', async () => {
+  const stale: [number, unknown] = [200, { outcome: 'stale', reason: null }];
+  const { store, words } = await answered([refusal('held_changed'), stale, released], closedList('2026-07-11', 'c', 'd', 'e'));
+  await store.bookClosed('paid late', (day) => day);
+  assert.equal(words(), 'Taken into the books on 2026-07-11: E. Still held: C, D.');
 });

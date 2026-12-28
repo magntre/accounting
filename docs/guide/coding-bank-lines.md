@@ -10,9 +10,14 @@ the top of **Lines to code** leads there.
 ## Code a line
 
 1. Open **Bank**, then **Lines to code**.
-2. Choose a line.
+2. Choose a line. When the last two lines on this bank account that read the
+   same, dates and long numbers aside, were coded the same way, the account and
+   tax code are filled in already, as far as they can still be used, and the page
+   says from which line. Change what differs. A line that fits an open invoice or bill is left empty, so that you
+   pick the document. Nothing is booked until you press **Book**.
 3. In **Account or document**, type an account's code or name, such as `500` or
-   `Rent`, and pick it.
+   `Rent`, and pick it. When one open invoice or bill fits the line, a button
+   such as **Match this bill** or **Match this invoice** picks it for you.
 4. If you are registered for GST, choose the **Tax code**. When you have coded
    a line to that account before, with money going the same way, the page fills
    in the tax code you used then
@@ -127,6 +132,14 @@ again: a line is never booked twice.
 Code it the same way. Type amounts in the account's currency. Your other accounts
 are kept in NZ dollars, at the exchange rate of the line's date, or of the
 latest of a few days before it when that date has none.
+
+A line in the list can say **Dated before money already taken out of the
+foreign currency account**. What it books in that account, money in or out, is
+dated before money that had already left the account when you coded the line.
+What was booked earlier keeps its value and is not worked out again. The words
+go if that earlier payment is taken back or is not booked after all. They show
+from the next time the list is loaded, and can show on a New Zealand dollar line
+too, where its coding takes money from such an account.
 
 An owner [adds the rates](exchange-rates.md). Before the first line, ask the
 person who runs the server to set the two accounts this needs ([operator

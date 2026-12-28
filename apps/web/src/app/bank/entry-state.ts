@@ -2,7 +2,7 @@ import { signal } from '@angular/core';
 import { ApiError, type Api } from '../api.ts';
 import { codingChoices, codingPlan, saveCoding, type Annotation, type CodingChoices, type CodingPlan } from './coding-api.ts';
 import { codingProblems, outsideOnly, unfinishedText } from './coding-texts.ts';
-import { documentsOf, options } from './find.ts';
+import { documentsOf, options, fitting } from './find.ts';
 import { unrated } from '../rates/rates-texts.ts';
 import { entered, lastUsed, foreignDecimals, sent, split, wireAmount, type Entered } from './parts-draft.ts';
 
@@ -47,6 +47,28 @@ function gatewaysHolding({ accounts }: CodingChoices, amount: bigint): ReadonlyS
 
 const paidTo = (pays: Entered['pays']) => (pays && 'account' in pays ? pays.account : undefined);
 
+function started(choices: CodingChoices, line: Line): Entered {
+  const empty = entered(line.amount < 0n ? -line.amount : line.amount, line.decimals);
+  const { again } = choices;
+  if (!again || fitting(choices, line).length) return empty;
+  const account = options(choices, [], line).find(({ pays }) => 'account' in pays && pays.account === again.account);
+  if (!account) return empty;
+  const from = { date: again.date, text: again.text };
+  const code = choices.taxCodes.find((each) => each.code === again.tax);
+  const tax = code?.code ?? '';
+  const reason = code?.reasons.find((each) => each.code === again.reason)?.code ?? '';
+  return { ...empty, find: account.label, pays: account.pays, tax, reason, again: from, filled: code && from };
+}
+
+export function firstAsked(state: EntryState): 'pays' | 'invoice' | 'go' {
+  if (state.kind !== 'ready') return 'pays';
+  const part = state.parts[0];
+  if (!part?.again || (state.choices.registered && !part.tax)) return 'pays';
+  if (state.choices.accounts.some(({ code, holds }) => holds?.length && code === paidTo(part.pays))) return 'pays';
+  const asks = state.choices.taxCodes.some(({ code, supplyInfo }) => code === part.tax && supplyInfo);
+  return asks && !part.supplyInfo ? 'invoice' : 'go';
+}
+
 const documentIn = (pays: Entered['pays']) => (pays && 'document' in pays ? pays.document : undefined);
 
 function annotation(payee: string, note: string): Annotation {
@@ -83,11 +105,11 @@ export class EntryStore {
 
   async load(): Promise<void> {
     this.#state.set({ kind: 'loading' });
-    const { amount, decimals, id } = this.#line;
+    const { id } = this.#line;
     try {
       const choices = await codingChoices(this.#api, id);
       const kept = this.#typed.get(id);
-      const parts = kept ? relabelled(choices, kept.parts, this.#line) : [entered(amount < 0n ? -amount : amount, decimals)];
+      const parts = kept ? relabelled(choices, kept.parts, this.#line) : [started(choices, this.#line)];
       this.#state.set({ kind: 'ready', choices, parts, payee: kept?.payee, note: kept?.note ?? '', plan: undefined, problems: [], busy: false });
     } catch (error) {
       this.#state.set({ kind: 'failed', problems: codingProblems(failure(error), false) });
@@ -114,7 +136,7 @@ export class EntryStore {
         if (at !== index) return part;
         const another = 'pays' in patch && documentIn(patch.pays) !== documentIn(part.pays);
         const moved = 'pays' in patch && paidTo(patch.pays) !== paidTo(part.pays);
-        return { ...part, ...(another && { settles: this.#whole(patch.pays) }), ...(moved && { payout: '', taken: '', fee: '', feeAccount: '' }), ...('tax' in patch && { filled: undefined }), ...this.#filled(part, patch.pays), ...patch };
+        return { ...part, ...(another && { settles: this.#whole(patch.pays) }), ...(moved && { payout: '', taken: '', fee: '', feeAccount: '' }), ...('pays' in patch && { again: undefined }), ...('tax' in patch && { filled: undefined }), ...this.#filled(part, patch.pays), ...patch };
       }),
     );
   }

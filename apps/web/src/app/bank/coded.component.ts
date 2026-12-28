@@ -8,7 +8,7 @@ import { today } from '../reports/report-texts.ts';
 import { API, SESSION } from '../services.ts';
 import { BookingComponent } from './booking.component.ts';
 import { CodedStore } from './coded-state.ts';
-import { claimedQuestion } from './coding-texts.ts';
+import { claimedQuestion, notTakenBack } from './coding-texts.ts';
 import type { Line } from './entry-state.ts';
 import { ChartLinkComponent } from '../chart-link.component.ts';
 
@@ -47,7 +47,7 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
           } @else if (coding.undo.state === 'pending') {
             <p class="muted">Being taken back. The line can be coded again once the ledger has the opposite entry.</p>
           } @else if (coding.undo.state === 'refused') {
-            <app-notice wrong>The ledger refused to take it back: {{ coding.undo.refusal }}</app-notice>
+            <app-notice wrong>{{ notTakenBack(coding.undo.refusal) }}</app-notice>
           } @else {
             <app-notice wrong>Not taken back: the ledger already holds a different booking. An administrator has to sort this out.</app-notice>
           }
@@ -111,6 +111,7 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
 export class CodedComponent implements OnInit {
   readonly line = input.required<Line>();
   protected readonly claimedQuestion = claimedQuestion;
+  protected readonly notTakenBack = notTakenBack;
   readonly reopened = input.required<(id: string) => void>();
   readonly closed = output<void>();
   protected store!: CodedStore;

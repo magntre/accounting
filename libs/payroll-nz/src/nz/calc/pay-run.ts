@@ -13,6 +13,8 @@ import type { TaxCode } from './tax-code.ts';
 
 export type LeaveKind = 'annual' | 'public-holiday' | 'alternative' | 'sick' | 'bereavement' | 'family-violence';
 
+export type PartDay = 'sick-day' | 'paid' | 'unpaid';
+
 export type Earning =
   | {
       readonly kind: 'time';
@@ -27,6 +29,7 @@ export type Earning =
       readonly amount: Money;
       readonly minutes: bigint;
       readonly takenOn?: CalendarDate;
+      readonly partDay?: PartDay;
       readonly worked?: boolean;
       readonly asAt?: CalendarDate;
     }
@@ -288,7 +291,7 @@ function timedLines({ earnings, period }: PayRun): readonly TimedLine[] {
     }
     if (earning.kind !== 'leave' && earning.kind !== 'other-pay') return [];
     const { minutes, amount } = earning;
-    if (typeof minutes !== 'bigint') return [];
+    if (typeof minutes !== 'bigint' || (earning.kind === 'leave' && earning.partDay === 'unpaid')) return [];
     const date = earning.kind === 'leave' ? earning.takenOn : earning.workedOn;
     const worked = earning.kind === 'other-pay' || earning.worked === true;
     return [{ minutes, centMinutes: amount.minor * 60n, on: date ?? period.to, dated: date !== undefined, worked }];
@@ -375,7 +378,7 @@ function shareOfMinimumWage(run: PayRun, percent: bigint): bigint | null {
 
 function leaveBelowMinimum(run: PayRun): readonly Notice[] {
   return run.earnings.flatMap((earning) => {
-    if (earning.kind !== 'leave' || earning.worked) return [];
+    if (earning.kind !== 'leave' || earning.worked || earning.partDay === 'unpaid') return [];
     const { leave, minutes, amount, takenOn } = earning;
     const rate = minimumRate(run, takenOn ?? run.period.to);
     if (rate === null || amount.minor * 60n >= minutes * rate) return [];

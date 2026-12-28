@@ -266,7 +266,7 @@ export type OpeningEntry = {
 
 export type OpeningGstView =
   | { needs: string }
-  | { date: string; from: string; to: string; carried: Money; held: Money; difference: Money };
+  | { date: string; from: string; to: string; carried: Money; held: Money; difference: Money; closed?: string };
 
 export type Opening = { opening: OpeningEntry | null; sends: boolean; gst?: OpeningGstView | null };
 
@@ -431,6 +431,7 @@ export type CodingChoices = {
   accounts: { code: string; name: string; type: string; role: string | null; last?: LastTax; holds?: string[] }[];
   documents: { id: string; kind: 'invoice' | 'bill'; number: string; party: string; date: string; outstanding: Money }[];
   foreignDocuments?: CodingChoices['documents'];
+  again?: { account: string; tax?: string; reason?: string; date: string; text: string };
   last: { account?: string; tax?: string; reason?: string; contact: { id: string; name: string } | null } | null;
 };
 
@@ -842,7 +843,7 @@ export type TaxAmendmentAsked = { dueIds: string[]; requestedOn: string; referen
 
 export type TaxReturnDecision = { outcome: 'accepted' | 'declined'; decidedOn: string; bookOn?: string };
 
-export type TaxOutcomePlan = { moved?: Moved };
+export type TaxOutcomePlan = { moved?: Moved; rounded?: true };
 
 export type TaxReturns = { returns: TaxReturnRecord[]; next: TaxPeriod | null };
 

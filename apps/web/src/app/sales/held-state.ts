@@ -1,12 +1,12 @@
 import { signal } from '@angular/core';
 import { ApiError, type Api } from '../api.ts';
 import { dismissInvoice, heldInvoices, releaseInvoice, type HeldInvoice } from './held-api.ts';
-import { decideProblem, noteProblem, reasonWords } from './held-texts.ts';
+import { batchWords, decideProblem, noteProblem, reasonWords } from './held-texts.ts';
 
 export type HeldList =
   | { readonly kind: 'loading' }
   | { readonly kind: 'failed'; readonly error: ApiError }
-  | { readonly kind: 'ready'; readonly invoices: readonly HeldInvoice[]; readonly next: string | null; readonly more: 'idle' | 'reading' | ApiError };
+  | { readonly kind: 'ready'; readonly invoices: readonly HeldInvoice[]; readonly next: string | null; readonly openDay: string | null; readonly more: 'idle' | 'reading' | ApiError };
 
 export type HeldStep =
   | { readonly kind: 'idle' }
@@ -17,6 +17,15 @@ export type HeldStep =
 export type Decision = 'release' | 'dismiss';
 
 const idle: HeldStep = { kind: 'idle' };
+
+const nameOf = ({ number }: HeldInvoice) => number || 'an invoice with no number';
+
+export const isClosed = ({ reason }: HeldInvoice) => reason === 'PERIOD_CLOSED';
+
+export function byReason(invoices: readonly HeldInvoice[]): readonly { readonly reason: string; readonly invoices: readonly HeldInvoice[] }[] {
+  const reasons = [...new Set(invoices.map(({ reason }) => reason))];
+  return reasons.map((reason) => ({ reason, invoices: invoices.filter((each) => each.reason === reason) }));
+}
 
 const named = ({ number }: HeldInvoice) => (number === '' ? 'The invoice' : `Invoice ${number}`);
 
@@ -58,7 +67,7 @@ export class HeldInvoicesStore {
     try {
       const page = await heldInvoices(this.#api, now.next);
       if (loads !== this.#loads) return;
-      this.#changeList((invoices) => [...invoices, ...page.invoices], { next: page.next, more: 'idle' });
+      this.#changeList((invoices) => [...invoices, ...page.invoices], { next: page.next, openDay: page.openDay ?? now.openDay, more: 'idle' });
     } catch (error) {
       if (loads === this.#loads) this.#changeList((invoices) => invoices, { more: failure(error) });
     }
@@ -77,7 +86,7 @@ export class HeldInvoicesStore {
     const missing = noteProblem(note);
     if (missing) return this.#step.set({ kind: 'refused', words: missing });
     this.#step.set({ kind: 'sending' });
-    const request = { invoice: invoice.invoiceId, content: invoice.content, note };
+    const request = this.#request(invoice, note);
     try {
       if (how === 'dismiss') {
         await dismissInvoice(this.#api, request);
@@ -89,12 +98,66 @@ export class HeldInvoicesStore {
         return this.#step.set({ kind: 'refused', words: 'A newer version of this invoice has arrived since, so this one cannot be booked. Dismiss it.' });
       }
       const still = { ...invoice, reason: reason ?? invoice.reason };
+      if (isClosed(still)) {
+        this.#chosen.set(null);
+        await this.load();
+        return this.#step.set({ kind: 'refused', words: `Still held. ${reasonWords(still.reason)} Press Decide again to see the day it is booked on.` });
+      }
       this.#changeList((invoices) => invoices.map((each) => (each.invoiceId === still.invoiceId ? still : each)));
       this.#chosen.set(still);
       this.#step.set({ kind: 'refused', words: `Still held. ${reasonWords(still.reason)}` });
     } catch (error) {
       await this.#refused(invoice, failure(error));
     }
+  }
+
+  async bookClosed(written: string, dayWords: (day: string) => string): Promise<void> {
+    const now = this.#list();
+    if (now.kind !== 'ready' || this.#step().kind === 'sending') return;
+    const note = written.trim();
+    const missing = noteProblem(note);
+    this.#chosen.set(null);
+    if (missing) return this.#step.set({ kind: 'refused', words: missing });
+    this.#step.set({ kind: 'sending' });
+    const booked: string[] = [];
+    const held: string[] = [];
+    const gone: string[] = [];
+    let stopped: string | null = null;
+    const closed = now.invoices.filter(isClosed);
+    const untried: string[] = [];
+    for (const [at, invoice] of closed.entries()) {
+      const name = nameOf(invoice);
+      try {
+        const { outcome } = await releaseInvoice(this.#api, this.#request(invoice, note));
+        if (outcome !== 'released') {
+          held.push(name);
+          continue;
+        }
+        booked.push(name);
+      } catch (error) {
+        const failed = failure(error);
+        if (failed.details.some(({ code }) => code === 'held_changed')) {
+          held.push(name);
+          continue;
+        }
+        if (!failed.details.some(({ code }) => code === 'not_held')) {
+          stopped = `Stopped at ${name}. ${decideProblem(failed)}`;
+          untried.push(...closed.slice(at + 1).map(nameOf));
+          break;
+        }
+        gone.push(name);
+      }
+      this.#changeList((invoices) => invoices.filter((each) => each.invoiceId !== invoice.invoiceId));
+    }
+    if (held.length || stopped) await this.load();
+    const words = batchWords(booked, held, gone, now.openDay && dayWords(now.openDay), stopped, untried);
+    this.#step.set({ kind: held.length || stopped ? 'refused' : 'done', words });
+  }
+
+  #request({ invoiceId, content, reason }: HeldInvoice, note: string) {
+    const now = this.#list();
+    const bookOn = reason === 'PERIOD_CLOSED' && now.kind === 'ready' ? now.openDay : null;
+    return { invoice: invoiceId, content, note, ...(bookOn !== null && { bookOn }) };
   }
 
   async #refused(invoice: HeldInvoice, error: ApiError): Promise<void> {
@@ -112,7 +175,7 @@ export class HeldInvoicesStore {
     this.#step.set({ kind: 'done', words });
   }
 
-  #changeList(change: (invoices: readonly HeldInvoice[]) => readonly HeldInvoice[], rest: { next?: string | null; more?: 'idle' | ApiError } = {}): void {
+  #changeList(change: (invoices: readonly HeldInvoice[]) => readonly HeldInvoice[], rest: { next?: string | null; openDay?: string | null; more?: 'idle' | ApiError } = {}): void {
     const now = this.#list();
     if (now.kind === 'ready') this.#list.set({ ...now, ...rest, invoices: change(now.invoices) });
   }

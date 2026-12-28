@@ -38,14 +38,14 @@ export const accounts = [account('1000', 'Everyday account'), account('1010', 'S
 const listed = accounts.map((each) => ({ ...each, code: each.id, firstDate: '2025-04-01', kind: null }));
 
 export const newest = [
-  line('a', '2026-03-13', '-18430', 'HARBOUR HARDWARE 4471', null, false, { state: 'booked' }),
+  line('a', '2026-03-13', '-18430', 'HARBOUR HARDWARE 4471', null, false, { state: 'booked', late: true }),
   line('b', '2026-03-12', '241500', 'Direct credit KOWHAI CAFE INV-0042'),
   line('c', '2026-03-12', '-1250', 'Monthly account fee', null, true),
   line('d', '2026-03-10', '-9900', 'Transfer entered twice', 'entered twice'),
   line('e', '2026-03-09', '-123456789012', 'A very long description that has to wrap on a narrow screen REFERENCE0000000000000000'),
 ];
 
-export const older = [line('f', '2025-12-30', '-4500', 'Parking')];
+export const older = [line('f', '2025-12-30', '-4500', 'Parking', null, false, { state: 'booked' })];
 
 const choices: CodingChoices = {
   registered: true,

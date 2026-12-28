@@ -6,6 +6,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { approvable, showHours, standing } from '../days.ts';
 import { API, SESSION } from '../services.ts';
 import { editing, LeaveStore } from './leave-state.ts';
+import { partDaySaid } from '../working-day/working-day.ts';
 import { kindName } from './leave.ts';
 
 @Component({
@@ -56,6 +57,9 @@ import { kindName } from './leave.ts';
                   <td>
                     @if (listed.leave; as leave) {
                       <div>{{ kind(leave.kind) }}, {{ hours(leave.hoursHundredths) }} hours</div>
+                      @if (leave.partDay; as partDay) {
+                        <div>{{ partDaySaid(partDay) }}</div>
+                      }
                       <div class="muted">{{ standing(leave) }}</div>
                     } @else {
                       <span class="muted">For an owner to sort out</span>
@@ -145,6 +149,7 @@ export class LeaveComponent {
   });
   protected readonly hours = showHours;
   protected readonly kind = kindName;
+  protected readonly partDaySaid = partDaySaid;
   protected readonly standing = standing;
   protected readonly approvable = approvable;
   protected readonly maySay: boolean;

@@ -207,8 +207,8 @@ undone only with `--book-on`. A posting that the ledger refuses frees the
 line. A held line is not coded, and a coded line is neither excluded nor removed.
 A new tax setting starts after the last date with live tax or in a recorded
 period.
-If the ledger does not answer, the posting stays `pending` and `outbox deliver`
-sends it.
+If the ledger does not answer, the posting is saved, stays `pending`
+([on its way to the books](ledger.md)) and `outbox deliver` sends it.
 
 ### Lines in a foreign currency
 

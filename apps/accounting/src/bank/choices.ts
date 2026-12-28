@@ -3,6 +3,7 @@ import type { CodingChoices, LastTax } from '../../../../libs/api/src/routes.ts'
 import type { TaxRules, TaxSettings } from '../countries/tax.ts';
 import { creditedOn } from '../documents/credited.ts';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
+import { foreignCurrencies } from '../money.ts';
 import type { Refused } from '../refusal.ts';
 import { accountsOf, paidFromBank, payableFromBank, storedLine, taxOn } from './coding.ts';
 import { asksSupplyInfo, nameable } from './parts.ts';
@@ -36,12 +37,14 @@ async function documentsFor(
 
 async function heldAbroad(client: PoolClient, tenant: string) {
   const { rows } = await client.query<Record<'code' | 'currency', string>>(
-    `SELECT DISTINCT a.code, m.currency
-     FROM money_movements m JOIN accounts a ON a.tenant_id = m.tenant_id AND a.id = m.account_id
-     JOIN postings p ON p.tenant_id = m.tenant_id AND p.id = m.posting_id
-     WHERE m.tenant_id = $1 AND a.role = 'gateway_clearing' AND p.state NOT IN ('refused', 'conflicted')
-     ORDER BY a.code, m.currency`,
-    [tenant],
+    `SELECT a.code, c.currency
+     FROM accounts a CROSS JOIN unnest($2::text[]) AS c(currency)
+     WHERE a.tenant_id = $1 AND a.role = 'gateway_clearing' AND EXISTS (
+       SELECT FROM money_movements m JOIN postings p ON p.tenant_id = m.tenant_id AND p.id = m.posting_id
+       WHERE m.tenant_id = a.tenant_id AND m.account_id = a.id AND m.currency = c.currency
+         AND p.state NOT IN ('refused', 'conflicted'))
+     ORDER BY a.code, c.currency`,
+    [tenant, foreignCurrencies],
   );
   return rows;
 }
@@ -88,6 +91,11 @@ async function lastCoding(client: PoolClient, tenant: string, line: string): Pro
   );
   const last = rows.at(0);
   if (!last) return null;
+  const contact = last.contactId === null ? null : { id: last.contactId, name: last.contactName! };
+  return { ...(await codedAs(client, tenant, last)), contact };
+}
+
+async function codedAs(client: PoolClient, tenant: string, last: Pick<Last, 'match' | 'posting' | 'bank' | 'paid'>) {
   const entry = await client.query<{ code: string; role: string | null }>(
     `SELECT a.code, a.role FROM posting_lines l JOIN accounts a ON a.tenant_id = l.tenant_id AND a.id = l.account_id
      WHERE l.tenant_id = $1 AND l.posting_id = $2 AND a.id <> $3`,
@@ -97,11 +105,61 @@ async function lastCoding(client: PoolClient, tenant: string, line: string): Pro
     'SELECT code, reason FROM tax_rows WHERE tenant_id = $1 AND match_id = $2',
     [tenant, last.match],
   );
-  const contact = last.contactId === null ? null : { id: last.contactId, name: last.contactName! };
-  return { ...proposed(entry.rows, taxed.rows, last.paid), contact };
+  return proposed(entry.rows, taxed.rows, last.paid);
 }
 
-export function proposed(entry: { code: string; role: string | null }[], rows: { code: string; reason: string | null }[], paid = false) {
+const month = 'jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sep(t(ember)?)?|oct(ober)?|nov(ember)?|dec(ember)?';
+
+const dates = new RegExp(`\\b(\\d{4}-\\d{2}-\\d{2}|\\d{1,2}/\\d{1,2}(/\\d{2,4})?|\\d{1,2}[ -]?(${month})([ -]?\\d{2,4})?)\\b`, 'g');
+
+export function shape(description: string): string {
+  const words = description.normalize('NFC').toLowerCase().replace(dates, ' ').replace(/\d{3,}/g, ' ').replace(/\s+/g, ' ').trim();
+  return /\p{L}/u.test(words) ? words : '';
+}
+
+export function agreed(newestTwo: Proposed[]): (Proposed & { account: string }) | undefined {
+  const [newest, before] = newestTwo;
+  if (!newest?.account || !before) return undefined;
+  const same = newest.account === before.account && newest.tax === before.tax && newest.reason === before.reason;
+  return same ? { ...newest, account: newest.account } : undefined;
+}
+
+type Alike = Pick<Last, 'match' | 'posting' | 'bank' | 'paid'> & { date: string; text: string };
+
+const longestWord = (words: string) => words.split(' ').reduce((longest, word) => (word.length > longest.length ? word : longest), '');
+
+async function codedBefore(client: PoolClient, tenant: string, line: string): Promise<CodingChoices['again']> {
+  const asked = await client.query<{ description: string; bank: string; incoming: boolean }>(
+    `SELECT description, bank_account_id AS bank, amount > 0 AS incoming FROM bank_line_versions
+     WHERE tenant_id = $1 AND line_id = $2 ORDER BY number DESC LIMIT 1`,
+    [tenant, line],
+  );
+  const own = asked.rows.at(0);
+  const wanted = shape(own?.description ?? '');
+  if (!own || !wanted) return undefined;
+  const { rows } = await client.query<Alike>(
+    `SELECT m.id AS match, m.posting_id AS posting, b.account_id AS bank, v.line_date::text AS date, v.description AS text,
+       EXISTS (SELECT FROM allocations a WHERE a.tenant_id = m.tenant_id AND a.match_id = m.id) AS paid
+     FROM bank_line_versions v
+     JOIN bank_matches m ON m.tenant_id = v.tenant_id AND m.line_id = v.line_id AND m.line_version = v.number AND m.released_at IS NULL
+     JOIN postings p ON p.tenant_id = m.tenant_id AND p.id = m.posting_id AND p.state <> 'refused'
+     JOIN bank_accounts b ON b.tenant_id = v.tenant_id AND b.id = v.bank_account_id
+     WHERE v.tenant_id = $1 AND v.bank_account_id = $2 AND (v.amount > 0) = $3 AND position($4 in lower(normalize(v.description))) > 0
+       AND NOT EXISTS (SELECT FROM bank_matches o WHERE o.tenant_id = m.tenant_id AND o.posting_id = m.posting_id AND o.leg = 2)
+     ORDER BY m.created_at DESC, m.id DESC LIMIT 500`,
+    [tenant, own.bank, own.incoming, longestWord(wanted)],
+  );
+  const alike = rows.filter(({ text }) => shape(text) === wanted).slice(0, 2);
+  const coded = [];
+  for (const each of alike) coded.push(await codedAs(client, tenant, each));
+  const same = agreed(coded);
+  const [newest] = alike;
+  return same && newest && { ...same, date: newest.date, text: newest.text };
+}
+
+type Proposed = { account?: string; tax?: string; reason?: string };
+
+export function proposed(entry: { code: string; role: string | null }[], rows: { code: string; reason: string | null }[], paid = false): Proposed {
   if (paid) return {};
   const chosen = entry.filter(({ role }) => !currencyRoles.includes(role ?? ''));
   const own = chosen.filter(({ role }) => !taxRoles.includes(role ?? ''));
@@ -165,6 +223,7 @@ export async function codingChoices(database: Database, tenant: string, id: stri
     const last = tax.settings ? await lastTaxes(client, tenant, id) : new Map<string, LastTax>();
     const held = line.currency === line.home && offered.amount > 0n ? await heldAbroad(client, tenant) : [];
     const holds = (code: string) => held.filter((each) => each.code === code).map(({ currency }) => currency);
+    const again = await codedBefore(client, tenant, id);
     return {
       registered: tax.settings !== undefined,
       taxCodes: tax.settings ? taxCodes(tax.country.tax, tax.settings) : [],
@@ -174,6 +233,7 @@ export async function codingChoices(database: Database, tenant: string, id: stri
       }),
       documents: await documentsFor(client, tenant, offered),
       ...(foreignDocuments.length ? { foreignDocuments } : {}),
+      ...(again && { again }),
       last: await lastCoding(client, tenant, id),
     };
   });

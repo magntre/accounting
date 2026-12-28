@@ -42,7 +42,7 @@ test('a write-off that is not in the books, or still on its way, says so', () =>
   assert.equal(said({ booked: 'pending' }), 'GST of 15.00 on line 1 written off on 31 Jul, on its way to the ledger: Lost');
   assert.equal(said({ undoing: true }), 'GST of 15.00 on line 1 written off on 31 Jul, its undo on the way to the ledger: Lost');
   assert.equal(said({ booked: 'not_booked', refusal: 'UNBALANCED' }),
-    'GST of 15.00 on line 1 is not written off: the books did not take the write-off of 31 Jul (UNBALANCED): Lost');
+    'GST of 15.00 on line 1 is not written off: the books did not take the write-off of 31 Jul (its debits and credits are not equal): Lost');
   assert.match(said({ booked: 'not_booked', conflicted: true }), /another entry[^]*stays out of your returns/);
 });
 

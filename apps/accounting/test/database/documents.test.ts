@@ -6,6 +6,7 @@ import pg from 'pg';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import { openDocuments } from '../../src/bank/coding.ts';
+import { planReversal, saveReversal } from '../../src/books/reversal.ts';
 import { addCredit, planCredit } from '../../src/documents/credits.ts';
 import { documentDetail } from '../../src/documents/pages.ts';
 import { payOther } from '../../src/documents/paid-other.ts';
@@ -235,6 +236,44 @@ async function booksWithOpening() {
         ('${fresh}', '${opening}', 3, '${sales}', 'credit', 10000, 'NZD')`, fresh);
   return { fresh, gst, sales, opening };
 }
+
+test('the move waits while the opening day is closed, items stored later move again and a move can be taken back', async () => {
+  const { fresh } = await booksWithOpening();
+  const items = 'kind,number,party,date,account,code,gross,tax,supply_info\ninvoice,9,Someone,2025-03-01,200,standard_sale,115.00,15.00,';
+  assert.ok(!('refused' in (await saveItems(server, fresh, Buffer.from(items), who))));
+  const by = { operator: 'tester' };
+  const owner = randomUUID();
+  await inTenant(`INSERT INTO users (tenant_id, id, name) VALUES ('${fresh}', '${owner}', 'Owner')`, fresh);
+  const closeThrough = (seq: number, from: string, to: string) =>
+    inTenant(`INSERT INTO book_closes (tenant_id, seq, from_date, to_date, user_id) VALUES ('${fresh}', ${seq}, ${from}, ${to}, '${owner}')`, fresh);
+  await closeThrough(1, 'NULL', "'2025-03-31'");
+  const shut = await saveOpeningGst(server, fresh, 1500n, by);
+  assert.ok(typeof shut !== 'string');
+  assert.deepEqual([shut.refused[0]!.code, shut.refused[0]!.value], ['closed_books', '2025-03-31']);
+  const view = await openingGstView(server, fresh);
+  assert.ok(view && 'date' in view);
+  assert.equal(view.closed, '2025-03-31');
+  const said: string[] = [];
+  const output = { say: (line: string) => said.push(line), warn: (line: string) => said.push(line) };
+  for (const values of [{}, { book: 'true', difference: '15.00' }] as Record<string, string>[]) {
+    assert.equal(await documentCommands['open-items gst']!.act({ database: server }, { tenant: fresh, ...values }, output, {} as never, {}), exit.refusedInput);
+    assert.match(said.at(-1)!, /closed through 2025-03-31/);
+  }
+  await closeThrough(2, "'2025-03-31'", "'2025-03-30'");
+  assert.equal(typeof (await saveOpeningGst(server, fresh, 1500n, by)), 'string');
+  const second = items.replace('9,Someone', '10,Someone').replace('115.00,15.00', '69.00,9.00');
+  assert.ok(!('refused' in (await saveItems(server, fresh, Buffer.from(second), who))));
+  assert.equal(typeof (await saveOpeningGst(server, fresh, 900n, by)), 'string');
+  assert.equal(await planOpeningGst(server, fresh), undefined);
+  await connected('postgres', (client) => client.query(`UPDATE postings SET state = 'booked', entry_id = external_id WHERE tenant_id = '${fresh}'`), name);
+  const first = await planReversal(server, fresh, 'acc:opening-added/1');
+  assert.ok(!('refused' in first));
+  assert.equal(typeof (await saveReversal(server, fresh, first)), 'string');
+  await connected('postgres', (client) => client.query(`UPDATE postings SET state = 'booked', entry_id = external_id WHERE tenant_id = '${fresh}' AND kind = 'reversal'`), name);
+  const again = await planOpeningGst(server, fresh);
+  assert.ok(again && !('refused' in again));
+  assert.equal(again.difference, 1500n);
+});
 
 test('new books get the account for unpaid GST, and the opening GST of open items moves there once', async () => {
   const { fresh, gst, sales, opening } = await booksWithOpening();

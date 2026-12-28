@@ -181,6 +181,17 @@ async function upload(bank: '100' | '110', lines: data.Line[]) {
   await cli(`bank import --account ${bank} --save`, data.statement(lines));
 }
 
+async function book(parts: string, line: string, attempt = 1): Promise<void> {
+  try {
+    await cli('bank code --book', parts, ['--line', line]);
+  } catch (error) {
+    const why = String(error);
+    if (attempt > 1 && why.includes('the line is coded already')) return;
+    if (attempt === 5 || !why.includes('lock timeout')) throw error;
+    await book(parts, line, attempt + 1);
+  }
+}
+
 async function code(lines: data.Line[]) {
   const listed = [...(await cli('bank lines --account 100')).split('\n'), ...(await cli('bank lines --account 110')).split('\n')];
   const documents = (await cli('open-items list')).split('\n');
@@ -195,7 +206,7 @@ async function code(lines: data.Line[]) {
       const parts = line.parts.map(({ cents, ...to }) => 'document' in to
         ? { document: idOf(documents, ` ${to.document} of `), amount: data.money(cents) }
         : { ...to, amount: data.money(cents), ...(to.tax === 'standard_purchase' ? { supplyInfo: 'held' } : {}) });
-      await cli('bank code --book', JSON.stringify(parts), ['--line', idOf(listed, line.details)]);
+      await book(JSON.stringify(parts), idOf(listed, line.details));
     }
   };
   await Promise.all([one(), one(), one(), one()]);

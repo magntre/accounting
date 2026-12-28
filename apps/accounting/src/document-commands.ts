@@ -1,7 +1,7 @@
 import { sayUnread } from './books/own-columns.ts';
 import { exit, refuse, type Command, type Output } from './command.ts';
 import { openItemsFile } from './documents/items.ts';
-import { planOpeningGst, saveOpeningGst, type Move } from './documents/opening-gst.ts';
+import { planOpeningGst, saveOpeningGst, shutOut, type Move } from './documents/opening-gst.ts';
 import { listItems, planItems, removeItem, saveItems, type Planned } from './documents/open-items.ts';
 import { judgeItemsMapping } from './documents/own-items.ts';
 import { recordSupplyInfo } from './documents/supply-info.ts';
@@ -86,6 +86,8 @@ const openingGst: Command = {
     }
     if ('refused' in move) return refuse(move, output);
     describeMove(move, output);
+    const shut = shutOut(move);
+    if (shut) return refuse(shut, output);
     const { flag, refusal } = agreement(move, difference);
     if (!book) {
       output.say(`nothing is written; to book it, run this again with --book${flag}`);

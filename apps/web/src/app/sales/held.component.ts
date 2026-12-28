@@ -3,8 +3,8 @@ import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { API, SESSION } from '../services.ts';
 import type { HeldInvoice } from './held-api.ts';
-import { HeldInvoicesStore, type Decision } from './held-state.ts';
-import { listProblem, reasonWords } from './held-texts.ts';
+import { byReason, HeldInvoicesStore, isClosed, type Decision } from './held-state.ts';
+import { listProblem, reasonWords, startingNote } from './held-texts.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { RateLinkComponent } from '../rates/rate-link.component.ts';
 import { ChartLinkComponent } from '../chart-link.component.ts';
@@ -48,17 +48,38 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
                   <th scope="col" class="amount">Total</th>
                 </tr>
               </thead>
+              @for (group of groups(now.invoices); track group.reason) {
               <tbody>
-                @for (invoice of now.invoices; track invoice.invoiceId) {
+                <tr>
+                  <th scope="rowgroup" colspan="3" class="details">
+                    {{ reason(group.reason) }} ({{ group.invoices.length }})
+                    @if (group.reason === 'NO_RATE') {
+                      <app-rate-link />
+                    }
+                  </th>
+                </tr>
+                @if (group.reason === 'PERIOD_CLOSED' && now.openDay && group.invoices.length > 1) {
+                  <tr>
+                    <td colspan="3">
+                      <form novalidate aria-label="Book all dated in a closed period" (submit)="bookAll($event)">
+                        <p class="muted">They are booked on {{ day(now.openDay) }}, the first open day, and keep their own dates for GST.</p>
+                        <label>
+                          Note
+                          <input name="note" autocomplete="off" maxlength="500" [value]="startingNote(group.reason)" />
+                        </label>
+                        <p class="actions">
+                          <button class="go" type="submit" [disabled]="busy">Book {{ now.next === null ? 'all' : 'these' }} {{ group.invoices.length }} on {{ day(now.openDay) }}</button>
+                        </p>
+                      </form>
+                    </td>
+                  </tr>
+                }
+                @for (invoice of group.invoices; track invoice.invoiceId) {
                   <tr>
                     <td class="details">
                       {{ invoice.number || 'No number' }}
                       @if (invoice.customer) {
                         <span>{{ invoice.customer }}</span>
-                      }
-                      <span class="muted">{{ reason(invoice.reason) }}</span>
-                      @if (invoice.reason === 'NO_RATE') {
-                        <app-rate-link />
                       }
                       <button class="quiet" type="button" [attr.data-invoice]="invoice.invoiceId" [attr.aria-label]="'Decide on ' + (invoice.number || 'the invoice with no number')" [disabled]="busy" (click)="choose(invoice)">Decide</button>
                     </td>
@@ -71,15 +92,19 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
                         <form novalidate [attr.aria-label]="'Decide on ' + (chosen!.number || 'the invoice with no number')" (submit)="decide($event, 'release')" (keydown.escape)="close()">
                           <label>
                             Note
-                            <input name="note" autocomplete="off" maxlength="500" aria-describedby="note-help" />
+                            <input name="note" autocomplete="off" maxlength="500" aria-describedby="note-help" [value]="startingNote(chosen!.reason)" />
                           </label>
                           <p class="muted" id="note-help">Say what you checked or why. It is kept with your name.</p>
-                          <p class="muted">Try to book it once the cause is put right. Dismiss it to leave it out of the books; a changed version is looked at afresh.</p>
+                          @if (closed(chosen!) && now.openDay) {
+                            <p class="muted">It is booked on {{ day(now.openDay) }}, the first open day, and keeps its own date for GST. Dismiss it to leave it out of the books.</p>
+                          } @else {
+                            <p class="muted">Try to book it once the cause is put right. Dismiss it to leave it out of the books; a changed version is looked at afresh.</p>
+                          }
                           @if (step.kind === 'refused') {
                             <app-notice wrong>{{ step.words }} <app-chart-link [said]="step.words" /></app-notice>
                           }
                           <p class="actions">
-                            <button class="go" type="submit" [disabled]="busy">Try to book it</button>
+                            <button class="go" type="submit" [disabled]="busy">{{ closed(chosen!) && now.openDay ? 'Book it on ' + day(now.openDay) : 'Try to book it' }}</button>
                             <button type="button" [disabled]="busy" (click)="decide($event, 'dismiss')">Dismiss</button>
                             <button type="button" class="quiet" [disabled]="busy" (click)="close()">Close</button>
                           </p>
@@ -89,6 +114,7 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
                   }
                 }
               </tbody>
+              }
             </table>
           } @else if (now.next === null) {
             <p>Nothing is held. Every invoice sent here is in the books or was dismissed.</p>
@@ -133,6 +159,9 @@ export class HeldInvoicesComponent {
   readonly #year = new Date().getFullYear();
   protected readonly reason = reasonWords;
   protected readonly problem = listProblem;
+  protected readonly groups = byReason;
+  protected readonly closed = isClosed;
+  protected readonly startingNote = startingNote;
 
   constructor() {
     void this.store.load();
@@ -148,6 +177,13 @@ export class HeldInvoicesComponent {
     const home = session.kind === 'signed-in' ? session.session.currency : '';
     const figure = formatFigure(total.amount, decimals!);
     return total.currency === home ? figure : `${figure} ${total.currency}`;
+  }
+
+  protected async bookAll(event: Event): Promise<void> {
+    event.preventDefault();
+    const note = (event.target as HTMLFormElement).querySelector('input')!.value;
+    await this.store.bookClosed(note, (day) => this.day(day));
+    this.#focus('h1');
   }
 
   protected choose(invoice: HeldInvoice): void {

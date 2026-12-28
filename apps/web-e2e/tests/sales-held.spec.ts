@@ -15,7 +15,7 @@ const held = {
 
 test('a held invoice is dismissed with a note, by keyboard', async ({ page }) => {
   await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
-  await page.route('**/api/invoices/held', (route) => route.fulfill({ json: { invoices: [held], next: null } }));
+  await page.route('**/api/invoices/held', (route) => route.fulfill({ json: { invoices: [held], next: null, openDay: null } }));
   await page.route('**/api/invoices/held/dismiss', (route) => route.fulfill({ json: { dismissed: true } }));
   await page.goto('/sales/held');
 
@@ -30,4 +30,29 @@ test('a held invoice is dismissed with a note, by keyboard', async ({ page }) =>
   expect((await sent).postDataJSON()).toEqual({ invoice: 'inv-1', content: held.content, note: 'Sent again by the till' });
   await expect(page.getByRole('status').filter({ hasText: 'INV-1042' })).toHaveText('Invoice INV-1042 is dismissed. It is not booked.');
   await expect(page.getByText('Nothing is held.')).toBeVisible();
+});
+
+test('invoices dated in a closed period are booked together, each named', async ({ page }) => {
+  const closed = (invoiceId: string, number: string) => ({ ...held, invoiceId, number, reason: 'PERIOD_CLOSED' });
+  const invoices = [closed('inv-2', 'INV-1043'), held, closed('inv-3', 'INV-1044')];
+  await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
+  await page.route('**/api/invoices/held', (route) => route.fulfill({ json: { invoices, next: null, openDay: '2026-07-11' } }));
+  await page.route('**/api/invoices/held/release', (route) => route.fulfill({ json: { outcome: 'released', reason: null } }));
+  await page.goto('/sales/held');
+
+  const form = page.getByRole('form', { name: 'Book all dated in a closed period' });
+  await expect(form.getByLabel('Note')).toHaveValue('Arrived late, dated in a closed period');
+  await expect(form.getByLabel('Note')).toBeEditable();
+  for (const [number, note] of [['INV-1042', ''], ['INV-1043', 'Arrived late, dated in a closed period']] as const) {
+    await page.getByRole('button', { name: `Decide on ${number}` }).click();
+    const one = page.getByRole('form', { name: `Decide on ${number}` });
+    await expect(one.getByLabel('Note')).toHaveValue(note);
+    await one.getByRole('button', { name: 'Close' }).click();
+  }
+  const sent = page.waitForRequest('**/api/invoices/held/release');
+  await form.getByRole('button', { name: /^Book all 2 on 11 Jul/ }).press('Enter');
+  expect((await sent).postDataJSON()).toMatchObject({ invoice: 'inv-2', note: 'Arrived late, dated in a closed period' });
+
+  await expect(page.getByRole('status').filter({ hasText: 'INV-1043' })).toContainText('INV-1043, INV-1044.');
+  await expect(page.getByRole('button', { name: 'Decide on INV-1042' })).toBeVisible();
 });

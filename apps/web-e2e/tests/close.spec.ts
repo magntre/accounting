@@ -38,7 +38,7 @@ test('the books are closed by keyboard after seeing what is left', async ({ page
   await expect(page.getByLabel('Close through')).toHaveValue('2026-03-31');
   await page.getByRole('button', { name: 'Look before closing' }).press('Enter');
   await expect(page.getByRole('heading', { name: 'Before closing through 31 Mar 2026' })).toBeFocused();
-  await page.locator('summary').filter({ hasText: '1 bank line is not coded or excluded' }).press('Enter');
+  await page.locator('summary').filter({ hasText: '1 bank line is not coded or left out' }).press('Enter');
   await expect(page.getByRole('link', { name: '12 Mar 2026 HARBOUR HARDWARE 4471' })).toBeVisible();
   expect(await accessibilityFaults(page)).toEqual([]);
   await page.getByLabel('Code from your authenticator app').fill('123456');

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fitting, found, options } from './find.ts';
+import { fitting, found, options, payWords } from './find.ts';
 
 const open = (id: string, number: string, amount: string) => ({
   id,
@@ -55,4 +55,8 @@ test('money to give back is named so, not open', () => {
   const labels = (amount: bigint) => options(both, [], { amount, decimals: 2 }).slice(0, 2).map(({ label }) => label);
   assert.deepEqual(labels(-2500n), ['Invoice INV-7 Kowhai Cafe, 25.00 to refund', 'Bill B-4 Kowhai Cafe, 9.00 open']);
   assert.deepEqual(labels(900n), ['Invoice INV-7 Kowhai Cafe, 25.00 open', 'Bill B-4 Kowhai Cafe, 9.00 due back to you']);
+});
+
+test('the button on a line that one document fits names what it matches, not a payment', () => {
+  assert.deepEqual([payWords('bill'), payWords('invoice')], ['Match this bill', 'Match this invoice']);
 });

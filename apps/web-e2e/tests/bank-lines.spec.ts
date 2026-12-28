@@ -20,6 +20,12 @@ test('a line is coded by keyboard, then all lines are walked and older ones aske
   await page.keyboard.press('Enter');
   const pays = page.getByLabel('Account or document');
   await expect(pays).toBeFocused();
+  await page.getByRole('button', { name: 'Match this invoice' }).press('Enter');
+  await expect(pays).toHaveValue(/INV-0042/);
+  await expect(page.getByRole('button', { name: 'Show what will be booked' })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Match this invoice' })).toHaveCount(0);
+  await expect(page.getByRole('table', { name: 'What will be booked' })).toHaveCount(0);
+  await pays.clear();
   const chooser = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: 'Attach a file' }).click();
   await (await chooser).setFiles({ name: 'gate hinges.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7') });
@@ -57,6 +63,7 @@ test('a line is coded by keyboard, then all lines are walked and older ones aske
   await expect(rows.nth(2).locator('.amount')).toHaveClass(/muted/);
   await expect(rows.nth(3)).toContainText('Left out: entered twice');
   await expect(rows.first()).toContainText('Coded');
+  await expect(rows.first()).toContainText('Dated before money already taken out of the foreign currency account');
   await expect(page.getByText(/\d+ lines? to code/)).toHaveCount(0);
   let decisions = 0;
   page.on('request', (request) => {
@@ -116,6 +123,8 @@ test('a line is coded by keyboard, then all lines are walked and older ones aske
   await page.keyboard.press('Enter');
   await expect(rows.nth(5)).toBeFocused();
   await expect(rows.nth(5)).toContainText('30 Dec 2025');
+  await expect(rows.nth(5)).toContainText('Coded');
+  await expect(rows.nth(5)).not.toContainText('Dated before money');
   await expect(page.getByRole('button', { name: 'Show older lines' })).toHaveCount(0);
 });
 
@@ -132,6 +141,32 @@ test('asked about a later day, Enter again takes nothing back', async ({ page })
   await page.keyboard.press('Enter');
   await expect(first).toBeFocused();
   await expect(first).toContainText('Coded');
+});
+
+test('a held Enter key neither shows nor books a line filled from last time', async ({ page }) => {
+  await standIn(page);
+  const again = { account: '4000', date: '2026-02-12', text: 'CARD SALES' };
+  const accounts = [{ code: '4000', name: 'Sales', type: 'income', role: null, bank: false }];
+  await page.route('**/api/bank/lines/b/choices', (route) => route.fulfill({ json: { registered: false, taxCodes: [], accounts, documents: [], foreignDocuments: [], last: null, again } }));
+  const sent: string[] = [];
+  page.on('request', (request) => {
+    if (request.method() === 'POST') sent.push(new URL(request.url()).pathname);
+  });
+  await page.goto('/bank/lines');
+  await page.locator('tbody tr.line').first().focus();
+  await page.keyboard.down('Enter');
+  await expect(page.getByRole('button', { name: 'Show what will be booked' })).toBeFocused();
+  await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  expect(sent).toEqual([]);
+  await page.keyboard.down('Enter');
+  await expect(page.getByRole('button', { name: 'Book' })).toBeFocused();
+  await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  expect(sent).toEqual(['/api/bank/lines/b/coding/plan']);
+  await page.keyboard.press('Enter');
+  await expect(page.locator('tbody tr.line')).toHaveCount(2);
+  expect(sent).toEqual(['/api/bank/lines/b/coding/plan', '/api/bank/lines/b/coding']);
 });
 
 const money = (amount: string, currency = 'NZD') => ({ amount, currency });

@@ -62,7 +62,8 @@ test('refunds above sales are shown as they stand, with a warning', () => {
   const { boxes, warnings } = figures([due('standard_sale', -34_500n, -4_500n), due('standard_purchase', -23n, -3n)]);
   assert.deepEqual([boxes['5'], boxes['8']], [-34_500n, -4_500n]);
   assert.deepEqual(warnings.map(({ code }) => code), ['negative-sales', 'negative-purchases']);
-  assert.match(warnings[0].message, /box 13/);
+  assert.match(warnings[1]!.message, /box 11. Before you file, ask Inland Revenue, or your accountant/);
+  assert.match(warnings[0].message, /ask Inland Revenue, or your accountant if you have one/);
   assert.equal(figures([due('standard_sale', -30n, -4n)]).boxes['8'], -4n);
 });
 

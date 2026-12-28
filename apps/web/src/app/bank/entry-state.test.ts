@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Api, ApiError } from '../api.ts';
 import { codingProblems, differenceText, exchangeText, paidAbroadText, preparedPaidText, settledText } from './coding-texts.ts';
-import { EntryStore, payeeName, type EntryState, type Typed } from './entry-state.ts';
+import { EntryStore, firstAsked, payeeName, type EntryState, type Typed } from './entry-state.ts';
 
 type Ready = Extract<EntryState, { kind: 'ready' }>;
 
@@ -358,4 +358,53 @@ test('choosing another account forgets what was said about a gateway payout', as
   entry.change(0, { pays: { account: '200' } });
   const { payout, taken, fee, feeAccount } = ready().parts[0]!;
   assert.deepEqual({ payout, taken, fee, feeAccount }, { payout: '', taken: '', fee: '', feeAccount: '' });
+});
+
+test('a line starts as the last two alike were coded, marked so, and a change of account takes the mark away', async () => {
+  const again = { account: '4000', tax: 'standard_sale', date: '2026-02-01', text: 'RENT 0201' };
+  const registered = { ...choices, registered: true, taxCodes: [{ code: 'standard_sale', direction: 'sale', label: 'GST', supplyInfo: false, reasons: [] }] };
+  const { entry, ready, sent } = await opened((path) => (path.endsWith('choices') ? [200, { ...registered, again }] : undefined));
+  const [part] = ready().parts;
+  assert.deepEqual([part!.pays, part!.tax, part!.again], [{ account: '4000' }, 'standard_sale', { date: '2026-02-01', text: 'RENT 0201' }]);
+  assert.equal(sent.some(([path]) => path.endsWith('/coding')), false);
+  entry.change(0, { pays: undefined, find: '' });
+  assert.equal(ready().parts[0]!.again, undefined);
+});
+
+test('a line filled with a gateway account that holds foreign money still asks what was paid out', async () => {
+  const again = { account: '620', date: '2026-02-01', text: 'PAYOUT' };
+  const accounts = [{ code: '620', name: 'Card clearing', type: 'asset', role: 'gateway_clearing', holds: ['USD'] }];
+  const { ready } = await opened((path) => (path.endsWith('choices') ? [200, { ...choices, accounts, again }] : undefined));
+  assert.deepEqual([ready().parts[0]!.pays, firstAsked(ready())], [{ account: '620' }, 'pays']);
+});
+
+test('a line that fits an open document is not filled in from last time', async () => {
+  const again = { account: '4000', date: '2026-02-01', text: 'RENT' };
+  const documents = [{ id: 'i', kind: 'invoice', number: 'INV-1', party: 'Kowhai Cafe', date: '2026-03-01', outstanding: money('500') }];
+  const { ready } = await opened((path) => (path.endsWith('choices') ? [200, { ...choices, documents, again }] : undefined));
+  assert.equal(ready().parts[0]!.pays, undefined);
+});
+
+test('an account, tax code or reason no longer offered is not filled in', async () => {
+  const from = { date: '2026-02-01', text: 'RENT' };
+  const zero = { code: 'zero_sale', direction: 'sale', label: 'Zero', supplyInfo: false, reasons: [{ code: 'exported', label: 'Exported' }] };
+  const filled = async (again: object) => {
+    const answer = { ...choices, registered: true, taxCodes: [zero], again: { ...from, account: '4000', ...again } };
+    const { ready } = await opened((path) => (path.endsWith('choices') ? [200, answer] : undefined));
+    const [part] = ready().parts;
+    return [part!.pays, part!.tax, part!.reason, firstAsked(ready())];
+  };
+  assert.deepEqual(await filled({ account: '9999' }), [undefined, '', '', 'pays']);
+  assert.deepEqual(await filled({ tax: 'withdrawn', reason: 'exported' }), [{ account: '4000' }, '', '', 'pays']);
+  assert.deepEqual(await filled({ tax: 'zero_sale', reason: 'withdrawn' }), [{ account: '4000' }, 'zero_sale', '', 'go']);
+  assert.deepEqual(await filled({ tax: 'zero_sale', reason: 'exported' }), [{ account: '4000' }, 'zero_sale', 'exported', 'go']);
+});
+
+test('a filled line asks first for the tax invoice where its tax code has one', async () => {
+  const bought = { code: 'standard_purchase', direction: 'purchase', label: 'GST', supplyInfo: true, reasons: [] };
+  const again = { account: '4000', tax: 'standard_purchase', date: '2026-02-01', text: 'RENT' };
+  const { entry, ready } = await opened((path) => (path.endsWith('choices') ? [200, { ...choices, registered: true, taxCodes: [bought], again }] : undefined));
+  assert.equal(firstAsked(ready()), 'invoice');
+  entry.change(0, { supplyInfo: 'held' });
+  assert.equal(firstAsked(ready()), 'go');
 });

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parseDate } from '../../../../libs/payroll-nz/src/run/dates.ts';
-import { proposed, refusedAnswer, sameWeekdaysBefore, working, type Answer, type OnRecord } from './rules.ts';
+import { proposed, refusedAnswer, refusedPartDay, sameWeekdaysBefore, working, type Answer, type OnRecord } from './rules.ts';
 
 const kingsBirthday = parseDate('2025-06-02');
 const starts = parseDate('2024-03-04');
@@ -52,6 +52,16 @@ test('weeks before the employment, and weeks still to come, are not counted', ()
   assert.deepEqual(proposed(kingsBirthday, { ...varying(0), starts: kingsBirthday }), { from: 'nothing' });
 });
 
+test('a way of paying the rest of a day needs a part day, and a sick day needs one left', () => {
+  const code = (partDay: string | undefined, sickDay?: boolean) =>
+    refusedPartDay(partDay, sickDay === undefined ? null : { sickDay })?.refused[0]!.code;
+  assert.equal(code(undefined), undefined);
+  assert.equal(code('paid'), 'not_part_day');
+  assert.equal(code('sick-day', false), 'no_sick_day');
+  assert.equal(code('sick-day', true), undefined);
+  for (const partDay of ['paid', 'unpaid']) assert.equal(code(partDay, false), undefined);
+});
+
 test('an answer needs an employed day after the switch, a reason, and replaces only the current one', () => {
   const answer: Answer = { employmentId: 'e', date: kingsBirthday, working: true, reason: 'agreed on the day' };
   const onRecord: OnRecord = { switchesOn: undefined, employment: { starts, ends: null }, current: undefined };
@@ -75,6 +85,9 @@ test('an answer needs an employed day after the switch, a reason, and replaces o
   for (const payHundredths of [5n, 2400n]) assert.equal(code({ payHundredths, averagePay: true }), undefined);
   for (const payHundredths of [0n, 801n, 2405n]) assert.equal(code({ payHundredths }), 'bad_hours');
   assert.equal(code({ working: false, overtimeHundredths: 100n }), 'not_working');
+  assert.equal(code({ working: false, partDay: 'paid' }), 'not_working');
+  assert.equal(code({ partDay: 'half' }), 'unknown_choice');
+  for (const partDay of ['sick-day', 'paid', 'unpaid']) assert.equal(code({ partDay }), undefined);
   assert.equal(code({ overtimeHundredths: 0n }), undefined);
   assert.equal(code({ payHundredths: 2300n, overtimeHundredths: 100n }), undefined);
   for (const [payHundredths, overtimeHundredths] of [[2300n, 105n], [800n, 2405n], [800n, -5n], [800n, 101n]] as const) {
