@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { Api, ApiError } from '../api.ts';
 import { offeredDay } from './close-api.ts';
 import { CloseStore } from './close-state.ts';
-import { changeWords, closeProblem, reopeningWords } from './close-texts.ts';
+import { changeWords, closeProblem, closingWords, reopeningWords } from './close-texts.ts';
 
 const zone = 'Pacific/Auckland';
 const session = { today: () => '2026-04-10', timeZone: () => zone };
@@ -161,4 +161,8 @@ test('a reopening whose answer was lost is said as done only when the books read
     assert.equal(await store.reopen(null, '123456'), done);
     assert.equal(store.said() !== '', done);
   }
+});
+
+test('closing says the books can be opened again here', () => {
+  assert.match(closingWords('2026-03-31'), /The books can be opened again on this page\.$/);
 });

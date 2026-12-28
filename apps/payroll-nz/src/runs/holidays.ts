@@ -34,7 +34,7 @@ export function holidayDates(employed: Employed, request: Span, today: CalendarD
     const [no, yes] = [assumed(false), assumed(true)];
     if (no.join() !== yes.join()) {
       const open = weekend.find((date) => answers.get(date) === undefined && [0, 1, 2].some((after) => within(employed, request, addDays(date, after))));
-      return `say first whether ${open} would otherwise be a working day`;
+      return `answer “Would the day have been worked?” for ${open}, under Leave`;
     }
     found.push(...no);
   }
@@ -51,13 +51,13 @@ export function holidaysOf(employed: Employed, paying: Paying): Holidays | strin
   const timing = timingOf(employed, request);
   for (const date of found) {
     const answer = otherwiseWorking(employed, date, today);
-    if (answer === undefined) return `say first whether ${date} would otherwise be a working day`;
+    if (answer === undefined) return `answer “Would the day have been worked?” for ${date}, under Leave`;
     const worked = employed.hours.find((one) => one.date === date && hasHoursWorked(one));
     if (!worked && !answer) continue;
     const minutes = hoursOfTheDay(employed, date, worked && worked.ordinaryHundredths + worked.overtimeHundredths);
     if (typeof minutes === 'string') return minutes;
     if (worked && employed.answers.get(date)?.average) {
-      return `${date} was worked and average daily pay is chosen for it: a run does not work that one out yet`;
+      return `${date} was worked and average daily pay is chosen for it. If both are right, this person cannot be paid here yet; if not, change the answer about that day`;
     }
     const dayPay = worked ? nzd(0n) : dayNotWorked(employed, date, minutes, paying);
     if (typeof dayPay === 'string') return dayPay;

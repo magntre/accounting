@@ -277,6 +277,7 @@ test('every route is listed with its permission', () => {
     ['POST /api/opening/gst', 'opening.book'],
     ['GET /api/postings/waiting', 'postings.read'],
     ['POST /api/opening', 'opening.book'],
+    ['POST /api/opening/items', 'opening.items.add'],
     ['GET /api/books/closes', 'books.closes.read'],
     ['POST /api/books/closes/plan', 'books.close'],
     ['POST /api/books/closes', 'books.close'],
@@ -739,6 +740,8 @@ test('the books API takes a CSV file and says why it refuses one', async () => {
   assert.deepEqual(detailed(unset), [409, 'conflict', [{ code: 'no_books' }]]);
   assert.deepEqual(codeOf(await post('e', '/api/accounts/import', '{}', 'application/json')), [415, 'unsupported_media_type']);
   assert.deepEqual(codeOf(await post('e', '/api/opening?dryRun=yes', 'code\n')), [400, 'bad_request']);
+  assert.deepEqual(codeOf(await post('9', '/api/opening/items?dryRun=yes', 'kind\n')), [400, 'bad_request']);
+  assert.deepEqual(codeOf(await post('0', '/api/opening/items', '{}', 'application/json')), [415, 'unsupported_media_type']);
   const balances = 'code,debit,credit\n100,5.00,\n';
   const plan = await post('f', '/api/opening?date=2026-03-31&dryRun=true', balances);
   assert.deepEqual(JSON.parse(plan.body).difference, { amount: '500', currency: 'NZD' });
@@ -760,6 +763,49 @@ test('the screen is told whether what a business books is sent', async () => {
   }
 });
 
+test('a dry run of unpaid items answers what saving would store, and writes nothing', async () => {
+  const answers: [string, object[]][] = [
+    ['SELECT country', [{ country: 'NZ' }]],
+    ['tax_registrations', []],
+    ['home_currency', [{ currency: 'NZD' }]],
+    ["p.kind = 'opening'", [{ date: '2026-03-31', entry: 'e', account: 'a', role: 'payable', side: 'credit', amount: '11500', currency: 'NZD' }]],
+    ['FROM bank_accounts b', [{ id: 'a400', code: '400', role: null, bank: false }]],
+    ['FROM documents d', []],
+    ['SELECT DISTINCT', [{ count: 1 }]],
+  ];
+  const written: string[] = [];
+  const books = {
+    ...client,
+    query: async (text: string, values?: unknown[]) => {
+      if (/^\s*(INSERT|UPDATE|DELETE)\b/.test(text) && !text.includes('sessions')) written.push(text);
+      const found = text.startsWith('SELECT u.id') ? undefined : answers.find(([part]) => text.includes(part));
+      return found ? { rows: found[1] } : client.query(text, values);
+    },
+  };
+  const first = web;
+  web = await start({ ...database, withTenant: async (_tenant: string, work: (given: typeof client) => unknown) => work(books) });
+  try {
+    const headers = { ...json, cookie: `__Host-session=${'7'.repeat(43)}`, 'content-type': 'text/csv' };
+    const file = 'kind,number,party,date,account,code,gross,tax,supply_info\nbill,1,Someone,2026-03-01,400,,115.00,,\n';
+    const answer = await send('POST', '/api/opening/items?dryRun=true', headers, file);
+    const nzd = (amount: string) => ({ amount, currency: 'NZD' });
+    const side = (amount: string) => ({ file: nzd(amount), opening: nzd(amount), difference: nzd('0') });
+    assert.equal(answer.status, 200, answer.body);
+    assert.deepEqual(JSON.parse(answer.body), {
+      added: 1,
+      known: 0,
+      contacts: 1,
+      sides: [{ side: 'receivable', ...side('0') }, { side: 'payable', ...side('11500') }],
+      gstDiffers: false,
+      gstToMove: false,
+    });
+    assert.deepEqual(written, []);
+  } finally {
+    await web.close();
+    web = first;
+  }
+});
+
 test('a signed-in person whose role does not hold a route’s permission is forbidden it', async () => {
   const demoted = {
     ...client,
@@ -769,8 +815,11 @@ test('a signed-in person whose role does not hold a route’s permission is forb
   const first = web;
   web = await start({ ...database, withTenant: async (_tenant: string, work: (given: typeof client) => unknown) => work(demoted) });
   try {
-    const answer = await send('GET', '/api/opening', { cookie: `__Host-session=${'n'.repeat(43)}` });
+    const cookie = { cookie: `__Host-session=${'n'.repeat(43)}` };
+    const answer = await send('GET', '/api/opening', cookie);
     assert.deepEqual(codeOf(answer), [403, 'forbidden']);
+    const items = await send('POST', '/api/opening/items', { ...json, ...cookie, 'content-type': 'text/csv' }, 'kind\n');
+    assert.deepEqual(codeOf(items), [403, 'forbidden']);
   } finally {
     await web.close();
     web = first;

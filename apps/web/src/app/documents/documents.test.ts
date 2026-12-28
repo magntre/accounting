@@ -70,11 +70,11 @@ test('a document page says what is still owed, in the words of its side', () => 
   const bill = documentView({ ...detail, owing: money('0') }, 'purchases', books);
   assert.deepEqual([bill.owed, bill.due, bill.left?.label], ['Paid in full, 230.00 NZD.', '', 'Still to pay']);
   const over = documentView({ ...detail, owing: money('-500') }, 'purchases', books);
-  assert.deepEqual([over.owed, over.left], ['Overpaid by 5.00 NZD, on 230.00.', { label: 'Overpaid by', amount: '5.00' }]);
+  assert.deepEqual([over.owed, over.left], ['Overpaid by 5.00 NZD on this bill of 230.00.', { label: 'Overpaid by', amount: '5.00' }]);
   const credited = documentView({ ...detail, owing: money('-500'), credited: money('500') }, 'purchases', books);
-  assert.deepEqual([credited.owed, credited.left?.label], ['Supplier owes you 5.00 NZD, on 230.00.', 'Supplier owes you']);
+  assert.deepEqual([credited.owed, credited.left?.label], ['Supplier owes you 5.00 NZD on this bill of 230.00.', 'Supplier owes you']);
   const theirs = documentView({ ...detail, owing: money('-500'), credited: money('500') }, 'sales', books);
-  assert.equal(theirs.left?.label, 'You owe the customer');
+  assert.deepEqual([theirs.owed, theirs.left?.label], ['You owe the customer 5.00 NZD on this invoice of 230.00.', 'You owe the customer']);
   const counted = { ...detail.lines[0]!, description: 'Catering', quantity: '2', unitPrice: money('10000') };
   const [line] = documentView({ ...detail, lines: [counted] }, 'sales', books).lines;
   assert.deepEqual([line?.what, line?.under], ['Catering', '4000 Sales, Sale with GST, 2 × 100.00']);

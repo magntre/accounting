@@ -36,7 +36,7 @@ type Closing = { closedThrough: string | null };
 
 const shutThrough = ({ closedThrough }: Closing, end: string) => (closedThrough !== null && end <= closedThrough ? closedThrough : null);
 
-const closedWords = (through: string) => `The books are closed through ${formatDay(through, 0)}. An owner can open them again.`;
+const closedWords = (through: string) => `The books are closed through ${formatDay(through, 0)}. They can be opened again in Settings, Close the books.`;
 
 type Sources = { imported?: ImportedFigures; converted?: unknown[]; unconverted?: unknown[] };
 
@@ -91,7 +91,7 @@ export function positionProblem(error: ApiError): string {
   const refused = (given: string) => error.details.find(({ code }) => code === given);
   if (refused('no_rate')) {
     const missing = unrated(error.details);
-    return `There is no exchange rate for ${missing?.join(' or ') || 'a currency held or owed'} on this day or the few days before it. Choose another day, or an owner adds the rate in Settings, Exchange rates.`;
+    return `There is no exchange rate for ${missing?.join(' or ') || 'a currency held or owed'} on this day or the few days before it. Choose another day, or add the rate in Settings, Exchange rates.`;
   }
   if (refused('too_large')) return 'A value is too large to work out at this day. Ask the person who runs the server.';
   return reportProblem(error);

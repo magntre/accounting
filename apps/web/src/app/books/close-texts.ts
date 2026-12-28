@@ -11,7 +11,7 @@ export const count = (many: number, one: string, more: string) => `${many} ${man
 export const closedWords = (through: string | null) =>
   through ? `The books are closed through ${day(through)}. Nothing can be booked on or before that day: late items go on the first open day.` : 'The books are not closed.';
 
-export const closingWords = (through: string) => `After closing, nothing can be booked on or before ${day(through)}: late items go on the first open day. An owner can reopen the books.`;
+export const closingWords = (through: string) => `After closing, nothing can be booked on or before ${day(through)}: late items go on the first open day. The books can be opened again on this page.`;
 
 export function reopeningWords(closed: string, to: string | null): string {
   const what = to ? (dayAfter(to) === closed ? day(closed) : `The days from ${day(dayAfter(to))} to ${day(closed)}`) : `Everything on or before ${day(closed)}`;

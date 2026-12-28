@@ -4,7 +4,7 @@ import { nzd } from '../../../../libs/payroll-nz/src/run/money.ts';
 import { calculatePay, type CalculatedPay, type Earning, type LeaveKind, type PartDay, type PayRun } from '../../../../libs/payroll-nz/src/nz/calc/pay-run.ts';
 import { parseTaxCode } from '../../../../libs/payroll-nz/src/nz/calc/tax-code.ts';
 import type { DeductionNotice, Membership } from '../../../../libs/payroll-nz/src/nz/calc/kiwisaver.ts';
-import { Refusal } from '../../../../libs/payroll-nz/src/nz/refusals.ts';
+import { Refusal, refusals } from '../../../../libs/payroll-nz/src/nz/refusals.ts';
 import type { PayFrequency } from '../../../../libs/payroll-nz/src/nz/rules/paye.ts';
 import { annualLeaveOf } from './annual-leave.ts';
 import { within } from '../records/cells.ts';
@@ -137,7 +137,7 @@ function refusedPeriod({ frequency, from, to, payDate, anniversaryDayInPeriod }:
   if (to > today) return 'the period has not ended, so its hours are not all in';
   if (payDate < from) return 'the pay date is before the period';
   if (switchesOn && from < switchesOn) return `the period starts before the switch on ${switchesOn}`;
-  if (anniversaryDayInPeriod) return 'the period holds a regional anniversary day: a run does not work that one out yet';
+  if (anniversaryDayInPeriod) return 'a period with a regional anniversary day cannot be calculated here yet';
   return undefined;
 }
 
@@ -159,15 +159,15 @@ function payOf(employed: Employed, request: RunRequest, facts: RunFacts): PayWor
   const leave = inPeriod(employed.leave, request);
   if ([...hours, ...leave].some(({ approved }) => !approved)) return 'has hours or leave waiting for approval';
   if ([...employed.hours, ...employed.leave].some(({ date }) => !termsAt(employed, date))) {
-    return 'has hours or leave dated before any terms of employment';
+    return 'has hours or leave dated before any terms of employment. If those days are right, ask whoever set up your payroll to add terms from an earlier date; if not, correct them';
   }
   const unrated = hours.find(({ date, overtimeHundredths }) => overtimeHundredths > 0n && !termsAt(employed, date)!.overtimeRateCents);
-  if (unrated) return `has overtime on ${unrated.date} and the terms of that day give no overtime rate: import terms that give one, dated after those on record`;
+  if (unrated) return `has overtime on ${unrated.date} and the terms of that day give no overtime rate. If a rate was agreed, ask whoever set up your payroll to add employment terms with it, from a later date than those on record and no later than that day; if the time was not overtime, correct the hours`;
   const paying = { request, today, switchesOn };
   const holidays = holidaysOf(employed, paying);
   if (typeof holidays === 'string') return holidays;
   const stray = leave.find(({ kind, date, hundredths }) => kind === 'public-holiday' && hundredths !== 0n && !holidays.dates.has(date));
-  if (stray) return `has a public holiday entered on ${stray.date}, which is not one: correct the leave`;
+  if (stray) return `has a public holiday entered on ${stray.date}, which is not one. If the holiday was moved to that day by agreement, this person cannot be paid here yet; if not, correct the leave`;
   const annualLeave = annualLeaveOf(employed, holidays, paying);
   if (typeof annualLeave === 'string') return annualLeave;
   const paidLeave = paidLeaveOf(employed, holidays, paying);
@@ -179,7 +179,7 @@ function payOf(employed: Employed, request: RunRequest, facts: RunFacts): PayWor
     .filter(({ received }) => received <= payDate)
     .sort((one, other) => one.received.localeCompare(other.received))
     .at(-1);
-  if (!declared) return 'has no tax code declaration received by the pay date';
+  if (!declared) return 'has no tax code declaration received by the pay date: get their IR330 and ask whoever set up your payroll to add it';
   const notices = employed.declarations.flatMap(({ received, rate }) =>
     rate === null ? [] : [{ receivedOn: received, deduct: notice(rate) }],
   );
@@ -241,20 +241,20 @@ export function assembleRun(request: RunRequest, facts: RunFacts): Assembled | {
     const during = [...known.filter(({ dated }) => dated <= opening).slice(-1), ...changes];
     const name = `${employed.employee} as ${employed.role}`;
     if (!known.length) {
-      refused.push(`${name}: has no terms of employment on record`);
+      refused.push(`${name}: has no terms of employment on record: ask whoever set up your payroll to add them`);
       continue;
     }
     if (during.every(({ payCycle }) => payCycle !== request.frequency)) continue;
     if (changes.length === known.length) {
-      refused.push(`${name}: has no terms of employment on record for the start of the period`);
+      refused.push(`${name}: has no terms of employment on record for the start of the period: ask whoever set up your payroll to add them`);
       continue;
     }
     if (during.some(({ payCycle }) => payCycle !== request.frequency)) {
-      refused.push(`${name}: changes pay cycle within the period: a run does not work that one out yet`);
+      refused.push(`${name}: changes pay cycle within the period. This person cannot be paid here yet`);
       continue;
     }
     if (during.some(({ ratePer }) => ratePer !== 'hour')) {
-      refused.push(`${name}: is not paid by the hour, which is all a run works out yet`);
+      refused.push(`${name}: is not paid by the hour. This person cannot be paid here yet`);
       continue;
     }
     try {
@@ -269,7 +269,8 @@ export function assembleRun(request: RunRequest, facts: RunFacts): Assembled | {
       }
     } catch (error) {
       if (!(error instanceof Refusal) && !(error instanceof InvalidInput)) throw error;
-      refused.push(`${name}: ${error.message}`);
+      const elsewhere = error instanceof Refusal && 'onlyByHand' in refusals[error.code];
+      refused.push(`${name}: ${elsewhere ? `${refusals[error.code].what}. This person cannot be paid here yet` : error.message}`);
     }
   }
   if (!refused.length && !pays.length) refused.push('there is nothing to pay in this period', ...noHours);

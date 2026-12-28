@@ -1,4 +1,4 @@
-import { signal } from '@angular/core';
+import { computed, signal } from '@angular/core';
 import { fileNameHeader, routes, type FileAdded, type FileElsewhere } from '../../../../../libs/api/src/routes.ts';
 import { ApiError, type Api } from '../api.ts';
 import { refusal, unfit } from '../files/files-state.ts';
@@ -12,6 +12,8 @@ export type Receipt = {
   readonly draft: string;
   readonly on: FileElsewhere | null;
 };
+
+export type Turn = { readonly draft: string; readonly at: number; readonly of: number };
 
 const unsure = 'We could not tell whether this was added. Look in Drafts before adding it again.';
 const notRemoved = 'This may not have been removed. Look in Drafts.';
@@ -41,9 +43,19 @@ export class ReceiptsStore {
   readonly #api: Api;
   readonly #newId: () => string;
   readonly #list = signal<readonly Receipt[]>([]);
+  readonly #saved = signal<ReadonlyMap<string, boolean>>(new Map());
+  readonly #writing = signal<{ readonly drafts: readonly string[]; readonly index: number } | null>(null);
   #queue: Promise<void> = Promise.resolve();
   #keys = 0;
   readonly list = this.#list.asReadonly();
+  readonly adding = computed(() => this.#list().some(({ state }) => state === 'waiting' || state === 'adding'));
+  readonly unwritten = computed(() => this.#list().flatMap(({ state, draft }) => (state === 'added' && !this.#saved().has(draft) ? [draft] : [])));
+  readonly written = computed(() => this.#saved().size);
+  readonly approvable = computed(() => [...this.#saved().values()].filter(Boolean).length);
+  readonly turn = computed((): Turn | null => {
+    const now = this.#writing();
+    return now && { draft: now.drafts[now.index]!, at: now.index + 1, of: now.drafts.length };
+  });
 
   constructor(api: Api, newId: () => string = () => crypto.randomUUID()) {
     this.#api = api;
@@ -59,17 +71,45 @@ export class ReceiptsStore {
     return this.#queue;
   }
 
+  writeUp(): void {
+    const drafts = this.unwritten();
+    if (drafts.length && !this.adding()) this.#writing.set({ drafts, index: 0 });
+  }
+
+  saved(approvable: boolean): void {
+    const turn = this.turn();
+    if (!turn) return;
+    this.#saved.update((saved) => new Map(saved).set(turn.draft, approvable));
+    this.next();
+  }
+
+  next(): void {
+    this.#writing.update((now) => (now && now.index + 1 < now.drafts.length ? { ...now, index: now.index + 1 } : null));
+  }
+
+  stop(): void {
+    this.#writing.set(null);
+  }
+
   async remove(key: number): Promise<void> {
     const found = this.#list().find((each) => each.key === key);
     if (found?.state !== 'added') return;
     this.#set(key, { state: 'removing', problem: '' });
     try {
       await discardDraft(this.#api, found.draft);
+      this.#forget(found.draft);
       this.#set(key, { state: 'removed', on: null });
     } catch (error) {
-      if (failure(error).status === 404) return this.#set(key, { state: 'gone', on: null, problem: noLonger });
+      if (failure(error).status === 404) {
+        this.#forget(found.draft);
+        return this.#set(key, { state: 'gone', on: null, problem: noLonger });
+      }
       this.#set(key, { state: 'added', problem: notRemoved });
     }
+  }
+
+  #forget(draft: string): void {
+    this.#saved.update((saved) => new Map([...saved].filter(([each]) => each !== draft)));
   }
 
   async #send(key: number, file: File): Promise<void> {

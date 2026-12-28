@@ -20,6 +20,7 @@ export const routes = {
   accountsImport: 'api/accounts/import',
   opening: 'api/opening',
   openingGst: 'api/opening/gst',
+  openingItems: 'api/opening/items',
   taxRegistration: 'api/tax/registration',
   taxNotRegistered: 'api/tax/not-registered',
   taxRegistrationTakeBack: 'api/tax/registration/take-back',
@@ -182,6 +183,7 @@ export const shownPermissions = [
   'accounts.roles.update',
   'opening.read',
   'opening.book',
+  'opening.items.add',
   'rates.read',
   'rates.import',
   'journals.read',
@@ -277,6 +279,16 @@ export type OpeningGstView =
   | { date: string; from: string; to: string; carried: Money; held: Money; difference: Money; closed?: string };
 
 export type Opening = { opening: OpeningEntry | null; sends: boolean; gst?: OpeningGstView | null };
+
+export type ItemSide = {
+  side: 'receivable' | 'payable';
+  file: Money;
+  opening: Money;
+  difference: Money;
+  atHome?: { file: Money; opening: Money; difference: Money };
+};
+
+export type OpeningItems = { added: number; known: number; contacts: number; sides: ItemSide[]; gstDiffers: boolean; gstToMove: boolean };
 
 export type WaitingPostings = { count: number; minutes: number };
 
@@ -794,6 +806,7 @@ export type HeldInvoice = {
   reason: string;
   alike: string[];
   dismissable: boolean;
+  booked: boolean;
   leftBefore: string[];
   leavesOut: number;
   leavable: boolean;

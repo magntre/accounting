@@ -2,13 +2,13 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Api } from '../api.ts';
 import { byReason, HeldInvoicesStore, type HeldList } from './held-state.ts';
-import { asideWords, batchDayWords, bookAllWords, lateDayWords, leavesOutWords, leftAgainWords, leftBeforeWords, reasonWords, startingNote } from './held-texts.ts';
+import { asideWords, batchDayWords, bookAllWords, dismissedWords, heldWords, lateDayWords, lateEntryWords, leavesOutWords, leftAgainWords, leftBeforeWords, reasonWords, startingNote } from './held-texts.ts';
 
 const none = { startDay: null, leftOut: { count: 0, invoices: [] } };
 
 type Ready = Extract<HeldList, { kind: 'ready' }>;
 
-const invoice = (invoiceId: string) => ({ invoiceId, content: 'f'.repeat(64), number: invoiceId.toUpperCase(), customer: 'Example Ltd', date: '2026-07-01', total: { amount: '11500', currency: 'NZD' }, decimals: 2, reason: 'LINES_TOTAL', alike: [] as string[], leftBefore: [] as string[], leavesOut: 0, dismissable: true, leavable: false });
+const invoice = (invoiceId: string) => ({ invoiceId, content: 'f'.repeat(64), number: invoiceId.toUpperCase(), customer: 'Example Ltd', date: '2026-07-01', total: { amount: '11500', currency: 'NZD' }, decimals: 2, reason: 'LINES_TOTAL', alike: [] as string[], leftBefore: [] as string[], leavesOut: 0, dismissable: true, booked: false, leavable: false });
 const listed: [number, unknown] = [200, { invoices: [invoice('a'), invoice('b')], next: null, openDay: null, ...none }];
 const refusal = (code: string): [number, unknown] => [409, { error: { code: 'conflict', requestId: 'r', details: [{ code }] } }];
 
@@ -55,6 +55,7 @@ test('an invoice that is still held stays and says why', async () => {
   assert.equal((store.list() as Ready).invoices[0]!.reason, 'NO_RATE');
   assert.equal(store.chosen()!.reason, 'NO_RATE');
   assert.equal(words(), `Still held. ${reasonWords('NO_RATE')}`);
+  assert.match(words(), /Add the rate in Settings, Exchange rates\.$/);
 });
 
 test('a dismissed invoice, or one decided elsewhere, leaves the list', async () => {
@@ -72,6 +73,34 @@ test('a left out invoice leaves the list and says nothing is owed on it', async 
   assert.deepEqual(sent, [{ invoice: 'a', content: 'f'.repeat(64), note: 'sold in error' }]);
   assert.deepEqual(ids(), ['b']);
   assert.equal(words(), 'Invoice A is left out of the books. It is not booked and nothing is owed on it.');
+});
+
+test('dismissing says whether the invoice was ever booked', async () => {
+  for (const [booked, said] of [
+    [false, 'Invoice A is dismissed. It is not booked.'],
+    [true, 'The change to A is dismissed. The invoice stays in the books as it was.'],
+  ] as const) {
+    const { store, words } = await opened([200, { dismissed: true }]);
+    store.choose({ ...invoice('a'), booked });
+    await store.decide('dismiss', 'checked');
+    assert.equal(words(), said);
+  }
+});
+
+test('a dismissed invoice with no number is still named', () => {
+  assert.equal(dismissedWords({ number: '', booked: false }), 'The invoice is dismissed. It is not booked.');
+  assert.equal(dismissedWords({ number: '', booked: true }), 'The change to the invoice is dismissed. The invoice stays in the books as it was.');
+});
+
+test('a closed period names the payment where the invoice is already booked', () => {
+  const late = { ...invoice('a'), reason: 'PERIOD_CLOSED' };
+  const paid = { ...late, booked: true };
+  assert.equal(heldWords(late), 'It is dated in a closed period.');
+  assert.equal(heldWords({ ...paid, dismissable: false }), 'It is dated in a closed period.');
+  assert.equal(heldWords(paid, paid), 'Its payment is dated in a closed period.');
+  assert.equal(heldWords(late, paid), 'The invoice or its payment is dated in a closed period.');
+  assert.match(lateEntryWords(late, '1 Jun'), /^It is booked on 1 Jun,/);
+  assert.match(lateEntryWords(paid, '1 Jun'), /^The payment is booked on 1 Jun,/);
 });
 
 test('a newer delivery is read again before it can be decided', async () => {
@@ -111,7 +140,7 @@ test('a version that cannot be booked any more says to dismiss it', async () => 
 });
 
 test('an answer that is not a list of held invoices is a failure, not an endless wait', async () => {
-  const bad = [null, { ...invoice('a'), total: { amount: '1'.repeat(16), currency: 'NZD' } }, { ...invoice('a'), total: { amount: '1.5', currency: 'NZD' } }, { ...invoice('a'), decimals: 5 }];
+  const bad = [null, { ...invoice('a'), total: { amount: '1'.repeat(16), currency: 'NZD' } }, { ...invoice('a'), total: { amount: '1.5', currency: 'NZD' } }, { ...invoice('a'), decimals: 5 }, { ...invoice('a'), booked: undefined }];
   const answers = [
     ...bad.map((row) => ({ invoices: [row] })),
     { startDay: 'soon' },

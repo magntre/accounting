@@ -1,10 +1,22 @@
-import { firstDay, lastDay, type Amount, type Payment } from './steps.ts';
+import { firstDay, lastDay, type Amount, type Foreign, type Payment } from './steps.ts';
 
 export type Line = { net: bigint; tax: bigint; credited: bigint; credits: bigint };
-export type Invoice = { number: string; contact: number; day: string; lines: Line[]; paid: bigint; unbooked: boolean };
+export type Currency = 'NZD' | Foreign;
+export type Invoice = {
+  number: string;
+  contact: number;
+  day: string;
+  supplied: string;
+  currency: Currency;
+  lines: Line[];
+  paid: bigint;
+  received: bigint;
+  unbooked: boolean;
+};
 
 const dayLength = 86_400_000;
-const sum = (amounts: bigint[]) => amounts.reduce((total, amount) => total + amount, 0n);
+export const sumOf = <T>(items: T[], of: (item: T) => bigint) => items.reduce((all, item) => all + of(item), 0n);
+const sum = (amounts: bigint[]) => sumOf(amounts, (amount) => amount);
 
 export const gstOn = (net: bigint) => (net * 15n + 50n) / 100n;
 export const gstWithin = (gross: bigint) => (gross * 3n + 11n) / 23n;
@@ -13,9 +25,12 @@ export const total = ({ lines }: Invoice) => sum(lines.map((line) => line.net + 
 export const credited = ({ lines }: Invoice) => sum(lines.map((line) => line.credited));
 export const owing = (invoice: Invoice) => total(invoice) - credited(invoice) - invoice.paid;
 
+const daysFrom = (from: string) => (Date.parse(lastDay) - Date.parse(from)) / dayLength + 1;
+export const everyDayFrom = (from: string) => Array.from({ length: daysFrom(from) }, (_, chosen) => dayFrom(from, chosen));
+
 export function dayFrom(from: string, chosen: number): string {
   const start = Date.parse(from);
-  const days = (Date.parse(lastDay) - start) / dayLength + 1;
+  const days = daysFrom(from);
   return new Date(start + (chosen % days) * dayLength).toISOString().slice(0, 10);
 }
 
@@ -33,6 +48,36 @@ export function paymentAnswer(invoice: Invoice, amount: bigint) {
   const paid = invoice.paid + amount;
   if (paid > total(invoice)) return 'HELD OVERPAID';
   return paid > total(invoice) - credited(invoice) ? 'HELD BAD_VALUE' : 'ACCEPTED';
+}
+
+export const quoteOf = { USD: 'foreign_per_home', EUR: 'home_per_foreign' } as const;
+
+export function thousandthsOn(currency: Foreign, day: string): bigint {
+  const passed = (Date.parse(day) - Date.parse(firstDay)) / dayLength;
+  return BigInt(currency === 'USD' ? 560 + ((passed * 7) % 80) : 1700 + ((passed * 13) % 200));
+}
+
+export function homeOf(amount: bigint, currency: Currency, day: string): bigint {
+  if (currency === 'NZD') return amount;
+  const rate = thousandthsOn(currency, day);
+  return quoteOf[currency] === 'home_per_foreign' ? partOf(amount, rate, 1000n) : partOf(amount, 1000n, rate);
+}
+
+export const released = (invoice: Invoice) =>
+  partOf(homeOf(total(invoice), invoice.currency, invoice.supplied), invoice.paid, total(invoice));
+
+export function atHome(invoice: Invoice): Invoice {
+  if (invoice.currency === 'NZD') return invoice;
+  let [gross, tax, homeGross, homeTax] = [0n, 0n, 0n, 0n];
+  const lines = invoice.lines.map((line) => {
+    gross += line.net + line.tax;
+    tax += line.tax;
+    const upTo = [homeOf(gross, invoice.currency, invoice.supplied), homeOf(tax, invoice.currency, invoice.supplied)] as const;
+    const own = { net: upTo[0] - homeGross - (upTo[1] - homeTax), tax: upTo[1] - homeTax, credited: 0n, credits: 0n };
+    [homeGross, homeTax] = upTo;
+    return own;
+  });
+  return { ...invoice, currency: 'NZD', lines, paid: released(invoice) };
 }
 
 export function taxRange(invoice: Invoice) {

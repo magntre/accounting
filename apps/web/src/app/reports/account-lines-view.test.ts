@@ -24,9 +24,9 @@ const page = (lines: AccountLine[], changed: Partial<AccountLinesPage> = {}): Ac
 
 test('a line is named by its kind, and by its system reference when the kind is not known', () => {
   const shut = accountLinesView(page([], { closedThrough: '2026-09-30' }));
-  assert.ok(shut.title.endsWith('The books are closed through 30 Sep 2026. An owner can open them again.'), shut.title);
+  assert.ok(shut.title.endsWith('The books are closed through 30 Sep 2026. They can be opened again in Settings, Close the books.'), shut.title);
   assert.equal(shut.closed, '');
-  assert.equal(accountLinesView(page([], { closedThrough: '2026-02-28' })).closed, 'The books are closed through 28 Feb 2026. An owner can open them again.');
+  assert.equal(accountLinesView(page([], { closedThrough: '2026-02-28' })).closed, 'The books are closed through 28 Feb 2026. They can be opened again in Settings, Close the books.');
   const view = accountLinesView(page([line({ kind: 'bank' }), line({ entryId: 'f' }), line({ entryId: 'g', key: 'other:1', kind: 'constructor' })]));
   assert.deepEqual(view.rows.map(({ what }) => what), ['Bank line', 'Entry, system reference invoice:7', 'Entry, system reference other:1']);
   assert.equal(view.caption, 'Amounts in NZD');

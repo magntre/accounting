@@ -132,13 +132,19 @@ test('a saved draft is changed by keyboard', async ({ page }) => {
   expect(changes).toMatchObject([{ revision: draft.revision, supplier: draft.supplier, note: 'Paid by card' }]);
 });
 
-test('receipts are added from their files, each as a draft', async ({ page }) => {
+async function chooseTwoReceipts(page: Parameters<typeof draftBill>[0], held?: Promise<void>): Promise<void> {
   await draftBill(page);
   await page.route('**/api/purchases/bills', (route) => route.fulfill({ json: { documents: [], next: null } }));
   await page.route('**/api/purchases/drafts', (route) => route.fulfill({ json: draft }));
   let sent = 0;
-  await page.route('**/api/purchases/drafts/*/files', (route) =>
-    route.fulfill({ json: ++sent === 1 ? { id: 'f', added: true } : { id: 'f', added: false, on: { kind: 'bill', id: 'b' } } }));
+  await page.route('**/api/purchases/drafts/*/files', async (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: { files: [] } });
+    await held;
+    return route.fulfill({ json: ++sent === 1 ? { id: 'f', added: true } : { id: 'f', added: false, on: { kind: 'bill', id: 'b' } } });
+  });
+  await page.route('**/api/journals/choices*', (route) => route.fulfill({ json: journalChoices }));
+  await page.route('**/api/contacts?*', (route) => route.fulfill({ json: { contacts: [], next: null } }));
+  await page.route(/\/api\/purchases\/drafts\/[0-9a-f-]+$/, (route) => route.fulfill({ json: { ...draft, repeated: false } }));
   await page.route('**/api/purchases/drafts/*/discard', (route) => route.fulfill({ json: {} }));
   await page.goto('/purchases/bills');
 
@@ -148,12 +154,40 @@ test('receipts are added from their files, each as a draft', async ({ page }) =>
   await page.getByRole('button', { name: 'Choose files' }).press('Enter');
   const pdf = { mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7') };
   await (await choosing).setFiles([{ ...pdf, name: 'fuel.pdf' }, { ...pdf, name: 'fuel-again.pdf' }]);
+}
+
+test('receipts are added from their files, each as a draft', async ({ page }) => {
+  const arrived = Promise.withResolvers<void>();
+  await chooseTwoReceipts(page, arrived.promise);
+  await expect(page.getByText('Adding 1 of 2.')).toBeVisible();
+  page.once('dialog', (dialog) => void dialog.dismiss());
+  await page.getByRole('main').getByRole('link', { name: 'Bills' }).press('Enter');
+  await expect(page).toHaveURL('/purchases/bills/add');
+  arrived.resolve();
   await expect(page.getByText('2 added.')).toBeVisible();
   await expect(page.getByText('This file is already on a bill.')).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Write them up in Drafts (2)' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Write them up (2)' })).toBeVisible();
   expect(await accessibilityFaults(page)).toEqual([]);
   await page.getByRole('button', { name: 'Remove the new draft' }).press('Enter');
-  await expect(page.getByRole('link', { name: 'Write them up in Drafts (1)' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Write them up (1)' })).toBeVisible();
+});
+
+test('added and dropped receipts are written up one after another', async ({ page }) => {
+  await chooseTwoReceipts(page);
+  await expect(page.getByText('2 added.')).toBeVisible();
+  await page.getByRole('button', { name: 'Remove the new draft' }).press('Enter');
+  await page.evaluate(() => {
+    const dropped = new DataTransfer();
+    dropped.items.add(new File(['%PDF-1.7'], 'dropped.pdf', { type: 'application/pdf' }));
+    window.dispatchEvent(new DragEvent('drop', { dataTransfer: dropped, cancelable: true }));
+  });
+  await page.getByRole('button', { name: 'Write them up (2)' }).press('Enter');
+  await expect(page.getByRole('heading', { name: 'Receipt 1 of 2' })).toBeVisible();
+  await expect(page.getByLabel('Supplier', { exact: true })).toBeFocused();
+  await page.getByLabel('Supplier', { exact: true }).press('Enter');
+  await expect(page.getByRole('heading', { name: 'Receipt 2 of 2' })).toBeVisible();
+  await page.getByRole('button', { name: 'Stop writing up' }).press('Enter');
+  await expect(page.getByText('1 saved, none ready to approve.')).toBeVisible();
 });
 
 test('a draft bill is approved and then voided by keyboard', async ({ page }) => {

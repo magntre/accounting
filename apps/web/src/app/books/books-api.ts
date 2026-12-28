@@ -1,8 +1,8 @@
 import { isAccountRole } from '../../../../../libs/api/src/account-roles.ts';
-import { routes, type Account, type AccountRoleChosen, type AccountRoles, type Imported, type Opening, type OpeningEntry, type OpeningGstView, type OpeningLine, type OpeningPlan } from '../../../../../libs/api/src/routes.ts';
+import { routes, type Account, type AccountRoleChosen, type AccountRoles, type Imported, type Opening, type OpeningEntry, type OpeningGstView, type OpeningItems, type OpeningLine, type OpeningPlan } from '../../../../../libs/api/src/routes.ts';
 import { ApiError, type Api } from '../api.ts';
 
-export type { Account, Imported, OpeningEntry, OpeningGstView, OpeningLine, OpeningPlan };
+export type { Account, Imported, OpeningEntry, OpeningGstView, OpeningItems, OpeningLine, OpeningPlan };
 
 export const largestFile = 256 * 1024;
 
@@ -73,6 +73,18 @@ export async function checkOpening(api: Api, file: Blob, date: string): Promise<
 export async function bookOpening(api: Api, file: Blob, plan: OpeningPlan): Promise<Opening> {
   const query = new URLSearchParams({ date: plan.date, difference: plan.difference.amount });
   return answered(await api.postCsv(`/${routes.opening}?${query}`, file));
+}
+
+const isItemSide = (row: Partial<OpeningItems['sides'][number]> | undefined) =>
+  (row?.side === 'receivable' || row?.side === 'payable') &&
+  [row.file, row.opening, row.difference].every(isMoney) &&
+  (!row.atHome || [row.atHome.file, row.atHome.opening, row.atHome.difference].every(isMoney));
+
+export async function openingItems(api: Api, file: Blob, dryRun: boolean): Promise<OpeningItems> {
+  const body = (await api.postCsv(`/${routes.openingItems}${dryRun ? '?dryRun=true' : ''}`, file)) as Partial<OpeningItems> | undefined;
+  if (![body?.added, body?.known, body?.contacts].every(isCount) || !Array.isArray(body!.sides) || !body!.sides.every(isItemSide)) throw badAnswer();
+  if (typeof body!.gstDiffers !== 'boolean' || typeof body!.gstToMove !== 'boolean') throw badAnswer();
+  return body as OpeningItems;
 }
 
 export type RoleChoice = AccountRoles['roles'][number];

@@ -185,7 +185,7 @@ test('an invoice and its payments are recorded once, and a number or a payment i
   assert.deepEqual(dues, [{ tax: 15000, gross: 115000 }]);
   assert.deepEqual(await inTenant('SELECT count(*)::int AS count FROM documents'), [{ count: 2 }]);
 
-  const removed = await removeItem(server, tenant, listed!.id, { by: 'test', now });
+  const removed = await removeItem(server, tenant, listed!.id, { by: { operator: 'test' }, now });
   assert.equal(removed?.refused[0].code, 'no_item');
   const later = { from: '2026-06-01', basis: 'payments', filingMonths: '2', cycleEndMonth: '3', balanceMonth: '3' };
   const moved = await setTax(server, tenant, later, { by: 'test', now });
@@ -433,7 +433,7 @@ test('a held invoice is released once its cause is fixed, or dismissed', async (
   const listed = async (id: string) => (await mine()).find(({ invoiceId }) => invoiceId === id)!.content;
   const held1 = await listed('held-1');
   assert.deepEqual(await mine(), [
-    { invoiceId: 'held-1', content: held1, number: 'INV-90', customer: 'Example Ltd', date: '2026-07-02', total: '115000', currency: 'NZD', reason: 'UNKNOWN_GATEWAY', alike: [], dismissable: true, leftBefore: [], leavesOut: 0, leavable: false },
+    { invoiceId: 'held-1', content: held1, number: 'INV-90', customer: 'Example Ltd', date: '2026-07-02', total: '115000', currency: 'NZD', reason: 'UNKNOWN_GATEWAY', alike: [], dismissable: true, booked: false, leftBefore: [], leavesOut: 0, leavable: false },
   ]);
   const release = () => releaseHeld(server, tenant, 'held-1', held1, 'mapped', by, 4);
   assert.deepEqual(await release(), { outcome: 'HELD', reason: 'UNKNOWN_GATEWAY', repeat: false });
@@ -542,7 +542,7 @@ test('a payment dismissed on a booked invoice is left out of later copies until 
   const third = later('aside-3', '1000');
   assert.equal((await send('aside', 'INV-196', [changed, second, third], billed)).reason, 'DISMISSED_BEFORE');
   const again = (await held())!;
-  assert.deepEqual([again.reason, again.leftBefore, again.leavesOut], ['PAYMENT_LEFT_OUT_BEFORE', ['aside-1'], 2]);
+  assert.deepEqual([again.reason, again.booked, again.leftBefore, again.leavesOut], ['PAYMENT_LEFT_OUT_BEFORE', true, ['aside-1'], 2]);
   const released = await releaseHeld(server, tenant, 'aside', again.content, 'it is real', by, 4);
   assert.equal('refused' in released ? released : released.outcome, 'ACCEPTED');
   assert.deepEqual(await booked(), [{ id: 'aside-1' }, { id: 'aside-2' }, { id: 'aside-3' }]);
@@ -1368,8 +1368,8 @@ test('nothing is booked against a sent invoice the ledger refused until it is bo
   assert.equal(await release('stuck-4'), 'CHANGED');
   const sales = async () => (await store.postings()).filter((each) => each.key === keyOf('inv', 'stuck-4')).length;
   assert.equal(await sales(), 1);
-  const { content: changed, dismissable: droppable } = (await held('stuck-4'))!;
-  assert.equal(droppable, true);
+  const { content: changed, dismissable: droppable, booked } = (await held('stuck-4'))!;
+  assert.deepEqual([droppable, booked], [true, false]);
   assert.equal(await dismissHeld(server, tenant, 'stuck-4', changed, 'kept as it was', { by: 'test', now }), true);
   await store.holdUnbooked();
   assert.equal((await held('stuck-4'))!.dismissable, false);
@@ -1431,6 +1431,7 @@ test('nothing is booked against a sent invoice the ledger refused until it is bo
   await refuse('stuck-9');
   assert.equal(await leaveOut('stuck-9'), true);
   assert.deepEqual(await send('stuck-9', 'INV-907', [], later, '2026-07-13T00:00:00Z'), { outcome: 'HELD', reason: 'DISMISSED_BEFORE' });
+  assert.equal((await held('stuck-9'))!.booked, false);
   const manual = randomUUID();
   await inTenant(`INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency)
     SELECT tenant_id, '${manual}', kind, number, party, document_date, currency FROM documents WHERE source_id = 'stuck-9'`);
@@ -1441,8 +1442,8 @@ test('nothing is booked against a sent invoice the ledger refused until it is bo
   await inTenant("UPDATE sent_invoices SET unbooked_number = NULL WHERE source_id = 'stuck-7'");
   assert.equal(await release('stuck-9'), 'CHANGED');
   assert.deepEqual((await dated('stuck-9', 'none')).map(({ state }) => state), ['refused', 'pending']);
-  const booked = await leaveOut('stuck-9');
-  assert.equal(booked !== true && booked.refused[0].code, 'not_leavable');
+  const taken9 = await leaveOut('stuck-9');
+  assert.equal(taken9 !== true && taken9.refused[0].code, 'not_leavable');
 
   assert.deepEqual(await send('stuck-10', 'INV-908', [], sale), { outcome: 'ACCEPTED' });
   const [{ id: early10 }] = await inTenant("SELECT id FROM documents WHERE source_id = 'stuck-10'");
@@ -1453,6 +1454,11 @@ test('nothing is booked against a sent invoice the ledger refused until it is bo
   assert.equal(stale !== true && stale.refused[0].code, 'held_changed');
   const credited10 = await leaveOut('stuck-10');
   assert.equal(credited10 !== true && credited10.refused[0].code, 'recorded');
+
+  assert.deepEqual(await send('stuck-11', 'INV-909', [], sale), { outcome: 'ACCEPTED' });
+  await store.settle((await posting(keyOf('inv', 'stuck-11'))).id, { state: 'conflicted' });
+  assert.deepEqual(await send('stuck-11', 'INV-909', [], later, '2026-07-13T00:00:00Z'), { outcome: 'HELD', reason: 'CHANGED' });
+  assert.equal((await held('stuck-11'))!.booked, false);
 });
 
 test('a sale dated before the books and paid after they start is booked in them only when the owner names the day', async () => {
@@ -1564,6 +1570,9 @@ test('a sale dated before the books and paid after they start is booked in them 
       { kind: 'payment', code: '620', side: 'debit', amount: 115000 },
     ],
   );
+
+  assert.deepEqual(await send('gate', 'INV-405', paid('gate-p'), { billing_date: '2026-06-29' }, '2026-07-13T00:00:00Z'), { outcome: 'HELD', reason: 'CHANGED' });
+  assert.equal((await listHeld(server, tenant)).invoices.find(({ invoiceId }) => invoiceId === 'gate')!.booked, true);
 
   assert.deepEqual(await send('short', 'INV-406', paid('short-p'), before), unmatched);
   const short = randomUUID();

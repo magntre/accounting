@@ -44,6 +44,7 @@ export const menu: readonly Section[] = [
     pages: [
       page('settings', 'chart', 'Chart of accounts'),
       page('settings', 'opening', 'Opening balances'),
+      { path: 'settings/unpaid', label: 'Unpaid invoices and bills', permission: 'opening.items.add' },
       { path: 'settings/gst', label: 'GST', permission: 'tax.registration.read' },
       { path: 'settings/journals', label: 'Journals', permission: 'journals.read' },
       { path: 'settings/close', label: 'Close the books', permission: 'books.closes.read' },

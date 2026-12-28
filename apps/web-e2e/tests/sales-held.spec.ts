@@ -15,6 +15,7 @@ const held = {
   dismissable: true,
   leftBefore: [],
   leavesOut: 0,
+  booked: false,
   leavable: false,
 };
 

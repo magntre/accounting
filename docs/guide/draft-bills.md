@@ -35,13 +35,19 @@ charges New Zealand GST.
 
 1. Choose **Purchases**, then **Bills**, then **Add receipts or bills**.
 2. Choose **Choose files** and pick the PDF, JPEG or PNG files. You can pick
-   several. Each one becomes a draft bill with the file attached, and nothing
-   else written on it. Stay on the page until they are all added.
+   several, or on a computer drop them on the page. Each one becomes a draft
+   bill with the file attached, and nothing else written on it. Stay on the page
+   until they are all added: it asks before you leave.
 3. When the books already hold a file that is on something else, the page says
    what it is on, if your role lets you see files. Choose **Remove the new draft** if it is the same one, or
    leave it.
-4. Choose **Write them up in Drafts**, then open each draft and choose
-   **Change it** to write the bill.
+4. Choose **Write them up**. The first one opens with its file beside the form.
+   Write the bill and press Enter, or choose **Save and next receipt**; on the
+   last one the button is **Save and finish**. **Skip this one** leaves a draft
+   as it is, and **Stop writing up** brings you back. If you reload the page,
+   every draft is still in **Drafts**, with what you had saved.
+5. At the end the page says how many are ready to approve, with a link to
+   Drafts.
 
 ## Looking at drafts
 
@@ -87,7 +93,7 @@ What you write is kept with the draft.
 
 It is approved the same way. The books keep it in NZ dollars, at the exchange
 rate of the bill date, or of the latest of a few days before it when that date
-has none. An owner [adds the rates](exchange-rates.md). Before the first bill,
+has none. [Add the rate](exchange-rates.md) if it is missing. Before the first bill,
 ask the person who runs the server to set the account this needs ([operator
 guide](../operator/bank-accounts-and-coding.md#exchange-rates)). A bill in another
 foreign currency cannot be booked.

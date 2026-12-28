@@ -15,10 +15,11 @@ When another system sends a sales invoice that the books cannot take, it is
      already in your books stays as it is. A changed copy of an invoice that was
      never booked is not booked by itself: it is held again and says that you
      left it out before. Book it only if this sale is not in your books yet, for
-     example from a bank line.
+     example from a bank line. Where the invoice is already booked, dismissing
+     leaves out the change and the invoice stays in your books as it was.
 
 An invoice in US dollars or euro is held while there is no exchange rate for the
-day it was billed or paid, or for one of the few days before it. Once an owner has added the rate
+day it was billed or paid, or for one of the few days before it. Once you have added the rate
 ([exchange rates](exchange-rates.md)), press **Try to book it**. One paid in another currency than its own stays held.
 
 An invoice is also held when its number is already used, including by an
@@ -32,8 +33,8 @@ above it is kept for each.
 
 An invoice whose entry the ledger refused is held as well. It is not booked yet
 and its payments wait with it; the **Refused bookings** page says why. Once that
-is put right, press **Try to book it**. It cannot be dismissed: the books have
-taken it, so it has to be booked.
+is put right, press **Try to book it**. It cannot be dismissed, as its sale was
+already taken in: either book it, or leave it out of the books as below.
 
 If it should never be in your books, and no payment, credit note or refund is
 recorded on it, press **Leave it out of the books** and say why. Nothing is

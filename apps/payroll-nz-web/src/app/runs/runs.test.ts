@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { again, belowMinimum, calculationOf, money, paidWithoutOvertime, payProblem, standingOf, worked, type Summary } from './runs.ts';
+import { again, belowMinimum, calculationOf, money, paidWithoutOvertime, payProblem, reasonSaid, standingOf, worked, type Summary } from './runs.ts';
 
 const asked = { frequency: 'weekly', from: '2027-03-01', payDate: '2027-03-10', anniversaryDayInPeriod: false };
 
@@ -16,7 +16,7 @@ test('calculating again names the run it replaces and keeps its period', () => {
 });
 
 test('money, hours and standing are shown in words and figures', () => {
-  assert.deepEqual([money({ minor: '123456' }), money({ minor: '0' }), worked('460'), worked('2400')], ['$1,234.56', '$0.00', '7 h 40 min', '40 h']);
+  assert.deepEqual([money({ minor: '123456' }), money({ minor: '0' }), worked('450'), worked('2400'), worked('60'), worked('460')], ['$1,234.56', '$0.00', '7.5 hours', '40 hours', '1 hour', '7.67 hours']);
   assert.deepEqual(
     [standingOf({ approvedBy: null, replaced: false }), standingOf({ approvedBy: 'Ari', replaced: false }), standingOf({ approvedBy: 'Ari', replaced: true })],
     ['Waiting', 'Approved', 'Replaced'],
@@ -34,4 +34,14 @@ test('what to check before approving is told in words', () => {
   assert.match(paidWithoutOvertime(['4 Mar', '5 Mar']), /without overtime: 4 Mar, 5 Mar\./);
   const below = { code: 'leave-below-minimum-wage', leave: 'sick', minutes: '60', amount: { minor: '100', currency: 'NZD' }, minimum: { minor: '2395', currency: 'NZD' } };
   assert.match(belowMinimum(below), /\$1\.00 is paid for time whose minimum wage is \$23\.95/);
+});
+
+test('a run’s reason names the person, writes dates as the pages do and reads as a sentence', () => {
+  const people = [{ employee: 'E1', name: 'Aroha Example' }];
+  const said = (reason: string) => reasonSaid(reason, people, 2026);
+  assert.equal(said('E1 as Cook: has no hours in the period'), 'Aroha Example (Cook) has no hours in the period.');
+  assert.equal(said('E1 as Cook: 2026-08-10 has leave: correct it'), 'Aroha Example (Cook): 10 Aug has leave: correct it.');
+  assert.equal(said('E2 as Cook: holiday pay cannot be worked out'), 'E2 (Cook): Holiday pay cannot be worked out.');
+  assert.equal(said('the period starts before the switch on 2025-04-01'), 'The period starts before the switch on 1 Apr 2025.');
+  assert.equal(said('E1 as Cook: Pay below the minimum wage.'), 'Aroha Example (Cook): Pay below the minimum wage.');
 });

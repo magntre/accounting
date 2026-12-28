@@ -18,7 +18,7 @@ const reasons: Record<string, string> = {
   UNPAID_CLOSED: `It is marked as closed, but its payments come to less than its total. ${fix}`,
   NUMBER_IN_USE: 'Another invoice already has this number. If it is a different invoice, give it its own number where it was made.',
   UNKNOWN_GATEWAY: 'A payment came through a gateway that has no account here yet. Ask the person who runs the server to add one, then press Try to book it.',
-  NO_RATE: 'There is no exchange rate for it yet, or a payment on it is in another currency. An owner adds rates in Settings, Exchange rates.',
+  NO_RATE: 'There is no exchange rate for it yet, or a payment on it is in another currency. Add the rate in Settings, Exchange rates.',
   BEFORE_OPENING_UNMATCHED: 'It is dated before the opening balances and matches no invoice listed in them.',
   PAID_BEFORE_OPENING: 'Part of it was paid before these books start, and what is left matches no open invoice. It is not booked, so nothing is counted twice. Ask the person who runs the server to add what is still owing as an open invoice with the same number, then press Try to book it.',
   PAYMENT_REMOVED: 'A payment already booked is no longer on it. The books still hold the first version. If the sale was cancelled and the money went back, enter a credit note for the whole invoice and record the refund on it, unless they are there already, then Dismiss this.',
@@ -30,6 +30,23 @@ const reasons: Record<string, string> = {
 };
 
 export const reasonWords = (reason: string): string => (Object.hasOwn(reasons, reason) ? reasons[reason]! : `The books do not take it. Tell the person who runs the server this code: ${reason}.`);
+
+type Reasoned = { readonly reason: string; readonly booked: boolean; readonly dismissable: boolean };
+
+const paymentIsLate = ({ reason, booked, dismissable }: Reasoned) => reason === 'PERIOD_CLOSED' && booked && dismissable;
+
+export function heldWords(first: Reasoned, ...rest: readonly Reasoned[]): string {
+  const all = [first, ...rest];
+  if (!all.some(paymentIsLate)) return reasonWords(first.reason);
+  return all.every(paymentIsLate) ? 'Its payment is dated in a closed period.' : 'The invoice or its payment is dated in a closed period.';
+}
+
+export const lateEntryWords = (invoice: Reasoned, day: string) => `${paymentIsLate(invoice) ? 'The payment' : 'It'} is booked on ${day}, the first open day, and keeps its own date for GST.`;
+
+export const dismissedWords = ({ number, booked }: { readonly number: string; readonly booked: boolean }) => {
+  if (booked) return `The change to ${number || 'the invoice'} is dismissed. The invoice stays in the books as it was.`;
+  return `${number ? `Invoice ${number}` : 'The invoice'} is dismissed. It is not booked.`;
+};
 
 export const dismissWords = 'Dismissing it books nothing: what is already in your books stays as it is. If it was never booked, it is left out of them, and no later copy of it is booked by itself.';
 

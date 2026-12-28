@@ -29,7 +29,7 @@ import { kindName } from './leave.ts';
       } @else if (now.kind === 'ready') {
         @let shown = now.view;
         @if (maySay) {
-          <p><a routerLink="/working-day">Would a day have been worked?</a></p>
+          <p><a routerLink="/working-day">Would the day have been worked?</a></p>
         }
         @if (now.problem) {
           <app-notice wrong>{{ now.problem }}</app-notice>

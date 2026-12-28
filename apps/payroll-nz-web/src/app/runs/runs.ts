@@ -1,6 +1,6 @@
 import type { runPage, runsPage } from '../../../../payroll-nz/src/views/pay-runs.ts';
-import { formatFigure } from '../../../../../libs/web/src/format.ts';
-import type { Wire } from '../days.ts';
+import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
+import { showHours, type Wire } from '../days.ts';
 
 export type Runs = Wire<ReturnType<typeof runsPage>>;
 export type Run = Wire<ReturnType<typeof runPage>>;
@@ -37,9 +37,8 @@ export const again = ({ id, frequency, from, payDate }: Summary): Calculation =>
 export const money = ({ minor }: { minor: string }) => `$${formatFigure(minor, 2)}`;
 
 export function worked(minutes: string): string {
-  const value = BigInt(minutes);
-  const rest = value % 60n;
-  return rest ? `${value / 60n} h ${rest} min` : `${value / 60n} h`;
+  const hundredths = (BigInt(minutes) * 100n + 30n) / 60n;
+  return `${showHours(String(hundredths))} ${hundredths === 100n ? 'hour' : 'hours'}`;
 }
 
 export function standingOf({ approvedBy, replaced }: Pick<Summary, 'approvedBy' | 'replaced'>): string {
@@ -53,13 +52,23 @@ export const belowMinimum = ({ amount, minimum }: Run['pays'][number]['notices']
 export const paidWithoutOvertime = (dates: readonly string[]) =>
   `Paid without overtime: ${dates.join(', ')}. Overtime was worked in the four weeks before. If they would have worked overtime then, give the hours under “Would the day have been worked?” and calculate the run again.`;
 
+export function reasonSaid(reason: string, people: Runs['people'], year: number): string {
+  const [, code, role, rest] = /^(.+?) as (.+?): (.*)$/.exec(reason) ?? [];
+  const text = (rest ?? reason).replace(/\d{4}-\d{2}-\d{2}/g, (date) => formatDay(date, year));
+  const sentence = /[.?!]$/.test(text) ? text : `${text}.`;
+  const who = code && `${people.find(({ employee }) => employee === code)?.name ?? code} (${role})`;
+  if (who && /^(has|had|is|takes|changes|was) /.test(sentence)) return `${who} ${sentence}`;
+  const capital = sentence.charAt(0).toUpperCase() + sentence.slice(1);
+  return who ? `${who}: ${capital}` : capital;
+}
+
 const refusals: Readonly<Record<string, string>> = {
   not_worked_out: 'This run cannot be worked out yet.',
   already_paid: 'A run already pays some of these for those days. Open that run and calculate it again.',
   unknown_run: 'There is no such run.',
   not_current: 'This run has been replaced already. Look again.',
   other_period: 'A run is replaced by one for the same pay cycle and period.',
-  would_drop: 'Someone the old run pays is not in the new one, and a run cannot take a pay back yet.',
+  would_drop: 'Someone the old run pays is not in the new one, and a run cannot take a pay back yet. The old run stands.',
   not_waiting: 'This run no longer waits for approval. Look again.',
   changed: 'The records have changed since this was calculated. Calculate it again.',
   own_entry: 'Another owner has to approve a run you calculated.',

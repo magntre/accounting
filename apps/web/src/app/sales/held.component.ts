@@ -4,7 +4,7 @@ import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts
 import { API, SESSION } from '../services.ts';
 import type { HeldInvoice } from './held-api.ts';
 import { bookDay, byReason, HeldInvoicesStore, unlike, type Decision } from './held-state.ts';
-import { alikeWords, asideWords, batchDayWords, bookAllWords, dismissWords, lateDayWords, leavesOutWords, leftAgainWords, leftBeforeWords, leftWords, neverHadWords, leaveOutWords, listProblem, reasonWords, startingNote } from './held-texts.ts';
+import { alikeWords, asideWords, batchDayWords, bookAllWords, dismissWords, lateDayWords, leavesOutWords, leftAgainWords, leftBeforeWords, leftWords, neverHadWords, leaveOutWords, listProblem, heldWords, lateEntryWords, startingNote } from './held-texts.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { RateLinkComponent } from '../rates/rate-link.component.ts';
 import { ChartLinkComponent } from '../chart-link.component.ts';
@@ -52,7 +52,7 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
               <tbody>
                 <tr>
                   <th scope="rowgroup" colspan="3" class="details">
-                    {{ reason(group.reason) }} ({{ group.invoices.length }})
+                    {{ reason(group.invoices) }} ({{ group.invoices.length }})
                     @if (group.reason === 'NO_RATE') {
                       <app-rate-link />
                     }
@@ -116,7 +116,7 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
                             <app-notice wrong>{{ alike(chosen!.alike, chosen!.number) }}</app-notice>
                           }
                           @if (chosenDay && chosen!.reason === 'PERIOD_CLOSED') {
-                            <p class="muted">It is booked on {{ day(chosenDay) }}, the first open day, and keeps its own date for GST.{{ chosen!.dismissable && !chosen!.leavesOut ? ' ' + dismiss : '' }}{{ chosen!.leavable ? leaveOutWords : '' }}</p>
+                            <p class="muted">{{ lateEntry(chosen!, day(chosenDay)) }}{{ chosen!.dismissable && !chosen!.leavesOut ? ' ' + dismiss : '' }}{{ chosen!.leavable ? leaveOutWords : '' }}</p>
                           } @else if (chosenDay) {
                             <p>{{ neverHad }}</p>
                             <p class="muted">It is booked on {{ day(chosenDay) }}, so the sale counts from that day. Only payments dated after the opening day are booked, and GST falls due with each. Dismiss it if its payment is already in the books some other way.</p>
@@ -221,7 +221,8 @@ export class HeldInvoicesComponent {
   readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly #injector = inject(Injector);
   readonly #year = new Date().getFullYear();
-  protected readonly reason = reasonWords;
+  protected readonly reason = ([first, ...rest]: readonly HeldInvoice[]) => heldWords(first!, ...rest);
+  protected readonly lateEntry = lateEntryWords;
   protected readonly problem = listProblem;
   protected readonly groups = byReason;
   protected readonly startingNote = startingNote;

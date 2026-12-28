@@ -132,7 +132,7 @@ test('a credit note is booked once, and what is owed is less by it from its date
   assert.deepEqual(detail.credits.map(({ number, amount, tax, booked }) => [number, amount.amount, tax.amount, booked]), [['CN-1', '23000', '3000', 'booked']]);
   assert.deepEqual(detail.history.filter(({ what }) => what === 'credited').map(({ name, amount }) => [name, amount!.amount]), [['CN-1', '23000']]);
   assert.deepEqual((await listItems(server, tenant)).map(({ gross, credited }) => [gross, credited]), [['115000', '23000']]);
-  assert.equal((await removeItem(server, tenant, invoice, { by: 'test', now: context.now }))?.refused[0].code, 'item_credited');
+  assert.equal((await removeItem(server, tenant, invoice, { by: { operator: 'test' }, now: context.now }))?.refused[0].code, 'item_credited');
 
   assert.equal(await add({ id: randomUUID(), number: 'CN-2', lines: [{ line: 1, gross: '92000' }] }), 'saved');
   assert.deepEqual(await open('2026-07-10'), []);
@@ -300,7 +300,7 @@ test('an open item whose only credit note was not booked can be removed', async 
   await inTenant(`INSERT INTO invoice_payments (tenant_id, gateway, payment_id, document_id, posting_id, paid_on, amount)
     VALUES ('${tenant}', 'card', 'p-2', '${item}', '${lost}', '2026-07-12', 115000)`);
   assert.equal(await addCredit(server, tenant, 'invoice', item, { ...note, id: randomUUID(), number: 'CN-4' }, context), 'saved');
-  const remove = () => removeItem(server, tenant, item, { by: 'test', now: context.now });
+  const remove = () => removeItem(server, tenant, item, { by: { operator: 'test' }, now: context.now });
   assert.equal((await remove())?.refused[0].code, 'item_credited');
   await inTenant(`UPDATE postings SET state = 'conflicted' WHERE kind = 'credit' AND state = 'pending'`);
   const again = async (number: string) => {

@@ -35,9 +35,9 @@ const report: ProfitAndLoss = {
 test('sections that hold something are listed with their accounts and totals, and a loss keeps its sign', () => {
   const view = profitView(report, false);
   const shut = profitView({ ...report, closedThrough: '2026-09-30' }, false);
-  assert.ok(shut.title.endsWith('The books are closed through 30 Sep 2026. An owner can open them again.'), shut.title);
-  assert.ok(!shut.notes.includes('The books are closed through 30 Sep 2026. An owner can open them again.'));
-  assert.ok(profitView({ ...report, closedThrough: '2026-02-28' }, false).notes.includes('The books are closed through 28 Feb 2026. An owner can open them again.'));
+  assert.ok(shut.title.endsWith('The books are closed through 30 Sep 2026. They can be opened again in Settings, Close the books.'), shut.title);
+  assert.ok(!shut.notes.includes('The books are closed through 30 Sep 2026. They can be opened again in Settings, Close the books.'));
+  assert.ok(profitView({ ...report, closedThrough: '2026-02-28' }, false).notes.includes('The books are closed through 28 Feb 2026. They can be opened again in Settings, Close the books.'));
   assert.deepEqual(
     view.rows.map((row) => `${row.kind} ${row.name} ${row.amount} ${row.code}`.trim()),
     [

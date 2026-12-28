@@ -1,0 +1,67 @@
+import { largestAmount, type ErrorDetail } from '../../../../../libs/api/src/errors.ts';
+import { formatFigure } from '../../../../../libs/web/src/format.ts';
+import type { ApiError } from '../api.ts';
+import { booksNeedSentence } from '../missing-role-texts.ts';
+import type { OpeningItems } from './books-api.ts';
+import { describe, fileProblem, type Words } from './file-texts.ts';
+
+const words: Words = {
+  no_opening: 'Enter the opening balances first. Unpaid invoices and bills come after them.',
+  bad_header: 'The first row must be kind,number,party,date,account,code,gross,tax,supply_info, and may go on with due_date,currency,home_value.',
+  field_count: 'This row does not have as many fields as the first row.',
+  too_many_rows: 'The file has more than 1,000 rows. Split it.',
+  too_large: 'The file is over 256 KiB. Split it.',
+  nothing: 'The file has no rows.',
+  item_exists: 'An invoice or bill with this number is saved already with other details.',
+  kind: 'Write invoice or bill.',
+  number: 'Enter a number of at most 50 characters.',
+  party: 'Enter the customer or supplier, at most 200 characters.',
+  account: 'Use the code of an account in your chart that is not a bank account and has no special use.',
+  bad_amount: `Enter an amount such as 1234.50, at most ${largestAmount}, without commas. A foreign row also needs its value in your books' currency, with the same sign.`,
+  currency: "Write USD or EUR, or leave it empty for your books' currency.",
+  total: 'An invoice or bill comes to more than zero.',
+  tax_code: 'This is not a tax code for this kind of document on that day.',
+  'unknown-tax-code': 'This is not a tax code for this kind of document on that day.',
+  'not-registered': 'You were not registered for GST on this date, so leave code and tax empty.',
+  tax_amount: "The tax does not fit the code. Write the document's own tax, or none for a code without tax.",
+  supply_info: 'For a bill line with tax write held or not_held: do you hold its tax invoice? Leave it empty on other rows.',
+  two_dates: 'The rows of one document have the same date and due date.',
+  two_currencies: 'The rows of one document have the same currency.',
+  'not-built': 'This tax cannot be worked out here yet, such as GST on a sale over $225,000 or in another currency.',
+  'tax-reason': 'This tax code needs a reason, which a file cannot give.',
+};
+
+const dates: Words = {
+  date: 'Write the date as YYYY-MM-DD, not after the opening date.',
+  due_date: 'Write the due date as YYYY-MM-DD, not before the date, or leave it empty.',
+};
+
+export const rowProblem = (detail: ErrorDetail) =>
+  detail.code === 'no_role'
+    ? booksNeedSentence(detail.value)
+    : describe(detail, detail.code === 'bad_date' ? { ...words, bad_date: dates[detail.column ?? 'date'] ?? dates['date']! } : words);
+
+export const problem = (step: 'check' | 'save', error: ApiError) =>
+  fileProblem(error, step === 'save', { done: 'saved', unsure: 'We could not tell whether they were saved. Check the file again: what is saved shows as saved already.' });
+
+export const documents = (count: number) => (count === 1 ? '1 invoice or bill' : `${count} invoices and bills`);
+
+export function found({ added, known, contacts }: OpeningItems): string {
+  const stored = known ? `, ${documents(known)} saved already` : '';
+  const made = contacts ? ` ${contacts} new ${contacts === 1 ? 'contact' : 'contacts'}.` : '';
+  return `${added ? documents(added) : 'Nothing'} new${stored}.${made}`;
+}
+
+export function sideRows({ sides }: OpeningItems, decimals: number) {
+  return sides.map(({ side, file, opening, difference, atHome }) => {
+    const owed = side === 'receivable' ? 'Owed to you' : 'You owe';
+    const figure = (money: { amount: string }, home?: { amount: string }) =>
+      atHome ? `${formatFigure(money.amount, 2)} (${formatFigure(home!.amount, decimals)})` : formatFigure(money.amount, decimals);
+    return {
+      name: atHome ? `${owed}, ${file.currency}` : owed,
+      file: figure(file, atHome?.file),
+      opening: figure(opening, atHome?.opening),
+      difference: figure(difference, atHome?.difference),
+    };
+  });
+}

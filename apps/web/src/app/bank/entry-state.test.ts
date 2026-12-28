@@ -342,7 +342,7 @@ test('a missing rate names the currency to add, until something is changed', asy
   entry.change(0, { pays: { account: '4000' } });
   await entry.go();
   assert.deepEqual(ready().unrated, ['USD']);
-  assert.deepEqual(ready().problems, ['There is no USD exchange rate for this date. An owner adds it in Settings, Exchange rates.']);
+  assert.deepEqual(ready().problems, ['There is no USD exchange rate for this date. Add the rate in Settings, Exchange rates.']);
   entry.describe({ note: 'later' });
   assert.equal(ready().unrated, undefined);
   await entry.go();
