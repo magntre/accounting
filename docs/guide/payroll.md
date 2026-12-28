@@ -110,7 +110,24 @@ paid for the days that would otherwise have been worked, which you confirm the
 same way for a person whose days are not fixed. A day that would not have been
 worked is paid nothing and uses no leave. The payslip calls sick, bereavement and
 family violence leave all **Paid leave** and shows no balance. A run is refused
-for leave that is more than is left or not yet earned, and for part days.
+for leave that is more than is left or not yet earned, and for part days, except
+sick leave on a day partly worked.
+
+The Act counts sick leave in days; how a part-worked day counts is for employer
+and employee to agree. When someone works part of a day and goes home sick, enter
+the hours they worked and the sick leave, then answer **Would the day have been
+worked?** for that day with **Yes** and choose how the rest is paid:
+
+- **Count it as a day of sick leave.** The hours worked are paid, and the rest up
+  to relevant daily pay. One day comes off the balance. It is offered when there
+  is a day of sick leave to take.
+- **Pay the rest without taking leave.** The same pay, and the balance does not
+  change.
+- **Leave the rest unpaid.** Only the hours worked are paid. Where the person has
+  sick leave to take, it is their entitlement to ask for it, so ask them first.
+
+The payslip says which was chosen, and so does the Leave page to those who may
+approve leave. A run is refused until you have answered.
 
 The app does not count bereavements, so check how many days apply before you
 approve the leave. Family violence leave taken before you switched to this app is

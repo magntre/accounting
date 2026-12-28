@@ -1,11 +1,11 @@
 import type { PoolClient } from 'pg';
 import { addDays, parseDate, type CalendarDate } from '../../../../libs/payroll-nz/src/run/dates.ts';
-import type { CalculatedPay } from '../../../../libs/payroll-nz/src/nz/calc/pay-run.ts';
+import type { CalculatedPay, PartDay } from '../../../../libs/payroll-nz/src/nz/calc/pay-run.ts';
 import type { PaymentKind } from '../../../../libs/payroll-nz/src/nz/calc/earnings.ts';
-import type { Away, Declared, Employed, RunFacts, Terms, Worked, Taken } from './assemble.ts';
+import type { Away, Declared, Employed, RunFacts, Terms, Worked } from './assemble.ts';
 import type { Past } from './past.ts';
 import { readBack } from './stored.ts';
-import { isPaidByTheDay } from './paid-leave.ts';
+import { isPaidByTheDay, takenBy } from './paid-leave.ts';
 import { leaveRulesFor } from '../../../../libs/payroll-nz/src/nz/calc/leave-timing.ts';
 
 type Dated<T, K extends keyof T> = Omit<T, K> & Record<K, string>;
@@ -27,9 +27,9 @@ export async function runFacts(client: PoolClient, tenant: string, from: Calenda
        overtime_rate_cents::text AS "overtimeRate", pay_cycle AS "payCycle", work_pattern AS "workPattern", week_day_hundredths AS "weekDays",
        day_hour_hundredths AS "dayHours", agreed_by AS "agreedBy", agreed_on::text AS "agreedOn" FROM terms WHERE tenant_id = $1`,
   );
-  const answers = await rows<{ employmentId: string; date: string; working: boolean; hundredths: number | null; average: boolean; overtime: number | null }>(
+  const answers = await rows<{ employmentId: string; date: string; working: boolean; hundredths: number | null; average: boolean; overtime: number | null; partDay: PartDay | null }>(
     `SELECT d.employment_id AS "employmentId", d.day::text AS date, d.working, d.pay_hundredths AS hundredths,
-       d.average_pay AS average, d.overtime_hundredths AS overtime
+       d.average_pay AS average, d.overtime_hundredths AS overtime, d.part_day AS "partDay"
      FROM working_day_answers d
      WHERE d.tenant_id = $1 AND d.day BETWEEN $2::date - $4::int AND $3
        AND NOT EXISTS (SELECT FROM working_day_answers n WHERE n.tenant_id = d.tenant_id AND n.replaces = d.id)`,
@@ -159,13 +159,14 @@ export async function runFacts(client: PoolClient, tenant: string, from: Calenda
       answers: new Map(
         answers
           .filter((one) => one.employmentId === id)
-          .map(({ date, working, hundredths, average, overtime }) => [
+          .map(({ date, working, hundredths, average, overtime, partDay }) => [
             parseDate(date),
             {
               working,
               average,
               ...(hundredths !== null && { hundredths: BigInt(hundredths) }),
               ...(overtime !== null && { overtimeHundredths: BigInt(overtime) }),
+              ...(partDay !== null && { partDay }),
             },
           ]),
       ),
@@ -191,12 +192,7 @@ async function takenElsewhere(rows: Rows, tenant: string, from: CalendarDate, to
   return runs.map(({ employmentId, periodFrom, periodTo, pay, earned }) => ({
     employmentId,
     earned: earned.map(parseDate),
-    taken: readBack<CalculatedPay>(pay).lines.flatMap((line): Taken[] => {
-      if (line.kind !== 'leave' || !line.takenOn) return [];
-      const { leave: kind, takenOn: date, amount } = line;
-      if (kind === 'annual') return [{ kind, date, cents: amount.minor, periodFrom: parseDate(periodFrom), periodTo: parseDate(periodTo) }];
-      return isPaidByTheDay(kind) ? [{ kind, date }] : [];
-    }),
+    taken: readBack<CalculatedPay>(pay).lines.flatMap((line) => takenBy(line, parseDate(periodFrom), parseDate(periodTo))),
   }));
 }
 type Current = (records: 'hours' | 'leave', day: 'worked_on' | 'taken_on', columns: string) => string;

@@ -325,8 +325,8 @@ under way, for up to `PAYROLL_NZ_WEB_REQUEST_SECONDS`, 30 unless set.
 | `GET api/leave?day=` | the eight weeks from the day's Monday: each absence |
 | `POST api/leave` with `{"employmentId","date","kind","hoursHundredths"}` | 201 `{"id"}` |
 | `POST api/hours/approvals`, `POST api/leave/approvals` with `{"ids"}` | 204 |
-| `GET api/working-day?employment=&day=` | whether the day would otherwise have been a working day: `proposal`, `answer` and `working` |
-| `POST api/working-days` with `{"employmentId","date","working","reason"}`, and if wanted `"payHundredths"`, `"overtimeHundredths"` and `"averagePay"` | 201 `{"id"}` |
+| `GET api/working-day?employment=&day=` | whether the day would otherwise have been a working day: `proposal`, `answer`, `working` and `partWorked` |
+| `POST api/working-days` with `{"employmentId","date","working","reason"}`, and if wanted `"payHundredths"`, `"overtimeHundredths"`, `"averagePay"` and `"partDay"` | 201 `{"id"}` |
 | `GET api/holiday-pay-agreement?employment=` | `agreement`: the current record of the agreement under section 27(1)(a) that annual holidays are paid in the pay of the period, or null where none was ever recorded. Its `agreedOn` is null where it no longer stands. Owners only |
 | `POST api/holiday-pay-agreements` with `{"employmentId","agreedOn"}`, and `"replaces"` to change one | 201 `{"id"}`. `"agreedOn": null` records that the agreement no longer stands |
 | `GET api/pay-runs?before=` | 50 runs, newest period first, with how many each pays and its gross and net, and `next` |
@@ -376,7 +376,7 @@ anyone confirming; `history` when they do not, and then `worked` of the last
 with `working` true for more than half; and `nothing` when there is no such week
 to look at. Looking back 13 weeks and taking more than half are this app's
 choice, not the Holidays Act's. `answer` is the last one confirmed, with
-`reason`, `payHundredths`, `averagePay`, `overtimeHundredths`, `confirmedBy` and `confirmedAt`, or `null`; `working` is that answer,
+`reason`, `payHundredths`, `averagePay`, `overtimeHundredths`, `partDay`, `confirmedBy` and `confirmedAt`, or `null`; `working` is that answer,
 else the one from the terms, else `null`. An owner confirms or changes an answer
 with a reason of one line of at most 200 characters, and `"replaces"` names the
 one changed. The reason is counted in characters. Only days before the one
@@ -397,6 +397,18 @@ overtime. It is taken only where `working` is `true`, else `not_working`, and is
 refused with `averagePay` as `average_has_overtime`. A pay run, not this call,
 refuses it where the terms of the day give no overtime rate. A change states the
 whole answer: what it leaves out is not carried over.
+`partDay` of the call says how the rest of a day is paid that was partly worked
+before the person went home sick: `sick-day` counts a day of sick leave and pays
+up to relevant daily pay, `paid` pays the same without taking leave, and `unpaid`
+pays only the hours worked. Another word answers `unknown_choice`, and it is
+taken only where `working` is `true`. A pay run refuses such a day until it is
+answered. `partWorked` of `GET` is `null` unless hours worked and sick leave are
+both on record for the day, approved or not; else it is `{"sickDay": boolean}`,
+`true` where a day of sick leave is left to take. A `POST` with `partDay` for
+any other day answers `not_part_day`, and `sick-day` with none left
+`no_sick_day`. A run checks the balance again. The
+export of working days gives the word in its last column, and `GET api/leave`
+gives it as `partDay` on that day's sick leave, only to who may approve leave.
 A `payHundredths` that is not such a string answers `bad_request`. `averagePay`
 is taken for any day that would have been worked: a pay run, not this call,
 refuses it for a holiday that was worked.
@@ -517,6 +529,15 @@ does not count bereavements (section 70). Leave beyond the balance or before it
 is earned refuses the run, as do hours worked on a day of leave, leave for less
 than the day's hours, leave in an employment that continues another, and part of
 a day of sick leave brought over.
+
+Sick leave on a day partly worked is the exception, once the answer on record says
+how the rest is paid (`partDay` above). The hours worked are paid as hours, and a
+leave line pays relevant daily pay, or average daily pay, less those hours, at
+least nothing; `unpaid` pays nothing on it. Only `sick-day` uses a day of leave.
+The leave's own hours are not used. A day with the hours of a whole day worked
+refuses the run. The Act counts sick leave in days (section 65) and pays it per
+day (section 71); counting a part day as one is for employer and employee to
+agree.
 
 ### Annual holidays
 

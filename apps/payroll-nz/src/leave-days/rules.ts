@@ -1,6 +1,6 @@
 import { refused, type Refused } from '../../../../libs/signin/src/refused.ts';
 import type { CalendarDate } from '../../../../libs/payroll-nz/src/run/dates.ts';
-import type { LeaveKind } from '../../../../libs/payroll-nz/src/nz/calc/pay-run.ts';
+import type { LeaveKind, PartDay } from '../../../../libs/payroll-nz/src/nz/calc/pay-run.ts';
 import { refusedDay, type Day, type OnRecord } from '../days/rules.ts';
 
 const sensitive = {
@@ -35,6 +35,7 @@ type Told = {
   readonly enteredBy: string;
   readonly corrects: boolean;
   readonly approvedBy: string | null;
+  readonly partDay?: PartDay;
 };
 
 export type Recorded = Listed & (Told | { readonly kind: 'for-owner' });

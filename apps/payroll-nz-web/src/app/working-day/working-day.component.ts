@@ -6,7 +6,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { showHours } from '../days.ts';
 import { API } from '../services.ts';
 import { WorkingDayStore } from './working-day-state.ts';
-import { said, suggestion } from './working-day.ts';
+import { offered, said, suggestion } from './working-day.ts';
 
 @Component({
   selector: 'app-working-day',
@@ -67,6 +67,17 @@ import { said, suggestion } from './working-day.ts';
               <input name="overtime" inputmode="decimal" autocomplete="off" [value]="found.answer?.overtimeHundredths ? hours(found.answer!.overtimeHundredths!) : ''" />
             </label>
             <label class="check"><input type="checkbox" name="average" [checked]="found.answer?.averagePay === true" /> Pay average daily pay instead</label>
+            @if (found.partWorked; as part) {
+              <fieldset>
+                <legend>Part of the day was worked and the rest is sick leave. How is the rest paid?</legend>
+                @for (one of offered(part.sickDay); track one.choice) {
+                  <label class="check">
+                    <input type="radio" name="partDay" [value]="one.choice" [checked]="found.answer?.partDay === one.choice" />
+                    <span>{{ one.name }}<span class="muted">. {{ one.note }}</span></span>
+                  </label>
+                }
+              </fieldset>
+            }
             <label>
               Why
               <input name="reason" maxlength="200" autocomplete="off" />
@@ -97,6 +108,7 @@ export class WorkingDayComponent {
   protected readonly hours = showHours;
   protected readonly suggestion = suggestion;
   protected readonly said = said;
+  protected readonly offered = offered;
   readonly #router = inject(Router);
   readonly #year = new Date().getFullYear();
 
@@ -118,7 +130,7 @@ export class WorkingDayComponent {
     event.preventDefault();
     const fields = new FormData(event.target as HTMLFormElement);
     const typed = (name: string) => String(fields.get(name) ?? '');
-    void this.store.save({ working: typed('working'), hours: typed('hours'), overtime: typed('overtime'), average: fields.has('average'), reason: typed('reason') });
+    void this.store.save({ working: typed('working'), hours: typed('hours'), overtime: typed('overtime'), average: fields.has('average'), partDay: typed('partDay'), reason: typed('reason') });
   }
 
   protected day(date: string): string {

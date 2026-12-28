@@ -60,7 +60,7 @@ export function daysWithoutOvertime({ past, hours, answers }: Employed, lines: r
   ];
   return lines
     .flatMap((line) => {
-      if (line.kind !== 'leave' || line.worked || !line.takenOn) return [];
+      if (line.kind !== 'leave' || line.worked || line.partDay === 'unpaid' || !line.takenOn) return [];
       const answer = answers.get(line.takenOn);
       if (answer?.average || answer?.overtimeHundredths !== undefined) return [];
       const [date, from] = [line.takenOn, addDays(line.takenOn, -daysLookedBackForOvertime)];

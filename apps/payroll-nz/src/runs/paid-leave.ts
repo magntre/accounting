@@ -1,10 +1,11 @@
 import type { CalendarDate } from '../../../../libs/payroll-nz/src/run/dates.ts';
-import type { Earning } from '../../../../libs/payroll-nz/src/nz/calc/pay-run.ts';
+import type { CalculatedPay, Earning } from '../../../../libs/payroll-nz/src/nz/calc/pay-run.ts';
 import { bereavementDays, paidLeaveBalance } from '../../../../libs/payroll-nz/src/nz/calc/paid-leave.ts';
 import { completedOn } from '../../../../libs/payroll-nz/src/nz/calc/leave-timing.ts';
+import { nzd } from '../../../../libs/payroll-nz/src/run/money.ts';
 import { Refusal } from '../../../../libs/payroll-nz/src/nz/refusals.ts';
-import type { Away, Employed } from './assemble.ts';
-import { dayNotWorked, hasHoursWorked, hoursOfTheDay, otherwiseWorking, timingOf, type Paying } from './day-pay.ts';
+import type { Away, Employed, Taken } from './assemble.ts';
+import { dayNotWorked, hasHoursWorked, hoursOfTheDay, otherwiseWorking, overtimeRateAt, rateAt, timingOf, type Paying } from './day-pay.ts';
 import type { Holidays } from './holidays.ts';
 import { minutesOf } from './minutes.ts';
 
@@ -73,6 +74,41 @@ function refusedBalance(employed: Employed, due: readonly Due[], paying: Paying)
   return undefined;
 }
 
+export const hasSickDay = (employed: Employed, date: CalendarDate, paying: Paying) =>
+  refusedBalance(employed, [{ date, kind: 'sick' }], paying) === undefined;
+
+export function takenBy(line: CalculatedPay['lines'][number], periodFrom: CalendarDate, periodTo: CalendarDate): Taken[] {
+  if (line.kind !== 'leave' || !line.takenOn || line.partDay === 'paid' || line.partDay === 'unpaid') return [];
+  const { leave: kind, takenOn: date, amount } = line;
+  if (kind === 'annual') return [{ kind, date, cents: amount.minor, periodFrom, periodTo }];
+  return isPaidByTheDay(kind) ? [{ kind, date }] : [];
+}
+
+function workedPay(employed: Employed, date: CalendarDate) {
+  const parts = employed.hours.filter((one) => one.date === date).flatMap(({ ordinaryHundredths, overtimeHundredths }) => [
+    { minutes: minutesOf(ordinaryHundredths), rate: ordinaryHundredths ? rateAt(employed, date) : nzd(0n) },
+    { minutes: minutesOf(overtimeHundredths), rate: overtimeHundredths ? overtimeRateAt(employed, date) : nzd(0n) },
+  ]);
+  return {
+    minutes: parts.reduce((sum, { minutes }) => sum + minutes, 0n),
+    cents: parts.reduce((sum, { minutes, rate }) => sum + (minutes * rate.minor) / 60n, 0n),
+  };
+}
+
+function restOfTheDay(employed: Employed, date: CalendarDate, paying: Paying): Extract<Earning, { readonly kind: 'leave' }> | string {
+  const partDay = employed.answers.get(date)?.partDay;
+  if (!partDay) return `${date} has hours worked and sick leave: say under “Would the day have been worked?” how the rest of the day is paid`;
+  const minutes = hoursOfTheDay(employed, date);
+  if (typeof minutes === 'string') return minutes;
+  const worked = workedPay(employed, date);
+  if (worked.minutes >= minutes) return `${date} has sick leave and the hours of a whole day worked: correct the hours or the leave`;
+  const line = { kind: 'leave', leave: 'sick', takenOn: date, partDay, minutes: minutes - worked.minutes } as const;
+  if (partDay === 'unpaid') return { ...line, amount: nzd(0n) };
+  const day = dayNotWorked(employed, date, minutes, paying);
+  if (typeof day === 'string') return day;
+  return { ...line, amount: nzd(day.minor > worked.cents ? day.minor - worked.cents : 0n) };
+}
+
 export function paidLeaveOf(employed: Employed, holidays: Holidays, paying: Paying): readonly Earning[] | string {
   const { from, to } = paying.request;
   const lines: Earning[] = [];
@@ -84,6 +120,13 @@ export function paidLeaveOf(employed: Employed, holidays: Holidays, paying: Payi
     if (!answer) continue;
     if (employed.continues) return 'continues an earlier employment: a run does not work out its paid leave yet';
     if (employed.hours.some((one) => one.date === date && hasHoursWorked(one))) {
+      if (kind === 'sick') {
+        const rest = restOfTheDay(employed, date, paying);
+        if (typeof rest === 'string') return rest;
+        lines.push(rest);
+        if (rest.partDay === 'sick-day') due.push({ date, kind });
+        continue;
+      }
       return `${date} has hours worked and paid leave: a run does not work out part days yet`;
     }
     const minutes = hoursOfTheDay(employed, date);
