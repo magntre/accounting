@@ -26,7 +26,7 @@ export function firstSteps(accounts: readonly Account[], opening: OpeningEntry |
   return [
     {
       path: '/settings/chart',
-      label: 'Import a chart of accounts',
+      label: 'Set up your chart of accounts',
       state: count ? `Done: ${count} ${count === 1 ? 'account' : 'accounts'}` : toDo,
       done: count > 0,
     },

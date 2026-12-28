@@ -1,5 +1,5 @@
 import { isAccountRole } from '../../../../../libs/api/src/account-roles.ts';
-import { routes, type GstSource, type Account, type AccountAdded, type AccountChanged, type AccountOffer, type AccountUsed, type AccountRoleChosen, type AccountRoles, type Imported, type Opening, type OpeningEntry, type OpeningGstMoved, type OpeningGstView, type OpeningItemList, type OpeningItemRemoved, type OpeningItems, type OpeningLine, type OpeningPlan } from '../../../../../libs/api/src/routes.ts';
+import { routes, type GstSource, type Account, type AccountAdded, type AccountChanged, type AccountOffer, type AccountUsed, type AccountRoleChosen, type AccountRoles, type Imported, type Opening, type OpeningEntry, type OpeningGstMoved, type StarterAdded, type StarterKind, type OpeningGstView, type OpeningItemList, type OpeningItemRemoved, type OpeningItems, type OpeningLine, type OpeningPlan } from '../../../../../libs/api/src/routes.ts';
 import { ApiError, type Api } from '../api.ts';
 
 export type { Account, Imported, OpeningEntry, OpeningGstMoved, OpeningGstView, OpeningItemList, OpeningItemRemoved, OpeningItems, OpeningLine, OpeningPlan };
@@ -40,6 +40,12 @@ export async function changeAccount(api: Api, account: { code: string; name: str
   const body = (await api.post(`/${routes.accountsChange}`, account)) as Partial<AccountChanged> | undefined;
   if (typeof body?.changed !== 'boolean') throw badAnswer();
   return body as AccountChanged;
+}
+
+export async function starterChart(api: Api, kind: StarterKind, dryRun: boolean): Promise<StarterAdded> {
+  const body = (await api.post(`/${routes.accountsStarter}${dryRun ? '?dryRun=true' : ''}`, { kind })) as Partial<StarterAdded> | undefined;
+  if (!Array.isArray(body?.accounts) || !body.accounts.every(isAccount)) throw badAnswer();
+  return body as StarterAdded;
 }
 
 export async function importChart(api: Api, file: Blob, dryRun: boolean): Promise<Imported> {

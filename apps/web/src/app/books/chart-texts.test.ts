@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ApiError } from '../api.ts';
-import { accountProblem, importLabel, listCaption, problem, rowProblem, stopQuestion, summary, useProblem } from './chart-texts.ts';
+import { accountProblem, importLabel, listCaption, problem, rowProblem, starterProblem, stopQuestion, summary, useProblem } from './chart-texts.ts';
 
 test('a check says what an import would do', () => {
   assert.equal(summary({ added: 1, renamed: 1, unchanged: 0 }), '1 new account, 1 renamed, 0 unchanged.');
@@ -59,4 +59,11 @@ test('a refused add or rename says which part, and why a type stays', () => {
   assert.equal(refusal('code_taken'), 'Another account already has this code.');
   assert.match(refusal('type_booked'), /something is already booked/);
   assert.equal(refusal('type_held', 'held_bank'), 'The type stays while it is a bank account. The name can still change.');
+});
+
+test('a refused ready-made chart says why', () => {
+  const refusal = (code: string) => starterProblem(new ApiError(409, 'conflict', '', [{ code }]));
+  assert.match(refusal('chart_exists'), /already have accounts/);
+  assert.match(refusal('no_books'), /not set up/);
+  assert.match(refusal('other'), /Try again/);
 });

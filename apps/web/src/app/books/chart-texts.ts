@@ -73,6 +73,12 @@ const badFields: Readonly<Record<string, string>> = {
   report_line: 'This report line does not fit the type. Choose another.',
 };
 
+export function starterProblem(error: ApiError): string {
+  if (error.details.some(({ code }) => code === 'chart_exists')) return 'These books already have accounts, so the ready-made chart cannot be added.';
+  if (error.details.some(({ code }) => code === 'no_books')) return 'The books are not set up yet.';
+  return 'The ready-made chart could not be read or added. Try again.';
+}
+
 export function accountProblem(error: ApiError): string {
   const codes = error.details.map(({ code }) => code);
   if (codes.includes('type_booked')) return 'The type stays: something is already booked on this account. The name can still change.';
