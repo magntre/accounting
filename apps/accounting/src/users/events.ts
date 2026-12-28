@@ -53,6 +53,7 @@ export const actions = [
   'bill_repeat_stopped',
   'bill_approved',
   'document_voided',
+  'bill_numbered',
   'assistant_allowed',
   'assistant_cancelled',
   'credit_noted', 'tax_written_off',

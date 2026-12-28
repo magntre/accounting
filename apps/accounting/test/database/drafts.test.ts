@@ -15,6 +15,7 @@ import { menuFigures } from '../../src/menu/figures.ts';
 import { undoCredit } from '../../src/documents/credit-undo.ts';
 import { documentDetail, documentList } from '../../src/documents/pages.ts';
 import { voidBill } from '../../src/documents/void.ts';
+import { numberBill } from '../../src/documents/number-bill.ts';
 import { planSetOff, setOff, type SetOff } from '../../src/documents/set-off.ts';
 import { payOther, planOtherPayment, undoOtherPayment, type OtherPayment } from '../../src/documents/paid-other.ts';
 import { takeDues } from '../../src/tax/filing.ts';
@@ -339,6 +340,40 @@ test('an approved draft becomes a bill once, with its posting and its file, and 
       /documents_number_check/,
     );
   }
+});
+
+test('an approved bill with no number takes one once, unless its supplier has used it', async () => {
+  const approved = async (number?: string) => {
+    const id = randomUUID();
+    await createDraft(server, mine, id, readFields({ supplier: 'Receipt Shop', number, date: '2027-04-01', lines: [{ account: '400', amount: '500' }] })!, context);
+    assert.deepEqual(await approveDraft(server, null, mine, { id, revision: 1, anyway: 'two purchases' }, context), { id });
+    return id;
+  };
+  await approved('R 1');
+  const id = await approved();
+  const add = async (number: string, tenant = mine) => {
+    const answer = await numberBill(server, tenant, { id, number }, context);
+    return 'refused' in answer ? answer.refused[0]!.code : answer;
+  };
+  const detail = async () => (await documentDetail(server, mine, 'bill', id, () => true))!;
+
+  assert.ok((await detail()).actions.includes('add_number'));
+  assert.deepEqual(await add('R2', theirs), { unknown: true });
+  assert.ok(!(await documentDetail(server, mine, 'bill', id, () => false))!.actions.includes('add_number'));
+  await assert.rejects(
+    server.withTenant(mine, (client) => client.query("UPDATE documents SET number = 'R9', removed_at = now() WHERE id = $1", [id])),
+    /takes its number once, and nothing else/,
+  );
+  assert.equal(await add('r1'), 'bill_exists');
+  assert.deepEqual(await add('R2'), { id });
+  assert.deepEqual(await add('R2'), { id });
+  assert.equal(await add('R3'), 'numbered');
+  const numbered = await detail();
+  assert.deepEqual([numbered.number, numbered.actions.includes('add_number'), numbered.history.filter(({ what }) => what === 'numbered').length], ['R2', false, 1]);
+  await assert.rejects(
+    server.withTenant(mine, (client) => client.query("UPDATE documents SET number = 'R4' WHERE id = $1", [id])),
+    /only marked as removed/,
+  );
 });
 
 test('a voided bill is reversed once, stays readable with the reason, and frees its number', async () => {

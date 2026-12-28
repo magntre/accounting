@@ -102,7 +102,7 @@ export async function undoCreditNote(api: Api, kind: Kind, id: string, credit: s
 
 const eventKinds = {
   entered: false, received: false, approved: false, booked: false, file_added: false, file_removed: false,
-  paid: true, payment_undone: true, credited: true, credit_undone: true, supply_information: false, supply_information_withdrawn: false, voided: false,
+  paid: true, payment_undone: true, credited: true, credit_undone: true, supply_information: false, supply_information_withdrawn: false, voided: false, numbered: false,
   tax_written_off: true, tax_write_off_undone: true,
 } satisfies Record<DocumentDetail['history'][number]['what'], boolean>;
 
@@ -149,6 +149,10 @@ export async function oneDocument(api: Api, kind: Kind, id: string): Promise<Doc
 
 export async function bookLeftOutPayment(api: Api, id: string, payment: string, bookOn?: string): Promise<void> {
   await api.post(`${atBill(routes.salesInvoiceLeftOutBook, id)}${onDay(bookOn)}`, { payment });
+}
+
+export async function numberBill(api: Api, id: string, number: string): Promise<void> {
+  await api.post(`/${routes.purchaseBillNumber.replace(':id', encodeURIComponent(id))}`, { number });
 }
 
 export async function voidBill(api: Api, id: string, asked: { reason: string; bookOn?: string }): Promise<void> {

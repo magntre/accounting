@@ -11,7 +11,7 @@ import { creditedOn, creditsHeld, creditUndone } from './credited.ts';
 import { creditable, owedBack, standing } from './credits.ts';
 import { historyOf } from './history.ts';
 import { billsToSetOff } from './set-off.ts';
-import { addDocumentFiles, recordSupply, removeDocumentFiles, readFiles, undoCodings, voidBills, type Permission, readContacts, writeBillCredits, writeCredits, writeOffBillTax, payBills, releaseHeldInvoice } from '../web/permissions.ts';
+import { addDocumentFiles, approveDrafts, recordSupply, removeDocumentFiles, readFiles, undoCodings, voidBills, type Permission, readContacts, writeBillCredits, writeCredits, writeOffBillTax, payBills, releaseHeldInvoice } from '../web/permissions.ts';
 import type { Kind } from './items.ts';
 import { adjustedBy } from '../tax/adjustment.ts';
 import { writeOffStands } from '../tax/written-off.ts';
@@ -315,6 +315,7 @@ export async function documentDetail(
         : [
           ...actionsOf(may, payments.filter((payment) => !payment.taxHeld && !payment.adjustedBy), { wanted: supplyWanted, withdrawable: supplyWithdrawable }, filed, approved && booking.state !== 'pending' && !paidNow && !credited, credit, !!standingNow && owedBack(standingNow)),
           ...writeOffActions(writeOffs.values()),
+          ...(kind === 'bill' && held.number === '' && may(approveDrafts) ? ['add_number' as const] : []),
           ...(leftOut.length && may(releaseHeldInvoice) ? ['book_left_out' as const] : []),
           ...(may(crediting) && credits.some(({ booked }) => booked === 'booked') ? ['undo_credit' as const] : []),
         ],
