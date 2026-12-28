@@ -30,6 +30,13 @@ test('only an approved run is sent, and a sent one until it is booked or refused
   assert.deepEqual(dueRuns([{ ...sent('a', 'NOT_SAVED'), answer: { state: 'NOT_SAVED', reason: 'BEFORE_OPENING' } }]), []);
 });
 
+test('a run with nothing to book is sent only to replace what stands', () => {
+  const nothing: Run = { ...approved('b', 'a'), nothingToBook: true };
+  assert.deepEqual(dueRuns([sent('a', 'BOOKED'), nothing]), [{ run: 'b', replaces: 'a' }]);
+  assert.deepEqual(dueRuns([sent('a', 'REFUSED'), nothing]), []);
+  assert.deepEqual(dueRuns([approved('a'), nothing]), [{ run: 'a' }]);
+});
+
 test('a correction names the nearest earlier posting that still stands', () => {
   assert.deepEqual(dueRuns([sent('a', 'BOOKED'), approved('b', 'a')]), [{ run: 'b', replaces: 'a' }]);
   assert.deepEqual(dueRuns([sent('a', 'BOOKED'), sent('b', 'REFUSED', 'a'), approved('c', 'b')]), [{ run: 'c', replaces: 'a' }]);

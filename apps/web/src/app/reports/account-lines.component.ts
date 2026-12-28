@@ -1,6 +1,7 @@
 import { Component, computed, inject, input, type OnChanges } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
+import { journalSession } from '../journals/session.ts';
 import { API, SESSION } from '../services.ts';
 import { AccountLinesStore } from './account-lines-state.ts';
 import { accountLinesView } from './account-lines-view.ts';
@@ -107,7 +108,11 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
                   <tr role="row">
                     <td role="cell" class="day">{{ row.date }}</td>
                     <td role="cell" class="details">
-                      {{ row.what }}
+                      @if (row.payRun) {
+                        <a [routerLink]="['/purchases/pay-runs', row.payRun]">{{ row.what }}</a>
+                      } @else {
+                        {{ row.what }}
+                      }
                       @if (row.documents) {
                         <div class="muted">{{ row.documents }}</div>
                       }
@@ -176,9 +181,10 @@ export class AccountLinesComponent implements OnChanges {
   readonly compare = input<string>();
   readonly back = input<string>();
   protected readonly store = new AccountLinesStore(inject(API));
+  readonly #may = journalSession().may;
   protected readonly shown = computed(() => {
     const now = this.store.state();
-    return now.kind === 'ready' ? accountLinesView(now.page) : undefined;
+    return now.kind === 'ready' ? accountLinesView(now.page, this.#may('payroll.runs.read')) : undefined;
   });
   protected readonly problem = reportProblem;
   protected readonly worthRetrying = worthRetrying;

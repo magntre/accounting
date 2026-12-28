@@ -1,5 +1,5 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query, Req } from '@nestjs/common';
-import { routes, type InvoiceApproved, type InvoiceDraft, type InvoiceDraftList, type InvoicePlan } from '../../../../libs/api/src/routes.ts';
+import { routes, type InvoiceApproved, type InvoiceDraft, type InvoiceDraftList, type InvoicePlan, type InvoiceSettings } from '../../../../libs/api/src/routes.ts';
 import type { Send } from '../books/submit-opening.ts';
 import { Database, isTenant as isUuid } from '../database/database.ts';
 import { approveInvoice, planInvoice } from '../documents/approve-invoice.ts';
@@ -17,7 +17,8 @@ import { context, saved } from './drafts.controller.ts';
 import { ApiError, rejected } from './errors.ts';
 import { requestedLate } from './late.ts';
 import { Needs } from './needs.ts';
-import { approveSalesDrafts, readSales, writeSalesDrafts } from './permissions.ts';
+import { invoiceSettings, readSettings, setInvoiceSettings } from '../documents/invoice-settings.ts';
+import { approveSalesDrafts, changeInvoiceSettings, readInvoiceSettings, readSales, writeSalesDrafts } from './permissions.ts';
 import { ledgerReads } from './reports.controller.ts';
 import type { SignedInRequest } from './session.controller.ts';
 
@@ -107,6 +108,21 @@ export class InvoiceDraftsController {
     if ('stale' in approved) throw new ApiError(approved.stale === 'unknown' ? 'not_found' : 'conflict');
     if ('refused' in approved) throw rejected(approved);
     return approved;
+  }
+
+  @Get(routes.salesInvoiceSettings)
+  @Needs(readInvoiceSettings)
+  async settings(@Req() request: SignedInRequest): Promise<InvoiceSettings> {
+    return invoiceSettings(this.#database, request.session!.tenant);
+  }
+
+  @Post(routes.salesInvoiceSettings)
+  @HttpCode(200)
+  @Needs(changeInvoiceSettings)
+  async choose(@Req() request: SignedInRequest, @Body() body: unknown): Promise<InvoiceSettings> {
+    const given = readSettings(body);
+    if ('refused' in given) throw rejected(given);
+    return setInvoiceSettings(this.#database, request.session!.tenant, given, context(request));
   }
 
   @Post(routes.salesDraftDiscard)

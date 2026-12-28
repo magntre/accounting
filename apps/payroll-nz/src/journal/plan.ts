@@ -4,6 +4,7 @@ export type Run = {
   readonly id: string;
   readonly replaces?: string;
   readonly approved: boolean;
+  readonly nothingToBook?: boolean;
   readonly posting?: Posting;
   readonly answer?: Answer;
   readonly answeredOn?: string;
@@ -90,6 +91,7 @@ export function dueRuns(runs: readonly Run[]): Due[] {
       if (!run.approved || overtaken.has(run.id) || unanswered || waiting) return [];
       const before = chain.find(standing);
       const replaces = before?.posting?.lines.length ? before.posting.id : undefined;
-      return [{ run: run.id, ...(replaces !== undefined && { replaces }) }];
+      if (replaces === undefined) return run.nothingToBook ? [] : [{ run: run.id }];
+      return [{ run: run.id, replaces }];
     });
 }

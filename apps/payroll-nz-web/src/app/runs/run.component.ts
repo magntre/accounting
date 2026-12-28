@@ -1,10 +1,10 @@
-import { Component, effect, inject, input, untracked } from '@angular/core';
+import { Component, effect, inject, input, untracked, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { formatDay } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { API } from '../services.ts';
 import { RunStore } from './runs-state.ts';
-import { belowMinimum, bringUpToDate, changedSaid, changeSaid, money, settlingSaid, paidWithoutOvertime, standingOf, worked, reasonSaid, correctionNote, type Runs } from './runs.ts';
+import { belowMinimum, bringUpToDate, changedSaid, changeSaid, money, settlingSaid, answersToGive, keptSaid, keptOnSlip, paidWithoutOvertime, standingOf, worked, reasonSaid, correctionNote, type OverpaymentAnswer, type Run, type Runs } from './runs.ts';
 
 @Component({
   selector: 'app-run',
@@ -68,6 +68,11 @@ import { belowMinimum, bringUpToDate, changedSaid, changeSaid, money, settlingSa
         }
         @if (now.view.differences; as differences) {
           <h2>What differs from the run it corrects</h2>
+          @for (person of now.view.overpaid; track person.employmentId) {
+            @if (person.answer === 'neither') {
+              <p>{{ person.name }} ({{ person.role }}): {{ kept(person.over) }} It counts in full until all of it is paid back.</p>
+            }
+          }
           @if (differences.length) {
             <p>If that run has been paid, pay only what is still to pay.</p>
             <div class="wide">
@@ -92,9 +97,27 @@ import { belowMinimum, bringUpToDate, changedSaid, changeSaid, money, settlingSa
                       <td class="amount">{{ difference(person.other) }}</td>
                       <td class="amount">{{ difference(person.net) }}</td>
                     </tr>
-                    @if (settling(person.name, person.net, run.approvedBy === null); as said) {
+                    @if (settling(person.name, person.net, run.approvedBy === null, answerFor(now.view, person.employmentId)); as said) {
                       <tr>
-                        <td colspan="6"><div class="said">{{ said }}</div></td>
+                        <td colspan="6">
+                          <div class="said">
+                            {{ said }}
+                            @if (run.mayApprove && asked(now.view, person.employmentId)) {
+                              <fieldset>
+                                <legend>What has happened to this money?</legend>
+                                @for (choice of choices(person.name); track choice.answer) {
+                                  <label class="check">
+                                    <input type="radio" [name]="'overpaid-' + person.employmentId" [value]="choice.answer"
+                                      [checked]="answered()[person.employmentId] === choice.answer"
+                                      (change)="answer(person.employmentId, choice.answer)">
+                                    {{ choice.label }}
+                                  </label>
+                                }
+                                <p class="muted">With “Neither” it still counts in full for tax until all of it is paid back.</p>
+                              </fieldset>
+                            }
+                          </div>
+                        </td>
                       </tr>
                     }
                   }
@@ -107,7 +130,7 @@ import { belowMinimum, bringUpToDate, changedSaid, changeSaid, money, settlingSa
         }
         <p class="actions">
           @if (run.mayApprove) {
-            <button class="go" type="button" [disabled]="now.busy" (click)="store.approve()">Approve this run</button>
+            <button class="go" type="button" [disabled]="now.busy" (click)="store.approve(answered())">Approve this run</button>
           }
           @if (!run.replaced && run.approvedBy === null) {
             <button type="button" [disabled]="now.busy" (click)="calculateAgain()">Calculate again</button>
@@ -183,6 +206,11 @@ import { belowMinimum, bringUpToDate, changedSaid, changeSaid, money, settlingSa
               }
             </p>
           }
+          @for (person of now.view.overpaid; track person.employmentId) {
+            @if (person.answer === 'neither' && person.employmentId === pay.employmentId) {
+              <p>{{ keptOnSlip(person.over) }}</p>
+            }
+          }
           <p class="muted">The employer also pays KiwiSaver {{ money(slip.employer.kiwisaver) }}, of which tax {{ money(slip.employer.esct) }}.</p>
         </section>
       }
@@ -216,6 +244,17 @@ import { belowMinimum, bringUpToDate, changedSaid, changeSaid, money, settlingSa
     }
     dialog p {
       margin-top: 0;
+    }
+    fieldset {
+      display: flex;
+      flex-direction: column;
+      gap: var(--s2);
+      border: 0;
+      margin: var(--s2) 0 0;
+      padding: 0;
+    }
+    fieldset p {
+      margin: 0;
     }
     .actions {
       display: flex;
@@ -254,14 +293,33 @@ export class RunComponent {
   protected readonly note = correctionNote;
   protected readonly difference = changeSaid;
   protected readonly settling = settlingSaid;
+  protected readonly choices = answersToGive;
+  protected readonly kept = keptSaid;
+  protected readonly keptOnSlip = keptOnSlip;
+  protected readonly answered = signal<Readonly<Record<string, OverpaymentAnswer>>>({});
   readonly #router = inject(Router);
   readonly #year = new Date().getFullYear();
 
   constructor() {
     effect(() => {
       const id = this.id();
-      untracked(() => void this.store.load(id));
+      untracked(() => {
+        this.answered.set({});
+        void this.store.load(id);
+      });
     });
+  }
+
+  protected answer(employmentId: string, answer: OverpaymentAnswer): void {
+    this.answered.update((all) => ({ ...all, [employmentId]: answer }));
+  }
+
+  protected answerFor({ overpaid }: Run, employmentId: string) {
+    return overpaid.find((one) => one.employmentId === employmentId)?.answer ?? null;
+  }
+
+  protected asked({ overpaid }: Run, employmentId: string): boolean {
+    return overpaid.some((one) => one.employmentId === employmentId && one.answer === null);
   }
 
   protected async calculateAgain(): Promise<void> {

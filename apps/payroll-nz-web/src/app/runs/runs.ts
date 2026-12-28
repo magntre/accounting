@@ -62,14 +62,32 @@ export function changeSaid({ minor }: { minor: string }): string {
   return minor.startsWith('-') ? `−${money({ minor: minor.slice(1) })}` : `+${money({ minor })}`;
 }
 
-export function settlingSaid(name: string, { minor }: { minor: string }, draft: boolean): string | null {
+export type OverpaymentAnswer = NonNullable<Run['overpaid'][number]['answer']>;
+
+export const answersToGive = (name: string): readonly { readonly answer: OverpaymentAnswer; readonly label: string }[] => [
+  { answer: 'not-paid', label: 'Not paid out yet' },
+  { answer: 'paid-back', label: 'Paid back' },
+  { answer: 'agreed', label: `${name} has agreed to pay it back` },
+  { answer: 'neither', label: 'Neither' },
+];
+
+export function settlingSaid(name: string, { minor }: { minor: string }, draft: boolean, answer: OverpaymentAnswer | null = null): string | null {
   if (minor === '0') return null;
   if (!minor.startsWith('-')) return `Still to pay: ${money({ minor })}.`;
-  const back = `Paid too much: ${money({ minor: minor.slice(1) })}. This is not taken off a later pay. Agree with ${name} how it is paid back.`;
-  return draft
-    ? `${back} Until it is paid back, or you have agreed with ${name} that it will be, it still counts as pay for tax. If this pay has been paid, approve the correction only once one of the two is so.`
-    : back;
+  const over = `Paid too much: ${money({ minor: minor.slice(1) })}.`;
+  if (answer === 'not-paid') return `${over} It had not been paid out, so the lower pay stands.`;
+  if (answer === 'paid-back') return `${over} It has been paid back.`;
+  const back = `${over} This is not taken off a later pay.`;
+  if (answer === 'agreed') return `${back} ${name} has agreed to pay it back.`;
+  const how = `${back} Agree with ${name} how it is paid back.`;
+  return draft ? `${how} Until it is paid back, or you have agreed with ${name} that it will be, it still counts as pay for tax.` : how;
 }
+
+export const keptSaid = ({ minor }: { minor: string }) =>
+  `Paid ${money({ minor })} more than worked out. It still counts as pay for tax.`;
+
+export const keptOnSlip = ({ minor }: { minor: string }) =>
+  `After deductions ${money({ minor })} more reached your account than was worked out. It still counts as pay for tax.`;
 
 export function changedSaid(changed: Summary['changed']): string {
   const altered = changed.filter(({ added }) => !added).map(({ name, role, what }) => `${what.join(' and ')} of ${name} (${role})`);
@@ -103,6 +121,7 @@ const refusals: Readonly<Record<string, string>> = {
   not_current: 'This run has been replaced, or a correction of it is waiting. Look again.',
   other_period: 'A run is replaced by one for the same pay cycle and period.',
   would_drop: 'Someone the old run pays is not in the new one, and a run cannot take a pay back yet. The old run stands.',
+  unanswered: 'Say for each person paid too much what has happened to the money.',
   not_waiting: 'This run no longer waits for approval. Look again.',
   not_a_draft: 'Only a correction that is not approved can be thrown away. Look again.',
   changed: 'The records have changed since this was calculated. Calculate it again.',

@@ -16,6 +16,9 @@ import { payLabels, payOptions, payProblem, stillMissing } from './pay-accounts-
     @let step = store.saving();
     <app-page heading="Payroll accounts">
       <p say class="muted">A payroll system sends each pay run as totals. Choose the account each total is booked to. Several may share one account.</p>
+      @if (session.may('payroll.runs.read')) {
+        <p><a routerLink="/purchases/pay-runs">See the pay runs sent</a></p>
+      }
       @switch (now.kind) {
         @case ('loading') {
           <p class="muted" role="status">Loading…</p>

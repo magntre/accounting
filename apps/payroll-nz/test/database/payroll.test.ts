@@ -786,7 +786,25 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   assert.deepEqual(await changed(again), [], 'the hours are as the run used them');
   await approved('2027-03-01', restored, 700);
   const corrected = await calculated({ replaces: again });
-  assert.equal(await approveRun(server, two!, corrected), undefined);
+  assert.equal(refusal(await approveRun(server, two!, corrected)), 'unanswered');
+  assert.equal(await approveRun(server, two!, corrected, [{ employmentId, answer: 'neither' }]), undefined);
+  const unpaid = await readRun(server, one!, corrected);
+  assert.ok('run' in unpaid);
+  assert.deepEqual(
+    [unpaid.pays[0]!.pay.gross.minor, unpaid.run.grossCents, unpaid.overpayments.map(({ answer, overCents }) => [answer, overCents > 0n])],
+    [48_000n, '48000', [['neither', true]]],
+  );
+  const [bookedNow, bookedBefore] = await Promise.all(
+    [corrected, again].map((of) => all(server, tenant, `SELECT lines FROM pay_run_journals WHERE run_id = '${of}'`)),
+  );
+  assert.deepEqual(bookedNow, bookedBefore, 'what was paid is what is booked');
+  for (const [answer, over, paid] of [['agreed', 1, '{}'], ['neither', 1, null], ['agreed', 0, null]]) {
+    await assert.rejects(
+      all(server, tenant, 'INSERT INTO pay_run_overpayments VALUES ($1, $2, $3, $4, $5, $6)', [tenant, corrected, employmentId, answer, over, paid]),
+      { code: '23514' },
+    );
+  }
+  await assert.rejects(put('DELETE FROM pay_run_overpayments WHERE tenant_id = $1 AND run_id = $2', corrected), /permission denied|is not allowed/);
   await assert.rejects(put('DELETE FROM pay_run_pays WHERE tenant_id = $1 AND run_id = $2', corrected), /is not allowed/);
   assert.deepEqual([await changed(again), await changed(corrected)], [[], []], 'a replaced run is not watched');
   const stands = async (of: string) => {
@@ -923,7 +941,7 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   const wages = ({ lines }: Posting) => lines.find(({ role }) => role === 'ROLE_WAGES')!.amount;
   assert.deepEqual(posted.slice(0, 2).map((one) => [one.id, wages(one), one.replaces]), [
     [numbered(1), '48000', undefined],
-    [numbered(2), '45000', numbered(1)],
+    [numbered(2), '48000', numbered(1)],
   ], 'a draft that was never approved has no number, and a run corrected before it was sent goes first');
   assert.equal(refusal(await listRuns(server, asClerk!)), 'not_allowed');
   assert.equal(refusal(await readRun(server, asClerk!, corrected)), 'not_allowed');
@@ -941,7 +959,7 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   assert.deepEqual(
     (await listed()).runs.map(({ id, replaced, paid, grossCents, approvedBy }) => [id, replaced, paid, grossCents, approvedBy !== null]),
     [
-      [corrected, false, 1, '45000', true],
+      [corrected, false, 1, '48000', true],
       [again, true, 1, '48000', true],
       [run, true, 1, '24000', false],
     ],
@@ -973,7 +991,7 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   assert.equal((await ran(['setup', '--tenant', tenant, '--time-zone', 'UTC', '--name', 'Refused Ltd'])).status, 2);
   assert.deepEqual(await all(server, tenant, "SELECT FROM employer_names WHERE name = 'Refused Ltd'"), []);
   assert.deepEqual([await stands(corrected), await stands(later)], [[false, again, later], [false, corrected, null]]);
-  assert.equal(await approveRun(server, two!, later), undefined);
+  assert.equal(await approveRun(server, two!, later, [{ employmentId, answer: 'paid-back' }]), undefined);
   assert.deepEqual([await stands(corrected), await stands(later)], [[true, again, null], [false, corrected, null]]);
   const answered = await sendJournals(server, tenant, answering('HELD'), ({ run }) => told.push(run));
   assert.deepEqual([answered.map(({ run }) => run), told], [[later], [later]]);
@@ -1006,7 +1024,7 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
     [
       ['2027-03-10', 'E1', 'Cook', 'no', 'yes', '240.00'],
       ['2027-03-10', 'E1', 'Cook', 'yes', 'yes', '480.00'],
-      ['2027-03-10', 'E1', 'Cook', 'yes', 'yes', '450.00'],
+      ['2027-03-10', 'E1', 'Cook', 'yes', 'yes', '480.00'],
       ['2027-03-10', 'E1', 'Baker', 'yes', 'no', '450.00'],
       ['2027-03-10', 'E1', 'Cook', 'yes', 'no', '450.00'],
     ],
@@ -1212,6 +1230,17 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   const june = await listHours(server, one!, { from: parseDate('2027-06-07'), to: parseDate('2027-06-13') });
   assert.ok(Array.isArray(june));
   assert.deepEqual(june.map((record) => record.noOvertimeRate), [true, false, false], 'only overtime on a day whose terms give no rate');
+  const earlierMonday = await approved('2027-02-15');
+  const earlierWeek = { from: parseDate('2027-02-15'), to: parseDate('2027-02-21'), payDate: parseDate('2027-02-24') };
+  const paidEarlier = await calculated(earlierWeek);
+  assert.equal(await approveRun(server, two!, paidEarlier), undefined);
+  await approved('2027-02-15', earlierMonday, 0);
+  const emptied = await calculated({ ...earlierWeek, replaces: paidEarlier });
+  assert.equal(await approveRun(server, two!, emptied, [{ employmentId, answer: 'not-paid' }]), undefined);
+  assert.deepEqual(await all(server, tenant, `SELECT lines FROM pay_run_journals WHERE run_id = '${emptied}'`), [{ lines: [] }]);
+  await keepMissingJournals(server, tenant);
+  const toBook = (await sendJournals(server, tenant, answering('REFUSED'))).map(({ run }) => run);
+  assert.deepEqual([toBook.includes(paidEarlier), toBook.includes(emptied)], [true, false]);
 });
 
 async function readable(tenant: string, name: string): Promise<string[][]> {

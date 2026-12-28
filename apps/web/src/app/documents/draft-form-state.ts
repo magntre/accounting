@@ -126,9 +126,13 @@ export abstract class DraftFormStore<Text extends { readonly date: string; reado
     this.write((text) => ({ ...text, lines: text.lines.map((line) => (line.key === key ? changedLine(line, change) : line)) }));
   }
 
+  protected newLine(key: number): LineText {
+    return emptyLine(key);
+  }
+
   addLine(): number {
     const key = ++this.#keys;
-    this.write((text) => ({ ...text, lines: [...text.lines, emptyLine(key)] }));
+    this.write((text) => ({ ...text, lines: [...text.lines, this.newLine(key)] }));
     return key;
   }
 

@@ -11,10 +11,12 @@ import type { Refused } from '../../src/refusal.ts';
 import { patient } from '../../src/outbox/attempt.ts';
 import { deliverPending } from '../../src/outbox/deliver.ts';
 import { listRefused } from '../../src/menu/refused.ts';
+import { bookPayRunAgain, markDealt } from '../../src/menu/again.ts';
 import { postingStore, type Posting } from '../../src/outbox/store.ts';
 import { setInUse } from '../../src/books/account-use.ts';
 import { payCandidates, payRoles, setPayAccount } from '../../src/pay-runs/accounts.ts';
 import { readPayRun, type PayRun, type PayRunRequest } from '../../src/pay-runs/run.ts';
+import { payRunDetail, payRunList } from '../../src/pay-runs/read.ts';
 import { takePayRun, unbookedRuns } from '../../src/pay-runs/take.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
@@ -233,6 +235,28 @@ test('a booked run is reversed before its correction is sent', async () => {
   assert.deepEqual(await fix('b', 'a', '200'), { state: 'BOOKED', reason: '', bookedDate: dated });
 });
 
+test('the page of a run shows its totals, its entry and the runs around it, to its own tenant only', async () => {
+  const detail = (id: string, tenant = fixing) => payRunDetail(server, tenant, id);
+  const nzd = (amount: string) => ({ amount, currency: 'NZD' });
+  const booked = (await detail('d'))!;
+  assert.deepEqual(
+    [booked.state, booked.bookedDate, booked.cost, booked.replaces?.id, booked.replacedBy, booked.lines.map(({ role }) => role)],
+    ['booked', dated, nzd('250'), 'b', [], ['wages', 'net_pay_payable']],
+  );
+  assert.deepEqual(booked.entry?.map(({ code, side, amount }) => [code, side, amount.amount]), [['477', 'debit', '250'], ['814', 'credit', '250']]);
+  const reversed = (await detail('b'))!;
+  assert.deepEqual([reversed.state, reversed.reversedDate, reversed.replacedBy.map(({ id }) => id)], ['reversed', dated, ['d']]);
+  const never = (await detail('a'))!;
+  assert.deepEqual([never.state, never.entry, never.bookedDate], ['replaced', null, null]);
+  assert.equal(await detail('d', mine), undefined);
+  assert.equal(await detail('nothing'), undefined);
+  const others = (await payRunList(server, mine)).runs.map(({ id }) => id);
+  assert.ok(others.length > 0 && !others.includes('b') && !others.includes('d'));
+  const list = await payRunList(server, fixing);
+  assert.equal(list.total, list.runs.length);
+  assert.deepEqual(list.runs.filter(({ id }) => id === 'b' || id === 'd').map(({ id, state }) => [id, state]), [['d', 'booked'], ['b', 'reversed']]);
+});
+
 test('a correction of a run already sent waits for its answer', async () => {
   assert.deepEqual(await fix('e', null, '100'), saved);
   assert.deepEqual(await deliverable(), ['e']);
@@ -262,18 +286,42 @@ test('nothing of a correction held for an account is sent, and a reversal alone 
   assert.deepEqual(await take('h', { replaces: 'g', lines: unmapped }, fixing), replacedRun);
 });
 
-test('a run refused as locked is not replaced, and replaces nothing', async () => {
+const refusedRows = async () => (await server.withTenant(fixing, (client) => listRefused(client, fixing))).bookings;
+const offered = async () => (await refusedRows()).flatMap(({ what, step, canDeal }) => (step === 'pay_run' ? [{ what, canDeal }] : []));
+
+async function bookAgain(key: string, lockedThrough: string, bookOn: string) {
+  const user = randomUUID();
+  await inTenant(`INSERT INTO users (tenant_id, id, name) VALUES ('${fixing}', '${user}', 'Kim')`, fixing);
+  const [{ id }] = await inTenant(
+    `SELECT id FROM postings WHERE external_id = 'acc:pay-run/${key}' AND state = 'refused' ORDER BY created_at DESC LIMIT 1`,
+    fixing,
+  );
+  const note = await markDealt(server, { tenant: fixing, posting: id, user, now: who.now, note: 'entered by hand' });
+  assert.equal(typeof note !== 'string' && note.refused[0].code, 'book_again');
+  return bookPayRunAgain(server, { tenant: fixing, posting: id, user, now: who.now, late: { lockedThrough, bookOn } });
+}
+
+const postingOf = (key: string) =>
+  inTenant(
+    `SELECT posting_date::text AS date, true_date::text AS "trueDate" FROM postings
+     WHERE external_id = 'acc:pay-run/${key}' AND state <> 'refused'`,
+    fixing,
+  );
+
+test('a run refused as locked waits, and a correction of it withdraws it', async () => {
   assert.deepEqual(await fix('k', null, '100'), saved);
   const early = { replaces: 'k', lines: totals('200'), pay_date: '2026-07-01' };
   assert.deepEqual(await take('l', early, fixing), saved);
   const store = postingStore(server, fixing);
   const posting = (await store.postings({ state: 'pending' })).find((one) => one.key === 'acc:pay-run/l')!;
   await store.settle(posting.id, { state: 'refused', refusal: 'PERIOD_LOCKED through 2026-07-10' });
-  assert.ok((await server.withTenant(fixing, (client) => listRefused(client, fixing))).bookings.map(({ what }) => what).includes('Pay run l'));
-  assert.deepEqual(await take('l', early, fixing), { state: 'REFUSED', reason: 'PERIOD_LOCKED' });
-  assert.deepEqual(await fix('m', 'l', '300'), { refusal: 'NOT_STANDING' });
-  assert.ok((await deliverable()).includes('k'));
-  assert.deepEqual(await fix('m', 'k', '300'), saved);
+  assert.deepEqual(await offered(), [{ what: 'Pay run l', canDeal: undefined }]);
+  assert.deepEqual(await take('l', early, fixing), saved);
+  assert.deepEqual(await fix('m', 'k', '300'), { refusal: 'NOT_STANDING' });
+  assert.deepEqual(await fix('m', 'l', '300'), saved);
+  assert.deepEqual(await offered(), []);
+  assert.ok(!(await unbookedRuns(server, fixing)).some(({ id }) => id === 'l'));
+  assert.ok(!(await deliverable()).includes('k'));
 });
 
 test('nothing takes over while the ledger has refused the reversal it needs', async () => {
@@ -322,9 +370,9 @@ test('a correction dated in the lock, of a run dated after it, reverses nothing'
   assert.deepEqual(await take('t2', again, fixing), saved);
   const waiting = await deliverable('2026-07-10');
   assert.ok(!['s/void', 't', 't2'].some((key) => waiting.includes(key)));
-  assert.deepEqual(await take('t', early, fixing), { state: 'REFUSED', reason: 'PERIOD_LOCKED' });
-  assert.deepEqual(await take('t2', again, fixing), { state: 'REFUSED', reason: 'PERIOD_LOCKED' });
-  assert.deepEqual(await fix('u', 's', '300'), saved);
+  assert.deepEqual(await take('t', early, fixing), saved);
+  assert.deepEqual(await take('t2', again, fixing), saved);
+  assert.deepEqual(await fix('u', 't2', '300'), saved);
   assert.ok((await deliverable('2026-07-10')).includes('s/void'));
 });
 
@@ -350,6 +398,24 @@ test('a run that takes over after the reversal was queued again is not refused',
   assert.deepEqual(await take('cc', later, fixing), saved);
 });
 
+test('a run booked again goes on the first open day, keeps its date and can be corrected', async () => {
+  assert.deepEqual(await fix('v', null, '100'), saved);
+  await lock('v', '2026-07-31');
+  const shut = await bookAgain('v', '2026-07-31', '2026-07-30');
+  assert.equal(typeof shut === 'object' && shut.refused[0]!.code, 'book_on');
+  assert.deepEqual(await postingOf('v'), []);
+  assert.equal((await bookAgain('v', '2026-07-31', '2026-08-01')), 'booked');
+  assert.deepEqual(await postingOf('v'), [{ date: '2026-08-01', trueDate: '2026-07-15' }]);
+  await book('v');
+  assert.deepEqual(await fix('v', null, '100'), { state: 'BOOKED', reason: '', bookedDate: '2026-08-01' });
+  assert.deepEqual(await fix('w', 'v', '200'), saved);
+  assert.ok(!(await deliverable('2026-07-31')).includes('w'));
+  assert.deepEqual(await postingOf('v/void'), []);
+  assert.equal(await bookAgain('w', '2026-07-31', '2026-08-01'), 'booked');
+  assert.deepEqual(await postingOf('v/void'), [{ date: '2026-08-01', trueDate: null }]);
+  assert.deepEqual(await postingOf('w'), [{ date: '2026-08-01', trueDate: '2026-07-15' }]);
+});
+
 test('the runs that are held or not booked yet are listed, and no other', async () => {
   const lines = [
     { role: 'ROLE_WAGES', amount: '5' },
@@ -372,21 +438,23 @@ test('the runs that are held or not booked yet are listed, and no other', async 
   await store.settle(await posting('done'), { state: 'booked', entryId: randomUUID() });
   await store.settle(await posting('refused'), { state: 'refused', refusal: 'UNKNOWN_ACCOUNT' });
   await store.settle(await posting('final'), { state: 'refused', refusal: 'PERIOD_LOCKED through 2026-07-15' });
+  const final = { id: 'final', payDate: '2026-07-15', state: 'SAVED', reason: 'NOT_POSTED PERIOD_LOCKED through 2026-07-15' };
   const waiting = { id: 'waiting', payDate: '2026-07-15', state: 'SAVED', reason: '' };
   const refused = { ...waiting, id: 'refused', reason: 'NOT_POSTED UNKNOWN_ACCOUNT' };
-  assert.deepEqual(await unbookedRuns(server, listing), [early, refused, waiting, held]);
+  assert.deepEqual(await unbookedRuns(server, listing), [early, final, refused, waiting, held]);
 
   const opening = { date: '2026-07-12', currency: 'NZD', lines: [] } as unknown as Opening;
   assert.equal(((await saveOpening(server, listing, opening, who.by)) as Partial<Refused>).refused, undefined);
   const before = { ...early, reason: 'BEFORE_OPENING' };
-  assert.deepEqual(await unbookedRuns(server, listing), [before, refused, waiting, held]);
+  assert.deepEqual(await unbookedRuns(server, listing), [before, final, refused, waiting, held]);
   const may = ['payroll.runs.read', 'postings.read', 'tax.returns.read'];
   const figures = () => menuFigures(server, listing, (permission) => may.includes(permission), new Date());
-  assert.deepEqual(await figures(), { payRuns: { held: 2, notBooked: 2 }, refusedBookings: 2, gstReturn: null });
+  assert.deepEqual(await figures(), { payRuns: { held: 2, notBooked: 1, refused: 2 }, refusedBookings: 2, gstReturn: null });
   assert.deepEqual(await listed(listing), [
     exit.done,
     [
       'early 2026-07-10 HELD BEFORE_OPENING',
+      'final 2026-07-15 SAVED NOT_POSTED PERIOD_LOCKED through 2026-07-15',
       'refused 2026-07-15 SAVED NOT_POSTED UNKNOWN_ACCOUNT',
       'waiting 2026-07-15 SAVED',
       'held 2026-07-20 HELD UNMAPPED_ROLE',
@@ -420,7 +488,7 @@ test('one delivery books a reversal and then the replacement saved with it', asy
   }
 });
 
-test('a run dated in closed books is refused as in a locked period, and a correction is booked on the first open day', async () => {
+test('a run dated in closed books waits for a person, and a correction is booked on the first open day', async () => {
   const user = randomUUID();
   await inTenant(`INSERT INTO users (tenant_id, id, name) VALUES ('${fixing}', '${user}', 'Sam')`, fixing);
   const close = (seq: number, from: string, to: string) =>
@@ -432,7 +500,7 @@ test('a run dated in closed books is refused as in a locked period, and a correc
 
   assert.deepEqual(await fix('late', null, '100'), saved);
   assert.deepEqual(await onePass(), ['late refused']);
-  assert.deepEqual(await fix('late', null, '100'), { state: 'REFUSED', reason: 'PERIOD_LOCKED' });
+  assert.deepEqual(await fix('late', null, '100'), saved);
 
   const journal = (date: string) =>
     postingStore(server, fixing).claim({ id: randomUUID(), key: 'acc:journal/x', date } as Posting, async () => '');

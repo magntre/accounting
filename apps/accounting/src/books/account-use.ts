@@ -14,9 +14,10 @@ export type Holders = {
   repeating: string | null;
   billDraft: boolean;
   invoiceDraft: boolean;
+  yearEnd: boolean;
 };
 
-export function heldBy({ role, bank, gateway, payroll, repeating, billDraft, invoiceDraft }: Holders): Refused | undefined {
+export function heldBy({ role, bank, gateway, payroll, repeating, billDraft, invoiceDraft, yearEnd }: Holders): Refused | undefined {
   const held = (code: string, why: string, value?: string) =>
     refused({ code, message: `the account stays in use: ${why}${value ? ` ${value}` : ''}`, ...(value && { value }) });
   if (role) return held('held_role', 'it has the role', role);
@@ -26,9 +27,10 @@ export function heldBy({ role, bank, gateway, payroll, repeating, billDraft, inv
   if (repeating !== null) return held('held_repeating', 'it is on a repeating bill of', repeating);
   if (billDraft) return held('held_bill_draft', 'a bill not yet approved names it');
   if (invoiceDraft) return held('held_invoice_draft', 'an invoice not yet approved names it');
+  if (yearEnd) return held('held_year_end', 'a typed year-end line names it');
 }
 
-const holders = `SELECT a.id, a.role, a.stopped_at IS NOT NULL AS stopped,
+export const holders = `SELECT a.id, a.role, a.stopped_at IS NOT NULL AS stopped,
   EXISTS (SELECT FROM bank_accounts b WHERE b.tenant_id = a.tenant_id AND b.account_id = a.id) AS bank,
   (SELECT g.gateway FROM (SELECT DISTINCT ON (gateway, currency) gateway, account_id FROM gateways
      WHERE tenant_id = $1 ORDER BY gateway, currency, seq DESC) g WHERE g.account_id = a.id LIMIT 1) AS gateway,
@@ -37,7 +39,9 @@ const holders = `SELECT a.id, a.role, a.stopped_at IS NOT NULL AS stopped,
   (SELECT r.supplier FROM bill_repeats r WHERE r.tenant_id = $1 AND r.stopped_at IS NULL
      AND (r.last_date IS NULL OR r.next_from <= r.last_date) AND r.lines @> named.line LIMIT 1) AS repeating,
   EXISTS (SELECT FROM bill_drafts d WHERE d.tenant_id = $1 AND d.discarded_at IS NULL AND d.approved_at IS NULL AND d.lines @> named.line) AS "billDraft",
-  EXISTS (SELECT FROM invoice_drafts d WHERE d.tenant_id = $1 AND d.discarded_at IS NULL AND d.approved_at IS NULL AND d.lines @> named.line) AS "invoiceDraft"
+  EXISTS (SELECT FROM invoice_drafts d WHERE d.tenant_id = $1 AND d.discarded_at IS NULL AND d.approved_at IS NULL AND d.lines @> named.line) AS "invoiceDraft",
+  EXISTS (SELECT FROM year_end_lines y WHERE y.tenant_id = $1 AND y.account_id = a.id
+     AND NOT EXISTS (SELECT FROM year_end_removals r WHERE r.tenant_id = y.tenant_id AND r.line_id = y.id)) AS "yearEnd"
   FROM accounts a, LATERAL (SELECT jsonb_build_array(jsonb_build_object('account', a.code)) AS line) named
   WHERE a.tenant_id = $1 AND a.code = $2`;
 

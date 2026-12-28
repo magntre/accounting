@@ -13,9 +13,12 @@ export const fileTypes = ['application/pdf', 'image/jpeg', 'image/png'];
 
 export const takesFileKey = 'accounting:takes-file';
 export const TakesFile = () => SetMetadata(takesFileKey, true);
+export const takesEntriesKey = 'accounting:takes-entries';
+export const TakesEntries = () => SetMetadata(takesEntriesKey, true);
 
 const pace = { bytesPerSecond: 64 * 1024, graceSeconds: 10 };
 const spareSeconds = 5;
+const pairingSeconds = 30;
 const secondsFor = (bytes: number) => pace.graceSeconds + spareSeconds + Math.ceil(bytes / pace.bytesPerSecond);
 
 export const longestUploadSeconds = secondsFor(maxUploadBytes);
@@ -55,10 +58,32 @@ export class Uploads {
   #database: Database;
   #quota: number;
   #place = places(4, 2);
+  #pairing = places(2, 1);
+  #largestEntries: number;
 
-  constructor(database: Database, quota: number) {
+  constructor(database: Database, quota: number, largestEntries: number) {
     this.#database = database;
     this.#quota = quota;
+    this.#largestEntries = largestEntries;
+  }
+
+  async receiveEntries(request: SignedInRequest, response: Response, tenant: string): Promise<void> {
+    if (typeOf(request) !== 'text/csv' || request.headers['content-encoding']) throw new ApiError('unsupported_media_type');
+    const length = Number(request.headers['content-length'] ?? NaN);
+    if (!Number.isInteger(length) || length < 0) throw new ApiError('bad_request');
+    if (length > this.#largestEntries) throw new ApiError('too_large');
+    const free = this.#pairing(tenant);
+    if (!free) {
+      response.setHeader('Retry-After', pairingSeconds);
+      throw new ApiError('too_many_requests');
+    }
+    try {
+      allow(request, response, secondsFor(length) * 1000);
+      Object.assign(request, { body: await steadyBytes(request, length, pace), [placeKey]: free });
+    } catch (error) {
+      free();
+      throw error;
+    }
   }
 
   async receive(request: SignedInRequest, response: Response, tenant: string): Promise<void> {

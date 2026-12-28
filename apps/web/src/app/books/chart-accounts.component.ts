@@ -2,13 +2,14 @@ import { Component, computed, input, signal, type WritableSignal } from '@angula
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { focusRows, moveInRows } from '../../../../../libs/web/src/row-in-hand.ts';
 import { journalSession } from '../journals/session.ts';
+import { RenameAccountComponent } from './rename-account.component.ts';
 import type { Account } from './books-api.ts';
 import type { ChartStore } from './chart-state.ts';
 import { listCaption, stoppedHeading, stopQuestion, useProblem } from './chart-texts.ts';
 
 @Component({
   selector: 'app-chart-accounts',
-  imports: [NoticeComponent],
+  imports: [NoticeComponent, RenameAccountComponent],
   template: `
     @let use = store().using();
     @let may = session.may('accounts.import');
@@ -39,11 +40,19 @@ import { listCaption, stoppedHeading, stopQuestion, useProblem } from './chart-t
                       @if (group.stopped) {
                         <button type="button" class="quiet" [attr.aria-label]="'Use again: ' + account.code + ' ' + account.name" (click)="store().setInUse(account.code, true)">Use again</button>
                       } @else if (account.code !== 'OPENING') {
+                        <button type="button" class="quiet" [attr.aria-label]="'Rename ' + account.code + ' ' + account.name" (click)="renaming.set(account.code)">Rename</button>
                         <button type="button" class="quiet" [attr.aria-label]="'Stop using ' + account.code + ' ' + account.name" (click)="store().askStop(account.code)">Stop using</button>
                       }
                     </td>
                   }
                 </tr>
+                @if (renaming() === account.code) {
+                  <tr>
+                    <td [attr.colspan]="4">
+                      <app-rename-account [account]="account" (saved)="saved()" (closed)="renaming.set(undefined)" />
+                    </td>
+                  </tr>
+                }
                 @if (use.kind !== 'idle' && use.kind !== 'working' && use.code === account.code) {
                   <tr>
                     <td [attr.colspan]="4">
@@ -86,6 +95,9 @@ import { listCaption, stoppedHeading, stopQuestion, useProblem } from './chart-t
       text-align: end;
       white-space: nowrap;
     }
+    .use button + button {
+      margin-inline-start: var(--s4);
+    }
     .answers {
       display: flex;
       gap: 0.5rem;
@@ -101,6 +113,7 @@ export class ChartAccountsComponent {
   readonly accounts = input.required<readonly Account[]>();
   protected readonly session = journalSession();
   readonly #held = [signal(0), signal(0)] as const;
+  protected readonly renaming = signal<string | undefined>(undefined);
   protected readonly move = moveInRows;
   protected readonly listCaption = listCaption;
   protected readonly stoppedHeading = stoppedHeading;
@@ -114,6 +127,11 @@ export class ChartAccountsComponent {
       accounts: this.accounts().filter((account) => Boolean(account.stopped) === stopped),
     })),
   );
+
+  protected saved(): void {
+    this.renaming.set(undefined);
+    void this.store().refresh();
+  }
 
   protected hold(event: FocusEvent, held: WritableSignal<number>): void {
     const row = (event.target as HTMLElement).closest('tr');

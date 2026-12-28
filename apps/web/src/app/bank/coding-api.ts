@@ -1,8 +1,8 @@
-import { routes, type CodingChoices, type CodingPlan, type CodingSaved, type CodingState, type CodingSupplyInfoRequest, type CodingSupplyInfoWithdrawRequest, type CodingUndone, type LineCoding, type Moved, type WaitingProposal, type WaitingProposals } from '../../../../../libs/api/src/routes.ts';
+import { routes, type CodingChoices, type CodingPlan, type CodingSaved, type CodingState, type CodingSupplyInfoRequest, type CodingSupplyInfoWithdrawRequest, type CodingUndone, type LineCoding, type Moved, type WaitingProposal, type WaitingProposals, type WaitingTransfer, type WaitingTransfers } from '../../../../../libs/api/src/routes.ts';
 import { ApiError, type Api } from '../api.ts';
 import { isMoved, onDay } from '../moved-words.ts';
 
-export type { CodingChoices, CodingPlan, Moved, WaitingProposal };
+export type { CodingChoices, CodingPlan, Moved, WaitingProposal, WaitingTransfer };
 export type Coding = NonNullable<LineCoding['coding']>;
 
 const badAnswer = () => new ApiError(502, 'bad_answer', '');
@@ -44,6 +44,7 @@ export async function codingChoices(api: Api, line: string): Promise<CodingChoic
     all(body.taxCodes, (code) => texts(code, ['code', 'label']) && typeof code.supplyInfo === 'boolean' && all(code.reasons, (reason) => texts(reason, ['code', 'label']))) &&
     all(body.accounts, (account) => texts(account, ['code', 'name']) && (account.last === undefined || texts(account.last, ['tax', 'date', 'text'])) && (account.holds === undefined || (Array.isArray(account.holds) && account.holds.every((each) => typeof each === 'string')))) &&
     [body.again, body.alike].every((earlier) => earlier === undefined || texts(earlier, ['account', 'date', 'text'])) &&
+    (body.split === undefined || (texts(body.split, ['date', 'text']) && all(body.split.parts, (part) => texts(part, ['account', 'amount'])))) &&
     all(body.documents, isDocument) &&
     (body.foreignDocuments === undefined || all(body.foreignDocuments, isDocument)) &&
     (body.billed === undefined || all(body.billed, isBilled)) &&
@@ -147,4 +148,22 @@ export async function confirmProposal(api: Api, proposal: string, plan: string, 
 
 export async function rejectProposal(api: Api, proposal: string): Promise<void> {
   await api.post(proposalPath(routes.proposalReject, proposal), {});
+}
+
+const missingKinds: Record<WaitingTransfer['missing']['kind'], readonly string[]> = { uncoded: ['date'], coded: ['date'], not_taken_in: [], not_found: [] };
+
+export async function waitingTransfers(api: Api): Promise<WaitingTransfer[]> {
+  const body = (await api.get(`/${routes.waitingTransfers}`)) as Partial<WaitingTransfers> | undefined;
+  const whole = all(
+    body?.transfers,
+    (each) =>
+      texts(each, ['line', 'date']) &&
+      isMoney(each.amount) &&
+      [each.from, each.to, each.other].every((account) => texts(account, ['code', 'name'])) &&
+      Object.hasOwn(missingKinds, String(each.missing?.kind)) &&
+      texts(each.missing, missingKinds[each.missing.kind]) &&
+      (each.missing.kind !== 'coded' || texts(each.missing.coded, ['code', 'name'])),
+  );
+  if (!whole) throw badAnswer();
+  return body!.transfers!;
 }

@@ -28,7 +28,7 @@ const takenOfKind = (employed: Employed, lines: readonly Earning[], kind: 'annua
 function earlierPaysOf(employed: Employed, { request, switchesOn }: Paying): readonly EarlierPay[] | string {
   const pays = employed.past.runs
     .filter(({ paidOn }) => paidOn < request.payDate)
-    .map(({ paidOn, grossCents, extraCents }) => ({ paidOn, gross: nzd(grossCents - extraCents) }));
+    .map(({ paidOn, grossCents, extraCents, taxedOrdinaryCents }) => ({ paidOn, gross: nzd(taxedOrdinaryCents ?? grossCents - extraCents) }));
   const needed = switchesOn && employed.starts < switchesOn ? 2 : employed.starts < request.from ? 1 : 0;
   return pays.length < needed
     ? `has ${pays.length} earlier pays in approved runs and the tax on final pay is worked from ${needed}. This person cannot be paid here yet`

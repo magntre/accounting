@@ -274,6 +274,10 @@ test('every route is listed with its permission', () => {
     ['GET /api/accounts/roles', 'accounts.read'],
     ['POST /api/accounts/roles', 'accounts.roles.update'],
     ['POST /api/accounts/import', 'accounts.import'],
+    ['POST /api/accounts/offer', 'accounts.import'],
+    ['POST /api/accounts/add', 'accounts.import'],
+    ['POST /api/accounts/change', 'accounts.import'],
+    ['POST /api/accounts/starter', 'accounts.import'],
     ['GET /api/opening', 'opening.read'],
     ['POST /api/opening/gst', 'opening.book'],
     ['POST /api/opening/gst/undo', 'opening.book'],
@@ -313,6 +317,7 @@ test('every route is listed with its permission', () => {
     ['GET /api/reports/compare/gst-return', 'tax.returns.read'],
     ['POST /api/reports/compare/gst-return', 'tax.returns.read'],
     ['POST /api/reports/compare', 'reports.compare.run'],
+    ['POST /api/reports/compare/entries', 'reports.compare.run'],
     ['GET /api/invoices/held', 'invoices.held.read'],
     ['POST /api/invoices/held/release', 'invoices.held.release'],
     ['POST /api/sales/invoices/:id/left-out/book', 'invoices.held.release'],
@@ -356,6 +361,8 @@ test('every route is listed with its permission', () => {
     ['POST /api/sales/drafts/:id', 'sales.drafts.write'],
     ['POST /api/sales/drafts/:id/approve/plan', 'sales.drafts.approve'],
     ['POST /api/sales/drafts/:id/approve', 'sales.drafts.approve'],
+    ['GET /api/sales/invoice-settings', 'sales.invoices.settings.read'],
+    ['POST /api/sales/invoice-settings', 'sales.invoices.settings.update'],
     ['POST /api/sales/drafts/:id/discard', 'sales.drafts.write'],
     ['GET /api/purchases/repeats', 'purchases.read'],
     ['POST /api/purchases/repeats', 'purchases.drafts.write'],
@@ -428,6 +435,8 @@ test('every route is listed with its permission', () => {
     ['POST /api/tax/returns/preview', 'tax.returns.read'],
     ['GET /api/payroll/accounts', 'payroll.accounts.read'],
     ['GET /api/payroll/runs/unbooked', 'payroll.runs.read'],
+    ['GET /api/payroll/runs', 'payroll.runs.read'],
+    ['GET /api/payroll/runs/:id', 'payroll.runs.read'],
     ['POST /api/payroll/accounts', 'payroll.accounts.update'],
     ['GET /api/menu/figures', 'menu.read'],
     ['GET /api/postings/refused', 'postings.read'],
@@ -438,10 +447,19 @@ test('every route is listed with its permission', () => {
     ['POST /api/postings/refused/:posting/payment', 'invoices.held.release'],
     ['POST /api/postings/refused/:posting/bill', 'purchases.drafts.approve'],
     ['POST /api/postings/refused/:posting/rounding', 'tax.returns.file'],
+    ['POST /api/postings/refused/:posting/pay-run', 'payroll.runs.book'],
     ['POST /api/postings/refused/:posting/dealt', 'postings.refused.dealt'],
     ['GET /api/summary/layout', 'summary.layout.read'],
     ['POST /api/summary/layout', 'summary.layout.write'],
   ]);
+});
+
+test('adding and changing an account take texts only', async () => {
+  const bodies = [['add', '{"code":1,"name":"Fees","type":"expense"}'], ['add', '{"code":"1","name":"Fees","type":"expense","reportLine":2}'], ['change', '{"code":"1","name":"Fees"}'], ['offer', '{}']];
+  for (const [asked, [route, body]] of bodies.entries()) {
+    const own = { ...json, cookie: `__Host-session=${`account${asked}`.padEnd(43, '_')}` };
+    assert.deepEqual(codeOf(await send('POST', `/api/accounts/${route}`, own, body)), [400, 'bad_request'], body);
+  }
 });
 
 test('refused codes are dismissed up to a time, written as the server writes times', async () => {
@@ -1100,6 +1118,42 @@ test('a comparison answers the matching and the accounts, and refuses what it ca
     assert.deepEqual(codeOf(await post('4', `${path}?date=2026-03-31`, '{}', 'application/json')), [415, 'unsupported_media_type']);
     const unnamed = JSON.parse((await post('5', `${path}?date=2026-03-31`, 'a')).body).error;
     assert.deepEqual(unnamed.details.map(({ code }: { code: string }) => code), ['no_matching']);
+    assert.deepEqual(codeOf(await post('7', `${path}/entries?date=soon&codes=100`, 'a')), [400, 'bad_request']);
+    assert.deepEqual(codeOf(await post('7', `${path}/entries?date=2026-03-31&codes=100`, '{}', 'application/json')), [415, 'unsupported_media_type']);
+    const long = 'a'.repeat(300_000);
+    assert.equal((await post('b', `${path}?date=2026-03-31`, long)).status, 413);
+    const taken = JSON.parse((await post('c', `${path}/entries?date=2026-03-31&codes=100`, long)).body).error;
+    assert.deepEqual(taken.details.map(({ code }: { code: string }) => code), ['no_matching']);
+  } finally {
+    await web.close();
+    web = first;
+  }
+});
+
+test('entries are paired once at a time for a tenant, and the place is given back', { timeout: 5000 }, async () => {
+  const path = '/api/reports/compare/entries?date=2026-03-31&codes=100';
+  const post = (letter: string) => send('POST', path, { ...json, cookie: `__Host-session=${letter.repeat(43)}`, 'content-type': 'text/csv' }, 'a');
+  const reading = Promise.withResolvers<void>();
+  const answered = Promise.withResolvers<{ rows: never[] }>();
+  const held = {
+    query: async (text: string) => {
+      if (text.startsWith('SELECT matching')) return { rows: [{ matching: { code: 'Code', amount: 'Value', entries: { account: 'Code', amount: 'Value', date: { column: 'Date', format: 'YYYY-MM-DD' } } } }] };
+      if (!text.startsWith('SELECT ledger_id')) return client.query(text);
+      reading.resolve();
+      return answered.promise;
+    },
+  };
+  const first = web;
+  web = await start({ ...database, withTenant: async (_: string, work: (client: object) => unknown) => work(held) }, asTheLedger({}));
+  try {
+    const paired = post('d');
+    assert.equal(await Promise.race([reading.promise.then(() => 'reading'), paired.then(({ status, body }) => `${status} ${body}`)]), 'reading');
+    const other = await post('e');
+    assert.deepEqual([...codeOf(other), other.headers['retry-after']], [429, 'too_many_requests', '30']);
+    answered.resolve({ rows: [] });
+    assert.notEqual((await paired).status, 429);
+    const again = await post('f');
+    assert.notEqual(again.status, 429, again.body);
   } finally {
     await web.close();
     web = first;
@@ -1878,6 +1932,7 @@ test('a draft invoice is refused for a body or a cursor of another shape', async
   assert.equal(await post('sale-id', '/api/sales/drafts', { id: 'one' }), 400);
   assert.equal(await post('sale-revision', `/api/sales/drafts/${randomUUID()}`, { revision: '1' }), 400);
   assert.equal((await send('GET', '/api/sales/drafts?after=1', asSession('sale-after'))).status, 400);
+  assert.equal(await post('sale-settings', '/api/sales/invoice-settings', { prefix: 7 }), 400);
   const approval = `/api/sales/drafts/${randomUUID()}/approve`;
   assert.equal(await post('sale-approve-text', approval, { revision: '1' }), 400);
   assert.equal(await post('sale-approve-day', approval, { revision: 1, bookOn: 'soon' }), 400);

@@ -44,6 +44,10 @@ nothing. Keep the file: it holds your list for the next month.
   Without it ours is a line of its own.
 - `left` lists their codes left without an account of ours. The page writes it, so
   that it asks only about new ones. The command takes it and does nothing with it.
+- `entries` names the columns of their file of entries, for the pairing of the
+  month's entries: `account`, `amount` or `debit` and `credit`, `date` with its
+  `format`, and if wanted `description`, `reference`, `skip`, `total` and `ignore`.
+  Their accounts are matched with `accounts`. The command does not use it.
 
 The answer lists causes first, then what is left over account by account.
 
@@ -53,7 +57,10 @@ or booked after the date. It is taken off every account it touches at once, and
 only when that brings each of them closer to agreeing, without going further
 than 0.05 past it. An invoice or bill is taken as missing from the other system
 only when what customers or suppliers owe then agrees. Of two that fit equally,
-both are named. A bank line not coded explains the bank account, and when one
+both are named. When what is owed differs for more
+than one reason, an invoice or bill is named as one that may not be in the other
+system (`perhaps`): an income or expense account is out by exactly its amount,
+what is owed still differs, and no other fits. A bank line not coded explains the bank account, and when one
 other account is left out by the same amount the other way it is named as the
 likely place.
 

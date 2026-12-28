@@ -5,11 +5,38 @@ import type { PaymentKind } from '../../../../libs/payroll-nz/src/nz/calc/earnin
 import type { Away, Declared, Employed, RunFacts, Terms, Worked } from './assemble.ts';
 import type { Past } from './past.ts';
 import { replacedRun } from './standing.ts';
+import { extraCentsOf, type Figures } from './overpaid.ts';
 import { readBack } from './stored.ts';
 import { isPaidByTheDay, takenBy } from './paid-leave.ts';
 import { leaveRulesFor } from '../../../../libs/payroll-nz/src/nz/calc/leave-timing.ts';
 
 type Dated<T, K extends keyof T> = Omit<T, K> & Record<K, string>;
+
+const ordinaryOf = ({ gross, extraCents }: Figures) => gross.minor - extraCents;
+
+type PaidRun = {
+  periodFrom: string;
+  periodTo: string;
+  paidOn: string;
+  pay: string;
+  paid: string | null;
+  hoursIds: string[];
+  leaveIds: string[];
+};
+
+export function pastRunOf({ periodFrom, periodTo, paidOn, pay, paid, hoursIds, leaveIds }: PaidRun): Past['runs'][number] {
+  const { gross, lines } = readBack<CalculatedPay>(pay);
+  return {
+    periodFrom: parseDate(periodFrom),
+    periodTo: parseDate(periodTo),
+    paidOn: parseDate(paidOn),
+    grossCents: gross.minor,
+    ...(paid !== null && { taxedOrdinaryCents: ordinaryOf(readBack<Figures>(paid)) }),
+    extraCents: extraCentsOf(readBack<CalculatedPay>(pay)),
+    recordIds: [...hoursIds, ...leaveIds],
+    leaveDays: lines.flatMap((line) => (line.kind === 'leave' && line.takenOn && line.amount.minor > 0n ? [line.takenOn] : [])),
+  };
+}
 
 export async function runFacts(client: PoolClient, tenant: string, from: CalendarDate, to: CalendarDate, on?: CalendarDate): Promise<RunFacts> {
   const rows = async <T>(text: string, values: unknown[] = [tenant]) => (await client.query(text, values)).rows as T[];
@@ -235,13 +262,14 @@ async function pastOf(
      WHERE tenant_id = $1 AND worked_on BETWEEN $2 AND $3 AND employment_id = ANY($4)`,
     withWholePeriods,
   );
-  const runs = await rows<{ employmentId: string; periodFrom: string; periodTo: string; paidOn: string; pay: string; hoursIds: string[]; leaveIds: string[] }>(
+  const runs = await rows<PaidRun & { employmentId: string }>(
     `SELECT p.employment_id AS "employmentId", r.period_from::text AS "periodFrom", r.period_to::text AS "periodTo",
-       r.pay_date::text AS "paidOn", p.pay::text AS pay,
+       r.pay_date::text AS "paidOn", p.pay::text AS pay, o.paid::text AS paid,
        p.hours_ids::text[] AS "hoursIds", p.leave_ids::text[] AS "leaveIds"
      FROM pay_run_pays p
      JOIN pay_runs r ON r.tenant_id = p.tenant_id AND r.id = p.run_id
      JOIN pay_run_approvals a ON a.tenant_id = r.tenant_id AND a.run_id = r.id
+     LEFT JOIN pay_run_overpayments o ON o.tenant_id = p.tenant_id AND o.run_id = p.run_id AND o.employment_id = p.employment_id
      WHERE p.tenant_id = $1 AND r.period_to BETWEEN $2 AND $3 AND p.employment_id = ANY($4)
        AND NOT ${replacedRun('r')}`,
     range,
@@ -275,18 +303,7 @@ async function pastOf(
         regular,
       })),
       openingDays: (daysOf.get(id) ?? []).map(({ date }) => parseDate(date)),
-      runs: (runsOf.get(id) ?? []).map(({ periodFrom, periodTo, paidOn, pay, hoursIds, leaveIds }) => {
-        const { gross, lines } = readBack<CalculatedPay>(pay);
-        return {
-          periodFrom: parseDate(periodFrom),
-          periodTo: parseDate(periodTo),
-          paidOn: parseDate(paidOn),
-          grossCents: gross.minor,
-          extraCents: lines.reduce((cents, line) => (line.kind === 'extra' ? cents + line.amount.minor : cents), 0n),
-          recordIds: [...hoursIds, ...leaveIds],
-          leaveDays: lines.flatMap((line) => (line.kind === 'leave' && line.takenOn && line.amount.minor > 0n ? [line.takenOn] : [])),
-        };
-      }),
+      runs: (runsOf.get(id) ?? []).map(pastRunOf),
       records: (recordsOf.get(id) ?? []).map(({ id: record, date, overtime }) => ({ id: record, date: parseDate(date), overtime })),
     };
   };

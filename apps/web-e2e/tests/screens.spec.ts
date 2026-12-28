@@ -14,11 +14,21 @@ test.beforeEach(async ({ page }) => {
   await standInReports(page);
   await standInTax(page);
   const enrolled = { setUp: true, enrolled: true, enrolWithoutCode: false, unlockedUntil: null, waitUntil: null, refusedCodes: null };
-  const refused = { posting: 'p', step: 'journal', key: 'invoice:1', date: '2026-02-20', what: 'Journal: Move bond to prepayments', amounts: [{ total: { amount: '23000', currency: 'NZD' }, decimals: 2 }], state: 'refused', reason: 'The period is closed through 2026-02-28.', action: 'Book it again, or mark it as dealt with if it is already entered.', canDeal: true };
-  const unpaid = { posting: 'q', step: 'payment', key: 'payment:1', date: '2026-02-21', what: 'Payment for invoice INV-1042, Harbour Cafe', amounts: [{ total: { amount: '34500', currency: 'NZD' }, decimals: 2 }], state: 'refused', reason: 'The period is closed through 2026-02-28.', action: 'Try to book it.' };
-  const refusedBill = { posting: 'r', step: 'bill', bill: 'b', key: 'bill:1', date: '2026-02-22', what: 'Bill S-88, Harbour Hardware', amounts: [{ total: { amount: '57500', currency: 'NZD' }, decimals: 2 }], state: 'refused', reason: 'The period is closed through 2026-02-28.', action: 'Book it again, or void the bill if it should not be in the books.' };
-  const rounding = { posting: 's', step: 'rounding', key: 'return:1', date: '2026-02-28', what: 'GST return, 1 Aug 2025 to 31 Jan 2026', amounts: [{ total: { amount: '1', currency: 'NZD' }, decimals: 2 }], state: 'refused', reason: 'The period is closed through 2026-02-28.', action: 'Book it again.' };
-  await page.route('**/api/postings/refused', (route) => route.fulfill({ json: { total: 4, bookings: [refused, unpaid, refusedBill, rounding] } }));
+  const refused = { posting: 'p', step: 'journal', key: 'invoice:1', date: '2026-02-20', what: 'Journal: Move bond to prepayments', amounts: [{ total: { amount: '23000', currency: 'NZD' }, decimals: 2 }], state: 'refused', reason: 'The period is closed through 28 Feb 2026.', action: 'Book it again, or mark it as dealt with if it is already entered.', canDeal: true };
+  const unpaid = { posting: 'q', step: 'payment', key: 'payment:1', date: '2026-02-21', what: 'Payment for invoice INV-1042, Harbour Cafe', amounts: [{ total: { amount: '34500', currency: 'NZD' }, decimals: 2 }], state: 'refused', reason: 'The period is closed through 28 Feb 2026.', action: 'Try to book it.' };
+  const refusedBill = { posting: 'r', step: 'bill', bill: 'b', key: 'bill:1', date: '2026-02-22', what: 'Bill S-88, Harbour Hardware', amounts: [{ total: { amount: '57500', currency: 'NZD' }, decimals: 2 }], state: 'refused', reason: 'The period is closed through 28 Feb 2026.', action: 'Book it again, or void the bill if it should not be in the books.' };
+  const rounding = { posting: 's', step: 'rounding', key: 'return:1', date: '2026-02-28', what: 'GST return, 1 Aug 2025 to 31 Jan 2026', amounts: [{ total: { amount: '1', currency: 'NZD' }, decimals: 2 }], state: 'refused', reason: 'The period is closed through 28 Feb 2026.', action: 'Book it again.' };
+  const payRun = { posting: 't', step: 'pay_run', key: 'pay_run:1', date: '2026-02-27', what: 'Pay run 2026-09', amounts: [{ total: { amount: '412000', currency: 'NZD' }, decimals: 2 }], state: 'refused', reason: 'The period is closed through 28 Feb 2026.', action: 'Book it again.' };
+  await page.route('**/api/postings/refused', (route) => route.fulfill({ json: { total: 5, bookings: [refused, unpaid, refusedBill, rounding, payRun] } }));
+  const paid = (amount: string) => ({ amount, currency: 'NZD' });
+  const run = { id: '2026-09', payDate: '2026-02-27', state: 'booked', cost: paid('1242000'), decimals: 2 };
+  const earlier = { id: '2026-09-draft', payDate: '2026-02-27' };
+  await page.route('**/api/payroll/runs', (route) => route.fulfill({ json: { total: 2, runs: [run, { ...run, ...earlier, state: 'reversed' }] } }));
+  const total = (role: string, amount: string, dueDate: string | null = null) => ({ role, amount: paid(amount), dueDate });
+  const totals = [total('wages', '1200000'), total('employer_retirement', '42000'), total('tax_payable', '231000', '2026-03-20'), total('employer_contribution_tax_payable', '7350', '2026-03-20'), total('retirement_payable', '70650', '2026-03-20'), total('net_pay_payable', '933000', '2026-02-27')];
+  const side = (code: string, name: string, on: 'debit' | 'credit', amount: string) => ({ code, name, side: on, amount: paid(amount) });
+  const entry = [side('5300', 'Wages and salaries', 'debit', '1200000'), side('5310', 'KiwiSaver employer contributions', 'debit', '42000'), side('2300', 'PAYE owed to Inland Revenue', 'credit', '238350'), side('2310', 'KiwiSaver owed', 'credit', '70650'), side('2320', 'Wages owed', 'credit', '933000')];
+  await page.route('**/api/payroll/runs/2026-09', (route) => route.fulfill({ json: { ...run, bookedDate: '2026-02-27', reversedDate: null, lines: totals, entry, replaces: earlier, replacedBy: [] } }));
   await page.route('**/api/session/authenticator', (route) => route.fulfill({ json: enrolled }));
   const money = (amount: string) => ({ amount, currency: 'NZD' });
   const owed: DocumentRow = { id: 'a', number: 'INV-1042', party: 'Harbour Cafe', date: '2026-07-01', dueDate: '2026-07-20', sent: false, currency: 'NZD', decimals: 2, total: money('23000'), paid: money('0'), credited: money('0'), owing: money('23000'), notBooked: money('11500') };
@@ -60,6 +70,8 @@ test.beforeEach(async ({ page }) => {
 for (const [name, path, heading, value] of [
   ['overview', '/overview/summary', 'Summary', 'Bank lines to code'],
   ['overview-refused', '/overview/refused', 'Refused bookings', 'The period is closed'],
+  ['pay-runs', '/purchases/pay-runs', 'Pay runs', '2026-09-draft'],
+  ['pay-run', '/purchases/pay-runs/2026-09', 'Pay run paid 27 Feb 2026', 'The entry in the books'],
   ['bank-lines', '/bank/lines?show=all', 'Lines to code', 'HARBOUR HARDWARE 4471'],
   ['sales-invoices', '/sales/invoices', 'Invoices', 'Harbour Cafe'],
   ['sales-invoice', '/sales/invoices/a', 'Invoice INV-1042 Harbour Cafe', 'Still owed to you'],

@@ -10,6 +10,7 @@ import { HeldComponent } from './held.component.ts';
 import { LeaveOutComponent } from './leave-out.component.ts';
 import { LineFilesComponent } from './line-files.component.ts';
 import { LinesStore, nextToCode } from './lines-state.ts';
+import { WaitingTransfersComponent } from './waiting-transfers.component.ts';
 import type { BankLine } from './bank-api.ts';
 import { rowInHand } from '../../../../../libs/web/src/row-in-hand.ts';
 import type { Line, Typed } from './entry-state.ts';
@@ -17,7 +18,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 
 @Component({
   selector: 'app-bank-lines',
-  imports: [CodedComponent, EntryComponent, HeldComponent, LeaveOutComponent, LineFilesComponent, NoticeComponent, RouterLink, PageComponent],
+  imports: [CodedComponent, EntryComponent, HeldComponent, LeaveOutComponent, LineFilesComponent, NoticeComponent, RouterLink, PageComponent, WaitingTransfersComponent],
   template: `
     @let now = store.state();
     <app-page heading="Lines to code">
@@ -48,6 +49,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
       @if (notice()) {
         <app-notice role="status">{{ notice() }}</app-notice>
       }
+      <app-waiting-transfers [changed]="moves()" />
       @switch (now.kind) {
         @case ('loading') {
           <p class="muted" role="status">Loading lines…</p>
@@ -312,7 +314,10 @@ export class BankLinesComponent {
     this.#focus(`tr[data-line="${CSS.escape(id)}"]`);
   }
 
+  protected readonly moves = signal(0);
+
   protected readonly booked = (id: string): void => {
+    this.moves.update((count) => count + 1);
     this.notice.set('');
     this.#leave(id);
   };
@@ -363,7 +368,10 @@ export class BankLinesComponent {
     void this.store.load().then(() => this.#focus('h1'));
   };
 
-  protected readonly reopened = (id: string): void => this.store.reopened(id);
+  protected readonly reopened = (id: string): void => {
+    this.moves.update((count) => count + 1);
+    this.store.reopened(id);
+  };
 
   #rows(body: HTMLElement): HTMLElement[] {
     return [...body.querySelectorAll<HTMLElement>(':scope > tr.line')];

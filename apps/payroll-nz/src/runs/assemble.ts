@@ -152,7 +152,7 @@ export type Paid = CalculatedPay & { readonly withoutOvertime?: readonly Calenda
 
 type PayWorkedOut = { readonly pay: Paid; readonly alternativeDates: readonly CalendarDate[] };
 
-function payOf(employed: Employed, request: RunRequest, facts: RunFacts): PayWorkedOut | string | undefined {
+function payOf(employed: Employed, request: RunRequest, facts: RunFacts, paidBefore: boolean): PayWorkedOut | string | undefined {
   const { frequency, from, to, payDate } = request;
   const { today, switchesOn } = facts;
   const hours = inPeriod(employed.hours, request);
@@ -174,7 +174,7 @@ function payOf(employed: Employed, request: RunRequest, facts: RunFacts): PayWor
   if (typeof paidLeave === 'string') return paidLeave;
   const worked = hours.filter((one) => hasHoursWorked(one) && !holidays.dates.has(one.date));
   const ends = employed.ends && employed.ends <= to ? employed.ends : undefined;
-  if (!ends && !worked.length && !holidays.lines.length && !paidLeave.length && !annualLeave.length) return undefined;
+  if (!paidBefore && !ends && !worked.length && !holidays.lines.length && !paidLeave.length && !annualLeave.length) return undefined;
   const declared = employed.declarations
     .filter(({ received }) => received <= payDate)
     .sort((one, other) => one.received.localeCompare(other.received))
@@ -227,7 +227,11 @@ function payOf(employed: Employed, request: RunRequest, facts: RunFacts): PayWor
 
 const paidOn = ({ starts, ends }: Employed, { from, to }: RunRequest) => starts <= to && (!ends || ends >= from);
 
-export function assembleRun(request: RunRequest, facts: RunFacts): Assembled | { readonly refused: readonly string[] } {
+export function assembleRun(
+  request: RunRequest,
+  facts: RunFacts,
+  paidBefore: readonly string[] = [],
+): Assembled | { readonly refused: readonly string[] } {
   const period = refusedPeriod(request, facts);
   if (period) return { refused: [period] };
   const refused: string[] = [];
@@ -258,7 +262,7 @@ export function assembleRun(request: RunRequest, facts: RunFacts): Assembled | {
       continue;
     }
     try {
-      const worked = payOf(employed, request, facts);
+      const worked = payOf(employed, request, facts, paidBefore.includes(employed.id));
       if (typeof worked === 'string') refused.push(`${name}: ${worked}`);
       else if (!worked) {
         withoutHours.push(employed.id);

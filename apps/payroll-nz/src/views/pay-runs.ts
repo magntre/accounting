@@ -1,6 +1,7 @@
 import { nzd } from '../../../../libs/payroll-nz/src/run/money.ts';
 import { payslipOf } from '../../../../libs/payroll-nz/src/nz/calc/payslip.ts';
 import { allowed } from '../access/permissions.ts';
+import { overpaidBy, type Overpayment, type OverpaymentAnswer } from '../runs/overpaid.ts';
 import type { StoredPay, StoredRun } from '../runs/read.ts';
 import { approval, changedPeople, type Viewing } from './shared.ts';
 
@@ -28,6 +29,7 @@ type Read = {
   readonly run: StoredRun;
   readonly pays: readonly StoredPay[];
   readonly corrected: readonly StoredPay[];
+  readonly overpayments: readonly Overpayment[];
   readonly employerName: string | null;
   readonly idInUse: boolean;
 };
@@ -53,7 +55,7 @@ function differences(pays: readonly StoredPay[], corrected: readonly StoredPay[]
   });
 }
 
-export function runPage(viewing: Viewing, { run, pays, corrected, employerName, idInUse }: Read) {
+export function runPage(viewing: Viewing, { run, pays, corrected, overpayments, employerName, idInUse }: Read) {
   const byId = new Map(viewing.employments.map((employment) => [employment.id, employment]));
   const order = new Map(viewing.employments.map((employment, index) => [employment.id, index]));
   const person = (id: string) => {
@@ -61,6 +63,8 @@ export function runPage(viewing: Viewing, { run, pays, corrected, employerName, 
     return { employmentId: id, employee, name, role };
   };
   const inOrder = <T>(all: readonly T[], id: (one: T) => string) => [...all].sort((one, other) => order.get(id(one))! - order.get(id(other))!);
+  const asked = run.approvedBy === null ? [...overpaidBy(pays, corrected)] : [];
+  const overpaid = asked.map(([employmentId, { overCents }]) => ({ employmentId, answer: null, overCents }));
   return {
     employerName,
     people: people(viewing),
@@ -78,5 +82,9 @@ export function runPage(viewing: Viewing, { run, pays, corrected, employerName, 
       run.corrects === null
         ? null
         : inOrder(differences(pays, corrected), ({ employmentId }) => employmentId).map(({ employmentId, ...amounts }) => ({ ...person(employmentId), ...amounts })),
+    overpaid: inOrder<{ employmentId: string; answer: OverpaymentAnswer | null; overCents: bigint }>(
+      [...overpaid, ...overpayments],
+      ({ employmentId }) => employmentId,
+    ).map(({ employmentId, answer, overCents }) => ({ ...person(employmentId), answer, over: nzd(overCents) })),
   };
 }

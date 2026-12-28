@@ -75,6 +75,8 @@ all of them but `gateway_clearing`. The choices stand open while one is missing.
 Where the account chosen already has entries and the one holding the role has
 none, so the choice could not be changed afterwards, the page asks before it
 saves. A refusal elsewhere in the browser for a missing role links to that page.
+For `transfers`, both that page and a refused transfer offer to add the account
+"Money moving between your accounts" and give it the role.
 
 ## Payroll accounts
 
@@ -103,19 +105,21 @@ Setting a role again counts from then on; a role cannot be unset.
 edited. It is queued for the ledger once every role of it has an account, when it
 is sent or sent again. Until then it answers `HELD` with `UNMAPPED_ROLE`, or
 `BEFORE_OPENING` when the opening balances set since hold it. A queued run waits
-for `outbox run` or `outbox deliver`; one the ledger refuses as locked answers
-`REFUSED` with `PERIOD_LOCKED`. A request refused with an error saves
+for `outbox run` or `outbox deliver`; one the ledger refuses as locked waits for
+a person to book it on the first open day, in the browser under
+[refused bookings](routes-accounts-and-bank.md), and answers `SAVED` until then.
+A request refused with an error saves
 nothing, and says why in `magntre-refusal`. A run sent with `replaces` takes
 the place of another: what that one booked is reversed first, on its own date,
 and the new entry follows, so the books can show the reversal alone for a while.
 A run with no lines only reverses, and is `BOOKED` once the reversal is, or at
 once when there was nothing to reverse.
-A correction of a run whose day has been locked since is booked on the first open
-day instead, and the `BOOKED` answer gives the dates used. A run's day is the one
-it was booked on, or its `pay_date` while it is not booked. A correction with a
-locked `pay_date`, of a run whose day is open, answers `REFUSED` with `PERIOD_LOCKED` and nothing is
-reversed: the outbox reads the locked day from the ledger before it sends a
-reversal, and passes over one whose locked day it cannot read. The run it named still stands, and a new id can replace it. A replaced
+A correction of a booked run whose day has been locked since is booked on the
+first open day instead, and the `BOOKED` answer gives the dates used. A
+correction with a locked `pay_date`, of a run whose day is open or that is not
+booked, waits for a person as above: booking it books the reversal first. The
+outbox reads the locked day from the ledger before it sends a reversal, and
+passes over one whose locked day it cannot read. A replaced
 posting that was not sent yet is not sent, and its run answers `REFUSED` with the
 reason `REPLACED` once the replacement is booked. While
 one that was sent is not answered, the replacement answers `SAVED` with nothing
@@ -131,8 +135,8 @@ one is held. A held run is queued when the payroll system sends it again, after
 `payroll-accounts set` for one held with `UNMAPPED_ROLE`, and a queued one waits
 for the outbox. A run held with `BEFORE_OPENING` is dated on or before the
 opening balances and is not booked. `SAVED` with `NOT_POSTED` and the ledger's reason, or with
-`CONFLICTED`, will not be booked by waiting. A refused run is not listed: its
-answer is final.
+`CONFLICTED`, will not be booked by waiting. A run answered `REFUSED` is not
+listed: its answer is final.
 
 Tried on commit `f874cc0f`, 2026-12-27: the tax, role and payroll account
 commands, on empty books. No pay run was sent by a payroll system.

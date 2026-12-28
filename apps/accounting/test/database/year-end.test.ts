@@ -7,6 +7,7 @@ import { ir10 } from '../../src/countries/nz/ir10.ts';
 import { reportLines } from '../../src/countries/nz/report-lines.ts';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
+import { setInUse } from '../../src/books/account-use.ts';
 import { movementsOf, type Chart } from '../../src/reports/year-end-moved.ts';
 import { addTypedLine, mostLines, removeTypedLine, typedLines } from '../../src/reports/year-end-typed.ts';
 
@@ -138,6 +139,13 @@ test('a typed line is kept, removed once by another row, never changed, and seen
   listed.push({ id: exceptional.id });
   assert.equal('refused' in (await add({ ...exceptional, id: randomUUID(), amount: '1' })), false);
   assert.deepEqual((await typedLines(server, tenant, '2027-03-31')).flatMap(({ account }) => account?.code ?? []), ['400', '400']);
+  const stop = async () => {
+    const answer = await setInUse(server, tenant, { code: '400', inUse: false, dryRun: true, ...who });
+    return 'refused' in answer ? answer.refused[0]!.code : undefined;
+  };
+  assert.equal(await stop(), 'held_year_end');
+  for (const { id, account } of await typedLines(server, tenant, '2027-03-31')) if (account) await removeTypedLine(server, tenant, id, who);
+  assert.equal(await stop(), undefined);
   const last = line('the last one');
   assert.equal(await refusal(last), undefined);
   assert.equal(await refusal(last), undefined);

@@ -34,8 +34,8 @@ function lineRow(accounts: Accounts, of: 'toCode' | 'held', one: string, many: s
 }
 
 export function waitingRows({ gstReturn, bankAccounts = [], heldInvoices = 0, draftBills = 0, refusedBookings = 0, payRuns, openingGst }: MenuFigures, today: string): Waiting[] {
-  const { held = 0, notBooked = 0 } = payRuns ?? {};
-  const runs = held + notBooked;
+  const { held = 0, notBooked = 0, refused = 0 } = payRuns ?? {};
+  const runs = held + notBooked + refused;
   return [
     ...(openingGst
       ? [{ path: '/settings/opening', label: 'GST on unpaid items not settled', detail: 'Paying or crediting them waits for this', count: 1, late: false }]
@@ -54,8 +54,13 @@ export function waitingRows({ gstReturn, bankAccounts = [], heldInvoices = 0, dr
       : []),
     ...(runs
       ? [{
+          ...(refused && { path: '/overview/refused' }),
           label: runs === 1 ? 'Pay run not booked' : 'Pay runs not booked',
-          detail: [...(held ? [`${held} held until its set-up is fixed`] : []), ...(notBooked ? [`${notBooked} not yet booked`] : [])].join(', '),
+          detail: [
+            ...(refused ? [`${refused} refused and waiting for you`] : []),
+            ...(held ? [`${held} held until its set-up is fixed`] : []),
+            ...(notBooked ? [`${notBooked} not yet booked`] : []),
+          ].join(', '),
           count: runs,
           late: false,
         }]

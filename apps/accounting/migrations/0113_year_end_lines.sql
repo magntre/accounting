@@ -57,4 +57,4 @@ ALTER TABLE events ADD CONSTRAINT events_action_check CHECK (action IN ('user_ad
   'books_closed', 'books_reopened', 'tax_declined',
   'tax_registration_taken_back', 'tax_elsewhere_taken_back',
   'bill_numbered', 'invoice_drafted', 'invoice_draft_changed', 'invoice_draft_discarded', 'invoice_approved',
-  'account_stopped', 'account_used_again', 'year_end_line_added', 'year_end_line_removed')) NOT VALID;
+  'account_stopped', 'account_used_again', 'invoice_settings_set', 'account_added', 'account_changed', 'year_end_line_added', 'year_end_line_removed')) NOT VALID;

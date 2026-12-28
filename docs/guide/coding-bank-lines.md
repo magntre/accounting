@@ -18,8 +18,11 @@ the top of **Lines to code** leads there.
    is booked until you press **Book**. Otherwise, when an earlier line differs
    only in month names and in pieces with digits, and at least two other words
    are left, a button such as **Code it as on 3 Oct: Coast Power OCT, 520 Power**
-   fills in the form from it, if that line went to one account. It does not
-   answer whether you hold the tax invoice.
+   fills in the form from it, if that line went to one account. If it was split
+   in two, the button names both accounts with their shares, such as **70% 520
+   Power, 30% 880 Drawings**, and fills in both parts with the same shares of
+   this line. The button does not answer whether you hold the tax invoice. A
+   line that paid an invoice or bill, or was in another currency, is not offered.
 3. In **Account, invoice or bill**, type an account's code or name, such as `500` or
    `Rent`, and pick it. When one open invoice or bill fits the line, a button
    such as **Match this bill** or **Match this invoice** picks it for you. The
@@ -115,6 +118,14 @@ in or went out. Use a minus only for a part that goes the other way, such as a
 refund taken off a bill. The parts must add up to the line. The last part holds
 what is left of it until you type a figure in that part.
 
+With two parts you can type a share in the first one instead, such as **70%**
+for the business use of a phone, or type **70** and press the **%** button beside
+it, as a phone's number pad has no % key. A share is more than 0% and less than
+100%. The amount is filled in from it, rounded to the cent, and the second part
+takes the rest. Only the amounts are kept. A part
+that pays an invoice or bill in another currency, or takes from a gateway money
+it paid out in another currency, has amounts only.
+
 ## A refund for something from before your opening date
 
 There is no invoice or bill for it here, so code the refund to an account.
@@ -140,6 +151,32 @@ refund, not of the day of the sale or purchase.
 Open the line, open **Leave this line out instead**, write why and press **Leave
 out**. To undo that, untick **Only lines still to code**, open the line and press
 **Put it back**.
+
+## Money between your own accounts
+
+Money moved from one of your bank accounts to another, such as paying the
+credit card from the everyday account, is not an expense and not income. In
+**Account, invoice or bill** choose **To my other account** (for money in,
+**From my other account**). There is no GST code to choose. Code each side from
+its own account: nothing is booked twice.
+
+The first time, the books need an account to hold the money while it is on the
+way. Press **Add the account “Money moving between your accounts”** where the
+page asks for it, or under Settings, Chart of accounts, in **Accounts the books
+need**.
+
+When one side is coded, the line in the other account says **This looks like the
+other side of the transfer**. Press **Use this transfer**, then book it as usual.
+Where a line of the other account was coded to something else, the page says so;
+if that was this transfer, take that coding back and code it again as a
+transfer.
+
+A transfer with only one side coded for more than five days is listed above the
+lines, under **Money on the way between your accounts**, with what to do about
+it. Until both sides are coded, the balance sheet shows the money on the way.
+
+Both accounts have to be in New Zealand dollars. Between accounts in different
+currencies, it is a [conversion](exchange-rates.md).
 
 ## A line that may be a repeat
 

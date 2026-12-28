@@ -14,11 +14,14 @@ one the books could not take, see [Held invoices](held-invoices.md).
 2. Write the customer. As you write, the names you know are offered.
 3. Check the dates. The invoice date is today and the due date 14 days after it.
    You can change both.
-4. For each line write what you sold, choose the account (the income accounts
-   come first) and, if the books have GST, the GST code. Write the amount in your
-   books' currency, GST included if there is any. **Add a line** for more than
-   one.
-5. Choose **Save draft**.
+4. A **Reference**, such as the customer's order number, is for the customer:
+   it is to be printed on the invoice. A **Note** is for you only and is never
+   printed.
+5. For each line write what you sold and check the account: a new line starts
+   with your sales account, and the income accounts come first. If the books
+   have GST, choose the GST code. Write the amount in your books' currency, GST
+   included if there is any. **Add a line** for more than one.
+6. Choose **Save draft**.
 
 You only see **New invoice** if your role lets you write invoices.
 
@@ -38,7 +41,9 @@ brought back.
    button also names the day it is booked on instead.
 
 The invoice is then owed to you and in your reports. Its GST goes into the
-return for the period in which your customer pays. If the books refuse its
+return for the period in which your customer pays. When the money arrives, the
+[bank line pays it](paying-invoices-and-bills.md), in full or in part, and a
+[credit note](credit-notes.md) takes back what you no longer charge. If the books refuse its
 entry, the invoice's page says so. It cannot be changed. If something is
 missing, the page says what, and **Change it** takes you back to the draft. A
 zero-rated line also says why, under **Why it is zero-rated**: exported goods,

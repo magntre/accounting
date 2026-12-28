@@ -1,7 +1,8 @@
-import { Body, Controller, Get, HttpCode, Inject, Post, Req } from '@nestjs/common';
-import { routes, type PayrollAccounts, type PayrollAccountChosen, type UnbookedRuns } from '../../../../libs/api/src/routes.ts';
+import { Body, Controller, Get, HttpCode, Inject, NotFoundException, Param, Post, Req } from '@nestjs/common';
+import { routes, type PayrollAccounts, type PayrollAccountChosen, type PayRunDetail, type PayRunList, type UnbookedRuns } from '../../../../libs/api/src/routes.ts';
 import { Database } from '../database/database.ts';
 import { payAccounts, payCandidates, setPayAccount, typesOf } from '../pay-runs/accounts.ts';
+import { payRunDetail, payRunList } from '../pay-runs/read.ts';
 import { unbookedRuns } from '../pay-runs/take.ts';
 import { rejected } from './errors.ts';
 import { Needs } from './needs.ts';
@@ -34,6 +35,20 @@ export class PayRunsController {
   async unbooked(@Req() request: SignedInRequest): Promise<UnbookedRuns> {
     const runs = await unbookedRuns(this.#database, request.session!.tenant);
     return { runs: runs.map(({ reason, ...run }) => ({ ...run, reason: reason || null })), waiting: runs.length };
+  }
+
+  @Get(routes.payrollRuns)
+  @Needs(readPayrollRuns)
+  list(@Req() request: SignedInRequest): Promise<PayRunList> {
+    return payRunList(this.#database, request.session!.tenant);
+  }
+
+  @Get(routes.payrollRun)
+  @Needs(readPayrollRuns)
+  async one(@Req() request: SignedInRequest, @Param('id') id: string): Promise<PayRunDetail> {
+    const run = await payRunDetail(this.#database, request.session!.tenant, id);
+    if (!run) throw new NotFoundException();
+    return run;
   }
 
   @Post(routes.payrollAccounts)

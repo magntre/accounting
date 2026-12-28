@@ -61,6 +61,10 @@ expect() {
 pay_account() {
   expect accounting 0 "is now booked to account $2" payroll-accounts set --role "$1" --code "$2" < /dev/null
 }
+again() {
+  compose run --rm -T -v "$root/apps/accounting/test/end-to-end/book-again.mjs:/app/book-again.mjs:ro" \
+    --entrypoint node accounting book-again.mjs "$tenant" "acc:pay-run/$1" 2027-03-31 2027-04-01
+}
 balances_are() {
   query accounting 'SELECT code, ledger_account_id FROM accounts' > "$sources/accounts"
   query ledger 'SELECT account_id, sum(CASE side WHEN 1 THEN amount ELSE -amount END) FROM lines GROUP BY 1' \
@@ -232,7 +236,7 @@ closed=$(driver pay 2027-03-08 2027-03-14 2027-03-10)
 closed_books=$(books "$closed")
 expect sender 0 "run $closed paid 2027-03-10: SAVED" send < /dev/null
 expect accounting 1 "acc:pay-run/$closed_books 2027-03-10 refused PERIOD_LOCKED" outbox deliver < /dev/null
-expect sender 2 "run $closed paid 2027-03-10: REFUSED PERIOD_LOCKED" send < /dev/null
+expect sender 0 "run $closed paid 2027-03-10: SAVED" send < /dev/null
 balances_are '400 120000\n410 4200\n800 -23139\n801 -735\n802 -7665\n803 -8832\n804 -83829'
 
 entries=$(query ledger 'SELECT count(*) FROM entries')
@@ -259,15 +263,15 @@ driver worked 800 2027-03-15 2027-03-16
 compose exec -T postgres pg_dump -U postgres -Fc -f /tmp/before-lost-run payroll_nz
 lost=$(driver pay 2027-03-15 2027-03-21 2027-03-24)
 lost_books=$(books "$lost")
-expect sender 2 "run $lost paid 2027-03-24: SAVED" send < /dev/null
-expect accounting 0 "acc:pay-run/$lost_books 2027-03-24 booked" outbox deliver < /dev/null
-expect sender 2 "run $lost paid 2027-03-24: BOOKED" send < /dev/null
+expect sender 0 "run $lost paid 2027-03-24: SAVED" send < /dev/null
+expect accounting 1 "acc:pay-run/$lost_books 2027-03-24 booked" outbox deliver < /dev/null
+expect sender 0 "run $lost paid 2027-03-24: BOOKED" send < /dev/null
 entries=$(query ledger 'SELECT count(*) FROM entries')
 
 compose exec -T postgres pg_restore -U postgres --clean --if-exists -d payroll_nz /tmp/before-lost-run
 redone=$(driver pay 2027-03-15 2027-03-21 2027-03-24)
 [ "$(books "$redone")" = "$lost_books" ] || fail 'the run calculated again has another id'
-expect sender 2 "run $redone paid 2027-03-24: BOOKED" send < /dev/null
+expect sender 0 "run $redone paid 2027-03-24: BOOKED" send < /dev/null
 echo 'ok: a lost run calculated again is booked once'
 
 compose exec -T postgres pg_restore -U postgres --clean --if-exists -d payroll_nz /tmp/before-lost-run
@@ -278,9 +282,49 @@ expect sender 2 "run $other paid 2027-03-24: NOT_SAVED ID_IN_USE" send < /dev/nu
 echo 'ok: a lost run calculated again with other amounts is refused and nothing is booked'
 expect payroll 0 'in place of the one accounting holds' journal lost --run "$other" < /dev/null
 expect payroll 2 'nothing was recorded' journal lost --run "$other" < /dev/null
-expect sender 2 "run $other paid 2027-03-24: SAVED" send < /dev/null
+expect sender 0 "run $other paid 2027-03-24: SAVED" send < /dev/null
 expect accounting 0 "acc:pay-run/$(books "$other") 2027-03-24 booked" outbox deliver < /dev/null
 printf '%s' "$said" | grep -q "acc:pay-run/$lost_books/void 2027-03-24 booked" || fail 'the lost run was not reversed'
-expect sender 2 "run $other paid 2027-03-24: BOOKED" send < /dev/null
+expect sender 0 "run $other paid 2027-03-24: BOOKED" send < /dev/null
 echo 'ok: once the lost run is recorded this one replaces it'
+query accounting "INSERT INTO book_closes (tenant_id, seq, to_date, user_id) SELECT tenant_id, 2, '2027-03-31', id FROM users"
+driver worked 800 2027-03-22
+kept=$(driver pay 2027-03-22 2027-03-28 2027-03-31)
+kept_books=$(books "$kept")
+expect sender 0 "run $kept paid 2027-03-31: SAVED" send < /dev/null
+expect accounting 1 "acc:pay-run/$kept_books 2027-03-31 refused PERIOD_LOCKED" outbox deliver < /dev/null
+expect sender 0 "run $kept paid 2027-03-31: SAVED" send < /dev/null
+expect again 0 'this one: "booked"' "$kept_books" < /dev/null
+expect accounting 0 "acc:pay-run/$kept_books 2027-04-01 booked" outbox deliver < /dev/null
+expect sender 0 "run $kept paid 2027-03-31: BOOKED, booked on 2027-04-01, not on the pay date" send < /dev/null
+echo 'ok: a run refused as locked waited, and was booked again on the first open day'
+
+driver worked 600 2027-03-22
+fixed=$(driver pay 2027-03-22 2027-03-28 2027-03-31 "$kept")
+fixed_books=$(books "$fixed")
+expect sender 0 "run $fixed paid 2027-03-31: SAVED" send < /dev/null
+accounting outbox deliver < /dev/null > /dev/null || fail 'the correction was not left waiting'
+expect again 0 'this one: "booked"' "$fixed_books" < /dev/null
+expect accounting 0 "acc:pay-run/$fixed_books 2027-04-01 booked" outbox deliver < /dev/null
+printf '%s' "$said" | grep -q "acc:pay-run/$kept_books/void 2027-04-01 booked" || fail 'the run booked again was not reversed'
+expect sender 0 "run $fixed paid 2027-03-31: BOOKED, booked on 2027-04-01" send < /dev/null
+echo 'ok: the run booked again was corrected'
+
+driver worked 800 2027-03-29
+waiting=$(driver pay 2027-03-29 2027-04-04 2027-03-31)
+waiting_books=$(books "$waiting")
+expect sender 0 "run $waiting paid 2027-03-31: SAVED" send < /dev/null
+expect accounting 1 "acc:pay-run/$waiting_books 2027-03-31 refused PERIOD_LOCKED" outbox deliver < /dev/null
+driver worked 600 2027-03-29
+instead=$(driver pay 2027-03-29 2027-04-04 2027-03-31 "$waiting")
+instead_books=$(books "$instead")
+expect sender 0 "run $instead paid 2027-03-31: SAVED" send < /dev/null
+expect accounting 1 "acc:pay-run/$instead_books 2027-03-31 refused PERIOD_LOCKED" outbox deliver < /dev/null
+expect again 0 'this one: "booked"' "$instead_books" < /dev/null
+expect accounting 0 "acc:pay-run/$instead_books 2027-04-01 booked" outbox deliver < /dev/null
+expect sender 2 "run $instead paid 2027-03-31: BOOKED, booked on 2027-04-01" send < /dev/null
+printf '%s' "$said" | grep -q "run $waiting paid 2027-03-31: REFUSED REPLACED" || fail 'payroll was not told the run was replaced'
+[ "$(query accounting "SELECT count(*) FROM postings WHERE external_id = 'acc:pay-run/$waiting_books' AND state <> 'refused'")" = 0 ] ||
+  fail 'the run corrected before anyone booked it was booked too'
+echo 'ok: a run corrected while it waited is never booked, only its correction'
 echo 'ok: the pay run end-to-end test passed'

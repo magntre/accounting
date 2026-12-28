@@ -44,6 +44,12 @@ test('each account of a row that spans several has its own way to its lines', ()
   assert.deepEqual(both.map(({ query }) => query), [{ account: 'Savings' }, { account: 'Savings', line: 'held in Savings' }]);
 });
 
+test('pay runs refused and waiting lead to the list that books them', () => {
+  assert.deepEqual(rows({ payRuns: { held: 0, notBooked: 1, refused: 2 } }, '2026-04-02'), [
+    ['Pay runs not booked', '2 refused and waiting for you, 1 not yet booked', 3, false, '/overview/refused', undefined],
+  ]);
+});
+
 test('nothing waits when every figure is zero, absent or not yet due to be looked at', () => {
   assert.deepEqual(rows({}, '2026-04-02'), []);
   assert.deepEqual(rows({ bankAccounts: [account('Everyday', 0, 0)], heldInvoices: 0, refusedBookings: 0, payRuns: { held: 0, notBooked: 0 }, gstReturn: null }, '2026-04-02'), []);
