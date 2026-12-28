@@ -190,8 +190,23 @@ A transfer with only one side coded for more than five days is listed above the
 lines, under **Money on the way between your accounts**, with what to do about
 it. Until both sides are coded, the balance sheet shows the money on the way.
 
-Both accounts have to be in New Zealand dollars. Between accounts in different
-currencies, it is a [conversion](exchange-rates.md).
+### Between accounts in different currencies
+
+Money moved between your New Zealand dollar account and a US dollar or euro one,
+or between two of those, is booked once, from both its lines together. Take in
+the bank files of both accounts first.
+
+Open either line and choose **To my other account** (or **From my other
+account**). The page lists the lines of the other account that could be the other
+side, the likeliest first. Press the right one. You see
+both amounts, the rate they make and what will be booked: press **Book**.
+
+If the other side is not listed, it is not in yet. Leave the line as it is until
+you have taken in the other account's file. Where there are many lines it could
+be, the page lists only the likeliest: open the other side in its own account and
+choose this line from there. A line that is coded already is not listed: take its
+coding back first. Taking a conversion back, from either
+line, frees both.
 
 ## A line that may be a repeat
 

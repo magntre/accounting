@@ -9,6 +9,7 @@ import { API, SESSION } from '../services.ts';
 import { BookingComponent } from './booking.component.ts';
 import { CodedStore } from './coded-state.ts';
 import { claimedQuestion, notTakenBack } from './coding-texts.ts';
+import { convertedText } from './conversion-texts.ts';
 import type { Line } from './entry-state.ts';
 import { ChartLinkComponent } from '../chart-link.component.ts';
 import { FinalYearComponent } from '../final-year.ts';
@@ -32,6 +33,9 @@ import { FinalYearComponent } from '../final-year.ts';
       @case ('coded') {
         @let coding = now.coding;
         <app-booking [caption]="coding.state === 'booked' ? 'What was booked' : 'What was to be booked'" [entry]="coding.entry" [decimals]="line().decimals" />
+        @if (coding.converted; as other) {
+          <p class="muted">{{ convertedWords(other) }}</p>
+        }
         @if (coding.contact) {
           <p class="muted">{{ payeeLabel() }} {{ coding.contact.name }}.</p>
         }
@@ -133,6 +137,10 @@ export class CodedComponent implements OnInit {
 
   protected readonly movedWords = movedWords;
   protected readonly movedDay = movedDay;
+
+  protected convertedWords(other: Parameters<typeof convertedText>[0]): string {
+    return convertedText(other, new Date().getFullYear());
+  }
 
   protected payeeLabel(): string {
     return this.line().amount < 0n ? 'Paid to' : 'Received from';

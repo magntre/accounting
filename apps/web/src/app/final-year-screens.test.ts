@@ -27,6 +27,7 @@ test('each warning is given the day the booking lands on', () => {
     'documents/invoice-approve.component.ts': 'plan.moved?.bookedOn ?? plan.date',
     'documents/approve.component.ts': 'store.moved()?.bookedOn ?? dayOf() ?? \'\'',
     'bank/coded.component.ts': 'now.moved?.bookedOn ?? line().date',
+    'bank/conversion.component.ts': 'plan.moved?.bookedOn ?? plan.date',
     'bank/entry.component.ts': 'now.plan?.moved?.bookedOn ?? line().date',
     'books/opening.component.ts': 'asAt()',
     'books/unpaid-typed.component.ts': 'item.date',

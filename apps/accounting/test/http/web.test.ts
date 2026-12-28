@@ -305,6 +305,9 @@ test('every route is listed with its permission', () => {
     ['POST /api/bank/lines/:line/excluded', 'bank.lines.exclude'],
     ['GET /api/bank/transfers/waiting', 'bank.coding.read'],
     ['GET /api/bank/lines/:line/choices', 'bank.coding.read'],
+    ['GET /api/bank/lines/:line/conversion/sides', 'bank.coding.read'],
+    ['POST /api/bank/lines/:line/conversion/plan', 'bank.coding.plan'],
+    ['POST /api/bank/lines/:line/conversion', 'bank.coding.save'],
     ['POST /api/bank/lines/:line/coding/plan', 'bank.coding.plan'],
     ['POST /api/bank/lines/:line/coding/proposal', 'bank.coding.prepare'],
     ['GET /api/proposals', 'bank.coding.save'],
@@ -1241,6 +1244,10 @@ test('a coding plan and a waiting proposal name the currency that has no rate', 
     assert.deepEqual(JSON.parse(planned.body).error.details, [{ code: 'no_rate', value: 'USD' }]);
     const waiting = await send('GET', '/api/proposals', signedIn);
     assert.equal(JSON.parse(waiting.body).proposals[0].problems[0].value, 'USD', waiting.body);
+    for (const [path, body] of [['conversion/plan', '{}'], ['conversion', JSON.stringify({ other: bankLine.id })]]) {
+      const answer = await send('POST', `/api/bank/lines/${bankLine.id}/${path}`, { ...json, cookie: `__Host-session=${'w'.repeat(43)}` }, body);
+      assert.deepEqual(codeOf(answer), [400, 'bad_request'], path);
+    }
   } finally {
     await web.close();
     web = first;

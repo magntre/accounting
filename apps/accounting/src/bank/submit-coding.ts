@@ -181,6 +181,16 @@ export async function lineCoding(
        ORDER BY created_at DESC, id DESC LIMIT 1`,
       [tenant, latest.id],
     );
+    const other = await client.query<{ name: string; date: string; amount: string; currency: string }>(
+      `SELECT a.name, v.line_date::text AS date, v.amount::text AS amount, v.currency
+       FROM bank_matches m
+       JOIN bank_line_versions v ON v.tenant_id = m.tenant_id AND v.line_id = m.line_id AND v.number = m.line_version
+       JOIN bank_accounts b ON b.tenant_id = v.tenant_id AND b.id = v.bank_account_id
+       JOIN accounts a ON a.tenant_id = b.tenant_id AND a.id = b.account_id
+       WHERE m.tenant_id = $1 AND m.posting_id = $2 AND m.line_id <> $3 AND m.released_at IS NULL`,
+      [tenant, latest.id, line],
+    );
+    const converted = other.rows.at(0);
     const { key, state, refusal, note, contactId, contactName, unheld, withdrawable, refund } = latest;
     return {
       coding: {
@@ -191,6 +201,7 @@ export async function lineCoding(
         note,
         entry: entry.rows.map(({ currency, amount, ...line }) => ({ ...line, amount: moneyIn(currency)(amount) })),
         undo: undo.rows.at(0) ?? null,
+        ...(converted && { converted: { name: converted.name, date: converted.date, amount: moneyIn(converted.currency)(converted.amount) } }),
         ...(unheld && may(recordSupply) ? { supplyWanted: true as const } : {}),
         ...(withdrawable && may(recordSupply) ? { supplyWithdrawable: true as const } : {}),
         ...(refund ? { refund: true as const } : {}),

@@ -81,7 +81,7 @@ async function waitingSides(client: PoolClient, tenant: string, { amount, before
 
 type BankSide = { id: string; code: string; name: string; currency: string };
 
-async function bankSides(client: PoolClient, tenant: string): Promise<BankSide[]> {
+export async function bankSides(client: PoolClient, tenant: string): Promise<BankSide[]> {
   const { rows } = await client.query<BankSide>(
     `SELECT b.id, a.code, a.name, b.currency
      FROM bank_accounts b JOIN accounts a ON a.tenant_id = b.tenant_id AND a.id = b.account_id

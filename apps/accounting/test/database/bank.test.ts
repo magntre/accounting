@@ -11,9 +11,10 @@ import { bankUploadList } from '../../src/bank/uploads.ts';
 import { placeOf } from '../../src/bank/pages.ts';
 import { invoicesOpen, liveMatch, planCoding, planDigest, saveCoding } from '../../src/bank/coding.ts';
 import { planConversion, saveConversion } from '../../src/bank/conversion.ts';
+import { conversionSides, shownConversion, submitConversion } from '../../src/bank/conversion-screen.ts';
 import { codingChoices } from '../../src/bank/choices.ts';
 import { listRefused } from '../../src/menu/refused.ts';
-import { shownPlan, submitUndo } from '../../src/bank/submit-coding.ts';
+import { lineCoding, shownPlan, submitUndo } from '../../src/bank/submit-coding.ts';
 import { submitOpening } from '../../src/books/submit-opening.ts';
 import { planReversal, saveReversal } from '../../src/books/reversal.ts';
 import { openingEntry } from '../../src/books/views.ts';
@@ -564,6 +565,37 @@ test('a conversion codes one line of each account with one posting, and both are
   await settle((await saveReversal(server, tenant, original)) as string);
   assert.deepEqual(await keys(), [undefined, undefined]);
   assert.deepEqual(await inTenant('SELECT sum(foreign_amount)::int AS usd, sum(home_amount)::int AS nzd FROM money_movements m JOIN postings p ON p.tenant_id = m.tenant_id AND p.id = m.posting_id WHERE p.state <> \'refused\'', tenant), [{ usd: 800, nzd: 1280 }]);
+
+  const otherSides = await conversionSides(server, { tenant, line: sold, account: '100', maxAgeDays: 4 });
+  assert.deepEqual('sides' in otherSides && otherSides.sides.map(({ line, amount, text }) => [line, amount.amount, text]), [[bought, '850', 'Bought'], [await lineOf(300), '300', 'Bought']]);
+  const refusalOfSides = async (line: string, account: string) => {
+    const found = await conversionSides(server, { tenant, line, account, maxAgeDays: 4 });
+    return 'refused' in found ? found.refused[0].code : undefined;
+  };
+  assert.deepEqual(
+    [await refusalOfSides(sold, '190'), await refusalOfSides(sold, '200'), await refusalOfSides('nothing', '100')],
+    ['same_currency', 'unknown_account', 'no_line'],
+  );
+  await command('bank import --account 100 --save', 'Date,Amount,Payee\n09/04/2026,8.40,Slow', tenant);
+  const slow = await conversionSides(server, { tenant, line: sold, account: '100', maxAgeDays: 4 });
+  assert.deepEqual('sides' in slow && slow.sides.map(({ text, apart }) => [text, apart]), [['Bought', undefined], ['Bought', undefined], ['Slow', 6]]);
+  const asked = { tenant, line: bought, other: sold, maxAgeDays: 4 };
+  const shown = await shownConversion(server, asked);
+  assert.ok('plan' in shown, JSON.stringify(shown));
+  assert.deepEqual([shown.sold, shown.bought, shown.home], [{ amount: '500', currency: 'USD' }, { amount: '850', currency: 'NZD' }, 'NZD']);
+  const user = randomUUID();
+  await inTenant(`INSERT INTO users (tenant_id, id, name) VALUES ('${tenant}', '${user}', 'Sam')`, tenant);
+  const stale = await submitConversion(server, { ...asked, user, seen: 'earlier' });
+  assert.equal('refused' in stale && stale.refused[0].code, 'plan_changed');
+  const sent = await submitConversion(server, { ...asked, user, seen: shown.plan });
+  assert.ok('coding' in sent, JSON.stringify(sent));
+  const posting = async (where: string) => (await inTenant(`SELECT id FROM postings WHERE ${where}`, tenant))[0].id as string;
+  await settle(await posting(`external_id = '${sent.coding.key}'`));
+  const coded = await lineCoding(server, tenant, bought);
+  assert.deepEqual(coded?.coding?.converted, { name: 'Dollars', date: '2026-04-03', amount: { amount: '-500', currency: 'USD' } });
+  await submitUndo(server, { tenant, user, line: bought, key: sent.coding.key });
+  await settle(await posting(`reverses_posting_id = (SELECT id FROM postings WHERE external_id = '${sent.coding.key}')`));
+  assert.deepEqual(await keys(), [undefined, undefined]);
 
   const paidIn = randomUUID();
   await inTenant(`INSERT INTO accounts (tenant_id, id, code, name, type, role)
