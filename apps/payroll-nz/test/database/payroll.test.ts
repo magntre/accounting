@@ -21,8 +21,9 @@ import { leaveKinds } from '../../src/leave-days/rules.ts';
 import { approveLeave, enterLeave, listLeave } from '../../src/leave-days/store.ts';
 import { loadMigrations } from '../../src/database/migrations.ts';
 import { exportedTables, leftOutTables } from '../../src/export/export.ts';
+import { journalId } from '../../src/journal/id.ts';
 import { sendAgain, sendJournals } from '../../src/journal/send.ts';
-import { keepMissingJournals } from '../../src/journal/store.ts';
+import { keepMissingJournals, recordLost } from '../../src/journal/store.ts';
 import type { Answer, Posting } from '../../src/journal/posting.ts';
 import { entries } from './export-zip.ts';
 import { listRuns, readRun } from '../../src/runs/read.ts';
@@ -794,7 +795,7 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   assert.deepEqual(judge(await sender.read(readFacts), loadMigrations()), []);
   await assert.rejects(sendJournals(sender, tenant, () => Promise.reject(new Error('no answer'))), /no answer/);
   for (const state of ['SAVED', 'SAVED', 'BOOKED'] as const) {
-    assert.deepEqual((await sendJournals(sender, tenant, answering(state))).map(({ run }) => run), [corrected]);
+    assert.deepEqual((await sendJournals(sender, tenant, answering(state))).map(({ run }) => run), [again, corrected]);
   }
   for (const hidden of ['pay_run_pays', 'pay_runs', 'pay_run_approvals', 'employees', 'employments', 'terms', 'hours', 'leave', 'users']) {
     await assert.rejects(all(sender, tenant, `SELECT * FROM ${hidden}`), /permission denied/, hidden);
@@ -802,7 +803,7 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   const answers = () => all(sender, tenant, 'SELECT number FROM pay_run_posting_answers ORDER BY number');
   const answersBefore = await answers();
   const booked = posted.at(-1)!;
-  assert.deepEqual((await sendAgain(sender, tenant, '2000-01-01', answering('BOOKED'))).map(({ run }) => run), [corrected]);
+  assert.deepEqual((await sendAgain(sender, tenant, '2000-01-01', answering('BOOKED'))).map(({ run }) => run), [again, corrected]);
   assert.deepEqual(posted.at(-1), booked);
   assert.deepEqual(await sendAgain(sender, tenant, '2100-01-01', answering('BOOKED')), []);
   assert.deepEqual(await sendAgain(sender, randomUUID(), '2000-01-01', answering('BOOKED')), []);
@@ -812,9 +813,13 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   const told: string[] = [];
   assert.deepEqual(await sendJournals(server, tenant, answering('BOOKED'), ({ run }) => told.push(run)), []);
   assert.equal(told.length, 0);
-  assert.deepEqual(posted[1], posted[0]);
-  assert.equal(posted[0]!.lines.find(({ role }) => role === 'ROLE_WAGES')!.amount, '45000');
-  assert.equal(posted[0]!.replaces, undefined);
+  assert.deepEqual(posted[2], posted[0]);
+  const numbered = (number: number) => journalId(tenant, { ...request, frequency: 'weekly' }, number);
+  const wages = ({ lines }: Posting) => lines.find(({ role }) => role === 'ROLE_WAGES')!.amount;
+  assert.deepEqual(posted.slice(0, 2).map((one) => [one.id, wages(one), one.replaces]), [
+    [numbered(1), '48000', undefined],
+    [numbered(2), '45000', numbered(1)],
+  ], 'a draft that was never approved has no number, and a run corrected before it was sent goes first');
   assert.equal(refusal(await listRuns(server, asClerk!)), 'not_allowed');
   assert.equal(refusal(await readRun(server, asClerk!, corrected)), 'not_allowed');
   assert.equal(refusal(await readRun(server, stranger, corrected)), 'unknown_run');
@@ -865,10 +870,13 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   assert.equal(await approveRun(server, two!, later), undefined);
   const answered = await sendJournals(server, tenant, answering('HELD'), ({ run }) => told.push(run));
   assert.deepEqual([answered.map(({ run }) => run), told], [[later], [later]]);
-  assert.equal(posted.at(-1)!.replaces, corrected);
+  assert.deepEqual([posted.at(-1)!.id, posted.at(-1)!.replaces], [numbered(3), numbered(2)]);
   assert.deepEqual(
     await all(server, tenant, `SELECT run_id, state FROM pay_run_posting_answers ORDER BY number`),
-    [{ run_id: corrected, state: 'SAVED' }, { run_id: corrected, state: 'BOOKED' }, { run_id: later, state: 'HELD' }],
+    [
+      ...(['SAVED', 'BOOKED'] as const).flatMap((state) => [again, corrected].map((run_id) => ({ run_id, state }))),
+      { run_id: later, state: 'HELD' },
+    ],
   );
   for (let again = 0; again < 2; again++) {
     const refused = await sendJournals(server, tenant, answering('REFUSED'));
@@ -928,6 +936,49 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   await assert.rejects(sendJournals(server, tenant, answering('BOOKED')), /has no journal kept/);
   assert.equal(await keepMissingJournals(server, tenant), 1, 'approved before journals were kept');
   assert.equal(await keepMissingJournals(server, tenant), 0);
+  const twin = () => put(`WITH run AS (INSERT INTO pay_runs (tenant_id, id, pay_cycle, period_from, period_to, pay_date,
+      without_hours, calculated_on, calculated_by) VALUES ($1, gen_random_uuid(), 'weekly', '2027-06-07', '2027-06-13',
+      '2027-06-16', '{}', '2027-06-14', $2) RETURNING id),
+    paid AS (INSERT INTO pay_run_pays (tenant_id, run_id, employment_id, pay, hours_ids, leave_ids)
+      SELECT $1, run.id, p.employment_id, p.pay, '{}', '{}' FROM run, pay_run_pays p WHERE p.tenant_id = $1 AND p.run_id = $3)
+    INSERT INTO pay_run_approvals (tenant_id, run_id, approved_by, own_entry) SELECT $1, id, $2, true FROM run`, first, holiday.id);
+  await twin();
+  await twin();
+  const atOnce = await Promise.all([keepMissingJournals(server, tenant), keepMissingJournals(server, tenant)]);
+  assert.equal(atOnce[0]! + atOnce[1]!, 2);
+  assert.deepEqual(
+    await all(server, tenant, `SELECT i.number FROM pay_run_journal_ids i JOIN pay_runs r ON r.id = i.run_id
+      WHERE r.period_from = '2027-06-07' ORDER BY i.number`),
+    [{ number: 1 }, { number: 2 }],
+  );
+  const lost = (await all(server, tenant, `SELECT i.run_id, i.journal_id FROM pay_run_journal_ids i
+    JOIN pay_runs r ON r.id = i.run_id WHERE r.period_from = '2027-06-07' AND i.number = 1`))[0]!;
+  assert.equal(await recordLost(server, tenant, lost.run_id as string), false, 'accounting has said nothing of it');
+  await put(`INSERT INTO pay_run_postings (tenant_id, run_id, posting)
+    VALUES ($1, $2, json_build_object('id', $3::text, 'pay_date', '2027-06-16', 'lines', '[]'::json))`, lost.run_id, lost.journal_id);
+  await put(`INSERT INTO pay_run_posting_answers (tenant_id, run_id, journal_id, state, reason)
+    VALUES ($1, $2, $3, 'NOT_SAVED', 'ID_IN_USE')`, lost.run_id, lost.journal_id);
+  assert.equal(await recordLost(server, tenant, lost.run_id as string), true);
+  assert.equal(await recordLost(server, tenant, lost.run_id as string), false, 'recorded once');
+  assert.deepEqual(
+    await all(server, tenant, `SELECT number FROM pay_run_journal_ids WHERE run_id = '${lost.run_id as string}' ORDER BY number`),
+    [{ number: 1 }, { number: 3 }],
+  );
+  await put(`WITH run AS (INSERT INTO pay_runs (tenant_id, id, pay_cycle, period_from, period_to, pay_date,
+      without_hours, calculated_on, calculated_by) VALUES ($1, gen_random_uuid(), 'weekly', '2027-06-14', '2027-06-20',
+      '2027-06-23', '{}', '2027-06-21', $2) RETURNING id),
+    paid AS (INSERT INTO pay_run_pays (tenant_id, run_id, employment_id, pay, hours_ids, leave_ids)
+      SELECT $1, run.id, p.employment_id, p.pay, '{}', '{}' FROM run, pay_run_pays p WHERE p.tenant_id = $1 AND p.run_id = $3),
+    approval AS (INSERT INTO pay_run_approvals (tenant_id, run_id, approved_by, own_entry) SELECT $1, id, $2, true FROM run)
+    INSERT INTO pay_run_postings (tenant_id, run_id, posting)
+    SELECT $1, id, json_build_object('id', id, 'pay_date', '2027-06-23', 'lines', '[]'::json) FROM run`, first, holiday.id);
+  assert.equal(await keepMissingJournals(server, tenant), 1);
+  assert.deepEqual(
+    await all(server, tenant, `SELECT i.number FROM pay_run_journal_ids i JOIN pay_runs r ON r.id = i.run_id
+      WHERE r.period_from = '2027-06-14'`),
+    [],
+    'a run sent under its own id keeps it',
+  );
   const [kept, source] = await Promise.all(
     [`pay_date = '2027-05-12'`, `id = '${holiday.id}'`].map((which) =>
       all(server, tenant, `SELECT lines FROM pay_run_journals JOIN pay_runs r ON r.id = run_id WHERE r.${which}`),

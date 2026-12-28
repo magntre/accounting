@@ -172,10 +172,37 @@ correction, so that its reversal gets the same date.
 
 Then run `./deploy/payroll-nz/setup`, which starts the sender again.
 
-After payroll is restored, a run that the restore lost, calculated and approved
-again, has a new id, and accounting books it as another run: the wages are then
-in the books twice. Nothing stops that yet, so before you approve it, look for
-its pay date in the books.
+After payroll is restored, go in this order, since wages may have been paid
+already:
+
+1. Stop the sender.
+2. Look in accounting and at the bank for pay days after the backup. Upload no
+   payment file again before the bank was checked, and file nothing at Inland
+   Revenue that was filed: filing it again would file it twice.
+3. Calculate those runs again, with the same dates and in the order they were
+   first approved, and approve them: a run that was corrected, and then its
+   correction.
+4. Run `./deploy/payroll-nz/setup`, which starts the sender again.
+
+A run calculated again gets the id the lost one had, so accounting does not book
+it twice. Where its amounts differ, accounting already has this pay run with
+other amounts: `journal send` lists the run as `NOT_SAVED ID_IN_USE`, nothing
+is booked and a correction of it waits. Check which amounts were paid. To have the books take the new ones,
+record the lost run, with the run id from that line, and send again. This
+reverses what accounting holds under that id, so first look that it is this
+run's entry: runs calculated again in another order can take each other's ids.
+
+```sh
+docker compose -p magntre-payroll -f deploy/payroll-nz/compose.yaml run --rm -T payroll \
+  journal lost --tenant "$(cat /etc/magntre-payroll/tenant)" --run RUN-ID
+```
+
+with `PAYROLL_HOME` and `PAYROLL_CA` set. The next send then reverses the lost
+run's entry and books this one.
+
+A run approved by a version of payroll from before these ids was sent under its
+own run id. Lost and calculated again, it is a new run to accounting: look for
+its pay date in the books before you approve it.
 
 ## The web server
 
