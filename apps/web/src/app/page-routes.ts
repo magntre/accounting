@@ -28,6 +28,7 @@ const built: Record<string, Pick<Route, 'loadComponent' | 'data' | 'canDeactivat
     canDeactivate: [(page: UnpaidComponent | null) => page?.mayLeave() ?? true],
   },
   'settings/journals': { loadComponent: () => import('./journals/journals.component.ts').then((file) => file.JournalsComponent) },
+  'settings/payroll': { loadComponent: () => import('./books/pay-accounts.component.ts').then((file) => file.PayAccountsComponent) },
   'settings/gst': { loadComponent: () => import('./tax/registration.component.ts').then((file) => file.TaxRegistrationComponent) },
   'settings/close': { loadComponent: () => import('./books/close.component.ts').then((file) => file.CloseBooksComponent) },
   'settings/rates': { loadComponent: () => import('./rates/rates.component.ts').then((file) => file.RatesComponent) },

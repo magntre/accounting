@@ -9,8 +9,10 @@ When another system sends a sales invoice that the books cannot take, it is
    and it is kept with your name. For an invoice dated in a closed period the note
    is already filled in, and you can change it.
 4. Choose one:
-   - **Try to book it**, once the person who runs the server has added what was
-     missing, such as an account for a payment service.
+   - **Try to book it**, once what was missing has been added. An owner gives a
+     [payment gateway](payment-gateways.md) its account, and chooses a missing
+     account role under **Settings**, **Chart of accounts**. For anything else,
+     ask the person who runs the server.
    - **Dismiss**, to set aside what is held, so that it is not booked. What is
      already in your books stays as it is. A changed copy of an invoice that was
      never booked is not booked by itself: it is held again and says that you

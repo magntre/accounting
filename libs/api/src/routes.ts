@@ -999,7 +999,10 @@ export type PayrollRole =
   | 'other_deductions_payable'
   | 'net_pay_payable';
 
-export type PayrollAccounts = { accounts: { role: PayrollRole; code: string | null }[] };
+export type PayrollAccounts = {
+  accounts: { role: PayrollRole; code: string | null; types: string[] }[];
+  candidates: { code: string; name: string; type: string }[];
+};
 
 export type PayrollAccountChosen = { changed: boolean };
 
