@@ -25,7 +25,8 @@ const untouched = (line: LineText, usual: string) => line.account === usual && !
 
 export function invoiceFields(typed: InvoiceText, currency: string, decimals: number, registered: boolean, usual: string): InvoiceDraftFields | string {
   const text = { ...typed, lines: typed.lines.map((line) => (untouched(line, usual) ? { ...line, account: '' } : line)) };
-  if (!started(asBill(text, currency))) return 'Write something on the invoice first.';
+  const written = text.reference.trim() || text.note.trim() || started(asBill({ ...text, date: '' }, currency));
+  if (!written) return 'Write something on the invoice first.';
   if (text.date && text.dueDate && text.dueDate < text.date) return 'The due date is before the invoice date.';
   const fields = billFields(asBill(text, currency), decimals, registered);
   if (typeof fields === 'string') return fields;

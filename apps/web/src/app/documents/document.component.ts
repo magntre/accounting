@@ -269,7 +269,7 @@ const lookAgainAfter = [1000, 2000, 4000, 8000, 16000];
           }
           @if (document.value(); as loaded) {
             @if (loaded.actions.includes('void')) {
-              <app-void-document [kind]="kind" [id]="loaded.id" [total]="shown.total + ' ' + shown.currency" [day]="shown.day" [kept]="shown.voided?.reason ?? ''" [unbooked]="loaded.booking.state === 'refused'" (done)="changedNow()" />
+              <app-void-document [kind]="kind" [id]="loaded.id" [total]="shown.total + ' ' + shown.currency" [day]="shown.day" [bookedOn]="shown.bookedOn" [kept]="shown.voided?.reason ?? ''" [unbooked]="loaded.booking.state === 'refused'" (done)="changedNow()" />
             }
           }
           </div>

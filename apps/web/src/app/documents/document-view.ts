@@ -156,6 +156,7 @@ export function documentView(document: DocumentDetail, kind: Kind, books: Books 
     sold: side.sold,
     currency: document.currency,
     day: day(document.date),
+    bookedOn: document.bookedOn ? day(document.bookedOn) : '',
     lines: document.lines.map((line) => {
       const account = `${line.account.code} ${line.account.name}`;
       const count = line.quantity !== null && line.unitPrice !== null ? `${line.quantity} × ${figure(line.unitPrice)}` : '';
