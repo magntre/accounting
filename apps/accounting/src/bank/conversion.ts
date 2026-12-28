@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { hash, randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { bookingDay, type Late } from '../books/first-open-day.ts';
 import { lockPostings } from '../books/opening-balances.ts';
@@ -15,7 +15,7 @@ import { accountsOf, bankKey, codableLine, rateColumns, type By, type Line, type
 import { lockBankAccount } from './lines.ts';
 import { entryPart, type EntryPart } from './parts.ts';
 
-const apartDays = 5;
+export const apartDays = 5;
 
 type Side = { account: string; currency: string; amount: bigint };
 type Moved = { account: string; currency: string; foreign: bigint; home: bigint; rate?: Rated };
@@ -30,8 +30,8 @@ export type Exchange = {
 };
 type Exchanged = { lines: Required<EntryPart>[]; movements: Moved[] };
 export type Conversion = Exchanged &
-  { date: string; booked: string; result: boolean; codes: Map<string, string>; out: Line; in: Line };
-type Pair = { out: string; in: string };
+  { date: string; booked: string; result: boolean; codes: Map<string, string>; names: Map<string, string>; rate: Rated | null; out: Line; in: Line };
+export type Pair = { out: string; in: string };
 export type Terms = { maxAgeDays: number; apart?: boolean; late?: Late };
 
 export function exchange({ home, sold, bought, released, rated, clearing, result }: Exchange): Exchanged | Refused {
@@ -117,8 +117,9 @@ async function plan(client: PoolClient, tenant: string, pair: Pair, { maxAgeDays
   const exchanged = exchange({ home, sold, bought, released: given, rated, clearing, result: holding('fx_result') });
   if ('refused' in exchanged) return exchanged;
   const codes = new Map(accounts.map((account) => [account.id, account.code]));
+  const names = new Map(accounts.map((account) => [account.id, account.name]));
   const result = exchanged.lines.some(({ account }) => account === holding('fx_result'));
-  return { ...exchanged, date, booked: booking.date, result, codes, out, in: into };
+  return { ...exchanged, date, booked: booking.date, result, codes, names, rate: rated?.rate ?? null, out, in: into };
 }
 
 const bothIds = ({ out, in: into }: Pair) => isUuid(out) && isUuid(into);
@@ -129,11 +130,17 @@ export async function planConversion(database: Database, tenant: string, pair: P
   return database.withTenant(tenant, (client) => plan(client, tenant, pair, terms));
 }
 
+export function conversionDigest({ out, in: into }: Pair, { date, booked, lines, codes, names, rate, out: sold, in: bought }: Conversion): string {
+  const shown = lines.map(({ account, side, amount, currency }) => [codes.get(account), names.get(account), side, String(amount), currency]);
+  const digested = [out.toLowerCase(), into.toLowerCase(), sold.version, bought.version, date, booked, rate, shown];
+  return hash('sha256', JSON.stringify(digested), 'base64url');
+}
+
 export async function saveConversion(
   database: Database,
   tenant: string,
   pair: Pair,
-  { by, now, ...terms }: Omit<By, 'seen'> & Terms,
+  { by, now, seen, ...terms }: Pick<By, 'by' | 'now' | 'seen'> & Terms,
 ): Promise<Saved | Refused> {
   if (!bothIds(pair)) return unknown;
   return database.withTenant(tenant, async (client) => {
@@ -146,6 +153,9 @@ export async function saveConversion(
     for (const { account } of rows) await lockBankAccount(client, tenant, account);
     const planned = await plan(client, tenant, pair, terms);
     if ('refused' in planned) return planned;
+    if (seen !== undefined && seen !== conversionDigest(pair, planned)) {
+      return refused({ code: 'plan_changed', message: 'the conversion would no longer book what was shown: plan it again' });
+    }
     const saved = await savePosting(client, tenant, pair.out, planned);
     for (const [leg, line, { version }] of [
       [1, pair.out, planned.out],

@@ -1,11 +1,12 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query, Req } from '@nestjs/common';
-import { routes, type CodingChoices, type CodingPlan, type CodingProposal, type CodingSaved, type CodingUndone, type JournalUndoPlan, type LineCoding, type WaitingProposals, type WaitingTransfers } from '../../../../libs/api/src/routes.ts';
+import { routes, type CodingChoices, type CodingPlan, type CodingProposal, type CodingSaved, type CodingUndone, type ConversionPlan, type ConversionSaved, type ConversionSides, type JournalUndoPlan, type LineCoding, type WaitingProposals, type WaitingTransfers } from '../../../../libs/api/src/routes.ts';
 import { confirmProposal, rejectProposal } from '../assistants/deciding.ts';
 import type { Assistants } from '../assistants/endpoints.ts';
 import { prepareProposal, type Preparing } from '../assistants/proposals.ts';
 import { waitingProposals } from '../assistants/waiting.ts';
 import { readAnnotation, type Annotation } from '../bank/annotation.ts';
 import { codingChoices } from '../bank/choices.ts';
+import { conversionSides, shownConversion, submitConversion } from '../bank/conversion-screen.ts';
 import { waitingTransfers } from '../bank/transfers.ts';
 import { mostParts, partsFrom, type Part } from '../bank/parts.ts';
 import { lineCoding, planCodingUndo, shownPlan, submitCoding, submitUndo } from '../bank/submit-coding.ts';
@@ -27,6 +28,12 @@ function fields(body: unknown): { parts?: unknown; plan?: unknown; key?: unknown
   if (Buffer.isBuffer(body)) throw new ApiError('unsupported_media_type');
   if (typeof body !== 'object' || body === null) throw new ApiError('bad_request');
   return body;
+}
+
+function otherOf(body: unknown): { other: string; plan: unknown } {
+  const { other, plan } = fields(body) as { other?: unknown; plan?: unknown };
+  if (typeof other !== 'string') throw new ApiError('bad_request');
+  return { other, plan };
 }
 
 function partsOf(given: unknown): Part[] {
@@ -86,6 +93,53 @@ export class CodingController {
     if (!found) throw new ApiError('not_found');
     if ('refused' in found) throw rejected(found);
     return found;
+  }
+
+  @Get(routes.conversionSides)
+  @Needs(readCoding)
+  async sides(@Req() request: SignedInRequest, @Param('line') line: string, @Query() query: Record<string, unknown>): Promise<ConversionSides> {
+    const { account } = query;
+    if (typeof account !== 'string') throw new ApiError('bad_request');
+    const asked = { tenant: request.session!.tenant, line, account, maxAgeDays: this.#maxAgeDays };
+    const found = await conversionSides(this.#database, asked);
+    if ('refused' in found) throw rejected(found);
+    return found;
+  }
+
+  @Post(routes.conversionPlan)
+  @HttpCode(200)
+  @Needs(planCodings)
+  async planConversion(
+    @Req() request: SignedInRequest,
+    @Query() query: Record<string, unknown>,
+    @Param('line') line: string,
+    @Body() body: unknown,
+  ): Promise<ConversionPlan> {
+    const { other } = otherOf(body);
+    const late = await this.#late(request, query.bookOn);
+    const asked = { tenant: request.session!.tenant, line, other, maxAgeDays: this.#maxAgeDays, late };
+    const planned = await shownConversion(this.#database, asked);
+    if ('refused' in planned) throw rejected(planned);
+    return planned;
+  }
+
+  @Post(routes.conversion)
+  @HttpCode(200)
+  @Needs(saveCodings)
+  async convert(
+    @Req() request: SignedInRequest,
+    @Query() query: Record<string, unknown>,
+    @Param('line') line: string,
+    @Body() body: unknown,
+  ): Promise<ConversionSaved> {
+    const { other, plan } = otherOf(body);
+    if (typeof plan !== 'string') throw new ApiError('bad_request');
+    const { tenant, user } = request.session!;
+    const late = await this.#late(request, query.bookOn);
+    const asked = { tenant, user, line, other, seen: plan, maxAgeDays: this.#maxAgeDays, late };
+    const saved = await submitConversion(this.#database, asked);
+    if ('refused' in saved) throw rejected(saved);
+    return saved;
   }
 
   @Post(routes.codingPlan)

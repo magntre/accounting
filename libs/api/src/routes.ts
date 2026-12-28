@@ -54,6 +54,9 @@ export const routes = {
   codingPlan: 'api/bank/lines/:line/coding/plan',
   coding: 'api/bank/lines/:line/coding',
   codingUndo: 'api/bank/lines/:line/coding/undo',
+  conversionSides: 'api/bank/lines/:line/conversion/sides',
+  conversionPlan: 'api/bank/lines/:line/conversion/plan',
+  conversion: 'api/bank/lines/:line/conversion',
   codingSupplyInfo: 'api/bank/lines/:line/coding/supply-info',
   codingSupplyInfoWithdraw: 'api/bank/lines/:line/coding/supply-info/withdraw',
   codingProposal: 'api/bank/lines/:line/coding/proposal',
@@ -604,6 +607,26 @@ export type WaitingProposals = { proposals: WaitingProposal[] };
 
 export type CodingSaved = { coding: { key: string; state: CodingState } };
 
+export type ConversionSides = { more: boolean; sides: { line: string; date: string; amount: Money; text: string; apart?: number }[] };
+
+export type ConversionPlanRequest = { other: string };
+
+export type ConversionSaveRequest = ConversionPlanRequest & { plan: string };
+
+export type ConversionPlan = {
+  plan: string;
+  date: string;
+  home: string;
+  sold: Money;
+  bought: Money;
+  rate: AppliedRate | null;
+  entry: EntryLineView[];
+  apart?: number;
+  moved?: Moved;
+};
+
+export type ConversionSaved = CodingSaved;
+
 export type LineCoding = {
   coding: {
     key: string;
@@ -613,6 +636,7 @@ export type LineCoding = {
     note: string | null;
     entry: EntryLineView[];
     undo: { state: CodingState; refusal: string | null } | null;
+    converted?: { name: string; date: string; amount: Money };
     supplyWanted?: true;
     supplyWithdrawable?: true;
     refund?: true;

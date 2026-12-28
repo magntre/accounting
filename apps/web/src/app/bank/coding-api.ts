@@ -1,8 +1,8 @@
-import { routes, type CodingChoices, type CodingPlan, type CodingSaved, type CodingState, type CodingSupplyInfoRequest, type CodingSupplyInfoWithdrawRequest, type CodingUndone, type LineCoding, type Moved, type WaitingProposal, type WaitingProposals, type WaitingTransfer, type WaitingTransfers } from '../../../../../libs/api/src/routes.ts';
+import { routes, type CodingChoices, type CodingPlan, type CodingSaved, type CodingState, type CodingSupplyInfoRequest, type CodingSupplyInfoWithdrawRequest, type CodingUndone, type ConversionPlan, type ConversionSaved, type ConversionSides, type LineCoding, type Moved, type WaitingProposal, type WaitingProposals, type WaitingTransfer, type WaitingTransfers } from '../../../../../libs/api/src/routes.ts';
 import { ApiError, type Api } from '../api.ts';
 import { isMoved, onDay } from '../moved-words.ts';
 
-export type { CodingChoices, CodingPlan, Moved, WaitingProposal, WaitingTransfer };
+export type { CodingChoices, CodingPlan, ConversionPlan, ConversionSides, Moved, WaitingProposal, WaitingTransfer };
 export type Coding = NonNullable<LineCoding['coding']>;
 
 const badAnswer = () => new ApiError(502, 'bad_answer', '');
@@ -77,6 +77,31 @@ function isPlan(body: CodingPlan | undefined): boolean {
   );
 }
 
+export async function conversionSides(api: Api, line: string, account: string): Promise<ConversionSides> {
+  const body = (await api.get(`${linePath(routes.conversionSides, line)}?account=${encodeURIComponent(account)}`)) as Partial<ConversionSides> | undefined;
+  if (!all(body?.sides, (side) => texts(side, ['line', 'date', 'text']) && isMoney(side.amount)) || typeof body!.more !== 'boolean') throw badAnswer();
+  return body as ConversionSides;
+}
+
+export async function conversionPlan(api: Api, line: string, other: string): Promise<ConversionPlan> {
+  const body = (await api.post(linePath(routes.conversionPlan, line), { other })) as ConversionPlan | undefined;
+  const whole =
+    texts(body, ['plan', 'date']) &&
+    isMoney(body!.sold) &&
+    isMoney(body!.bought) &&
+    all(body!.entry, (each) => texts(each, ['code', 'name']) && (each.side === 'debit' || each.side === 'credit') && isMoney(each.amount)) &&
+    (body!.rate === null || texts(body!.rate, ['quoted', 'quote', 'date', 'source'])) &&
+    isMoved(body!.moved);
+  if (!whole) throw badAnswer();
+  return body!;
+}
+
+export async function saveConversion(api: Api, line: string, other: string, plan: string, bookOn?: string): Promise<void> {
+  const body = (await api.post(`${linePath(routes.conversion, line)}${onDay(bookOn)}`, { other, plan })) as Partial<ConversionSaved> | undefined;
+  const state = body?.coding?.state;
+  if (state !== 'pending' && state !== 'booked') throw badAnswer();
+}
+
 export async function saveCoding(api: Api, line: string, parts: readonly object[], about: Annotation, plan: string, bookOn?: string): Promise<void> {
   const body = (await api.post(`${linePath(routes.coding, line)}${onDay(bookOn)}`, { parts, ...about, plan })) as Partial<CodingSaved> | undefined;
   const state = body?.coding?.state;
@@ -96,7 +121,8 @@ export async function lineCoding(api: Api, line: string): Promise<Coding | null>
     contactOrNull(coding.contact) &&
     textOrNull(coding.note) &&
     all(coding.entry, (each) => texts(each, ['code', 'name']) && (each.side === 'debit' || each.side === 'credit') && isMoney(each.amount)) &&
-    (coding.undo === null || (typeof coding.undo === 'object' && settled(coding.undo)));
+    (coding.undo === null || (typeof coding.undo === 'object' && settled(coding.undo))) &&
+    (coding.converted === undefined || (texts(coding.converted, ['name', 'date']) && isMoney(coding.converted.amount)));
   if (!whole) throw badAnswer();
   return coding!;
 }

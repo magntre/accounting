@@ -184,7 +184,8 @@ the other bank account, so each side is coded from its own line and nothing is
 booked twice. No tax code is needed: where the books are registered it is
 outside GST, and only `outside` is accepted if one is sent. Both accounts are in
 the books' home currency; accounts in different currencies are a
-[conversion](#exchange-rates).
+[conversion](#exchange-rates), booked with `bank convert` or in the browser from
+either line, where the person chooses the other one.
 
 A side links to the other one when exactly one waits for it: the same two
 accounts, the same amount the other way, at most five days apart. When several

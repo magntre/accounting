@@ -5,6 +5,7 @@ import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts
 import { movedDay, movedWords } from '../moved-words.ts';
 import { API } from '../services.ts';
 import { BookingComponent } from './booking.component.ts';
+import { ConversionComponent } from './conversion.component.ts';
 import type { AppliedRate } from '../../../../../libs/api/src/routes.ts';
 import type { CodingChoices, CodingPlan } from './coding-api.ts';
 import { claimedQuestion, currencyName, differenceText, exchangeText, againText, codedSideText, filledText, offerText, paidAbroadText, settledText, transferPlanText, waitingSideText } from './coding-texts.ts';
@@ -25,7 +26,7 @@ const firstFields = { pays: '.pays input', tax: '.tax', match: '.match', go: 'bu
 
 @Component({
   selector: 'app-entry',
-  imports: [RouterLink, BookingComponent, NoticeComponent, RateLinkComponent, ChartLinkComponent, AddExchangeComponent, AddTransfersComponent],
+  imports: [RouterLink, BookingComponent, NoticeComponent, RateLinkComponent, ChartLinkComponent, AddExchangeComponent, AddTransfersComponent, ConversionComponent],
   template: `
     @let now = store.state();
     @switch (now.kind) {
@@ -170,6 +171,7 @@ const firstFields = { pays: '.pays input', tax: '.tax', match: '.match', go: 'bu
               @let currency = abroad(part.pays);
               @let shareable = now.parts.length === 2 && index === 0 && takesShare(part);
               @let note = shareNote(now.parts, index);
+              @if (!converting(now.parts)) {
               <div class="shared">
                 <label class="sum">
                   {{ paid ? 'Amount that arrived' : shareable ? shareLabel : amountLabel(part.amount, now.parts.length, currency) }}
@@ -182,6 +184,7 @@ const firstFields = { pays: '.pays input', tax: '.tax', match: '.match', go: 'bu
                   <span class="muted hung" [id]="listId + '-share-' + index">{{ note }}</span>
                 }
               </div>
+              }
               @if (currency) {
                 <label class="sum">
                   Pays in {{ currency }}, {{ open(part.pays) }} open
@@ -199,6 +202,11 @@ const firstFields = { pays: '.pays input', tax: '.tax', match: '.match', go: 'bu
               }
             </fieldset>
           }
+          @if (converting(now.parts); as other) {
+            @for (account of [other.code]; track account) {
+              <app-conversion [line]="line()" [account]="other.code" [name]="other.name" (booked)="converted()" />
+            }
+          } @else {
           <div class="about">
             <label class="pays">
               {{ payeeLabel() }}, if you want it kept
@@ -260,13 +268,16 @@ const firstFields = { pays: '.pays input', tax: '.tax', match: '.match', go: 'bu
               <p class="muted">{{ each }}</p>
             }
           }
+          }
           </div>
           }
           <ng-content />
           @if (now.kind === 'ready') {
           <div class="actions">
+            @if (!converting(now.parts)) {
             <button type="submit" class="go" [disabled]="now.busy">{{ !now.plan ? 'Show what will be booked' : now.plan.moved ? 'Book on ' + movedDay(now.plan.moved.bookedOn) : 'Book' }}</button>
             <button type="button" [disabled]="now.busy" (click)="split()">Split</button>
+            }
             <button type="button" class="quiet" (click)="closed.emit()">Close</button>
           </div>
           }
@@ -405,6 +416,8 @@ export class EntryComponent implements OnInit {
   }
 
   protected async go(): Promise<void> {
+    const state = this.store.state();
+    if (state.kind === 'ready' && this.converting(state.parts)) return;
     const done = this.booked();
     const gone = this.gone();
     const { id } = this.line();
@@ -412,6 +425,18 @@ export class EntryComponent implements OnInit {
     if (outcome === 'booked') done(id);
     else if (outcome === 'stays') this.#focus('button[type="submit"]');
     else gone(id, outcome.gone);
+  }
+
+  protected converting(parts: readonly Entered[]) {
+    const now = this.store.state();
+    const pays = parts.length === 1 ? parts[0]!.pays : undefined;
+    if (now.kind !== 'ready' || !pays || !('transfer' in pays)) return undefined;
+    const other = now.choices.transfers?.accounts.find(({ code }) => code === pays.transfer);
+    return other && other.currency !== this.line().currency ? other : undefined;
+  }
+
+  protected converted(): void {
+    this.booked()(this.line().id);
   }
 
   protected enter(event: KeyboardEvent): void {
