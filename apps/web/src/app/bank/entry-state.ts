@@ -41,6 +41,12 @@ function relabelled(choices: CodingChoices, parts: readonly Entered[], line: Lin
   });
 }
 
+function gatewaysHolding({ accounts }: CodingChoices, amount: bigint): ReadonlySet<string> {
+  return new Set(amount > 0n ? accounts.filter(({ holds }) => holds?.length).map(({ code }) => code) : []);
+}
+
+const paidTo = (pays: Entered['pays']) => (pays && 'account' in pays ? pays.account : undefined);
+
 function started(choices: CodingChoices, line: Line): Entered {
   const empty = entered(line.amount < 0n ? -line.amount : line.amount, line.decimals);
   const { again } = choices;
@@ -58,6 +64,7 @@ export function firstAsked(state: EntryState): 'pays' | 'invoice' | 'go' {
   if (state.kind !== 'ready') return 'pays';
   const part = state.parts[0];
   if (!part?.again || (state.choices.registered && !part.tax)) return 'pays';
+  if (state.choices.accounts.some(({ code, holds }) => holds?.length && code === paidTo(part.pays))) return 'pays';
   const asks = state.choices.taxCodes.some(({ code, supplyInfo }) => code === part.tax && supplyInfo);
   return asks && !part.supplyInfo ? 'invoice' : 'go';
 }
@@ -128,7 +135,8 @@ export class EntryStore {
       parts.map((part, at) => {
         if (at !== index) return part;
         const another = 'pays' in patch && documentIn(patch.pays) !== documentIn(part.pays);
-        return { ...part, ...(another && { settles: this.#whole(patch.pays) }), ...('pays' in patch && { again: undefined }), ...('tax' in patch && { filled: undefined }), ...this.#filled(part, patch.pays), ...patch };
+        const moved = 'pays' in patch && paidTo(patch.pays) !== paidTo(part.pays);
+        return { ...part, ...(another && { settles: this.#whole(patch.pays) }), ...(moved && { payout: '', taken: '', fee: '', feeAccount: '' }), ...('pays' in patch && { again: undefined }), ...('tax' in patch && { filled: undefined }), ...this.#filled(part, patch.pays), ...patch };
       }),
     );
   }
@@ -150,7 +158,7 @@ export class EntryStore {
     const now = this.#state();
     if (now.kind !== 'ready' || now.busy) return 'stays';
     const { id, amount, decimals } = this.#line;
-    const parts = sent(amount, now.parts, decimals, now.choices.registered);
+    const parts = sent(amount, now.parts, decimals, now.choices.registered, gatewaysHolding(now.choices, amount));
     if (!Array.isArray(parts)) {
       this.#state.set({ ...now, ...cleared, problems: [unfinishedText(parts, decimals, now.parts.length > 1)] });
       return 'stays';

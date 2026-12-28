@@ -210,3 +210,26 @@ test('an invoice in US dollars is received into the NZ dollar account with both 
   expect((await planned).postDataJSON().parts).toEqual([{ document: 'u', amount: '2415.00', settles: '1460.00' }]);
   await expect(page.getByText('Pays 1,460.00 USD of invoice INV-0051 with 2,415.00 NZD: 1 USD = 1.6541 NZD. Exchange gain of 15.00 NZD.')).toBeVisible();
 });
+
+test('a gateway payout of US dollars into the NZ dollar account is planned with what was taken and the fee', async ({ page }) => {
+  await standIn(page);
+  const accounts = [
+    { code: '620', name: 'Card clearing', type: 'asset', role: 'gateway_clearing', holds: ['USD'] },
+    { code: '404', name: 'Gateway fees', type: 'expense', role: null },
+  ];
+  const taxCodes = [{ code: 'exempt', label: 'Exempt purchase', direction: 'purchase', supplyInfo: false, reasons: [] }];
+  await page.route('**/api/bank/lines/b/choices', (route) => route.fulfill({ json: { registered: true, taxCodes, accounts, documents: [], last: null } }));
+  await page.route('**/api/bank/lines/b/coding/plan', (route) => route.fulfill({ json: { plan: 'seen', date: '2026-03-12', amount: money('241500'), rate: null, entry: [], tax: [], paid: [], warnings: [], hints: [], contact: null, note: null } }));
+  await page.goto('/bank/lines');
+  await page.locator('tbody tr.line').first().press('Enter');
+  await page.getByLabel('Account or document').fill('620');
+  await page.getByLabel('Account or document').blur();
+  await page.getByLabel('What did the gateway pay out?').selectOption('USD');
+  await page.getByLabel('Taken out of the gateway, USD, fee included').fill('1,500.00');
+  await page.getByLabel('Fee kept, USD, if any').fill('45');
+  await page.getByLabel('Account for the fee').selectOption('404');
+  await page.getByLabel('Tax code of the fee').selectOption('exempt');
+  const planned = page.waitForRequest('**/api/bank/lines/b/coding/plan');
+  await page.getByRole('button', { name: 'Show what will be booked' }).click();
+  expect((await planned).postDataJSON().parts).toEqual([{ account: '620', amount: '2415.00', currency: 'USD', taken: '1500.00', fee: '45.00', feeAccount: '404', tax: 'exempt' }]);
+});

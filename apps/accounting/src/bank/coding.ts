@@ -3,7 +3,7 @@ import type { PoolClient } from 'pg';
 import { creditedLine, creditedOn, creditUndone } from '../documents/credited.ts';
 import { bookingDay, type Late } from '../books/first-open-day.ts';
 import { lockPostings } from '../books/opening-balances.ts';
-import { coveredBy, drawnFrom, moneyIn, released } from '../fx/carried.ts';
+import { coveredBy, drawnFrom, putInto, released } from '../fx/carried.ts';
 import { heldIn, type Of } from '../fx/movements.ts';
 import { toHome, type Quote } from '../fx/rate.ts';
 import { rateOn } from '../fx/rates.ts';
@@ -199,10 +199,11 @@ type Accounts = Awaited<ReturnType<typeof accountsOf>>;
 type Valuing = { line: Line; accounts: Accounts; parts: Part[]; maxAgeDays: number; heldOn: string };
 type Terms = { maxAgeDays: number; about: Annotation; late?: Late };
 
-export async function settledBalances(client: PoolClient, tenant: string, of: Of) {
-  const { balances, waiting } = await heldIn(client, tenant, of);
-  if (waiting) {
-    const message = 'the ledger has not taken money that came into the account by this date: send it with outbox deliver first';
+export async function settledBalances(client: PoolClient, tenant: string, of: Of, { onAnyDay = false } = {}) {
+  const { balances, waiting, pending } = await heldIn(client, tenant, of);
+  if (waiting || (onAnyDay && pending)) {
+    const when = onAnyDay ? '' : ' by this date';
+    const message = `the ledger has not taken money that came into the account${when}: send it with outbox deliver first`;
     return refused({ code: 'unsettled', message });
   }
   return balances;
@@ -242,7 +243,8 @@ async function foreignValue(client: PoolClient, tenant: string, { line, accounts
   }
   const gateway = gatewayPart({ line, accounts, parts });
   if (gateway) {
-    const balances = await settledBalances(client, tenant, { account: gateway.account, currency, date: heldOn });
+    const of = { account: gateway.account, currency, date: heldOn };
+    const balances = await settledBalances(client, tenant, of, { onAnyDay: true });
     if ('refused' in balances) return balances;
     if (carried === undefined) {
       const covered = coveredBy(balances, gateway.amount);
@@ -250,7 +252,11 @@ async function foreignValue(client: PoolClient, tenant: string, { line, accounts
       if (excess === undefined) return refused({ code: 'too_large', message: 'the home value of the amount is too large' });
       drawn = { ...gateway, currency, ...drawnFrom(covered, gateway.amount, excess) };
     } else {
-      const { home } = moneyIn(balances[balances.length - 1]!, -gateway.amount, -carried);
+      const home = putInto(balances, -gateway.amount, -carried);
+      if (home === 'unvalued') {
+        const message = `what the account holds from ${heldOn} on has no value in ${line.home} yet: code the money that came in first`;
+        return refused({ code: 'overdrawn', message });
+      }
       drawn = { ...gateway, currency, value: -home };
     }
   }
@@ -272,7 +278,7 @@ async function payoutValues(client: PoolClient, tenant: string, { line, accounts
       released.set(index, { value: 0n, short: 0n, now: { foreign: 0n, home: 0n } });
       continue;
     }
-    const balances = await settledBalances(client, tenant, { account, currency, date: heldOn });
+    const balances = await settledBalances(client, tenant, { account, currency, date: heldOn }, { onAnyDay: true });
     if ('refused' in balances) return balances;
     released.set(index, coveredBy(balances, taken));
   }
