@@ -127,6 +127,21 @@ Marking the year final again keeps a new version and the earlier ones stay. If
 you marked it by mistake, press **Take back**. The version stays in the list,
 and the latest one not taken back is the one compared with.
 
+Once a year is marked final, you are told when a date falls in it or before
+it: "The year to 31 Mar 2026 is marked final. Booking on this date changes its
+figures." You see this:
+
+- on the forms for an invoice, a bill, a credit note, a refund, a payment made
+  another way, a set-off, a journal, opening balances and a typed unpaid
+  invoice or bill, and on a bank line as you code it;
+- on the screens that approve a draft bill or invoice;
+- as you undo a credit note or a journal, or take back a coded bank line, a
+  payment made another way, a refund or a set-off.
+
+It goes by the day the booking will land on, so a credit note goes by the day
+you received it, and a booking moved to a later day goes by that day. It does
+not stop anything, and you can book as before.
+
 ## The general ledger
 
 To take every entry of every account to your accountant, open **Profit and loss**, show

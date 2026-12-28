@@ -12,10 +12,11 @@ import { movedWords } from '../moved-words.ts';
 import { journalSession } from './session.ts';
 import { UnlockComponent } from './unlock.component.ts';
 import { ChartLinkComponent } from '../chart-link.component.ts';
+import { FinalYearComponent } from '../final-year.ts';
 
 @Component({
   selector: 'app-journal',
-  imports: [NoticeComponent, PageComponent, RouterLink, UnlockComponent, ChartLinkComponent],
+  imports: [FinalYearComponent, NoticeComponent, PageComponent, RouterLink, UnlockComponent, ChartLinkComponent],
   template: `
     @let shown = found.hasValue() ? found.value() : null;
     <app-page [heading]="shown?.journal?.reason ?? 'Journal'">
@@ -86,6 +87,7 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
           @if (asking()) {
             <section aria-label="Undo this journal">
               <p>Undoing books a reversal of this journal. Both stay in the books.</p>
+              <app-final-year [date]="moved()?.bookedOn ?? shown.journal.date" />
               <app-unlock #lock (opened)="focus('button.go.undo')" />
               @if (moved(); as late) {
                 <app-notice>

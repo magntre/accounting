@@ -6,6 +6,12 @@ the id in `$MAGNTRE_HOME/tenant`.
 
 ## A bank feed
 
+**The bank feed program cannot reach accounting yet.** It waits for a Go release
+with a fix in its TLS library, and until then
+[statement files](../guide/bank-files.md) are the way in. If you try it, the
+feed's run says `accounting answered Unavailable`, and `accounting-feed` logs
+`connection refused` with `ERR_SSL_NO_SUITABLE_SIGNATURE_ALGORITHM`.
+
 A bank feed is a separate program that sends a bank account's lines
 ([contract](../../proto/magntre/bank/v1/bank.proto),
 [why](../adr/0006-bank-feed-lines.md)). Bind it before its first call:

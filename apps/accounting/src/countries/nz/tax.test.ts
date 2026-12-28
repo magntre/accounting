@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { PaidLine, TaxSettings } from '../tax.ts';
-import { codes, labels, paidInPart, refundedInPart, split } from './tax.ts';
+import { codes, documentTaxDue, labels, paidInPart, refundedInPart, split } from './tax.ts';
 
 const settings: TaxSettings = {
   registered: true,
@@ -242,4 +242,11 @@ test('paying more than the total, or a document of nothing, is refused', () => {
 test('every tax code and reason has a label, and nothing else does', () => {
   const named = codes(settings).flatMap(({ code, reasons }) => [code, ...reasons]);
   assert.deepEqual(Object.keys(labels).sort(), named.sort());
+});
+
+test('GST Act s 9(1) and s 19: what a document owes is due at issue, on the hybrid basis for sales only', () => {
+  const when = (basis: TaxSettings['basis']) => [documentTaxDue(basis, 'bill'), documentTaxDue(basis, 'invoice')];
+  assert.deepEqual(when('payments'), ['paid', 'paid']);
+  assert.deepEqual(when('invoice'), ['issued', 'issued']);
+  assert.deepEqual(when('hybrid'), ['paid', 'issued']);
 });

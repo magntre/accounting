@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { AddExchangeComponent } from '../books/add-exchange.component.ts';
 import { ChartLinkComponent } from '../chart-link.component.ts';
+import { FinalYearComponent } from '../final-year.ts';
 import { pointsToExchange } from '../missing-role-texts.ts';
 import { movedDay, movedWords } from '../moved-words.ts';
 import { RateLinkComponent } from '../rates/rate-link.component.ts';
@@ -16,7 +17,7 @@ import type { Line } from './entry-state.ts';
 
 @Component({
   selector: 'app-conversion',
-  imports: [RouterLink, BookingComponent, NoticeComponent, RateLinkComponent, ChartLinkComponent, AddExchangeComponent],
+  imports: [FinalYearComponent, RouterLink, BookingComponent, NoticeComponent, RateLinkComponent, ChartLinkComponent, AddExchangeComponent],
   template: `
     @let now = store.state();
     @switch (now.kind) {
@@ -74,6 +75,7 @@ import type { Line } from './entry-state.ts';
               }
             </app-notice>
           }
+          <app-final-year [date]="plan.moved?.bookedOn ?? plan.date" />
           <app-booking caption="What will be booked" [entry]="plan.entry" [decimals]="line().decimals" />
           <p><button type="button" class="book" [disabled]="now.busy" (click)="book()">{{ plan.moved ? 'Book on ' + movedDay(plan.moved.bookedOn) : 'Book' }}</button></p>
         }

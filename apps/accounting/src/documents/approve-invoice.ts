@@ -15,7 +15,7 @@ import { record } from '../users/events.ts';
 import type { Context } from './drafts.ts';
 import { freeSequence, invoiceNumber, usualNumbering, type Numbering } from './invoice-number.ts';
 import { settingsFor } from './invoice-settings.ts';
-import { insertDocument } from './open-items.ts';
+import { dueAtIssue, insertDocument } from './open-items.ts';
 import { bookSale, type SaleContext, type TypedSale } from './sales.ts';
 
 type Accounts = Awaited<ReturnType<typeof accountsOf>>;
@@ -49,7 +49,7 @@ async function saleBooks(client: PoolClient, tenant: string) {
       const current = settingsOn(found, day);
       return 'refused' in current ? current : current.settings;
     },
-    control: { receivable, taxPending },
+    control: { receivable, taxPending, tax: accounts.find(({ role }) => role === 'tax')?.id },
   };
   return { context, registration: found.id, accounts };
 }
@@ -126,7 +126,7 @@ export async function planInvoice(
   { lockedThrough }: { lockedThrough?: string },
 ): Promise<InvoicePlan | Refused | Stale> {
   if (!isUuid(asked.id)) return { stale: 'unknown' };
-  const plan = await database.withTenant(tenant, async (client): Promise<InvoicePlan | Refused | Stale> => {
+  const plan = await database.withTenant(tenant, async (client): Promise<(InvoicePlan & { taxDue: 'issued' | 'paid' }) | Refused | Stale> => {
     await client.query('SET TRANSACTION READ ONLY');
     const draft = await held(client, tenant, asked, '');
     if ('stale' in draft) return draft;
@@ -151,12 +151,14 @@ export async function planInvoice(
         code === null ? [] : [{ row: index + 1, code, net: money(net), tax: money(tax), gross: money(gross) }],
       ),
       warnings: await likely(client, tenant, sale, known),
+      taxDue: sale.taxDue,
     };
   });
   if (!('number' in plan)) return plan;
-  const bookedOn = dayToName(plan.date, { lockedThrough });
-  if (!bookedOn) return plan;
-  return { ...plan, moved: await documentMoved(database, tenant, { date: bookedOn, trueDate: plan.date }, true, plan.tax) };
+  const { taxDue, ...shown } = plan;
+  const bookedOn = dayToName(shown.date, { lockedThrough });
+  if (!bookedOn) return shown;
+  return { ...shown, moved: await documentMoved(database, tenant, { date: bookedOn, trueDate: shown.date }, true, shown.tax, taxDue) };
 }
 
 export async function approveInvoice(
@@ -185,7 +187,9 @@ export async function approveInvoice(
     const contact = known ?? (await contactFromName(client, tenant, sale.party, now));
     await insertDocument(client, tenant, id, { ...sale, kind: 'invoice', number, contact }, { currency: sale.currency, registration: registered });
     const dated = { ...sale.entry, date: booking.date };
-    if (!(await post(client, tenant, 'invoice', dated, sale.currency, booking.trueDate))) throw new Error('the key of the invoice entry is taken');
+    const posting = await post(client, tenant, 'invoice', dated, sale.currency, booking.trueDate);
+    if (!posting) throw new Error('the key of the invoice entry is taken');
+    if (sale.taxDue === 'issued') await dueAtIssue(client, tenant, id, posting);
     await client.query('UPDATE invoice_drafts SET approved_at = $3, sequence = $4 WHERE tenant_id = $1 AND id = $2', [tenant, id, now, sequence]);
     await record(client, { tenant, at: now, by, action: 'invoice_approved', subject: id });
     return { id, number };

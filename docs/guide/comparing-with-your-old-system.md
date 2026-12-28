@@ -85,8 +85,10 @@ from tax rounded on each line in one system and on the whole invoice in the
 other. When nothing else differs, the page says that the two agree apart from
 rounding.
 
-If income and expense differ on nearly every account, check first that you
-picked the year to date.
+If most income and expense accounts differ and no cause explains them, the page
+says last that their file may hold one month instead of the year to date. Once
+you have found the entries, it says so only if they leave most differences
+unexplained too.
 
 A foreign account may differ only because the two systems used another rate.
 
@@ -101,6 +103,9 @@ entries. In the old system, save the entries of that month on all
 accounts (often called the general ledger or account transactions) as a CSV file
 of at most 2 MB, with the date, account code, debit and credit or one signed
 amount, and if it offers them the description and the invoice or bill number.
+The account code must be on every row: a file that gives the account as a
+heading above its lines is refused. Take out any total under each account. One
+total row for the whole file can stay, if you type its text.
 
 Choose the accrual (invoice) basis, even if you pay GST on the payments basis.
 These books record a sale, a purchase and what is owed on the day of the invoice
@@ -124,6 +129,10 @@ account lists 50; put those right and compare again to see the rest.
 
 A day on which one line on one side equals several on the other is counted as
 the same, and the page says how many such days there were.
+
+When a payment moves GST from your unpaid GST account to your GST account and
+you hold the two as one, the move comes to nothing and is not listed, unless
+their file shows both halves of it.
 
 ## The GST return
 

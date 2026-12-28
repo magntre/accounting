@@ -35,6 +35,7 @@ import { failure } from '../books/books-api.ts';
       color: var(--act);
     }
     ul {
+      max-width: 44rem;
       margin: var(--s3) 0 0;
       padding: 0;
       list-style: none;
@@ -43,7 +44,9 @@ import { failure } from '../books/books-api.ts';
       display: flex;
       flex-direction: column;
       gap: var(--s1);
-      margin-bottom: var(--s3);
+      padding: var(--s3) 0;
+      border-bottom: 1px solid var(--line);
+      overflow-wrap: anywhere;
     }
   `,
 })

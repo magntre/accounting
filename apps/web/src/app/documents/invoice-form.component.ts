@@ -9,10 +9,11 @@ import { BillLinesComponent } from './bill-lines.component.ts';
 import { DraftForm } from './draft-form.ts';
 import { mayApproveInvoices, mayDraftInvoices } from './draft-view.ts';
 import { InvoiceFormStore } from './invoice-form-state.ts';
+import { FinalYearComponent } from '../final-year.ts';
 
 @Component({
   selector: 'app-invoice-form',
-  imports: [BillLinesComponent, NoticeComponent, PageComponent, RouterLink],
+  imports: [FinalYearComponent, BillLinesComponent, NoticeComponent, PageComponent, RouterLink],
   host: { '(window:beforeunload)': 'form.unload($event)' },
   template: `
     @let now = store.opened();
@@ -45,6 +46,7 @@ import { InvoiceFormStore } from './invoice-form-state.ts';
               <label>Reference, printed on the invoice <input #reference name="reference" maxlength="100" autocomplete="off" [value]="text.reference" (input)="store.change({ reference: reference.value })" /></label>
               <label class="wide">Note, for you only <input #note name="note" maxlength="500" autocomplete="off" [value]="text.note" (input)="store.change({ note: note.value })" /></label>
             </div>
+            <app-final-year [date]="text.date" />
             <p class="muted">Write amounts in {{ home() }}{{ now.choices.registered ? ', with GST' : '' }}.</p>
             <app-bill-lines [lines]="text.lines" [choices]="now.choices" selling (changed)="store.line($event.key, $event.change)" (added)="form.addLine()" (removed)="form.removeLine($event)" />
             <p class="total">Total {{ home() }} <strong>{{ total() }}</strong></p>

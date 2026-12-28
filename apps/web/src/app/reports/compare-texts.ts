@@ -5,7 +5,7 @@ import type { Words } from '../books/file-texts.ts';
 const words: Words = {
   bad_amount: 'This is not an amount in the currency of your books.',
   both_sides: 'Debit and credit are both filled in.',
-  no_account: 'The row has no account code.',
+  no_account: 'The row has no account code. If it is their total row, type its text and give the column it is in.',
   no_amount: 'The row has no amount.',
   outside_year: 'The date in the row is not the date asked for.',
   long_text: 'The name in the row is over 500 characters.',

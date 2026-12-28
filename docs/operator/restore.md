@@ -13,7 +13,11 @@ and a changed provider address, were tried with invented books on 2026-12-29.
 
 - The release must be the one that wrote the export: the database has to be at
   the `migration` its `manifest.json` names. Install that release and run
-  `migrate`, restore, then update.
+  `migrate`, restore, then update. With the
+  [installation bundle](../../deploy/README.md), on a new server, check out that
+  release and run `./deploy/setup`, which migrates. Do not run an older release's
+  `setup` over an installation that is in use. The `<tenant>` to restore into is
+  then the one in the new server's `$MAGNTRE_HOME/tenant`, not the old server's.
 - Restore into a new tenant, into a ledger that holds nothing of this one, or
   into the ledger the books came from when nothing was booked after the export.
   Entries booked after the export are not in the restored books and show as
@@ -43,7 +47,8 @@ is written in the database or the ledger, and the ledger is not asked. Run the
 same line without it to restore. Restoring, unlike the dry run, needs the
 [ledger and core settings](database-and-settings.md#settings) that posting needs,
 with the grants of `ledger.ledgers`, `ledger.accounts`, `ledger.post` and
-`ledger.read`. The
+`ledger.read`. In the
+bundle the `books` service has them. The
 owner's connection is for this command and `migrate` alone: the server does not
 start with it.
 

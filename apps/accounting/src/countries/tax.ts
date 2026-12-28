@@ -48,6 +48,7 @@ export type TaxRules = {
   labels: Readonly<Record<string, string>>;
   codes(settings: TaxSettings): readonly TaxCode[];
   checkSettings(next: TaxSettings, change?: { from: TaxSettings; startsOn: Day }): Refused | undefined;
+  documentTaxDue(basis: TaxSettings['basis'], kind: 'bill' | 'invoice'): 'issued' | 'paid';
   split(line: TaxLine, settings: TaxSettings): TaxAmounts | Refused<SplitRefusal>;
   paidInPart(lines: readonly PaidLine[], paidToDate: Money): TaxAmounts[] | Refused;
   refundedInPart(lines: readonly PaidLine[], paidToDate: Money): TaxAmounts[] | Refused;

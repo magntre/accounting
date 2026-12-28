@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import type { NewYearEndVersion } from '../../../../../libs/api/src/routes.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { ApiError } from '../api.ts';
+import { noteFinalThrough } from '../final-year.ts';
 import { API, SESSION } from '../services.ts';
 import { markYearEndFinal, takeBackYearEndFinal, yearEndVersionExport } from './reports-api.ts';
 import { finalProblem, versionToSend, type KeptView } from './year-end-kept-view.ts';
@@ -128,6 +129,7 @@ export class YearEndFinalComponent {
     try {
       await work();
       this.changed.emit();
+      void this.#rereadFinal();
     } catch (error) {
       if (!(error instanceof ApiError)) throw error;
       if (error.details.some(({ code }) => code === 'id_used')) this.#unsent = undefined;
@@ -135,5 +137,12 @@ export class YearEndFinalComponent {
     } finally {
       this.busy.set(false);
     }
+  }
+
+  async #rereadFinal(): Promise<void> {
+    const now = this.#session.state();
+    if (now.kind !== 'signed-in') return;
+    const read = await this.#api.session().catch(() => undefined);
+    if (read) noteFinalThrough(now.session, read.finalThrough ?? null);
   }
 }
