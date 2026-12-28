@@ -28,14 +28,14 @@ import { askedOf, frequencies, historyWords, monthNames, periodWords, unpaidWord
           @if (now.history.length) {
             <p class="now">The business is registered for GST.</p>
             @for (setting of now.history; track setting.from) {
-              <p>{{ history(setting) }}</p>
+              <p>{{ words(setting) }}</p>
             }
             <p class="muted">A change of how often you file is recorded by the person running the server.</p>
             <p>The accounts that hold GST are chosen on <a routerLink="/settings/chart">Chart of accounts</a>, under Accounts the books need.</p>
             @if (now.takeBack && session.may('tax.registration.record')) {
               @if (step.kind === 'taking-back') {
                 <section aria-labelledby="take-back">
-                  <h2 id="take-back">Take back the GST registration?</h2>
+                  <h2 id="take-back">Take back the GST registration from {{ day(now.history[0]!.from) }}?</h2>
                   <p>The books are then as before you registered, and you can register again. Accounts in the chart stay.</p>
                   <p class="actions">
                     <button type="button" class="cancel" (click)="keep()">Cancel</button>
@@ -158,6 +158,7 @@ export class TaxRegistrationComponent {
   protected readonly chosen = signal('');
   protected readonly months = monthNames;
   protected readonly period = periodWords;
+  protected readonly words = historyWords;
   protected readonly unpaid = unpaidWords;
 
   constructor() {
@@ -166,10 +167,6 @@ export class TaxRegistrationComponent {
 
   protected day(date: string): string {
     return formatDay(date, 0);
-  }
-
-  protected history(setting: Parameters<typeof historyWords>[0]): string {
-    return historyWords(setting, Number(this.session.today().slice(0, 4)));
   }
 
   protected askTakeBack(): void {

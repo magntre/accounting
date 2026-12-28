@@ -43,8 +43,8 @@ have one, `tax_booked` and `filing-months`, `month` or `date` for a value that
 does not fit, and `not-built` where the periods would not end on the balance
 date. `POST /api/tax/not-registered` (`tax.registration.decline`) takes no
 body. `POST /api/tax/registration/take-back` (`tax.registration.record`) takes
-no body and removes the registration with all its settings and the record that
-the business is not registered, while no tax is booked and no return is recorded;
+no body and removes the registration with all its settings, while no tax is
+booked and no return is recorded;
 otherwise it refuses `tax_used`, or `not_registered` where there is none, which
 after a lost answer means it was taken back. The
 account `GSTUNPAID` stays. All three answer as the first route does.
@@ -133,3 +133,9 @@ answer is final.
 
 Tried on commit `f874cc0f`, 2026-12-27: the tax, role and payroll account
 commands, on empty books. No pay run was sent by a payroll system.
+
+Tried on 2026-12-28: a pay run of two people sent by
+[payroll beside accounting](../../deploy/payroll-nz/README.md#beside-accounting),
+a correction of it, both while accounting was stopped and after the books were
+closed, and a new run dated in the closed period. The amounts in the books were
+those of the payslips.

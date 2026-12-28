@@ -9,7 +9,8 @@ operator needs a way to run them together, and later to restore them together.
 
 ## Decision
 
-- One PostgreSQL server holds every database of an installation. Accounting
+- One PostgreSQL server holds every database of an installation, except
+  payroll's, which has its own ([ADR 0008](0008-payroll-tenants.md)). Accounting
   saves an entry before it sends it, so a restore of the whole server to one
   point leaves the ledger with no entry that accounting does not know. Restoring
   one database alone would not.

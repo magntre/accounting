@@ -85,7 +85,8 @@ export class HeldController {
     if ('refused' in result) throw rejected(result);
     if (result.outcome === 'HELD') return { outcome: 'held', reason: result.reason };
     if (result.outcome === 'STALE') return { outcome: 'stale', reason: null };
-    return { outcome: 'matched' in result && result.matched ? 'matched' : 'released', reason: null };
+    if ('matched' in result) return { outcome: 'matched', reason: null, customer: result.matched! };
+    return { outcome: 'released', reason: null };
   }
 
   @Post(routes.heldDismiss)

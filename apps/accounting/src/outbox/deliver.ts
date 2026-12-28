@@ -37,6 +37,7 @@ export async function deliverPending(delivery: Delivery) {
     delivered.push(done);
     if (done.state === 'pending') break;
   }
+  await delivery.store.holdUnbooked();
   return delivered;
 }
 

@@ -1,6 +1,6 @@
 # 0005. Storing tax
 
-Status: accepted, 2026-12-25
+Status: accepted, 2026-12-25, amended 2026-12-28
 
 ## Context
 
@@ -15,7 +15,8 @@ it was booked, and the general part of accounting knows no country.
   cancellation needs a form of its own when it is built.
 - A registration entered by mistake is taken back whole, with its settings,
   while no tax is booked and no return is recorded. It is not a booked fact
-  until something rests on it; the events keep who did both.
+  until something rests on it; the events keep who did both and what was
+  removed. An answer of "not registered" belongs to no registration and stays.
 - A setting that the country module cannot work is refused when it is written
   and again wherever it is read.
 - Taxable periods are computed by the country module from the settings. A period

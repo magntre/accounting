@@ -113,19 +113,21 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
                             <app-notice wrong>{{ alike(chosen!.alike, chosen!.number) }}</app-notice>
                           }
                           @if (chosenDay && chosen!.reason === 'PERIOD_CLOSED') {
-                            <p class="muted">It is booked on {{ day(chosenDay) }}, the first open day, and keeps its own date for GST. Dismiss it to leave it out of the books.</p>
+                            <p class="muted">It is booked on {{ day(chosenDay) }}, the first open day, and keeps its own date for GST.{{ chosen!.dismissable ? ' Dismiss it to leave it out of the books.' : '' }}</p>
                           } @else if (chosenDay) {
                             <p>{{ neverHad }}</p>
                             <p class="muted">It is booked on {{ day(chosenDay) }}, so the sale counts from that day. Only payments dated after the opening day are booked, and GST falls due with each. Dismiss it if its payment is already in the books some other way.</p>
                           } @else {
-                            <p class="muted">Try to book it once the cause is put right. Dismiss it to leave it out of the books; a changed version is looked at afresh.</p>
+                            <p class="muted">Try to book it once the cause is put right.{{ chosen!.dismissable ? ' Dismiss it to leave it out of the books; no later copy of it is booked by itself.' : '' }}</p>
                           }
                           @if (step.kind === 'refused') {
                             <app-notice wrong>{{ step.words }} <app-chart-link [said]="step.words" /></app-notice>
                           }
                           <p class="actions">
                             <button class="go" type="submit" [disabled]="busy">{{ chosenDay ? 'Book it on ' + day(chosenDay) : 'Try to book it' }}</button>
-                            <button type="button" [disabled]="busy" (click)="decide($event, 'dismiss')">Dismiss</button>
+                            @if (chosen!.dismissable) {
+                              <button type="button" [disabled]="busy" (click)="decide($event, 'dismiss')">Dismiss</button>
+                            }
                             <button type="button" class="quiet" [disabled]="busy" (click)="close()">Close</button>
                           </p>
                         </form>

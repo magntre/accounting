@@ -1,8 +1,10 @@
 CREATE FUNCTION keep_tax_setup() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+  registration uuid := coalesce(to_jsonb(OLD) ->> 'registration_id', to_jsonb(OLD) ->> 'id');
 BEGIN
   IF TG_OP = 'DELETE'
-    AND NOT EXISTS (SELECT FROM tax_rows WHERE tenant_id = OLD.tenant_id)
-    AND NOT EXISTS (SELECT FROM tax_returns WHERE tenant_id = OLD.tenant_id)
+    AND NOT EXISTS (SELECT FROM tax_rows WHERE tenant_id = OLD.tenant_id AND registration_id = registration)
+    AND NOT EXISTS (SELECT FROM tax_returns WHERE tenant_id = OLD.tenant_id AND registration_id = registration)
   THEN
     RETURN OLD;
   END IF;
@@ -48,10 +50,9 @@ $$;
 CREATE OR REPLACE TRIGGER keep BEFORE UPDATE OR DELETE ON tax_registrations FOR EACH ROW EXECUTE FUNCTION keep_tax_setup();
 CREATE OR REPLACE TRIGGER keep BEFORE UPDATE OR DELETE ON tax_settings FOR EACH ROW EXECUTE FUNCTION keep_tax_setup();
 CREATE OR REPLACE TRIGGER keep BEFORE UPDATE OR DELETE ON return_previews FOR EACH ROW EXECUTE FUNCTION keep_tax_setup();
-CREATE OR REPLACE TRIGGER keep BEFORE UPDATE OR DELETE ON tax_declined FOR EACH ROW EXECUTE FUNCTION keep_tax_setup();
 CREATE OR REPLACE TRIGGER keep BEFORE UPDATE OR DELETE ON tax_returns FOR EACH ROW EXECUTE FUNCTION keep_tax_return();
 
-GRANT DELETE ON tax_registrations, tax_settings, return_previews, tax_declined, tax_returns, return_items
+GRANT DELETE ON tax_registrations, tax_settings, return_previews, tax_returns, return_items
   TO accounting_server;
 
 ALTER TABLE events DROP CONSTRAINT events_action_check;
@@ -68,3 +69,7 @@ ALTER TABLE events ADD CONSTRAINT events_action_check CHECK (action IN ('user_ad
   'assistant_allowed', 'assistant_cancelled', 'contact_added', 'contact_changed', 'assistant_withdrawn', 'bill_approved', 'assistant_reuse_seen', 'proposal_prepared', 'restored', 'proposal_confirmed', 'proposal_rejected', 'credit_noted', 'document_voided', 'bill_repeat_set', 'bill_repeat_stopped', 'tax_written_off',
   'books_closed', 'books_reopened', 'tax_declined',
   'tax_registration_taken_back', 'tax_elsewhere_taken_back')) NOT VALID;
+
+ALTER TABLE events DROP CONSTRAINT events_reason_check;
+ALTER TABLE events ADD CONSTRAINT events_reason_check CHECK (reason ~ '^[a-z_]{1,40}$'
+  OR action IN ('tax_registration_taken_back', 'tax_elsewhere_taken_back') AND reason ~ '^[a-z0-9_]{1,40}$') NOT VALID;

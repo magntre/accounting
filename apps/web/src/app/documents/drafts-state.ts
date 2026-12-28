@@ -1,11 +1,11 @@
 import { signal } from '@angular/core';
 import { ApiError, type Api } from '../api.ts';
-import { draftPage, type BillDraft } from './drafts-api.ts';
+import { draftPage, type BillDraftListed } from './drafts-api.ts';
 
 export type Drafts =
   | { readonly kind: 'loading' }
   | { readonly kind: 'failed'; readonly error: ApiError }
-  | { readonly kind: 'ready'; readonly drafts: readonly BillDraft[]; readonly next: string | null; readonly more: 'idle' | 'reading' | ApiError };
+  | { readonly kind: 'ready'; readonly drafts: readonly BillDraftListed[]; readonly next: string | null; readonly more: 'idle' | 'reading' | ApiError };
 
 function failure(error: unknown): ApiError {
   if (error instanceof ApiError) return error;

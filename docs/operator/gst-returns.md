@@ -131,7 +131,7 @@ later period. `POST /api/tax/filed-elsewhere/take-back` (`tax.returns.file`) wit
 `from`, the last day of one of them, removes it and the later ones, frees the
 items they took, and answers as `GET /api/tax/returns`. It refuses with
 `not_elsewhere` or `later_return`. After a lost answer, `not_elsewhere` means the
-periods are taken back. The record of who did it stays in the events.
+periods are taken back. The events keep who did it and which periods.
 
 `GET /api/tax/returns` lists what is recorded, newest first, and says
 which period is `next`, `null` when the registration has no further one. A

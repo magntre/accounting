@@ -17,8 +17,8 @@ export function periodWords(filingMonths: string | number, cycleEndMonth: string
   return String(filingMonths) === '1' ? often : `${often}, with a period ending in ${monthNames[Number(cycleEndMonth) - 1]}`;
 }
 
-export function historyWords({ from, filingMonths, cycleEndMonth, basis }: TaxRegistrationState['history'][number], year: number): string {
-  return `From ${formatDay(from, year)}: ${basis} basis, returns ${periodWords(filingMonths, cycleEndMonth)}.`;
+export function historyWords({ from, filingMonths, cycleEndMonth, basis }: TaxRegistrationState['history'][number]): string {
+  return `From ${formatDay(from, 0)}: ${basis} basis, returns ${periodWords(filingMonths, cycleEndMonth)}.`;
 }
 
 export function askedOf(fields: { get(name: string): unknown }): Asked | string {

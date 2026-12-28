@@ -1,6 +1,6 @@
 import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
 import { codeLabels } from '../tax/nz-boxes.ts';
-import type { BillDraft } from './drafts-api.ts';
+import type { BillDraft, BillDraftListed } from './drafts-api.ts';
 import type { Books } from './documents-view.ts';
 
 export type DraftBooks = Books & { readonly decimals: number };
@@ -25,7 +25,7 @@ export const mayDiscard = (permissions: readonly string[] | undefined) => permis
 
 const dayIn = (books: Books) => (date: string | null) => (date === null ? 'Not given' : formatDay(date, Number(books.today.slice(0, 4))));
 
-export function draftRow(draft: BillDraft, books: DraftBooks) {
+export function draftRow(draft: BillDraftListed, books: DraftBooks) {
   const day = dayIn(books)(draft.date);
   const number = draft.number ?? 'No number';
   return {
@@ -35,6 +35,7 @@ export function draftRow(draft: BillDraft, books: DraftBooks) {
     day,
     under: `${number}, ${draft.date === null ? 'no date' : `dated ${day}`}`,
     total: figures(draft, books).total,
+    file: draft.file,
   };
 }
 

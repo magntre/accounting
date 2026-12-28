@@ -6,9 +6,9 @@ find "$here/files.sh" "$here/../certificates.sh" "$here/../expiry.sh" ! -perm -0
 . "$here/installation.sh"
 postgres=$(sed -n 's/.*image: &postgres //p' "$here/compose.yaml")
 
-serving() {
-  since=$(docker inspect -f '{{.State.StartedAt}}' "$(compose ps -q web)")
-  compose logs --since "$since" web 2>&1 | grep -q 'serves at https:'
+has_said() {
+  since=$(docker inspect -f '{{.State.StartedAt}}' "$(compose ps -q "$1")")
+  compose logs --since "$since" "$1" 2>&1 | grep -q "$2"
 }
 
 step() {
@@ -28,7 +28,7 @@ docker image inspect "$postgres" > /dev/null 2>&1 || docker pull "$postgres"
 compose run --rm -T files
 compose up --detach --wait postgres
 compose exec -T -u postgres postgres psql -q -v ON_ERROR_STOP=1 -f - < "$here/payroll.sql" > /dev/null
-compose stop web
+compose stop web sender
 step "migrating the database" migrate
 step "checking the database" payroll check
 step "keeping the journals of approved runs" payroll journal keep --tenant "$(cat "$PAYROLL_HOME/tenant")"
@@ -36,7 +36,7 @@ step "keeping the journals of approved runs" payroll journal keep --tenant "$(ca
 if [ -f "$web" ]; then
   compose up --detach web
   tries=0
-  until serving; do
+  until has_said web 'serves at https:'; do
     tries=$((tries + 1))
     if [ "$tries" -ge 60 ]; then
       echo "setup: the web server did not start" >&2
@@ -48,6 +48,20 @@ if [ -f "$web" ]; then
   echo "setup: the web server is running"
 else
   echo "setup: the web server is not started: $web does not exist"
+fi
+if [ -f "$PAYROLL_HOME/journal/accounting-core-ca.pem" ]; then
+  compose up --detach sender
+  tries=0
+  until has_said sender 'sends approved pay runs'; do
+    tries=$((tries + 1))
+    if [ "$tries" -ge 60 ]; then
+      echo "setup: the sender did not start" >&2
+      compose logs --tail 20 sender >&2
+      exit 1
+    fi
+    sleep "${PAYROLL_WAIT:-1}"
+  done
+  echo "setup: the sender is running; its log says what each run is answered"
 fi
 if [ -e "$PAYROLL_CA/server-ca.key" ]; then
   echo "setup: move $PAYROLL_CA off this server and keep it; renewing a certificate needs it"

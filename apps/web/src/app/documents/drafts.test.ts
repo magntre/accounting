@@ -48,13 +48,14 @@ test('a draft shows its lines with account names, tax words and a total of what 
 });
 
 test('what a draft does not have yet is said, and a foreign total carries its currency', () => {
-  assert.deepEqual(draftRow(empty, books), { id: 'd', name: 'No supplier yet', number: 'No number', day: 'Not given', under: 'No number, no date', total: 'Not given' });
+  assert.deepEqual(draftRow({ ...empty, file: null }, books), { id: 'd', name: 'No supplier yet', number: 'No number', day: 'Not given', under: 'No number, no date', total: 'Not given', file: null });
+  assert.equal(draftRow({ ...empty, file: 'receipt.pdf' }, books).file, 'receipt.pdf');
   const foreign = { ...full, currency: 'USD' };
-  assert.equal(draftRow(foreign, books).total, '110.00 USD');
+  assert.equal(draftRow({ ...foreign, file: null }, books).total, '110.00 USD');
   const shown = draftView(foreign, new Map(), books);
   assert.deepEqual([shown.totalName, shown.total], ['Total so far', '110.00 USD']);
   assert.equal(draftView({ ...empty, currency: 'USD' }, new Map(), books).totalName, 'Total USD');
-  assert.equal(draftRow({ ...full, currency: 'XAU' }, books).total, 'Unreadable');
+  assert.equal(draftRow({ ...full, currency: 'XAU', file: null }, books).total, 'Unreadable');
 });
 
 test('an answer that is not a draft is refused', async () => {
@@ -67,7 +68,7 @@ test('an answer that is not a draft is refused', async () => {
 });
 
 test('more drafts are read after the ones shown, from where the last page stopped', async () => {
-  const { api, asked } = answering({ drafts: [full], next: 'a b' }, { drafts: [{ ...empty, id: 'e' }], next: null });
+  const { api, asked } = answering({ drafts: [{ ...full, file: null }], next: 'a b' }, { drafts: [{ ...empty, id: 'e', file: 'receipt.pdf' }], next: null });
   const store = new DraftsStore(api);
   await store.load();
   await store.more();
@@ -75,8 +76,14 @@ test('more drafts are read after the ones shown, from where the last page stoppe
   assert.deepEqual(asked, ['/api/purchases/drafts', '/api/purchases/drafts?after=a+b']);
 });
 
+test('a list whose file name is not text is refused', async () => {
+  const store = new DraftsStore(answering({ drafts: [{ ...full, file: 4 }], next: null }).api);
+  await store.load();
+  assert.equal(store.list().kind, 'failed');
+});
+
 test('a page that cannot be read says so, and keeps the drafts already shown', async () => {
-  const { api } = answering({}, { drafts: [full], next: 'n' }, {});
+  const { api } = answering({}, { drafts: [{ ...full, file: null }], next: 'n' }, {});
   const store = new DraftsStore(api);
   await store.load();
   assert.equal(store.list().kind, 'failed');
@@ -239,6 +246,12 @@ test('the warnings of a preview read as the questions approving would ask', () =
     { text: 'This supplier has another bill for the same amount.', bill: 'b' },
     { text: 'Check the rate.' },
   ]);
+  const unnumbered = { code: 'likely_bill', on: `${new Date().getFullYear()}-07-02`, message: 'm' };
+  const both = [{ ...unnumbered, value: 'b1' }, { ...unnumbered, value: 'b2' }];
+  const said = 'This supplier has another bill for the same amount: bill of 2 Jul with no number.';
+  const apart = [{ text: said, bill: 'b1' }, { text: `${said.slice(0, -1)} (2).`, bill: 'b2' }];
+  assert.deepEqual(warned(both), apart);
+  assert.deepEqual(notApproved(new ApiError(400, 'refused', 'r', both), { currency: 'NZD', dated: '3 Jul' }).twice, apart);
 });
 
 test('an older answer does not replace a newer one', async () => {

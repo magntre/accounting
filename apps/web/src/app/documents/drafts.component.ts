@@ -42,6 +42,9 @@ import { documentsProblem } from './documents-view.ts';
                   <td class="details">
                     <a class="name" [attr.data-draft]="line.id" [routerLink]="['/purchases/bills/drafts', line.id]">{{ line.name }}</a>
                     <span class="muted narrow-only">{{ line.under }}</span>
+                    @if (line.file !== null) {
+                      <span class="muted">File: {{ line.file }}</span>
+                    }
                   </td>
                   <td class="wide nowrap">{{ line.number }}</td>
                   <td class="wide nowrap">{{ line.day }}</td>
@@ -74,6 +77,7 @@ import { documentsProblem } from './documents-view.ts';
     }
     .details > span {
       display: block;
+      overflow-wrap: anywhere;
       font-weight: 400;
     }
     .nowrap {

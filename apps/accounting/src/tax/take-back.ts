@@ -23,8 +23,8 @@ export async function takeBackElsewhere(database: Database, tenant: string, from
     const found = await registration(client, tenant);
     if ('refused' in found) return found;
     if (!found.id) return refused({ code: 'not_elsewhere', message: 'no return is recorded as filed elsewhere for that period' });
-    const { rows } = await client.query<{ id: string; end: Day; state: string }>(
-      `SELECT id, period_end::text AS "end", state FROM tax_returns
+    const { rows } = await client.query<{ id: string; start: Day; end: Day; state: string }>(
+      `SELECT id, period_start::text AS start, period_end::text AS "end", state FROM tax_returns
        WHERE tenant_id = $1 AND registration_id = $2 AND period_end >= $3 ORDER BY period_end`,
       [tenant, found.id, from],
     );
@@ -37,7 +37,10 @@ export async function takeBackElsewhere(database: Database, tenant: string, from
     const ids = rows.map(({ id }) => id);
     await client.query('DELETE FROM return_items WHERE tenant_id = $1 AND return_id = ANY($2::uuid[])', [tenant, ids]);
     await client.query('DELETE FROM tax_returns WHERE tenant_id = $1 AND id = ANY($2::uuid[])', [tenant, ids]);
-    for (const id of ids) await record(client, { tenant, at: now, by, action: 'tax_elsewhere_taken_back', subject: id });
+    for (const { id, start, end } of rows) {
+      const reason = `${start}_to_${end}`.replaceAll('-', '_');
+      await record(client, { tenant, at: now, by, action: 'tax_elsewhere_taken_back', subject: id, reason });
+    }
     return { returns: ids.length };
   });
 }

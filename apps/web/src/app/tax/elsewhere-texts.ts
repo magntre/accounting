@@ -54,7 +54,7 @@ export function backPlan({ recorded }: TaxElsewhere, from: string): Plan | undef
     date: from,
     title: `Take back ${returns(count)} filed in the old system?`,
     words: `After this, ${which} no longer recorded here.`,
-    held: 'What these books hold from then can go into a return here again, or you can record the periods as filed there again.',
+    held: `What these books hold in ${count === 1 ? 'this period' : 'these periods'} can go into a return here again, or you can record ${count === 1 ? 'it' : 'them'} as filed there again.`,
     note: '',
     done: `Taken back: ${returns(count)}.`,
   };

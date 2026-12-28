@@ -23,7 +23,9 @@ const reasons: Record<string, string> = {
   PAID_BEFORE_OPENING: 'Part of it was paid before these books start, and what is left matches no open invoice. It is not booked, so nothing is counted twice. Ask the person who runs the server to add what is still owing as an open invoice with the same number, then press Try to book it.',
   PAYMENT_REMOVED: 'A payment already booked is no longer on it. The books still hold the first version. If the sale was cancelled and the money went back, enter a credit note for the whole invoice and record the refund on it, unless they are there already, then Dismiss this.',
   CHANGED: 'It was changed after it was booked. The books still hold the first version. If only its total went down, enter a credit note for the difference on the invoice, unless it is there already, then Dismiss this.',
+  DISMISSED_BEFORE: 'You left an earlier copy of this invoice out of the books. Book it only if this sale is not in your books yet, for example from a bank line.',
   PERIOD_CLOSED: 'It is dated in a closed period.',
+  LEDGER_REFUSED: 'The ledger refused it, so it is not booked yet and its payments wait. The reason is on the Refused bookings page. Once that is put right, press Try to book it.',
 };
 
 export const reasonWords = (reason: string): string => (Object.hasOwn(reasons, reason) ? reasons[reason]! : `The books do not take it. Tell the person who runs the server this code: ${reason}.`);
@@ -57,9 +59,12 @@ export const startingNote = (reason: string): string => (reason === 'PERIOD_CLOS
 
 export const noteProblem = (note: string): string | null => (note === '' || note.length > 500 ? 'Write a note of 1 to 500 characters first.' : null);
 
-export function decideProblem(error: ApiError): string {
+export function decideProblem(error: ApiError, number: string): string {
+  const item = error.details.find(({ code }) => code === 'open_item_differs');
+  if (item) return `It was not booked: open invoice ${number} has this number ${item.value}. Ask the person who runs the server to correct it, then press again.`;
   if (error.details.some(({ code }) => code === 'note')) return 'A note is 1 to 500 characters on one line.';
   const role = error.details.find(({ code }) => code === 'no_role');
+  if (error.details.some(({ code }) => code === 'not_booked')) return 'It was not dismissed. The ledger refused its entry, so it has to be booked: press Try to book it once the cause is put right.';
   if (role) return `It was not booked: ${booksNeed(role.value)}, then try again.`;
   if (error.details.some(({ code }) => code === 'gst_before_books')) {
     return 'It was not booked: its GST would belong to a period before these books, as the GST basis for its date is not the payments basis.';

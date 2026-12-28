@@ -43,6 +43,16 @@ says so, and the button reads **Book on** with the first day that is open. The
 line keeps its date, and reports up to the day before stay as they are. The page
 says more about [a date the books are closed for](journals.md#a-date-the-books-are-closed-for).
 
+## An invoice your billing system sent
+
+A bank line does not pay an invoice that a billing system sent here: it is paid
+through that system's clearing account. When the line or what you type under
+**Account or document** holds such an invoice's number, or the line is exactly
+its amount and no open document fits, the page says so. A line in EUR or USD only
+names invoices in its own currency. On a line that is not
+split and pays no document, it offers that account with a button.
+Coding the money there, not as a sale, keeps the sale from being counted twice.
+
 ## Tax codes
 
 | Tax code | For |

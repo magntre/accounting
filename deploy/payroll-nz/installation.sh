@@ -5,6 +5,7 @@ export PAYROLL_NZ_IMAGE="magntre-payroll-nz:$project"
 web="$PAYROLL_HOME/web.env"
 
 compose() {
+  [ ! -f "$PAYROLL_HOME/tenant" ] || export PAYROLL_TENANT="$(cat "$PAYROLL_HOME/tenant")"
   [ ! -f "$web" ] || set -- --env-file "$web" "$@"
   docker compose -p "$project" -f "$here/compose.yaml" "$@"
 }

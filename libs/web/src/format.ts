@@ -19,6 +19,15 @@ export function clock(instant: string, timeZone: string): string {
   return new Intl.DateTimeFormat('en-NZ', { hour: 'numeric', minute: '2-digit', timeZone }).format(new Date(instant));
 }
 
+export const numbered = (word: string, number: string) => (number ? `${word} ${number}` : `${word} with no number`);
+export const calledBy = (word: string, number: string, date: string, thisYear: number) =>
+  number ? `${word} ${number}` : `${word} of ${formatDay(date, thisYear)} with no number`;
+export const apart = (names: readonly string[]) =>
+  names.map((name, at) => {
+    const before = names.slice(0, at).filter((each) => each === name).length;
+    return before ? `${name} (${before + 1})` : name;
+  });
+
 export function formatFigure(minor: string, decimals: number): string {
   return formatAmount(minor, decimals).replace('+', '');
 }

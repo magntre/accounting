@@ -105,7 +105,7 @@ test('the form is complete with a date, how often, and for longer periods a mont
 test('periods, history and the account for unpaid GST in words', () => {
   assert.equal(periodWords('1', '1'), 'every month');
   assert.equal(periodWords(6, 9), 'every six months, with a period ending in September');
-  assert.equal(historyWords(registered.history[0]!, 2026), 'From 1 Apr: payments basis, returns every two months, with a period ending in March.');
+  assert.equal(historyWords(registered.history[0]!), 'From 1 Apr 2026: payments basis, returns every two months, with a period ending in March.');
   assert.match(unpaidWords(null), /GSTUNPAID is added/);
   assert.equal(unpaidWords({ code: '2250', name: 'GST waiting' }), 'GST on unpaid invoices and bills waits on 2250 GST waiting.');
   assert.match(registrationProblem(new ApiError(503, 'unavailable', '')), /may or may not/);

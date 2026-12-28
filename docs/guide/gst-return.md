@@ -18,9 +18,8 @@ a wide window and below the return on a narrow one.
    including**.
 2. Press **Record as filed there…**. It says which periods that covers and which
    return is next. If these books already hold entries in those periods, it says
-   how many and their GST: they will be in no return here, so they must be in the
-   return you filed in the old system, or in the returns you filed there when it
-   covers more than one period. If one was not, cancel and choose an earlier
+   how many and their GST: they will be in no return here, so they must be in what
+   you filed in the old system. If something was not, cancel and choose an earlier
    period.
 3. Press **Record**.
 

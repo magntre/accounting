@@ -50,6 +50,13 @@ and their payments. The contract is `magntre.invoices.v1`, whose page is
   from that day. It stays held when part was paid earlier, or when its GST is not
   on the payments basis, so no GST belongs before the books. One paid in full up
   to the opening date is kept and not booked.
+- A release takes an item over in the same way, whatever name is on it: old
+  systems spell a customer differently. It is refused, not booked and not taken
+  over, while open items have the sale's number and not exactly one of them has
+  its currency and open amount with no payment or credit.
+- Once an owner has dismissed an invoice that was never booked, no later delivery
+  of its id is booked by itself: a changed one is held as `DISMISSED_BEFORE` for
+  the owner, who may have entered the sale another way.
 - A document keeps the name written on it and points to its contact, so a
   renamed contact keeps its documents. It takes a contact once, from empty,
   except by the taking over above.
@@ -68,3 +75,8 @@ and their payments. The contract is `magntre.invoices.v1`, whose page is
   a person.
 - A posting of it that the ledger refuses or finds in conflict stays on record as
   not posted; it is not given up.
+- When the refused one is the invoice's own entry, nothing is booked against the
+  invoice in the ledger and a person finds it in the held list. Deliveries are
+  answered as before: a repeat is unchanged, and a new payment is accepted and
+  waits. It cannot be dismissed. A person releases it, which books the entry again, on the first
+  open day where its day is closed ([0020](0020-booking-on-the-first-open-day.md)).

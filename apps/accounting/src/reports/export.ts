@@ -82,13 +82,18 @@ async function* notedParts(
   if (head) yield noted(header, [], note);
 }
 
+function named(documents: GeneralLedgerLine['documents']): string {
+  const each = documents.map(({ id, kind, number }) => [number ? `${kind} ${number}` : id, `${kind} ${number || 'with no number'}`] as const);
+  return [...new Map(each).values()].join('; ');
+}
+
 export function accountLinesCsv(report: GeneralLedger): AsyncGenerator<string> {
   const note = notes(report, report.to);
   const header = 'date,code,name,entry,entry id,currency,debit,credit,note,description,contact,line note'.split(',');
   return notedParts(header, report.chunks(), note, (line) => {
     const written = amount({ amount: line.amount, currency: line.currency });
     const debit = line.side === 'SIDE_DEBIT';
-    const said = [line.description, ...line.documents.map(({ kind, number, party }) => `${kind} ${number} ${party}`)];
+    const said = [line.description, ...line.documents.map(({ kind, number, party }) => `${kind} ${number || 'with no number'} ${party}`)];
     return [
       line.date,
       line.code,
@@ -123,7 +128,7 @@ export function generalLedgerCsv(report: GeneralLedger): AsyncGenerator<string> 
       line.name,
       line.description,
       listed([line.contact, ...line.documents.map(({ party }) => party)]),
-      listed(line.documents.map(({ kind, number }) => `${kind} ${number}`)),
+      named(line.documents),
       debit ? written : '',
       debit ? '' : written,
       line.currency,

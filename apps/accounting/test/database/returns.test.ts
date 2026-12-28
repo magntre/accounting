@@ -124,8 +124,7 @@ test('a return is recorded once, in order, with its items taken and its rounding
     fileReturn(server, async () => void sent++, tenant, { previewId, filedOn: '2025-04-20' }, recorder, late);
   assert.equal(code((await takeBackRegistration(server, mine, { user: randomUUID(), now: who.now })) as object), 'tax_used');
   await previewed('2025-03-31');
-  await inTenant(`INSERT INTO tax_declined VALUES ('${mine}', now(), '${randomUUID()}')`);
-  for (const table of ['tax_registrations', 'tax_settings', 'return_previews', 'tax_declined']) {
+  for (const table of ['tax_registrations', 'tax_settings', 'return_previews']) {
     await assert.rejects(inTenant(`DELETE FROM ${table}`), /removed only/, table);
   }
 
@@ -779,5 +778,8 @@ test('periods filed elsewhere are recorded through a day in one step, all or non
   assert.deepEqual((await recorded()).map(({ end }) => end), ['2024-09-30']);
   assert.deepEqual(((await externalChoices(server, tenant, at.now)) as { recorded: object }).recorded, [{ start: '2024-04-01', end: '2024-09-30' }]);
   assert.equal(code(await takeBackElsewhere(server, tenant, '2025-03-31', at)), 'not_elsewhere');
-  assert.equal((await inTenant("SELECT FROM events WHERE action = 'tax_elsewhere_taken_back'", tenant)).length, 2);
+  assert.deepEqual(await inTenant("SELECT reason FROM events WHERE action = 'tax_elsewhere_taken_back' ORDER BY reason", tenant), [
+    { reason: '2024_10_01_to_2025_03_31' },
+    { reason: '2025_04_01_to_2025_09_30' },
+  ]);
 });

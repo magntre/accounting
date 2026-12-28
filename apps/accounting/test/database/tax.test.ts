@@ -219,6 +219,7 @@ test('not being registered is recorded once, stays in its tenant, and a registra
   assert.equal(((await taxAnswer(server, mine)) as TaxRegistrationState).declined, false);
   assert.equal((await inTenant("SELECT FROM events WHERE action = 'tax_declined'", tenant)).length, 1);
   await assert.rejects(inTenant('UPDATE tax_declined SET tenant_id = tenant_id', tenant), /permission denied/);
+  await assert.rejects(inTenant('DELETE FROM tax_declined', tenant), /permission denied/);
   assert.equal((await command('tax set --from 2024-04-01 --basis payments --filing-months 2 --cycle-end 3', tenant))[0], exit.done);
   assert.equal(((await taxAnswer(server, tenant)) as TaxRegistrationState).declined, false);
   assert.equal(((await decline()) as Refused).refused[0]!.code, 'registered');
@@ -226,12 +227,25 @@ test('not being registered is recorded once, stays in its tenant, and a registra
   const again = await setTax(server, tenant, later, { by: { user }, now: new Date(), onlyFirst: true });
   assert.equal((again as Refused).refused[0]!.code, 'registered');
 
+  const elsewhere = randomUUID();
+  await inTenant(`INSERT INTO tax_registrations (tenant_id, id, country) VALUES ('${tenant}', '${elsewhere}', 'AU')`, tenant);
+  await inTenant(`INSERT INTO tax_settings (tenant_id, registration_id, starts_on, basis, filing_months, cycle_end_month, rounding)
+    VALUES ('${tenant}', '${elsewhere}', '2020-07-01', 'invoice', 1, 1, 'per_line')`, tenant);
+  await inTenant(`INSERT INTO tax_returns (tenant_id, id, registration_id, period_start, period_end, state)
+    VALUES ('${tenant}', '${randomUUID()}', '${elsewhere}', '2024-04-01', '2024-04-30', 'external')`, tenant);
+  const changed = { from: '2025-04-01', basis: 'payments', filingMonths: '6', cycleEndMonth: '3' };
+  assert.equal(await setTax(server, tenant, changed, { by: { user }, now: new Date() }), true);
   const takeBack = () => takeBackRegistration(server, tenant, { user, now: new Date() });
   assert.equal(await takeBack(), true);
+  assert.deepEqual(await inTenant('SELECT id FROM tax_registrations', tenant), [{ id: elsewhere }]);
+  assert.equal((await inTenant('SELECT FROM tax_settings', tenant)).length, 1);
   const after = (await taxAnswer(server, tenant)) as TaxRegistrationState;
-  assert.deepEqual([after.history, after.declined, after.takeBack], [[], false, false]);
+  assert.deepEqual([after.history, after.declined, after.takeBack], [[], true, false]);
   assert.equal(((await takeBack()) as Refused).refused[0]!.code, 'not_registered');
   assert.equal(await setTax(server, tenant, later, { by: { user }, now: new Date(), onlyFirst: true }), true);
   assert.equal(((await taxAnswer(server, tenant)) as TaxRegistrationState).takeBack, true);
-  assert.equal((await inTenant("SELECT FROM events WHERE action = 'tax_registration_taken_back'", tenant)).length, 1);
+  assert.deepEqual(await inTenant("SELECT reason FROM events WHERE action = 'tax_registration_taken_back' ORDER BY reason", tenant), [
+    { reason: 'from_2024_04_01_payments_every_2_in_3' },
+    { reason: 'from_2025_04_01_payments_every_6_in_3' },
+  ]);
 });

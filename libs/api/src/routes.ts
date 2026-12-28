@@ -438,6 +438,7 @@ export type CodingChoices = {
   accounts: { code: string; name: string; type: string; role: string | null; last?: LastTax; holds?: string[] }[];
   documents: { id: string; kind: 'invoice' | 'bill'; number: string; party: string; date: string; outstanding: Money }[];
   foreignDocuments?: CodingChoices['documents'];
+  billed?: { number: string; party: string; total: Money; account?: string; usedBefore?: true }[];
   again?: { account: string; tax?: string; reason?: string; date: string; text: string };
   last: { account?: string; tax?: string; reason?: string; contact: { id: string; name: string } | null } | null;
 };
@@ -789,6 +790,7 @@ export type HeldInvoice = {
   decimals: number | null;
   reason: string;
   alike: string[];
+  dismissable: boolean;
 };
 
 export type LeftInvoice = Pick<HeldInvoice, 'number' | 'customer' | 'date' | 'total' | 'decimals'>;
@@ -803,7 +805,7 @@ export type HeldInvoices = {
 
 export type HeldRequest = { invoice: string; content: string; note: string; bookOn?: string };
 
-export type HeldReleased = { outcome: 'released' | 'matched' | 'held' | 'stale'; reason: string | null };
+export type HeldReleased = { outcome: 'released' | 'matched' | 'held' | 'stale'; reason: string | null; customer?: string };
 
 export type HeldDismissed = { dismissed: true };
 
@@ -1031,7 +1033,7 @@ export type BillRepeatList = { repeats: BillRepeat[] };
 export type BillApproved = { id: string };
 
 export const billApprovalRefusals = [
-  'supplier', 'number', 'date', 'before_opening', 'due_date', 'lines', 'total', 'bill_exists',
+  'supplier', 'date', 'before_opening', 'due_date', 'lines', 'total', 'bill_exists',
   'supply_info', 'account', 'amount', 'not-registered', 'tax_code', 'unknown-tax-code', 'tax-reason', 'tax_amount',
   'not-built', 'filing-months', 'month', 'no_chart', 'no_books', 'no_role', 'no_rate', 'too_large',
   'likely_coded', 'likely_bill', 'period_locked', 'book_on',
@@ -1045,11 +1047,13 @@ export type BillPlan = {
   contact: { id: string | null; name: string };
   entry: EntryLineView[];
   tax: { row: number; code: string; net: Money; tax: Money; gross: Money }[];
-  warnings: { code: string; value: string; message: string }[];
+  warnings: { code: string; value: string; message: string; on?: string }[];
   moved?: Moved;
 };
 
-export type BillDraftList = { drafts: BillDraft[]; next: string | null };
+export type BillDraftListed = BillDraft & { file: string | null };
+
+export type BillDraftList = { drafts: BillDraftListed[]; next: string | null };
 
 export type DocumentPayment = {
   date: string;
@@ -1080,7 +1084,7 @@ export type CreditPlan = {
   entries: { account: { code: string; name: string }; side: 'debit' | 'credit'; amount: Money }[];
   gross: Money;
   tax: Money;
-  warnings: { code: string; value: string; message: string }[];
+  warnings: { code: string; value: string; message: string; on?: string }[];
   moved?: Moved;
 };
 
@@ -1147,7 +1151,7 @@ export type DocumentDetail = DocumentRow & {
     writeOffs?: TaxWriteOffs;
   })[];
   credits: (DocumentCredit & { writeOffs?: TaxWriteOffs })[];
-  setOffs?: { bill: string; number: string; owed: Money }[];
+  setOffs?: { bill: string; number: string; date: string; owed: Money }[];
   booking: { state: 'booked' | 'pending' | 'refused' | 'none'; refusal: string | null };
   bookedOn?: string;
   taxInvoice?: { heldOn: string | null };

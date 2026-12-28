@@ -64,6 +64,7 @@ export function fake(keys = ['acc:opening/1']) {
       lines.find((line) => line.account === account)!.ledgerAccount = ledgerAccount;
     },
     claim: async () => true,
+    holdUnbooked: async () => {},
     settle: async (id, { state, entryId, refusal }) => {
       const posting = postings.find((one) => one.id === id)!;
       return Object.assign(posting, { state, entryId: entryId ?? null, refusal: refusal ?? null });

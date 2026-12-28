@@ -1,5 +1,5 @@
 import type { BillPaymentPlan, DocumentDetail, DocumentRow, SessionView } from '../../../../../libs/api/src/routes.ts';
-import { formatFigure } from '../../../../../libs/web/src/format.ts';
+import { apart, calledBy, formatFigure } from '../../../../../libs/web/src/format.ts';
 import type { Api, ApiError } from '../api.ts';
 import { documentPage, planSetOff, recordSetOff } from './documents-api.ts';
 import { money } from './documents-view.ts';
@@ -24,12 +24,12 @@ export const billsToPay = (rows: DocumentRow[], credit: Credit): DocumentRow[] =
 
 export const most = (owed: string, owing: string): string => (BigInt(owed) < BigInt(owing) ? owed : owing);
 
-export function setOffSentence({ entry }: BillPaymentPlan, credit: Pick<Credit, 'number' | 'home' | 'decimals'>, paid: string): string {
-  const used = entry[0] ? money(entry[0].amount, credit.decimals, credit.home) : 'Part';
-  return `${used} of the credit on ${credit.number || 'this bill'} pays ${paid ? `bill ${paid}` : 'the other bill'}.`;
+export function setOffSentence({ entry }: BillPaymentPlan, { home, decimals }: Pick<Credit, 'home' | 'decimals'>, from: string, paid: string): string {
+  const used = entry[0] ? money(entry[0].amount, decimals, home) : 'Part';
+  return `${used} of the credit on ${from} pays ${paid}.`;
 }
 
-export type Other = { readonly id: string; readonly number: string; readonly label: string; readonly most: string };
+export type Other = { readonly id: string; readonly number: string; readonly name: string; readonly label: string; readonly most: string };
 
 export type Side = {
   readonly shown: string;
@@ -47,7 +47,7 @@ export type Side = {
   readonly picksTheOnlyOne: boolean;
   readonly list: (api: Api) => Promise<{ others: Other[]; more: boolean }>;
   readonly ends: (other: string) => { paid: string; from: string };
-  readonly sentence: (plan: BillPaymentPlan, other: string) => string;
+  readonly sentence: (plan: BillPaymentPlan, other: Other | undefined) => string;
   readonly words: Record<string, string>;
 };
 
@@ -68,6 +68,9 @@ const words: Record<string, string> = {
 const paidBy = (currency: string, home: string) =>
   currency === home ? 'no money account is touched.' : `no money account is touched. A difference between the two exchange rates is booked as a gain or loss in ${home}.`;
 
+const theirs = (number: string, date: string) => number || calledBy('Bill', number, date, new Date().getFullYear());
+const spoken = (bills: readonly { number: string; date: string }[]) => apart(bills.map(({ number, date }) => calledBy('bill', number, date, new Date().getFullYear())));
+
 export const creditSide = (credit: Credit): Side => ({
   shown: credit.id,
   number: credit.number,
@@ -84,16 +87,14 @@ export const creditSide = (credit: Credit): Side => ({
   picksTheOnlyOne: false,
   list: async (api) => {
     const { documents, next } = await documentPage(api, 'purchases', null, { show: 'open', search: credit.party });
-    const others = billsToPay(documents, credit).map((bill) => ({
-      id: bill.id,
-      number: bill.number,
-      label: `${bill.number || 'No number'}: ${money(bill.owing, bill.decimals, credit.home)} to pay`,
-      most: most(credit.owed, bill.owing.amount),
-    }));
+    const bills = billsToPay(documents, credit);
+    const labels = apart(bills.map((bill) => `${theirs(bill.number, bill.date)}: ${money(bill.owing, bill.decimals, credit.home)} to pay`));
+    const names = spoken(bills);
+    const others = bills.map((bill, at) => ({ id: bill.id, number: bill.number, name: names[at]!, label: labels[at]!, most: most(credit.owed, bill.owing.amount) }));
     return { others, more: next !== null };
   },
   ends: (other) => ({ paid: other, from: credit.id }),
-  sentence: (plan, other) => setOffSentence(plan, credit, other),
+  sentence: (plan, other) => setOffSentence(plan, credit, credit.number || 'this bill', other?.name ?? 'the other bill'),
   words,
 });
 
@@ -124,17 +125,16 @@ export function offeredSide({ id, number, currency, home, decimals, owing, offer
     pick: 'Pick a credit',
     none: 'The supplier owes no money on another bill now.',
     picksTheOnlyOne: true,
-    list: async () => ({
-      others: offers.map((offer) => ({
-        id: offer.bill,
-        number: offer.number,
-        label: `${offer.number || 'No number'}: ${shown(offer.owed.amount)} owed to you`,
-        most: most(offer.owed.amount, owing),
-      })),
-      more: false,
-    }),
+    list: async () => {
+      const labels = apart(offers.map((offer) => `${theirs(offer.number, offer.date)}: ${shown(offer.owed.amount)} owed to you`));
+      const names = spoken(offers);
+      return {
+        others: offers.map((offer, at) => ({ id: offer.bill, number: offer.number, name: names[at]!, label: labels[at]!, most: most(offer.owed.amount, owing) })),
+        more: false,
+      };
+    },
     ends: (other) => ({ paid: id, from: other }),
-    sentence: (plan, other) => setOffSentence(plan, { number: other, home, decimals }, number),
+    sentence: (plan, other) => setOffSentence(plan, { home, decimals }, other?.number || (other?.name ?? 'the other bill'), number ? `bill ${number}` : 'this bill'),
     words: {
       ...words,
       not_owed: 'The supplier owes no money on that bill now. Load the page again.',
@@ -162,7 +162,7 @@ export class SetOffStore extends PaidOtherStore {
   }
 
   sentence(plan: BillPaymentPlan): string {
-    return this.#side().sentence(plan, this.#others.find((each) => each.id === this.account())?.number ?? '');
+    return this.#side().sentence(plan, this.#others.find((each) => each.id === this.account()));
   }
 
   override async load(): Promise<void> {
