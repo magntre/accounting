@@ -57,11 +57,12 @@ export const uncoded = 'm.id IS NULL AND l.excluded_reason IS NULL AND NOT l.hel
 const waiting = 'l.held AND l.gone_at IS NULL AND l.excluded_reason IS NULL AND v.line_date >= b.first_date';
 
 export async function lineCounts(client: PoolClient, tenant: string, account?: string) {
-  const counted = (condition: string, open: number) => `SELECT v.bank_account_id AS account, ${open} AS open FROM ${listed}
+  const counted = (condition: string, open: number) => `SELECT v.bank_account_id AS account, ${open} AS open, ${open ? 'NULL::uuid AS id, 0 AS place' : `l.id, row_number() OVER (ORDER BY ${newestFirst}) AS place`} FROM ${listed}
     WHERE v.tenant_id = $1 AND ($2::uuid IS NULL OR v.bank_account_id = $2) AND l.removed_at IS NULL AND ${current}
       AND ${condition}`;
-  const { rows } = await client.query<{ account: string; open: number; held: number }>(
-    `SELECT account, sum(open)::int AS open, sum(1 - open)::int AS held
+  const { rows } = await client.query<{ account: string; open: number; held: number; heldLine: string | null }>(
+    `SELECT account, sum(open)::int AS open, sum(1 - open)::int AS held,
+       (array_agg(id ORDER BY place) FILTER (WHERE open = 0))[1] AS "heldLine"
      FROM (${counted(uncoded, 1)} UNION ALL ${counted(waiting, 0)}) counted GROUP BY account`,
     [tenant, account ?? null],
   );

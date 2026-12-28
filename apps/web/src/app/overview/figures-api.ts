@@ -10,7 +10,7 @@ const isText = (value: unknown) => typeof value === 'string';
 
 const isFigures = ({ bankAccounts, heldInvoices, draftBills, refusedBookings, payRuns, gstReturn, openingGst = false }: MenuFigures) =>
   typeof openingGst === 'boolean' &&
-  (bankAccounts === undefined || (Array.isArray(bankAccounts) && bankAccounts.every((each) => isText(each?.id) && isText(each.label) && isCount(each.toCode) && isCount(each.held)))) &&
+  (bankAccounts === undefined || (Array.isArray(bankAccounts) && bankAccounts.every((each) => isText(each?.id) && isText(each.label) && isCount(each.toCode) && isCount(each.held) && (each.heldLine === undefined || isText(each.heldLine))))) &&
   [heldInvoices, draftBills, refusedBookings].every((count) => count === undefined || isCount(count)) &&
   (payRuns === undefined || (isCount(payRuns?.held) && isCount(payRuns.notBooked))) &&
   (!gstReturn || (isText(gstReturn.start) && isText(gstReturn.end) && isText(gstReturn.due) && Number.isSafeInteger(gstReturn.days)));

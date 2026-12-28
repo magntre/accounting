@@ -5,7 +5,7 @@ import { menuFigures, refusedBookings } from './figures-api.ts';
 import { waitingRows } from './waiting.ts';
 
 const period = { start: '2026-01-01', end: '2026-02-28', due: '2026-03-28' };
-const account = (label: string, toCode: number, held: number) => ({ id: label, label, toCode, held });
+const account = (label: string, toCode: number, held: number) => ({ id: label, label, toCode, held, ...(held > 0 && { heldLine: `held in ${label}` }) });
 const rows = (...asked: Parameters<typeof waitingRows>) => waitingRows(...asked).map(({ label, detail, count, late, path, query }) => [label, detail, count, late, path, query]);
 
 test('each kind that waits is one row with its count and where to go', () => {
@@ -18,9 +18,9 @@ test('each kind that waits is one row with its count and where to go', () => {
     gstReturn: { ...period, days: -5 },
   };
   assert.deepEqual(rows(figures, '2026-04-02'), [
-    ['GST return, 1 Jan to 28 Feb', 'Late: was due 28 Mar', 1, true, '/tax/return', undefined],
+    ['GST return, 1 Jan to 28 Feb', 'Late: was due 28 Mar', 1, true, '/tax/return', { periodEnd: '2026-02-28' }],
     ['Bank lines to code', '3 in Savings, 2 in Card', 5, false, '/bank/lines', { account: 'Savings' }],
-    ['Held bank line', 'In Everyday', 1, false, '/bank/lines', { account: 'Everyday' }],
+    ['Held bank line', 'In Everyday', 1, false, '/bank/lines', { account: 'Everyday', line: 'held in Everyday' }],
     ['Held invoices', 'Waiting for your decision', 2, false, '/sales/held', undefined],
     ['Draft bill to approve', 'Not in the books yet', 1, false, '/purchases/bills', { show: 'drafts' }],
     ['Booking the books refused', 'Why, and what to do', 1, false, '/overview/refused', undefined],
@@ -30,7 +30,14 @@ test('each kind that waits is one row with its count and where to go', () => {
 
 test('each account of a row that spans several has its own way to its lines', () => {
   const [row] = waitingRows({ bankAccounts: [account('Savings', 3, 0), account('Card', 2, 0)] }, '2026-04-02');
-  assert.deepEqual(row!.parts, [{ account: 'Savings', text: '3 in Savings' }, { account: 'Card', text: '2 in Card' }]);
+  assert.deepEqual(row!.parts, [
+    { account: 'Savings', query: { account: 'Savings' }, text: '3 in Savings' },
+    { account: 'Card', query: { account: 'Card' }, text: '2 in Card' },
+  ]);
+  const [held] = waitingRows({ bankAccounts: [account('Savings', 0, 1), account('Card', 0, 2)] }, '2026-04-02');
+  assert.deepEqual(held!.parts!.map(({ query }) => query), [{ account: 'Savings', line: 'held in Savings' }, { account: 'Card', line: 'held in Card' }]);
+  const both = waitingRows({ bankAccounts: [account('Savings', 3, 1)] }, '2026-04-02');
+  assert.deepEqual(both.map(({ query }) => query), [{ account: 'Savings' }, { account: 'Savings', line: 'held in Savings' }]);
 });
 
 test('nothing waits when every figure is zero, absent or not yet due to be looked at', () => {
@@ -53,6 +60,7 @@ test('figures and refused bookings of another shape are not shown', async () => 
   await assert.rejects(menuFigures(answering({ refusedBookings: -1 })), { code: 'bad_answer' });
   await assert.rejects(menuFigures(answering({ openingGst: 'yes' })), { code: 'bad_answer' });
   await assert.rejects(menuFigures(answering({ bankAccounts: [{ id: 'a' }] })), { code: 'bad_answer' });
+  await assert.rejects(menuFigures(answering({ bankAccounts: [{ ...account('a', 0, 1), heldLine: 7 }] })), { code: 'bad_answer' });
   await assert.rejects(menuFigures(answering({ gstReturn: { ...period, days: 1.5 } })), { code: 'bad_answer' });
   const booking = { key: 'k', date: '2026-02-20', what: 'Invoice', reason: 'r', action: 'a', state: 'refused' };
   const listed = (amount: string, currency?: string) => answering({ total: 1, bookings: [{ ...booking, amounts: [{ total: { amount, currency }, decimals: 2 }] }] });

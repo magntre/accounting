@@ -8,7 +8,7 @@ export interface Waiting {
   readonly late: boolean;
   readonly path?: string;
   readonly query?: Readonly<Record<string, string>>;
-  readonly parts?: readonly { readonly account: string; readonly text: string }[];
+  readonly parts?: readonly { readonly account: string; readonly query: Readonly<Record<string, string>>; readonly text: string }[];
 }
 
 type Accounts = NonNullable<MenuFigures['bankAccounts']>;
@@ -19,7 +19,7 @@ function returnRow(next: MenuFigures['gstReturn'], today: string): Waiting[] {
   const due = day(next.due);
   const late = next.days < 0;
   const left = next.days === 0 ? `Due today, ${due}` : `Due ${due}, in ${next.days} ${next.days === 1 ? 'day' : 'days'}`;
-  return [{ path: '/tax/return', label: `GST return, ${day(next.start)} to ${day(next.end)}`, detail: late ? `Late: was due ${due}` : left, count: 1, late }];
+  return [{ path: '/tax/return', query: { periodEnd: next.end }, label: `GST return, ${day(next.start)} to ${day(next.end)}`, detail: late ? `Late: was due ${due}` : left, count: 1, late }];
 }
 
 function lineRow(accounts: Accounts, of: 'toCode' | 'held', one: string, many: string): Waiting[] {
@@ -27,9 +27,10 @@ function lineRow(accounts: Accounts, of: 'toCode' | 'held', one: string, many: s
   const [first] = waiting;
   if (!first) return [];
   const count = waiting.reduce((added, account) => added + account[of], 0);
-  const parts = waiting.length === 1 ? undefined : waiting.map((account) => ({ account: account.id, text: `${account[of]} in ${account.label}` }));
+  const to = ({ id, heldLine }: Accounts[number]): Record<string, string> => (of === 'held' && heldLine ? { account: id, line: heldLine } : { account: id });
+  const parts = waiting.length === 1 ? undefined : waiting.map((account) => ({ account: account.id, query: to(account), text: `${account[of]} in ${account.label}` }));
   const detail = parts ? parts.map(({ text }) => text).join(', ') : `In ${first.label}`;
-  return [{ path: '/bank/lines', query: { account: first.id }, label: count === 1 ? one : many, detail, count, late: false, ...(parts && { parts }) }];
+  return [{ path: '/bank/lines', query: to(first), label: count === 1 ? one : many, detail, count, late: false, ...(parts && { parts }) }];
 }
 
 export function waitingRows({ gstReturn, bankAccounts = [], heldInvoices = 0, draftBills = 0, refusedBookings = 0, payRuns, openingGst }: MenuFigures, today: string): Waiting[] {

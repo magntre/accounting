@@ -35,6 +35,8 @@ Below it the Summary has these parts, side by side on a wide window:
   with nothing waiting is not listed. Draft bills are counted only for someone who
   may approve them. **Bookings the books refused** opens a list saying why each was
   refused and what to do.
+  The GST return row opens the period it names, and the held bank lines row opens
+  the list at the newest held line.
 - **In the bank** gives each bank account's balance in your books and, where a
   bank feed gives one, the balance at the bank and its date.
 - **Owed to you** and **Owed by you** give what is still to be paid on your open

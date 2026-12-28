@@ -23,7 +23,7 @@ import { WidgetFrameComponent } from './frame.component.ts';
                 }
                 <span class="detail">
                   @for (part of row.parts; track part.account; let last = $last) {
-                    <a routerLink="/bank/lines" [queryParams]="{ account: part.account }">{{ part.text }}</a>{{ last ? '' : ', ' }}
+                    <a routerLink="/bank/lines" [queryParams]="part.query">{{ part.text }}</a>{{ last ? '' : ', ' }}
                   } @empty {
                     {{ row.detail }}
                   }

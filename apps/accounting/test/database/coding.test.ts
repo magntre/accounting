@@ -963,7 +963,8 @@ test('every figure under the menu is what its own list holds', async () => {
   const listed = await Promise.all(accounts.map(async ({ id, label }) => {
     const page = (await linePage(server, mine, id, undefined, true))!;
     assert.equal(page.lines.length, page.open! + page.held!);
-    return { id, label, toCode: page.open, held: page.held };
+    const held = page.lines.find((each) => each.held);
+    return { id, label, toCode: page.open, held: page.held, ...(held && { heldLine: held.id }) };
   }));
   assert.deepEqual(figures.bankAccounts, listed);
   assert.ok(listed.some(({ held }) => held));
