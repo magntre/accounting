@@ -5,7 +5,7 @@ import { decimalsOf } from '../money.ts';
 import { payRunPrefix } from '../pay-runs/chain.ts';
 import { returnKey } from '../tax/filing.ts';
 import { addedPrefix } from '../books/opening-balances.ts';
-import { postingsWhere, waitsForSomebody } from '../books/unsettled.ts';
+import { addedOpening, postingsWhere, waitsForSomebody } from '../books/unsettled.ts';
 import { unsettledTo } from '../reports/reports.ts';
 import { ownKey, typedInvoice } from '../documents/unheld.ts';
 import { stillOwed } from '../invoices/record.ts';
@@ -64,6 +64,7 @@ const names: Record<string, string> = {
 const again: Record<string, string> = {
   invoice: 'Book it on the Held invoices page.',
   opening: 'Book the opening balances again.',
+  opening_added: 'Add those opening balances again if they are still missing.',
   gst_move: 'Move it again on the Opening balances page.',
   gst_move_back: 'Take the move back again on the Opening balances page.',
   bank: 'Code the bank line again.',
@@ -73,9 +74,9 @@ const again: Record<string, string> = {
   credit: 'Enter the credit note again.',
   void: 'Void the bill again.',
   void_invoice: 'Void the invoice again.',
-  paid_other: 'Record the payment on the bill again.',
-  set_off: 'Set the credit off against the bill again.',
-  refund: 'Record the refund on the invoice again.',
+  paid_other: 'Record the payment on the bill again if it is still missing.',
+  set_off: 'Set the credit off against the bill again if it is still missing.',
+  refund: 'Record the refund on the invoice again if it is still missing.',
   tax_writeoff: 'Write off the GST on the bill again.',
 };
 
@@ -177,11 +178,15 @@ const dealtByHand = `(p.kind IN ('journal', 'credit') OR p.kind = 'payment'
   AND EXISTS (SELECT FROM invoice_payments i JOIN documents d ON d.tenant_id = i.tenant_id AND d.id = i.document_id
     WHERE i.tenant_id = p.tenant_id AND i.posting_id = p.id AND NOT ${unsold('d')}))`;
 
-const bookedOnly = { bill: enteredBill, return: `p.kind = 'return'`, pay_run: `p.kind = 'pay_run'` };
+const recordedOnItsPage = ['paid_other', 'refund', 'set_off'];
 
-export async function isOffered(client: PoolClient, tenant: string, posting: string, of?: keyof typeof bookedOnly): Promise<boolean> {
+const recorded = `(p.kind IN ('${recordedOnItsPage.join(`', '`)}') OR ${addedOpening('p')})`;
+
+const onlyOffered = { bill: enteredBill, return: `p.kind = 'return'`, pay_run: `p.kind = 'pay_run'`, recorded };
+
+export async function isOffered(client: PoolClient, tenant: string, posting: string, of?: keyof typeof onlyOffered): Promise<boolean> {
   const { rowCount } = await client.query(
-    `SELECT FROM ${stopped} AND p.id = $2 AND p.state = 'refused' AND ${of ? bookedOnly[of] : dealtByHand}`,
+    `SELECT FROM ${stopped} AND p.id = $2 AND p.state = 'refused' AND ${of ? onlyOffered[of] : dealtByHand}`,
     [tenant, posting],
   );
   return rowCount === 1;
@@ -235,10 +240,14 @@ export async function listRefused(client: PoolClient, tenant: string): Promise<R
     const voidKind = bill ? 'void' : invoice ? 'void_invoice' : undefined;
     const voiding = voidKind && subject!.reversal && !posting.refusal?.startsWith('ALREADY_REVERSED');
     const moveStep = subject?.gstMove ? (subject.reversal ? 'gst_move_back' : 'gst_move') : undefined;
-    const why = explain({ ...posting, kind: voiding ? voidKind : (moveStep ?? posting.kind) });
+    const added = posting.kind === 'opening' && key.startsWith(addedPrefix);
+    const why = explain({ ...posting, kind: voiding ? voidKind : (moveStep ?? (added ? 'opening_added' : posting.kind)) });
     const step = stepFor(state, subject);
     const canDeal = step !== 'invoice' && step !== 'bill' && step !== 'rounding' && step !== 'pay_run' && !owed.has(id);
-    const next = step && { step, action: offered(step, canDeal), ...(canDeal && { canDeal }) };
+    const separate = added || recordedOnItsPage.includes(posting.kind);
+    const next = step
+      ? { step, action: offered(step, canDeal), ...(canDeal && { canDeal }) }
+      : state === 'refused' && separate && { action: `${why.action} Then mark this line as dealt with.`, canDeal: true };
     return { posting: id, key, date, what, amounts, state, ...why, ...next, ...(bill && { bill }), ...(invoice && { invoice }) };
   });
   return { total: rows[0]?.total ?? 0, bookings };

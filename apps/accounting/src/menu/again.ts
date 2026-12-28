@@ -225,7 +225,7 @@ export async function markDealt(
       [tenant, posting, note],
     );
     if (rowCount) return 'dealt';
-    if (!(await isOffered(client, tenant, posting))) {
+    if (!(await isOffered(client, tenant, posting)) && !(await isOffered(client, tenant, posting, 'recorded'))) {
       if (await bookedAgain(client, tenant, posting)) return notListed();
       if (!(await refusedSale(client, tenant, posting)) && !(await isOffered(client, tenant, posting, 'bill')) && !(await isOffered(client, tenant, posting, 'return')) && !(await isOffered(client, tenant, posting, 'pay_run'))) return notListed();
       return refused({ code: 'book_again', message: 'a typed invoice, a bill, a pay run or a rounding cannot be marked as dealt with: book it again' });
