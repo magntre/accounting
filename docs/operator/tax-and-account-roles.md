@@ -19,7 +19,7 @@ books accounts role --tenant <tenant> --code 820 --role tax
 changes the setting from a date. `--filing-months` is 1, 2 or 6. `--cycle-end`
 is a month, 1 to 12, in which a taxable period ends. It has to fit the month of
 the balance date of the books: with a balance date in March, 2-monthly periods
-take an odd month, such as 3 or 5. A setting is never changed or removed, and a new
+take an odd month, such as 3 or 5. A setting is never changed, and is removed only with the whole registration. A new
 one starts after the latest, and after the last date that tax is booked or a
 return is recorded for. A change of the filing frequency starts where a
 period ends and a period starts. The invoice and hybrid bases, a change of
@@ -33,7 +33,8 @@ payments basis, or record there that the business is not registered. Later
 changes of the setting stay with this command.
 
 `GET /api/tax/registration` (`tax.registration.read`) answers `history`,
-`declined` and `unpaidAccount`. `POST /api/tax/registration`
+`declined`, `unpaidAccount` and `takeBack`, which says that the registration can
+still be taken back. `POST /api/tax/registration`
 (`tax.registration.record`) takes `from` (a date), `filingMonths` and
 `cycleEndMonth`, all as strings. Any other field answers `bad_request` with the
 code `field`. It refuses `registered` once there is a registration with other
@@ -41,7 +42,12 @@ values (the same values again change nothing), `no_balance_date` until the books
 have one, `tax_booked` and `filing-months`, `month` or `date` for a value that
 does not fit, and `not-built` where the periods would not end on the balance
 date. `POST /api/tax/not-registered` (`tax.registration.decline`) takes no
-body. Both answer as the first route does.
+body. `POST /api/tax/registration/take-back` (`tax.registration.record`) takes
+no body and removes the registration with all its settings and the record that
+the business is not registered, while no tax is booked and no return is recorded;
+otherwise it refuses `tax_used`, or `not_registered` where there is none, which
+after a lost answer means it was taken back. The
+account `GSTUNPAID` stays. All three answer as the first route does.
 
 Registering on the payments basis adds the account `GSTUNPAID`, "GST on unpaid
 invoices and bills", with the role `tax_pending`. Nothing is added where an account

@@ -4,8 +4,8 @@ import { Api, ApiError } from '../api.ts';
 import { RegistrationStore } from './registration-state.ts';
 import { askedOf, historyWords, periodWords, registrationProblem, unpaidWords } from './registration-texts.ts';
 
-const none = { history: [], declined: false, unpaidAccount: null };
-const registered = { history: [{ from: '2026-04-01', basis: 'payments', filingMonths: 2, cycleEndMonth: 3 }], declined: false, unpaidAccount: null };
+const none = { history: [], declined: false, unpaidAccount: null, takeBack: false };
+const registered = { history: [{ from: '2026-04-01', basis: 'payments', filingMonths: 2, cycleEndMonth: 3 }], declined: false, unpaidAccount: null, takeBack: true };
 const asked = { from: '2026-04-01', filingMonths: '2', cycleEndMonth: '3' };
 const refusal = (code: string) => ({ error: { code: 'refused', requestId: 'r', details: [{ code }] } });
 const fields = (values: Record<string, string>) => ({ get: (name: string) => values[name] ?? null });
@@ -68,6 +68,25 @@ test('a refused "not registered" shows what the books hold now', async () => {
   assert.match(store.problem(), /registered for GST already/);
   const now = store.state();
   assert.equal(now.kind === 'ready' && now.history.length, 1);
+});
+
+test('the registration is taken back only after the question', async () => {
+  const { store, sent } = await loaded([200, registered], [200, none]);
+  await store.takeBack();
+  assert.equal(sent.length, 1);
+  store.askTakeBack();
+  await store.takeBack();
+  assert.equal(sent[1]![0], '/api/tax/registration/take-back');
+  const now = store.state();
+  assert.equal(now.kind === 'ready' && now.history.length, 0);
+});
+
+test('a take back that is refused says why and shows the books again', async () => {
+  const { store } = await loaded([200, registered], [409, refusal('tax_used')], [200, { ...registered, takeBack: false }]);
+  store.askTakeBack();
+  await store.takeBack();
+  assert.match(store.problem(), /registration stays/);
+  assert.equal(store.step().kind, 'choosing');
 });
 
 test('an answer that is not the registration is a failure, not an empty one', async () => {

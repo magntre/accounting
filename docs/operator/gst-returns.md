@@ -110,7 +110,7 @@ by default. It leaves purchases whose supply information is not held:
 books tax mark-external --tenant <tenant> --period 2024-09-30
 ```
 
-It cannot yet be undone.
+It is taken back on the GST return page, or with the route below.
 
 The GST return page records several at once. `GET /api/tax/filed-elsewhere`
 (`tax.returns.read`) answers `periods`, the ended periods not yet recorded that
@@ -124,6 +124,14 @@ period up to it as the command does, or none, and answers as
 `unsettled`, `no_role` or `after_opening` (the period began after the opening
 balances, which only the command records). After a lost answer, `filed` means
 the periods are recorded.
+
+`recorded` in the same answer lists the periods filed elsewhere that can be taken
+back, latest first: those with no return made here, nor a change, for them or a
+later period. `POST /api/tax/filed-elsewhere/take-back` (`tax.returns.file`) with
+`from`, the last day of one of them, removes it and the later ones, frees the
+items they took, and answers as `GET /api/tax/returns`. It refuses with
+`not_elsewhere` or `later_return`. After a lost answer, `not_elsewhere` means the
+periods are taken back. The record of who did it stays in the events.
 
 `GET /api/tax/returns` lists what is recorded, newest first, and says
 which period is `next`, `null` when the registration has no further one. A

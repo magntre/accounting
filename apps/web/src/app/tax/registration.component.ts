@@ -32,6 +32,24 @@ import { askedOf, frequencies, historyWords, monthNames, periodWords, unpaidWord
             }
             <p class="muted">A change of how often you file is recorded by the person running the server.</p>
             <p>The accounts that hold GST are chosen on <a routerLink="/settings/chart">Chart of accounts</a>, under Accounts the books need.</p>
+            @if (now.takeBack && session.may('tax.registration.record')) {
+              @if (step.kind === 'taking-back') {
+                <section aria-labelledby="take-back">
+                  <h2 id="take-back">Take back the GST registration?</h2>
+                  <p>The books are then as before you registered, and you can register again. Accounts in the chart stay.</p>
+                  <p class="actions">
+                    <button type="button" class="cancel" (click)="keep()">Cancel</button>
+                    <button type="button" class="go" [disabled]="store.busy()" (click)="store.takeBack()">Take back</button>
+                  </p>
+                </section>
+              } @else {
+                <p class="muted">If this is wrong, you can take it back until GST is booked or a return is recorded.</p>
+                <p><button type="button" class="take" (click)="askTakeBack()">Take back the registration…</button></p>
+              }
+            }
+            @if (store.problem()) {
+              <app-notice wrong>{{ store.problem() }}</app-notice>
+            }
           } @else {
             @if (now.declined) {
               <p class="now">Recorded: the business is not registered for GST.</p>
@@ -84,11 +102,11 @@ import { askedOf, frequencies, historyWords, monthNames, periodWords, unpaidWord
                     <button type="button" (click)="store.forget()">Cancel</button>
                   </p>
                 </form>
-              } @else {
+              } @else if (step.kind === 'confirming') {
                 <section aria-labelledby="confirm">
                   <h2 id="confirm">Record that you are registered for GST from {{ day(step.asked.from) }}?</h2>
                   <p>Returns {{ period(step.asked.filingMonths, step.asked.cycleEndMonth) }}, on the payments basis.</p>
-                  <p>Once saved this cannot be taken back. The person running the server can add a later change, but this start stays.</p>
+                  <p>You can take this back until GST is booked or a return is recorded. After that this start stays, and the person running the server can add a later change.</p>
                   <p>What is already in the books carries no GST and stays so. Take a coded bank line back and code it again to count its GST.</p>
                   <p class="actions">
                     <button type="button" class="cancel" (click)="back(step.asked)">Cancel</button>
@@ -152,6 +170,16 @@ export class TaxRegistrationComponent {
 
   protected history(setting: Parameters<typeof historyWords>[0]): string {
     return historyWords(setting, Number(this.session.today().slice(0, 4)));
+  }
+
+  protected askTakeBack(): void {
+    this.store.askTakeBack();
+    this.#focus('.cancel');
+  }
+
+  protected keep(): void {
+    this.store.forget();
+    this.#focus('.take');
   }
 
   protected back(asked: Asked): void {

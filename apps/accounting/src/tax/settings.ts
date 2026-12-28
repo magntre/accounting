@@ -126,6 +126,32 @@ export async function setTax(database: Database, tenant: string, given: Given, {
   });
 }
 
+async function taxUsed(client: PoolClient, tenant: string): Promise<boolean> {
+  const { rows } = await client.query<{ used: boolean }>(
+    `SELECT EXISTS (SELECT FROM tax_rows WHERE tenant_id = $1)
+       OR EXISTS (SELECT FROM tax_returns WHERE tenant_id = $1) AS used`,
+    [tenant],
+  );
+  return rows[0].used;
+}
+
+export async function takeBackRegistration(database: Database, tenant: string, { user, now }: { user: string; now: Date }): Promise<true | Refused> {
+  return database.withTenant(tenant, async (client) => {
+    await lockPostings(client, tenant);
+    const found = await registration(client, tenant);
+    if ('refused' in found) return found;
+    if (!found.id) return refused({ code: 'not_registered', message: 'the business is not registered for tax here' });
+    if (await taxUsed(client, tenant)) {
+      return refused({ code: 'tax_used', message: 'tax is booked or a return is recorded, so the registration stays' });
+    }
+    for (const table of ['return_previews', 'tax_settings', 'tax_registrations', 'tax_declined']) {
+      await client.query(`DELETE FROM ${table} WHERE tenant_id = $1`, [tenant]);
+    }
+    await record(client, { tenant, at: now, by: { user }, action: 'tax_registration_taken_back', subject: found.id });
+    return true;
+  });
+}
+
 export async function taxAnswer(database: Database, tenant: string): Promise<TaxRegistrationState | Refused> {
   return database.withTenant(tenant, async (client) => {
     const found = await registration(client, tenant);
@@ -139,6 +165,7 @@ export async function taxAnswer(database: Database, tenant: string): Promise<Tax
       history: found.history.map(({ startsOn, basis, filingMonths, cycleEndMonth }) => ({ from: startsOn, basis, filingMonths, cycleEndMonth })),
       declined: !found.history.length && !!declined.rowCount,
       unpaidAccount: unpaid.rows[0] ?? null,
+      takeBack: !!found.history.length && !(await taxUsed(client, tenant)),
     };
   });
 }

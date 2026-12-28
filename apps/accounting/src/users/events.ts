@@ -67,6 +67,8 @@ export const actions = [
   'books_closed',
   'books_reopened',
   'tax_declined',
+  'tax_registration_taken_back',
+  'tax_elsewhere_taken_back',
 ] as const;
 export type Action = SignInAction | AuthenticatorAction | (typeof actions)[number];
 

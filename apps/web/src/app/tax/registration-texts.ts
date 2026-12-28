@@ -42,6 +42,8 @@ const refusals: Record<string, string> = {
   tax_booked: 'GST is already booked up to that date or later, so a registration cannot start there.',
   'not-built': 'These periods cannot be set up yet: they have to end on your balance date.',
   registered: 'The business is registered for GST already.',
+  tax_used: 'GST is booked or a return is recorded now, so the registration stays.',
+  not_registered: 'The registration has already been taken back.',
   no_books: 'The books are not set up yet.',
 };
 

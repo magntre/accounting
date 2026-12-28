@@ -80,8 +80,12 @@ chart already has one, choose it first on **Settings**, then **Chart of
 accounts**, under **Accounts the books need**. Otherwise the account `GSTUNPAID`
 is added.
 
-Once saved, a registration cannot be taken back. A change of how often you file is
-recorded by the person running the server.
+If you saved the wrong answer, press **Take back the registration…** and record
+it again. This is possible until GST is booked or a return is recorded, filed
+elsewhere included: take those back first, on the
+[GST return](gst-return.md#returns-filed-in-your-old-system) page. After that the
+start stays, and a change of how often you file is recorded by the person running
+the server.
 
 Say there, too, which account in your chart holds GST.
 
