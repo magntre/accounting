@@ -123,6 +123,14 @@ test('when the lock has changed, the day is asked again and the reason stays', a
   assert.match(store.problem(), /What is closed has changed/);
 });
 
+test('the plan says when a rounding is booked with the answer', async () => {
+  const { store } = answering([200, { rounded: true }], [200, {}]);
+  await store.plan('new');
+  assert.equal(store.rounded(), true);
+  await store.plan('new');
+  assert.equal(store.rounded(), false);
+});
+
 test('a plan that cannot be read names no day, and the answer is sent without one', async () => {
   const { store, bodies } = answering([502, {}], [200, { returns: [], next: null }]);
   await store.plan('new');

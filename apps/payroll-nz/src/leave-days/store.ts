@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
+import type { PartDay } from '../../../../libs/payroll-nz/src/nz/calc/pay-run.ts';
 import type { Database } from '../../../../libs/database/src/database.ts';
 import type { CalendarDate } from '../../../../libs/payroll-nz/src/run/dates.ts';
 import { refused, type Refused } from '../../../../libs/signin/src/refused.ts';
@@ -59,8 +60,15 @@ export function listLeave(
     const forbidden = await notAllowed(client, actor, 'leave.read');
     if (forbidden) return forbidden;
     const seesAll = !(await notAllowed(client, actor, 'leave.sensitive'));
-    const { rows } = await client.query<Row>(
-      `SELECT l.id, l.employment_id AS "employmentId", e.code AS employee, m.role, l.taken_on::text AS date, l.kind,
+    const seesChoice = !(await notAllowed(client, actor, 'leave.approve'));
+    const { rows } = await client.query<Row & { partDay: PartDay | null }>(
+      `SELECT CASE WHEN $4 AND l.kind = 'sick' AND EXISTS (SELECT FROM hours h
+           WHERE h.tenant_id = l.tenant_id AND h.employment_id = l.employment_id AND h.worked_on = l.taken_on
+             AND h.ordinary_hundredths + h.overtime_hundredths > 0
+             AND NOT EXISTS (SELECT FROM hours n WHERE n.tenant_id = h.tenant_id AND n.replaces = h.id)) THEN (SELECT d.part_day FROM working_day_answers d
+           WHERE d.tenant_id = l.tenant_id AND d.employment_id = l.employment_id AND d.day = l.taken_on
+             AND NOT EXISTS (SELECT FROM working_day_answers n WHERE n.tenant_id = d.tenant_id AND n.replaces = d.id)) END AS "partDay",
+         l.id, l.employment_id AS "employmentId", e.code AS employee, m.role, l.taken_on::text AS date, l.kind,
          l.hours_hundredths AS hundredths, l.entered_by AS "enteredBy", l.replaces IS NOT NULL AS corrects,
          a.approved_by AS "approvedBy"
        FROM leave l
@@ -70,8 +78,9 @@ export function listLeave(
        WHERE l.tenant_id = $1 AND l.taken_on BETWEEN $2 AND $3
          AND NOT EXISTS (SELECT FROM leave n WHERE n.tenant_id = l.tenant_id AND n.replaces = l.id)
        ORDER BY e.code, m.starts, m.role, l.taken_on`,
-      [actor.tenant, from, to],
+      [actor.tenant, from, to, seesChoice],
     );
-    return rows.map(({ hundredths, ...record }) => shownAs({ ...record, hoursHundredths: BigInt(hundredths) }, seesAll));
+    return rows.map(({ hundredths, partDay, ...record }) =>
+      shownAs({ ...record, hoursHundredths: BigInt(hundredths), ...(partDay && { partDay }) }, seesAll));
   });
 }

@@ -30,9 +30,11 @@ test('a refused or conflicting booking says why and what can be done', () => {
     'Ask your operator: nothing is booked for it.',
   ]);
   assert.deepEqual(said('invoice', 'refused', null), [
-    'The ledger refused it (no reason given).',
+    'The ledger did not take it.',
     'Ask your operator: nothing is booked for it.',
   ]);
+  assert.equal(said('journal', 'refused', 'UNBALANCED')[0], 'The ledger did not take it: its debits and credits are not equal.');
+  assert.equal(said('journal', 'refused', 'SOMETHING_NEW')[0], 'The ledger did not take it.');
   assert.match(said('bank', 'conflicted', null).join(' '), /different entry[^]*compare the books/);
 });
 

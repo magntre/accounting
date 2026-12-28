@@ -1,19 +1,25 @@
-import { formatDay } from '../../../../../libs/web/src/format.ts';
+import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
 import type { ApiError } from '../api.ts';
 import type { TaxElsewhere } from './elsewhere-api.ts';
 
-export type Plan = { readonly through: string; readonly title: string; readonly words: string; readonly done: string };
+export type Plan = { readonly through: string; readonly title: string; readonly words: string; readonly held: string; readonly done: string };
 
 const returns = (count: number) => (count === 1 ? '1 return' : `${count} returns`);
 
 export const offered = ({ periods }: TaxElsewhere) => periods.length > 0;
 
-export const suggested = ({ periods }: TaxElsewhere) => periods.at(-1)?.end ?? '';
+function held({ entries, gst }: TaxElsewhere['periods'][number], decimals: number): string {
+  if (!entries) return '';
+  const back = gst.amount.startsWith('-');
+  const figure = `GST ${formatFigure(back ? gst.amount.slice(1) : gst.amount, decimals)}${back ? ' to get back' : ''}`;
+  const [count, fall, they, them] = entries === 1 ? ['1 entry', 'falls', 'It', 'it'] : [`${entries} entries`, 'fall', 'They', 'they'];
+  return `${count} in these books, ${figure}, ${fall} in these periods. ${they} will be in no return here, so ${them} must be in the one you filed there.`;
+}
 
-export function plan({ periods, next: after }: TaxElsewhere, through: string, year: number): Plan | undefined {
+export function plan({ periods, next: after }: TaxElsewhere, through: string, decimals: number): Plan | undefined {
   const at = periods.findIndex(({ end }) => end === through);
   if (at < 0) return undefined;
-  const day = (date: string) => formatDay(date, year);
+  const day = (date: string) => formatDay(date, 0);
   const count = at + 1;
   const next = periods[count] ?? after;
   const which = count === 1 ? `the period ending ${day(through)}` : `the ${count} periods ending ${day(periods[0]!.end)} to ${day(through)}`;
@@ -21,6 +27,7 @@ export function plan({ periods, next: after }: TaxElsewhere, through: string, ye
     through,
     title: `Record ${returns(count)} as filed in the old system?`,
     words: `This covers ${which}. No figures are stored.${next ? ` The next return is then the period ending ${day(next.end)}.` : ''}`,
+    held: held(periods[at]!, decimals),
     done: `Recorded: ${returns(count)} filed in the old system, up to ${day(through)}.`,
   };
 }

@@ -56,7 +56,8 @@ day. Before anything is written, the preview answers `moved`, with `bookedOn` an
 when the difference will count in another financial year, `years` (no `moved`
 when the lock cannot be read);
 `GET /api/tax/returns/<id>/outcome/plan` answers the same for an amendment that is
-waiting. A check of the tax account to a date before the booked day shows the
+waiting, with `rounded: true` when accepting it also books a rounding (no
+`rounded` otherwise). A check of the tax account to a date before the booked day shows the
 difference in the return and lists the posting as booked later.
 
 It answers `refused`, status 400, with the code `no_preview` (preview again),
@@ -114,7 +115,9 @@ It cannot yet be undone.
 The GST return page records several at once. `GET /api/tax/filed-elsewhere`
 (`tax.returns.read`) answers `periods`, the ended periods not yet recorded that
 began on or before the day of the opening balances, earliest first, and `next`,
-the period after them or `null`. `POST`
+the period after them or `null`. Each of `periods` carries `entries` and `gst`:
+how many entries of these books, and how much net GST, the returns through that
+period would take. `POST`
 (`tax.returns.file`) with `through`, the last day of one of them, records every
 period up to it as the command does, or none, and answers as
 `GET /api/tax/returns`. It refuses with `period`, `period_open`, `filed`,

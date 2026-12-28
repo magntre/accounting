@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
-import type { TaxElsewhere, TaxPeriod, TaxReturnRecord, TaxReturns } from '../../../../libs/api/src/routes.ts';
+import type { TaxElsewhere, TaxElsewherePeriod, TaxPeriod, TaxReturnRecord, TaxReturns } from '../../../../libs/api/src/routes.ts';
 import { bookingDay, type Booking, type Late } from '../books/first-open-day.ts';
 import { lockPostings } from '../books/opening-balances.ts';
 import type { Send } from '../books/submit-opening.ts';
@@ -11,9 +11,9 @@ import { refused, type Refused } from '../refusal.ts';
 import { unsettledTo } from '../reports/reports.ts';
 import { missingRoles, noRole } from './missing-role.ts';
 import { record, type Actor } from '../users/events.ts';
-import { countsOn, filedReturns, nextToFile, supplyJoins } from './filed.ts';
+import { countsOn, filedReturns, nextToFile, supplyJoins, type Filed } from './filed.ts';
 import { asRecord, recordColumns, recordedReturns, type RecordRow } from './record.ts';
-import { leftOut, periodHolding, previewReturn } from './return-preview.ts';
+import { defaultTake, periodHolding, takenThrough } from './return-preview.ts';
 import { booked, duesWithin, stored, type Row, type StoredDue } from './returns.ts';
 import { registration, type Registration } from './settings.ts';
 
@@ -148,10 +148,24 @@ async function listedDues(client: PoolClient, tenant: string, ids: string[]): Pr
 async function takenByDefault(client: PoolClient, tenant: string, found: Registration, period: Period) {
   const filed = await filedReturns(client, tenant, found);
   const dues = await duesWithin(client, tenant, filed.at(0)?.start ?? period.start, period.end);
-  const preview = previewReturn(found, period, dues, filed);
-  if ('refused' in preview) return preview;
-  const left = leftOut(dues, preview);
-  return dues.flatMap(({ id }) => (left.has(id) ? [] : [id]));
+  const taken = defaultTake(found, period, dues, filed);
+  return 'refused' in taken ? taken : taken.map(({ id }) => id);
+}
+
+async function covered(client: PoolClient, tenant: string, found: Registration, periods: TaxPeriod[], filed: readonly Filed[]) {
+  if (!periods.length) return [];
+  const dues = await duesWithin(client, tenant, filed.at(0)?.start ?? periods[0].start, periods.at(-1)!.end);
+  const taken = takenThrough(found, periods, dues, filed);
+  if ('refused' in taken) return taken;
+  const through: TaxElsewherePeriod[] = [];
+  for (const [at, period] of periods.entries()) {
+    const figures = found.country.tax.returnFigures(taken[at]);
+    if ('refused' in figures) return figures;
+    const entries = new Set(taken[at].map(({ posting }) => posting)).size;
+    const gst = { amount: String(figures.toPay - figures.rounding), currency: figures.currency };
+    through.push({ ...period, entries, gst });
+  }
+  return through;
 }
 
 class Rollback extends Error {
@@ -302,17 +316,20 @@ export async function externalChoices(database: Database, tenant: string, now: D
     const found = await registration(client, tenant);
     if ('refused' in found) return found;
     if (!found.history.length) return { periods: [], next: null };
-    let next = nextToFile(found, await filedReturns(client, tenant, found));
+    const filed = await filedReturns(client, tenant, found);
+    let next = nextToFile(found, filed);
     if ('refused' in next) return { periods: [], next: null };
     const { today: day, opening } = await booksDays(client, tenant, now);
-    const periods: TaxElsewhere['periods'] = [];
+    const periods: TaxPeriod[] = [];
     while (opening && next.start <= opening && next.end < day) {
       periods.push(next);
       const after = periodHolding(found, dayAfter(next.end));
-      if ('refused' in after) return { periods, next: null };
+      if ('refused' in after) break;
       next = after;
     }
-    return { periods, next };
+    const held = await covered(client, tenant, found, periods, filed);
+    if ('refused' in held) return held;
+    return { periods: held, next: periods.at(-1)?.end === next.end ? null : next };
   });
 }
 

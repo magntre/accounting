@@ -1,10 +1,10 @@
-import { afterNextRender, Component, ElementRef, inject, Injector, output } from '@angular/core';
+import { afterNextRender, Component, ElementRef, inject, Injector, output, signal } from '@angular/core';
 import { formatDay } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { journalSession } from '../journals/session.ts';
 import { API } from '../services.ts';
 import { ElsewhereStore } from './elsewhere-state.ts';
-import { offered, suggested } from './elsewhere-texts.ts';
+import { offered } from './elsewhere-texts.ts';
 
 @Component({
   selector: 'app-filed-elsewhere',
@@ -21,16 +21,20 @@ import { offered, suggested } from './elsewhere-texts.ts';
           <h2 id="elsewhere">Returns filed in the old system</h2>
           <label>
             Filed in the old system up to and including
-            <select #through>
+            <select #through (change)="chosen.set(through.value)">
+              <option value="" disabled [selected]="!chosen()">Choose one</option>
               @for (period of choices.periods; track period.end) {
-                <option [value]="period.end" [selected]="period.end === suggested(choices)">{{ day(period.end) }}</option>
+                <option [value]="period.end" [selected]="period.end === chosen()">{{ day(period.end) }}</option>
               }
             </select>
           </label>
-          <p class="actions"><button type="button" class="ask" (click)="ask(through.value)">Record as filed there…</button></p>
+          <p class="actions"><button type="button" class="ask" [disabled]="!chosen()" (click)="ask(through.value)">Record as filed there…</button></p>
         } @else {
           <h2 id="elsewhere">{{ step.plan.title }}</h2>
           <p>{{ step.plan.words }}</p>
+          @if (step.plan.held) {
+            <p>{{ step.plan.held }}</p>
+          }
           <p>Once recorded this cannot be taken back.</p>
           <p class="actions">
             <button type="button" class="cancel" (click)="cancel()">Cancel</button>
@@ -73,9 +77,9 @@ export class FiledElsewhereComponent {
   readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly #injector = inject(Injector);
   protected readonly session = journalSession();
-  protected readonly store = new ElsewhereStore(inject(API), () => Number(this.session.today().slice(0, 4)));
+  protected readonly store = new ElsewhereStore(inject(API), () => this.session.decimals());
+  protected readonly chosen = signal('');
   protected readonly offered = offered;
-  protected readonly suggested = suggested;
 
   constructor() {
     void this.store.load();
@@ -96,7 +100,9 @@ export class FiledElsewhereComponent {
   }
 
   protected async record(): Promise<void> {
-    if (!(await this.store.record())) return;
+    const recorded = await this.store.record();
+    this.chosen.set('');
+    if (!recorded) return;
     this.recorded.emit();
     this.#focus('.done');
   }

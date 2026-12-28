@@ -1,3 +1,5 @@
+import { askServer, closedFor } from '../../../../../libs/api/src/refusals.ts';
+import { refusalWords } from '../journals/journals-texts.ts';
 import { today } from '../reports/report-texts.ts';
 import { clock, formatDay } from '../../../../../libs/web/src/format.ts';
 import { codeLabels } from '../tax/nz-boxes.ts';
@@ -9,10 +11,20 @@ const sides = {
   purchases: { party: 'Supplier', left: 'Still to pay', say: 'still to pay', sold: 'What was bought' },
 };
 
+const whyNot = (refusal: string | null) => {
+  const why = refusal ? `Why: ${refusalWords(refusal)}.` : '';
+  return closedFor(refusal) ? why : [why, askServer].filter(Boolean).join(' ');
+};
+
+const notBookedWhy = (refusal: string | null) => {
+  const why = `${refusalWords(refusal ?? '')}.`;
+  return closedFor(refusal) ? why : `${why} ${askServer} Do not enter it again.`;
+};
+
 const reversals = {
   booked: { state: 'The reversal is in the books.', wrong: false },
   pending: { state: 'The reversal is on its way to the ledger.', wrong: false },
-  refused: { state: 'The reversal is not in the books: the ledger did not take it.', wrong: true },
+  refused: { state: `The reversal is not in the books: the ledger did not take it. ${askServer}`, wrong: true },
   none: { state: 'Nothing was in the books to reverse.', wrong: false },
   locked: { state: 'The reversal is not in the books: they are closed on the bill\'s date. Book the reversal to have it on the first open day.', wrong: true },
 };
@@ -63,7 +75,7 @@ const happened: Record<DocumentDetail['history'][number]['what'], Said> = {
 const credits = {
   booked: { state: '', wrong: false },
   pending: { state: 'On its way to the ledger', wrong: false },
-  not_booked: { state: 'The ledger did not take it as sent', wrong: true },
+  not_booked: { state: `The ledger did not take it as sent. ${askServer}`, wrong: true },
 };
 
 const inBooks = { booked: 'Yes', pending: 'On its way to the ledger', refused: '', none: '' };
@@ -87,7 +99,7 @@ type Written = NonNullable<DocumentDetail['payments'][number]['writeOffs']>['wri
 function saidWritten({ booked, refusal, undoing, conflicted, line, reason }: Written, figure: string, day: string): string {
   const tax = `GST of ${figure} on line ${line}`;
   if (conflicted) return `${tax}: the books hold another entry for the write-off of ${day}, so an operator has to settle it, and until then the GST stays out of your returns: ${reason}`;
-  if (booked === 'not_booked') return `${tax} is not written off: the books did not take the write-off of ${day} (${refusal ?? 'no reason given'}): ${reason}`;
+  if (booked === 'not_booked') return `${tax} is not written off: the books did not take the write-off of ${day}${refusal ? ` (${refusalWords(refusal)})` : ''}: ${reason}`;
   const waiting = undoing ? ', its undo on the way to the ledger' : booked === 'pending' ? ', on its way to the ledger' : '';
   return `${tax} written off on ${day}${waiting}: ${reason}`;
 }
@@ -148,8 +160,8 @@ export function documentView(document: DocumentDetail, kind: Kind, books: Books 
     tax: figure(document.tax),
     total: figure(document.total),
     payments: paymentLines(document, kind, books).map((payment, at) => {
-      const { bankLine, refusal, writeOffs } = document.payments[at]!;
-      return { ...payment, bankLine: bankLine && { id: bankLine.id, account: bankLine.account, label: `Bank line of ${day(bankLine.date)}` }, refusal, tax: taxItems(writeOffs, books.currency, day) };
+      const { bankLine, booked, refusal, writeOffs } = document.payments[at]!;
+      return { ...payment, bankLine: bankLine && { id: bankLine.id, account: bankLine.account, label: `Bank line of ${day(bankLine.date)}` }, refusal: booked === 'not_booked' ? whyNot(refusal) : '', tax: taxItems(writeOffs, books.currency, day) };
     }),
     credits: document.credits.map((credit) => ({
       id: credit.id,
@@ -162,7 +174,7 @@ export function documentView(document: DocumentDetail, kind: Kind, books: Books 
       ...(credit.undoing ? { state: reversals.pending.state, wrong: false } : credits[credit.booked]),
     })),
     left: voided ? null : owing < 0n ? { label: overLabel, amount: figure(over) } : { label: side.left, amount: figure(document.owing) },
-    refusal: document.booking.state === 'refused' ? (document.booking.refusal ?? 'the ledger did not take it') : '',
+    refusal: document.booking.state === 'refused' ? notBookedWhy(document.booking.refusal) : '',
     notBooked: row.notBooked,
     taxInvoice: document.actions.includes('supply_information') ? 'Not held'
       : !document.taxInvoice ? ''

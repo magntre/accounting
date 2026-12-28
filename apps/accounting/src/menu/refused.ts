@@ -1,4 +1,5 @@
 import type { PoolClient } from 'pg';
+import { refusalReason, unnamedRefusal } from '../../../../libs/api/src/refusals.ts';
 import type { RefusedBookings } from '../../../../libs/api/src/routes.ts';
 import { decimalsOf } from '../money.ts';
 import { payRunPrefix } from '../pay-runs/chain.ts';
@@ -127,11 +128,12 @@ export function explain({ kind, state, refusal }: Pick<Stopped, 'kind' | 'state'
     };
   }
   const locked = /^PERIOD_LOCKED through (\d{4}-\d{2}-\d{2})/.exec(refusal ?? '')?.[1];
+  const said = refusalReason(refusal, inWords);
   const reason = locked
     ? `The period is closed through ${inWords(locked)}.`
     : refusal?.startsWith('ALREADY_REVERSED')
       ? 'The entry was already reversed in the ledger.'
-      : `The ledger refused it (${refusal ?? 'no reason given'}).`;
+      : said === unnamedRefusal ? 'The ledger did not take it.' : `The ledger did not take it: ${said}.`;
   return { reason, action: again[kind] ?? 'Ask your operator: nothing is booked for it.' };
 }
 

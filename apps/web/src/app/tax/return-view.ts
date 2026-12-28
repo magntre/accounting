@@ -82,7 +82,7 @@ export function returnView(report: TaxReturnPreview, decimals: number, today: st
       },
       ...[
         { items: leftOut('amend'), one: 'amend the return it belongs to', many: 'amend the returns they belong to' },
-        { items: leftOut('reason_needed'), one: 'this screen cannot yet give the reason needed to count it', many: 'this screen cannot yet give the reason needed to count them' },
+        { items: leftOut('reason_needed'), one: 'this screen cannot yet give the reason needed to count it, so it is in no return: ask Inland Revenue, or your accountant if you have one, how to include it', many: 'this screen cannot yet give the reason needed to count them, so they are in no return: ask Inland Revenue, or your accountant if you have one, how to include them' },
         { items: leftOut('include'), one: 'left out by choice', many: 'left out by choice' },
       ].map(({ items, one, many }) => ({
         title: `${counted(items.length, 'late entry', 'late entries')} in no box: ${items.length === 1 ? one : many}`,
@@ -100,7 +100,7 @@ export function returnView(report: TaxReturnPreview, decimals: number, today: st
 
 export function returnProblem(error: ApiError): string {
   const refused = (given: string) => error.details.some(({ code }) => code === given);
-  if (refused('not-registered')) return 'The business is not registered for GST, so there is no return. Register under Settings, GST.';
+  if (refused('not-registered')) return 'The business is not registered for GST, so there is no return. Record the registration under Settings, GST.';
   if (refused('filed')) return 'A return for this period is already recorded. It is listed under Recorded returns.';
   if (refused('period')) return 'No GST period ends on that day. Choose the last day of a period, or leave the date empty for the latest one.';
   if (refused('not-built')) return 'This return cannot be worked out here yet: something in the GST registration, or the currency, is not built. Whoever runs the server has the registration.';

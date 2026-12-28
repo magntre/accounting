@@ -436,6 +436,7 @@ export type CodingChoices = {
   accounts: { code: string; name: string; type: string; role: string | null; last?: LastTax }[];
   documents: { id: string; kind: 'invoice' | 'bill'; number: string; party: string; date: string; outstanding: Money }[];
   foreignDocuments?: CodingChoices['documents'];
+  again?: { account: string; tax?: string; reason?: string; date: string; text: string };
   last: { account?: string; tax?: string; reason?: string; contact: { id: string; name: string } | null } | null;
 };
 
@@ -847,11 +848,12 @@ export type TaxAmendmentAsked = { dueIds: string[]; requestedOn: string; referen
 
 export type TaxReturnDecision = { outcome: 'accepted' | 'declined'; decidedOn: string; bookOn?: string };
 
-export type TaxOutcomePlan = { moved?: Moved };
+export type TaxOutcomePlan = { moved?: Moved; rounded?: true };
 
 export type TaxReturns = { returns: TaxReturnRecord[]; next: TaxPeriod | null };
 
-export type TaxElsewhere = { periods: TaxPeriod[]; next: TaxPeriod | null };
+export type TaxElsewherePeriod = TaxPeriod & { entries: number; gst: Money };
+export type TaxElsewhere = { periods: TaxElsewherePeriod[]; next: TaxPeriod | null };
 
 export type TaxElsewhereRequest = { through: string };
 

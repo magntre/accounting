@@ -17,7 +17,10 @@ a wide window and below the return on a narrow one.
 1. Choose the last period you filed there, at **Filed in the old system up to and
    including**.
 2. Press **Record as filed there…**. It says which periods that covers and which
-   return is next.
+   return is next. If these books already hold entries in those periods, it says
+   how many and their GST: they will be in no return here, so they must be in the
+   return you filed in the old system. If one was not, cancel and choose an
+   earlier period.
 3. Press **Record**.
 
 No figures are stored for those periods. Every booking up to the last one has to
@@ -67,6 +70,10 @@ and for a purchase coded from a bank line,
 
 Also look below the boxes, where entries that are in no box are listed.
 
+If refunds are more than sales in box 5, or more than purchases in box 11, the
+box is shown below zero. Before you file, ask Inland Revenue, or your accountant
+if you have one, how to show the difference.
+
 ## Entries from a period already filed
 
 If you code or take back a line dated in a period you have recorded as filed, the
@@ -75,7 +82,8 @@ recorded return stays as it was. The entry is then shown in one of these ways:
 - It counts the entry in a later return. Open a box to see it, marked **Late**.
 - It is listed below the boxes, as needing an amendment of the earlier return.
 - It is listed below the boxes, as needing a reason this screen cannot yet take.
-  This can happen with a reduction more than two years old. It is not counted.
+  This can happen with a reduction more than two years old. It is in no return:
+  ask Inland Revenue, or your accountant if you have one, how to include it.
 
 No note above the figures tells you about these, so look before you file. Part
 of the rule the software uses to choose between them is its own reading of the

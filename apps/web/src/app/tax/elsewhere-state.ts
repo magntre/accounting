@@ -7,7 +7,7 @@ type Step = { readonly kind: 'choosing' } | { readonly kind: 'confirming'; reado
 
 export class ElsewhereStore {
   readonly #api: Api;
-  readonly #year: () => number;
+  readonly #decimals: () => number;
   readonly #choices = signal<TaxElsewhere | undefined>(undefined);
   readonly #step = signal<Step>({ kind: 'choosing' });
   readonly #busy = signal(false);
@@ -19,9 +19,9 @@ export class ElsewhereStore {
   readonly problem = this.#problem.asReadonly();
   readonly done = this.#done.asReadonly();
 
-  constructor(api: Api, year: () => number) {
+  constructor(api: Api, decimals: () => number) {
     this.#api = api;
-    this.#year = year;
+    this.#decimals = decimals;
   }
 
   async load(): Promise<void> {
@@ -35,7 +35,7 @@ export class ElsewhereStore {
 
   ask(through: string): void {
     const choices = this.#choices();
-    const asked = choices && plan(choices, through, this.#year());
+    const asked = choices && plan(choices, through, this.#decimals());
     this.#problem.set('');
     this.#done.set('');
     if (asked) this.#step.set({ kind: 'confirming', plan: asked });

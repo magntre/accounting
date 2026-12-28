@@ -17,20 +17,21 @@ test('GST is registered by keyboard, and pressing Enter twice does not do it', a
   });
 
   await page.goto('/settings/gst');
-  await page.getByRole('button', { name: 'Register for GST…' }).press('Enter');
-  await expect(page.getByRole('heading', { name: 'Register for GST' })).toBeFocused();
+  await page.getByRole('button', { name: 'Registered for GST…' }).press('Enter');
+  await expect(page.getByRole('heading', { name: 'Your GST registration' })).toBeFocused();
   await page.getByLabel('Registered from').fill('2026-04-01');
   await page.getByLabel('How often you file').selectOption('2');
   await page.getByLabel('A month a period ends in').selectOption('3');
   expect(await accessibilityFaults(page)).toEqual([]);
   await page.getByRole('button', { name: 'Continue' }).press('Enter');
+  await expect(page.getByRole('heading', { name: 'Record that you are registered for GST from 1 Apr 2026?' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Cancel' })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByLabel('Registered from')).toHaveValue('2026-04-01');
   await expect(page.getByLabel('A month a period ends in')).toHaveValue('3');
   expect(sent).toEqual([]);
   await page.getByRole('button', { name: 'Continue' }).press('Enter');
-  await page.getByRole('button', { name: 'Register', exact: true }).press('Enter');
+  await page.getByRole('button', { name: 'Record', exact: true }).press('Enter');
   await expect(page.getByText('The business is registered for GST.')).toBeVisible();
   expect(sent).toEqual([{ from: '2026-04-01', filingMonths: '2', cycleEndMonth: '3' }]);
 });

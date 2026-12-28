@@ -105,6 +105,36 @@ export function previewReturn<T extends TakeableDue>(
   return { period, figures, current, late, unclaimed };
 }
 
+export function defaultTake<T extends TakeableDue>(
+  found: Registration,
+  period: Period,
+  dues: readonly T[],
+  filed: readonly FiledPeriod[],
+): T[] | Refused {
+  const reached = dues.filter(({ date }) => date <= period.end);
+  const preview = previewReturn(found, period, reached, filed);
+  if ('refused' in preview) return preview;
+  const left = leftOut(reached, preview);
+  return reached.filter(({ id }) => !left.has(id));
+}
+
+export function takenThrough<T extends TakeableDue>(
+  found: Registration,
+  periods: readonly Period[],
+  dues: readonly T[],
+  filed: readonly FiledPeriod[],
+): T[][] | Refused {
+  const taken = new Map<string, T>();
+  const through: T[][] = [];
+  for (const period of periods) {
+    const own = defaultTake(found, period, dues.filter(({ id }) => !taken.has(id)), filed);
+    if ('refused' in own) return own;
+    for (const due of own) taken.set(due.id, due);
+    through.push([...taken.values()]);
+  }
+  return through;
+}
+
 export function lessened<T extends TakeableDue & { gross: bigint }>(dues: readonly T[]): T[] {
   const listed = new Set(dues.map(({ id }) => id));
   return dues.flatMap((due) => {

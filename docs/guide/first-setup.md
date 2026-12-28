@@ -54,13 +54,26 @@ the server has recorded it.
 
 ## GST registration
 
-Open **Settings**, then **GST**. If you are not registered, press **Not
-registered for GST**. You can still register there later.
+This only records it here. Registering is done with Inland Revenue.
 
-If you are registered, press **Register for GST…** and give the date the
-registration starts, how often you file and, for periods of two or six months, a
+Open **Settings**, then **GST**. If you are not registered, press **Not
+registered for GST**. You can still record a registration there later.
+
+If you are registered, press **Registered for GST…** and give the date your
+registration started, how often you file and, for periods of two or six months, a
 month a period ends in. The periods have to end on your balance date. This version
 handles the payments basis only, which means GST counts when money is paid.
+If you are registered and do not say so, GST is missing from every return.
+
+Give the real date, even if it is years ago. An invoice or bill dated before it
+takes no GST, so GST on one still unpaid would reach no return, and the date
+cannot be moved earlier afterwards. Periods you filed before these books are then
+recorded at [Returns filed in your old
+system](gst-return.md#returns-filed-in-your-old-system).
+
+Record this before you code bank lines or enter journals. What was in the books
+before carries no GST and stays so: [take a coded line back](undoing-coding.md)
+and code it again to count its GST.
 
 The books keep GST on unpaid invoices and bills on an account of its own. If your
 chart already has one, choose it first on **Settings**, then **Chart of

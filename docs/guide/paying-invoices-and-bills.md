@@ -20,7 +20,9 @@ A bill you paid from your own money or with a card is not on a bank line. Open
 the bill under **Purchases**, then **Bills**, and press **Paid another way**.
 
 1. In **From which account?**, pick an equity or liability account from your
-   chart, for example a director's loan account. A bank account is not offered.
+   chart. If you paid it yourself, in cash or with your own card, that is the
+   account for your own money in the business, such as owner's funds or a
+   director's loan. A bank account is not offered.
 2. Give the day it was paid, not after today, and the amount. The amount starts
    as what is still owed; a smaller one leaves the rest owing.
 3. Check **What will be booked**, then press **Record the payment**. When the

@@ -526,6 +526,24 @@ test('a purchase coded without its tax invoice is claimed from the day it was he
   assert.deepEqual(await inTenant('SELECT FROM coding_supply_information', theirs), []);
 });
 
+test('the periods offered as filed elsewhere say what these books hold through each', async () => {
+  mine = randomUUID();
+  await opened();
+  const opening = randomUUID();
+  await inTenant(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date) VALUES ('${mine}', '${opening}', 'opening', 'acc:opening/1', '2025-10-15')`);
+  await inTenant(`UPDATE postings SET state = 'booked', entry_id = 'e' WHERE id = '${opening}'`);
+  await book(await coded('2024-04-10', ['23.00']));
+  await book(await coded('2024-10-03', ['115.00'], 'standard_sale'));
+  const choices = await externalChoices(server, mine, new Date('2026-04-10T00:00:00Z'));
+  assert.ok('periods' in choices, JSON.stringify(choices));
+  assert.deepEqual(choices.periods.map(({ end, entries, gst }) => [end, entries, gst.amount]), [
+    ['2024-09-30', 1, '-300'],
+    ['2025-03-31', 2, '1200'],
+    ['2025-09-30', 2, '1200'],
+    ['2026-03-31', 2, '1200'],
+  ]);
+});
+
 test('a late tax invoice is taken back though a return holds the part coded with one', async () => {
   mine = randomUUID();
   await opened();
@@ -718,7 +736,7 @@ test('periods filed elsewhere are recorded through a day in one step, all or non
   assert.equal(code(await markExternalThrough(server, tenant, '2025-09-30', at)), 'after_opening');
   assert.deepEqual(await externalChoices(server, tenant, at.now), { periods: [], next: { start: '2024-04-01', end: '2024-09-30', due: '2024-10-28' } });
   const opening = randomUUID();
-  await inTenant(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date) VALUES ('${tenant}', '${opening}', 'opening', 'acc:opening/1', '2025-10-15')`, tenant);
+  await inTenant(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date) VALUES ('${tenant}', '${opening}', 'opening', 'acc:opening/1', '2025-10-01')`, tenant);
   await inTenant(`UPDATE postings SET state = 'booked', entry_id = 'e' WHERE id = '${opening}'`, tenant);
   assert.equal(code(await markExternalThrough(server, tenant, '2026-09-30', at)), 'after_opening');
   const waiting = randomUUID();
@@ -726,6 +744,8 @@ test('periods filed elsewhere are recorded through a day in one step, all or non
   assert.equal(code(await markExternalThrough(server, tenant, '2025-09-30', at)), 'unsettled');
   assert.deepEqual(await recorded(), []);
   await inTenant(`UPDATE postings SET state = 'booked', entry_id = 'f' WHERE id = '${waiting}'`, tenant);
+  assert.equal(code(await markExternalThrough(server, tenant, '2025-09-30', { ...at, now: new Date('2025-09-01T00:00:00Z') })), 'period_open');
+  assert.deepEqual(await recorded(), []);
   assert.deepEqual(await markExternalThrough(server, tenant, '2025-09-30', at), { returns: 3 });
   assert.equal(code(await markExternalThrough(server, tenant, '2025-09-30', at)), 'filed');
   assert.deepEqual((await recorded()).map(({ end }) => end), ['2024-09-30', '2025-03-31', '2025-09-30']);
