@@ -15,7 +15,11 @@ the top of **Lines to code** leads there.
    GST code are filled in already, as far as they can still be used, and the
    page says from which line. Change what differs. A line that fits an open
    invoice or bill is left empty, so that you pick the invoice or bill. Nothing
-   is booked until you press **Book**.
+   is booked until you press **Book**. Otherwise, when an earlier line differs
+   only in month names and in pieces with digits, and at least two other words
+   are left, a button such as **Code it as on 3 Oct: Coast Power OCT, 520 Power**
+   fills in the form from it, if that line went to one account. It does not
+   answer whether you hold the tax invoice.
 3. In **Account, invoice or bill**, type an account's code or name, such as `500` or
    `Rent`, and pick it. When one open invoice or bill fits the line, a button
    such as **Match this bill** or **Match this invoice** picks it for you. The

@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Api, ApiError } from '../api.ts';
 import { codingProblems, differenceText, exchangeText, paidAbroadText, preparedPaidText, settledText } from './coding-texts.ts';
-import { EntryStore, firstAsked, payeeName, type EntryState, type Typed } from './entry-state.ts';
+import type { CodingChoices } from './coding-api.ts';
+import { EntryStore, firstAsked, offered, payeeName, type EntryState, type Typed } from './entry-state.ts';
 import { found, options } from './find.ts';
 
 type Ready = Extract<EntryState, { kind: 'ready' }>;
@@ -451,4 +452,25 @@ test('after a split the last part follows the others until an amount is typed in
   entry.change(2, { settles: '10' });
   entry.change(0, { amount: '80' });
   assert.deepEqual(amounts(), ['80', '30', '18.00']);
+});
+
+test('an earlier line that reads nearly the same is offered, filled in only when pressed, and never the tax invoice', async () => {
+  const alike = { account: '400', tax: 'standard_purchase', date: '2026-02-12', text: 'Coast Power FEB' };
+  const offering: CodingChoices = { ...choices, registered: true, accounts: [{ code: '400', name: 'Power', type: 'expense', role: null }], taxCodes: [{ code: 'standard_purchase', label: 'Purchase with GST', direction: 'purchase', supplyInfo: true, reasons: [] }], last: null, alike };
+  const { entry, sent, ready } = await opened((path) => (path.endsWith('choices') ? [200, offering] : undefined), -500n);
+  assert.equal(ready().parts[0]?.find, '');
+  entry.repeat();
+  const { find, tax, supplyInfo, again } = ready().parts[0]!;
+  assert.deepEqual([find, tax, supplyInfo, again], ['400 Power', 'standard_purchase', '', { date: alike.date, text: alike.text }]);
+  assert.equal(sent.length, 1);
+  const line = { id: 'l', amount: -500n, currency: 'NZD', decimals: 2, text: 'Coast Power MAR', date: '2026-03-12' };
+  const [part] = ready().parts;
+  const empty = { ...part!, find: '', pays: undefined };
+  assert.equal(offered(offering, line, [empty])?.account, '400 Power');
+  assert.equal(offered({ ...offering, alike: { ...alike, tax: undefined } }, line, [empty])?.account, '400 Power');
+  assert.equal(offered(offering, line, [part!]), undefined);
+  assert.equal(offered(offering, line, [empty, empty]), undefined);
+  assert.equal(offered({ ...offering, accounts: [] }, line, [empty]), undefined);
+  const bill = { id: 'b', kind: 'bill' as const, number: 'B-1', party: 'Coast Power', date: '2026-03-01', outstanding: { amount: '500', currency: 'NZD' } };
+  assert.equal(offered({ ...offering, documents: [bill] }, line, [empty]), undefined);
 });

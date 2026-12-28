@@ -162,6 +162,16 @@ export function shape(description: string): string {
   return /\p{L}/u.test(words) ? words : '';
 }
 
+const monthAlone = new RegExp(`^(${month})$`);
+
+export function plainWords(description: string): string {
+  const words = description.normalize('NFC').toLowerCase().split(/\s+/)
+    .filter((word) => !/\p{N}/u.test(word))
+    .map((word) => word.replace(/^\P{L}+|[^\p{L}\p{M}]+$/gu, ''))
+    .filter((word) => word && !monthAlone.test(word));
+  return words.filter((word) => /\p{L}.*\p{L}/u.test(word)).length >= 2 ? words.join(' ') : '';
+}
+
 export function agreed(newestTwo: Proposed[]): (Proposed & { account: string }) | undefined {
   const [newest, before] = newestTwo;
   if (!newest?.account || !before) return undefined;
@@ -173,33 +183,45 @@ type Alike = Pick<Last, 'match' | 'posting' | 'bank' | 'paid'> & { date: string;
 
 const longestWord = (words: string) => words.split(' ').reduce((longest, word) => (word.length > longest.length ? word : longest), '');
 
-async function codedBefore(client: PoolClient, tenant: string, line: string): Promise<CodingChoices['again']> {
+async function codedBefore(client: PoolClient, tenant: string, line: string): Promise<Pick<CodingChoices, 'again' | 'alike'>> {
   const asked = await client.query<{ description: string; bank: string; incoming: boolean }>(
     `SELECT description, bank_account_id AS bank, amount > 0 AS incoming FROM bank_line_versions
      WHERE tenant_id = $1 AND line_id = $2 ORDER BY number DESC LIMIT 1`,
     [tenant, line],
   );
   const own = asked.rows.at(0);
-  const wanted = shape(own?.description ?? '');
-  if (!own || !wanted) return undefined;
-  const { rows } = await client.query<Alike>(
-    `SELECT m.id AS match, m.posting_id AS posting, b.account_id AS bank, v.line_date::text AS date, v.description AS text,
-       EXISTS (SELECT FROM allocations a WHERE a.tenant_id = m.tenant_id AND a.match_id = m.id) AS paid
-     FROM bank_line_versions v
-     JOIN bank_matches m ON m.tenant_id = v.tenant_id AND m.line_id = v.line_id AND m.line_version = v.number AND m.released_at IS NULL
-     JOIN postings p ON p.tenant_id = m.tenant_id AND p.id = m.posting_id AND p.state <> 'refused'
-     JOIN bank_accounts b ON b.tenant_id = v.tenant_id AND b.id = v.bank_account_id
-     WHERE v.tenant_id = $1 AND v.bank_account_id = $2 AND (v.amount > 0) = $3 AND position($4 in lower(normalize(v.description))) > 0
-       AND NOT EXISTS (SELECT FROM bank_matches o WHERE o.tenant_id = m.tenant_id AND o.posting_id = m.posting_id AND o.leg = 2)
-     ORDER BY m.created_at DESC, m.id DESC LIMIT 500`,
-    [tenant, own.bank, own.incoming, longestWord(wanted)],
-  );
-  const alike = rows.filter(({ text }) => shape(text) === wanted).slice(0, 2);
+  if (!own) return {};
+  const searched = new Map<string, Alike[]>();
+  const search = async (word: string) => {
+    const known = searched.get(word);
+    if (known) return known;
+    const { rows } = await client.query<Alike>(
+      `SELECT m.id AS match, m.posting_id AS posting, b.account_id AS bank, v.line_date::text AS date, v.description AS text,
+         EXISTS (SELECT FROM allocations a WHERE a.tenant_id = m.tenant_id AND a.match_id = m.id) AS paid
+       FROM bank_line_versions v
+       JOIN bank_matches m ON m.tenant_id = v.tenant_id AND m.line_id = v.line_id AND m.line_version = v.number AND m.released_at IS NULL
+       JOIN postings p ON p.tenant_id = m.tenant_id AND p.id = m.posting_id AND p.state <> 'refused'
+       JOIN bank_accounts b ON b.tenant_id = v.tenant_id AND b.id = v.bank_account_id
+       WHERE v.tenant_id = $1 AND v.bank_account_id = $2 AND (v.amount > 0) = $3 AND position($4 in lower(normalize(v.description))) > 0
+         AND NOT EXISTS (SELECT FROM bank_matches o WHERE o.tenant_id = m.tenant_id AND o.posting_id = m.posting_id AND o.leg = 2)
+       ORDER BY m.created_at DESC, m.id DESC LIMIT 500`,
+      [tenant, own.bank, own.incoming, word],
+    );
+    searched.set(word, rows);
+    return rows;
+  };
+  const reading = async (read: (description: string) => string) => {
+    const wanted = read(own.description);
+    return wanted ? (await search(longestWord(wanted))).filter(({ text }) => read(text) === wanted) : [];
+  };
+  const same = (await reading(shape)).slice(0, 2);
   const coded = [];
-  for (const each of alike) coded.push(await codedAs(client, tenant, each));
-  const same = agreed(coded);
-  const [newest] = alike;
-  return same && newest && { ...same, date: newest.date, text: newest.text };
+  for (const each of same) coded.push(await codedAs(client, tenant, each));
+  const both = agreed(coded);
+  if (both) return { again: { ...both, date: same[0]!.date, text: same[0]!.text } };
+  const [latest] = await reading(plainWords);
+  const used = latest && (await codedAs(client, tenant, latest));
+  return used?.account ? { alike: { ...used, account: used.account, date: latest.date, text: latest.text } } : {};
 }
 
 type Proposed = { account?: string; tax?: string; reason?: string };
@@ -269,7 +291,7 @@ export async function codingChoices(database: Database, tenant: string, id: stri
     const held = line.currency === line.home && offered.amount > 0n ? await heldAbroad(client, tenant) : [];
     const holds = (code: string) => held.filter((each) => each.code === code).map(({ currency }) => currency);
     const billed = await billedFor(client, tenant, id, offered, line.home);
-    const again = await codedBefore(client, tenant, id);
+    const before = await codedBefore(client, tenant, id);
     return {
       registered: tax.settings !== undefined,
       taxCodes: tax.settings ? taxCodes(tax.country.tax, tax.settings) : [],
@@ -280,7 +302,7 @@ export async function codingChoices(database: Database, tenant: string, id: stri
       documents: await documentsFor(client, tenant, offered),
       ...(foreignDocuments.length ? { foreignDocuments } : {}),
       ...(billed.length ? { billed } : {}),
-      ...(again && { again }),
+      ...before,
       last: await lastCoding(client, tenant, id),
     };
   });

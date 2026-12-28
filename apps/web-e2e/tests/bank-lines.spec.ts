@@ -7,7 +7,7 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland', permissions: ['menu.read', 'files.read', 'bank.lines.files.add'] } }));
 });
 
-test('a line is coded by keyboard, then all lines are walked and older ones asked for', async ({ page }) => {
+test('a line is coded by keyboard, and what was started is marked', async ({ page }) => {
   await page.clock.setFixedTime('2026-03-20T12:00:00Z');
   await standIn(page);
   await page.goto('/bank/lines');
@@ -60,6 +60,15 @@ test('a line is coded by keyboard, then all lines are walked and older ones aske
   await page.keyboard.press('Escape');
   await expect(rows.nth(1)).toBeFocused();
   await expect(rows.nth(1)).toContainText('Started, not booked');
+});
+
+test('all lines are walked, decided on and older ones asked for, by keyboard', async ({ page }) => {
+  await page.clock.setFixedTime('2026-03-20T12:00:00Z');
+  await standIn(page);
+  await page.goto('/bank/lines');
+  const rows = page.locator('tbody tr.line');
+  await expect(rows).toHaveCount(3);
+  const pays = page.getByLabel('Account, invoice or bill');
   await page.getByRole('checkbox', { name: 'Only lines still to code' }).press('Space');
   await expect(page).toHaveURL(/\/bank\/lines\?show=all$/);
   await expect(rows).toHaveCount(5);
@@ -183,6 +192,24 @@ test('asked about a later day, Enter again takes nothing back', async ({ page })
   await page.keyboard.press('Enter');
   await expect(first).toBeFocused();
   await expect(first).toContainText('Coded');
+});
+
+test('an earlier line that reads nearly the same is offered, and one press fills the form', async ({ page }) => {
+  await page.clock.setFixedTime('2026-03-20T12:00:00Z');
+  await standIn(page);
+  const alike = { account: '4000', date: '2026-02-12', text: 'Card sales FEB 0212' };
+  const accounts = [{ code: '4000', name: 'Sales', type: 'income', role: null }];
+  await page.route('**/api/bank/lines/b/choices', (route) => route.fulfill({ json: { registered: false, taxCodes: [], accounts, documents: [], last: null, alike } }));
+  await page.goto('/bank/lines');
+  await page.locator('tbody tr.line').first().press('Enter');
+  const pays = page.getByLabel('Account, invoice or bill');
+  await expect(pays).toHaveValue('');
+  const offer = page.getByRole('button', { name: 'Code it as on 12 Feb: Card sales FEB 0212, 4000 Sales' });
+  await offer.press('Enter');
+  await expect(pays).toHaveValue('4000 Sales');
+  await expect(offer).toHaveCount(0);
+  await expect(page.getByText('Filled in as coded last time, on 12 Feb: Card sales FEB 0212.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Show what will be booked' })).toBeFocused();
 });
 
 test('a held Enter key neither shows nor books a line filled from last time', async ({ page }) => {

@@ -3,7 +3,7 @@ import type { ApiError } from '../api.ts';
 import type { Choice, Gateways } from './gateways-api.ts';
 
 const refusals: Record<string, string> = {
-  gateway: 'Write the code as the billing system sends it: 1 to 32 of the letters a to z, the digits and -.',
+  gateway: 'Write the code as the billing system sends it: 1 to 32 of the small letters a to z, the digits and -.',
   currency: 'Choose a currency.',
   no_account: 'Choose an account.',
   account_stopped: 'That account is not in use. Press Use again for it on Settings, Chart of accounts.',

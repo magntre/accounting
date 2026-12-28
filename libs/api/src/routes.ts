@@ -515,6 +515,8 @@ export type CodingPlan = {
 
 export type LastTax = { tax: string; reason?: string; date: string; text: string };
 
+export type CodedEarlier = { account: string; tax?: string; reason?: string; date: string; text: string };
+
 export type CodingChoices = {
   registered: boolean;
   taxCodes: {
@@ -528,7 +530,8 @@ export type CodingChoices = {
   documents: { id: string; kind: 'invoice' | 'bill'; number: string; party: string; date: string; outstanding: Money }[];
   foreignDocuments?: CodingChoices['documents'];
   billed?: { id: string; number: string; party: string; total: Money; account?: string; usedBefore?: true; refundedFrom?: string }[];
-  again?: { account: string; tax?: string; reason?: string; date: string; text: string };
+  again?: CodedEarlier;
+  alike?: CodedEarlier;
   last: { account?: string; tax?: string; reason?: string; contact: { id: string; name: string } | null } | null;
 };
 

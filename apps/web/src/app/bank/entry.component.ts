@@ -7,8 +7,8 @@ import { API } from '../services.ts';
 import { BookingComponent } from './booking.component.ts';
 import type { AppliedRate } from '../../../../../libs/api/src/routes.ts';
 import type { CodingPlan } from './coding-api.ts';
-import { claimedQuestion, currencyName, differenceText, exchangeText, againText, filledText, paidAbroadText, settledText } from './coding-texts.ts';
-import { EntryStore, firstAsked, payeeName, type Line, type Typed } from './entry-state.ts';
+import { claimedQuestion, currencyName, differenceText, exchangeText, againText, filledText, offerText, paidAbroadText, settledText } from './coding-texts.ts';
+import { EntryStore, firstAsked, offered, payeeName, type Line, type Typed } from './entry-state.ts';
 import { billedNote, documentsOf, fitting, found, namesOf, options, payWords, type Option } from './find.ts';
 import { comesBack, foreignDecimals, homePayout, paidOutChange, typedAmount, type Entered } from './parts-draft.ts';
 import { RateLinkComponent } from '../rates/rate-link.component.ts';
@@ -44,6 +44,9 @@ const firstFields = { pays: '.pays input', tax: '.tax', match: '.match', go: 'bu
             @if (now.parts.length === 1 && !isPaying(now.parts[0]!.pays)) {
               <p><button type="button" class="match" [disabled]="now.busy" (click)="pay(choice.fits[0]!.id)">{{ payWords(choice.fits[0]!.kind) }}</button></p>
             }
+          }
+          @if (offered(now.parts); as earlier) {
+            <p><button type="button" class="quiet earlier" [disabled]="now.busy" (click)="repeat()">{{ offerWords(earlier) }}</button></p>
           }
           @if (billed(now.parts); as billed) {
             <app-notice>
@@ -457,6 +460,20 @@ export class EntryComponent implements OnInit {
   protected settle(index: number, text: string): void {
     const option = found(this.choices().options, text);
     if (option && option.label !== text) this.store.change(index, { find: option.label, pays: option.pays });
+  }
+
+  protected offered(parts: readonly Entered[]) {
+    const now = this.store.state();
+    return now.kind === 'ready' ? offered(now.choices, this.line(), parts) : undefined;
+  }
+
+  protected offerWords(earlier: { readonly date: string; readonly text: string; readonly account: string }): string {
+    return offerText(earlier, new Date().getFullYear());
+  }
+
+  protected repeat(): void {
+    this.store.repeat();
+    this.#focus(firstFields[this.#firstField()]);
   }
 
   protected againWords(from: { readonly date: string; readonly text: string }): string {
