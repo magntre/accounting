@@ -82,3 +82,28 @@ Straight after you book, the page usually says **Not yet sent**: the entry is
 saved and is sent by itself, which may take up to ten minutes. Press **Look
 again** until it says **Booked**. If it says **Refused by the books** or **Differs from the books**, or that the entry
 will never be sent, tell the person who runs the server.
+
+## GST on invoices and bills not paid at the start
+
+This is for books that return GST when money is paid. The GST of an invoice or
+bill that was unpaid on your opening day is then not owed or claimable yet, so it
+belongs on the account for GST on unpaid invoices and bills, not with the other
+GST. Your old books may have held it all in one account.
+
+The person who runs the server
+[brings in your unpaid invoices and bills](../operator/open-items.md). If their
+GST is not what your opening balances hold on that account, **What waits** in the
+**Summary** shows **GST on unpaid items not settled**,
+and **Opening balances** has a part called **GST on unpaid invoices and bills**.
+Until it is settled, those with GST cannot be paid or credited. An owner of the
+books settles it:
+
+1. Open **Settings**, then **Opening balances**.
+2. Check that every unpaid invoice and bill has been brought in.
+3. Read the two amounts, and which account the difference moves from and to.
+4. Press the **Move** button, which names the amount.
+
+The entry is dated your opening day. It moves money between the two GST accounts
+only, so their total does not change. A booked entry cannot be changed. Where
+the books do not say which account is which, the page says what to set instead of
+showing the button.
