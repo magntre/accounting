@@ -122,7 +122,7 @@ const client = {
     }
     if (text.startsWith('SELECT d.id, d.kind, d.number')) return { rows: [] };
     if (text.startsWith('SELECT l.id')) return { rows: [bankLine] };
-    if (text.startsWith('SELECT account, sum(open)')) return { rows: [{ open: 4, held: 1 }] };
+    if (text.startsWith('SELECT l.bank_account_id AS account,')) return { rows: [{ open: 4, held: 1 }] };
     if (text.startsWith('SELECT 1 FROM books')) return { rows: [] };
     if (text.startsWith('SELECT FROM documents')) asked.push([/kind = '(\w+)'/.exec(text)![1]]);
     if (text.startsWith('SELECT coalesce(sum(size)')) return { rows: [{ held: '900' }] };

@@ -56,14 +56,20 @@ export const uncoded = 'm.id IS NULL AND l.excluded_reason IS NULL AND NOT l.hel
 
 const waiting = 'l.held AND l.gone_at IS NULL AND l.excluded_reason IS NULL AND v.line_date >= b.first_date';
 
+const newest = `JOIN LATERAL (SELECT n.line_date FROM bank_line_versions n WHERE n.tenant_id = l.tenant_id AND n.line_id = l.id
+  ORDER BY n.number DESC LIMIT 1) v ON true`;
+
 export async function lineCounts(client: PoolClient, tenant: string, account?: string) {
-  const counted = (condition: string, open: number) => `SELECT v.bank_account_id AS account, ${open} AS open, ${open ? 'NULL::uuid AS id, 0 AS place' : `l.id, row_number() OVER (ORDER BY ${newestFirst}) AS place`} FROM ${listed}
-    WHERE v.tenant_id = $1 AND ($2::uuid IS NULL OR v.bank_account_id = $2) AND l.removed_at IS NULL AND ${current}
-      AND ${condition}`;
   const { rows } = await client.query<{ account: string; open: number; held: number; heldLine: string | null }>(
-    `SELECT account, sum(open)::int AS open, sum(1 - open)::int AS held,
-       (array_agg(id ORDER BY place) FILTER (WHERE open = 0))[1] AS "heldLine"
-     FROM (${counted(uncoded, 1)} UNION ALL ${counted(waiting, 0)}) counted GROUP BY account`,
+    `SELECT l.bank_account_id AS account,
+       count(*) FILTER (WHERE NOT l.held)::int AS open, count(*) FILTER (WHERE l.held)::int AS held,
+       (array_agg(l.id ORDER BY ${newestFirst}) FILTER (WHERE l.held))[1] AS "heldLine"
+     FROM bank_lines l ${newest}
+     JOIN bank_accounts b ON b.tenant_id = l.tenant_id AND b.id = l.bank_account_id
+     LEFT JOIN bank_matches m ON m.tenant_id = l.tenant_id AND m.line_id = l.id AND m.released_at IS NULL
+     WHERE l.tenant_id = $1 AND ($2::uuid IS NULL OR l.bank_account_id = $2) AND l.removed_at IS NULL
+       AND ((${uncoded}) OR (${waiting}))
+     GROUP BY l.bank_account_id`,
     [tenant, account ?? null],
   );
   return rows;
