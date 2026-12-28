@@ -988,9 +988,22 @@ test('a coding keeps who was paid and what for, through undo, and proposes them 
   assert.equal((await choices())?.contact?.name, 'Second Payee');
   await settle(later.id, 'refused');
   assert.equal((await choices())?.contact?.name, 'Example Supplies');
+  const third = randomUUID();
+  await inTenant(`INSERT INTO bank_lines (tenant_id, id, bank_account_id, upload_id)
+    SELECT tenant_id, '${third}', bank_account_id, upload_id FROM bank_lines WHERE id = '${line}'`);
+  await inTenant(`INSERT INTO bank_line_versions (tenant_id, line_id, bank_account_id, number, line_date, amount, currency,
+      description) SELECT tenant_id, '${third}', bank_account_id, 1, line_date, amount, currency, 'Example Supplies 0231'
+      FROM bank_line_versions WHERE line_id = '${first}'`);
+  const alike = async () => {
+    const found = await codingChoices(server, mine, third);
+    assert.ok(found && 'accounts' in found);
+    return found.again;
+  };
+  assert.equal(await alike(), undefined);
   const picked = await saveCoding(server, mine, first, parts, who, { contact: { id } });
   assert.ok('id' in picked, JSON.stringify(picked));
   assert.deepEqual((await lineCoding(server, mine, first))?.coding?.contact, contact);
+  assert.deepEqual(await alike(), { account: '400', tax: 'standard_purchase', date, text: 'EXAMPLE SUPPLIES' });
   const received = randomUUID();
   await inTenant(`INSERT INTO bank_lines (tenant_id, id, bank_account_id, upload_id)
     SELECT tenant_id, '${received}', bank_account_id, upload_id FROM bank_lines WHERE id = '${line}'`);
@@ -999,6 +1012,8 @@ test('a coding keeps who was paid and what for, through undo, and proposes them 
       FROM bank_line_versions WHERE line_id = '${first}'`);
   const incoming = await codingChoices(server, mine, received);
   assert.equal(incoming && 'last' in incoming ? incoming.last : 'no answer', null);
+  assert.ok(incoming && 'accounts' in incoming);
+  assert.equal(incoming.again, undefined);
   const sold = await saveCoding(server, mine, received, [{ account: '400', amount: '115.00', tax: 'exempt' }], who);
   assert.ok('id' in sold, JSON.stringify(sold));
   assert.equal((await used())?.tax, 'standard_purchase');
