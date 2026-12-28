@@ -7,6 +7,7 @@ import { atMost, foreignCurrencies, formatAmount } from '../money.ts';
 import { signedAmount } from '../bank/statement.ts';
 import { asksSupplyInfo, type SupplyInfo } from '../bank/parts.ts';
 import { refused, type Refusal, type Refused } from '../refusal.ts';
+import { accountCode, notInUse } from '../books/not-in-use.ts';
 
 export const openItemsFile = {
   header: ['kind', 'number', 'party', 'date', 'account', 'code', 'gross', 'tax', 'supply_info'],
@@ -42,7 +43,7 @@ export type Item = {
   currency?: string;
   lines: ItemLine[];
 };
-export type Account = { id: string; code: string; role: string | null; bank: boolean };
+export type Account = { id: string; code: string; role: string | null; bank: boolean; stopped?: boolean };
 export type Context = {
   currency: string;
   openingDate: Day;
@@ -155,7 +156,10 @@ function judgeTax(read: Read, documentGross: bigint, context: Context, bad: Repo
 
 export const documentLineAccount = 'the account is a known code, not of a bank account and without a role other than sales';
 
-export const takesDocumentLines = ({ bank, role }: Account) => !bank && (!role || role === 'sales');
+export const takesDocumentLines = ({ bank, role, stopped }: Account) => !stopped && !bank && (!role || role === 'sales');
+
+export const documentLineProblem = (account: Account | undefined) =>
+  account?.stopped ? notInUse : !account || !takesDocumentLines(account) ? documentLineAccount : undefined;
 
 export function judgeItems(rows: CsvRow[], context: Context): Item[] | Refused {
   const problems: Refusal[] = [];
@@ -170,7 +174,8 @@ export function judgeItems(rows: CsvRow[], context: Context): Item[] | Refused {
     const { row, kind, number, party, date, fields } = read;
     const bad = report(row);
     const account = accounts.get(fields.account);
-    if (!account || !takesDocumentLines(account)) bad('account', 'account', documentLineAccount);
+    const unfit = documentLineProblem(account);
+    if (unfit) bad('account', accountCode(unfit), unfit);
     const amounts = judgeTax(read, totals.get(keyOf(read))!, context, bad);
     const supplyInfo = amounts && judgeSupplyInfo(read, amounts.tax, bad);
     const currency = read.value === undefined ? undefined : read.currency;

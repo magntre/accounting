@@ -11,6 +11,7 @@ const words: Words = {
   field_count: 'This row does not have as many fields as the first row.',
   currency: "The currency does not fit this account. Write USD or EUR for money held in one of them, and leave it empty for an account in your books' currency.",
   account: 'This account takes no opening balance.',
+  account_stopped: 'That account is not in use. Press Use again for it on Settings, Chart of accounts.',
   'not-built': 'A balance below zero in another currency cannot be entered yet.',
   repeated_code: 'This code is in the file twice.',
   unknown_account: 'No account has this code.',

@@ -119,3 +119,17 @@ test('an import whose answer was lost stays failed while the file would still ch
   await store.confirm();
   assert.equal(store.importing().kind, 'failed');
 });
+
+test('stopping an account is asked first, and the list is read again once it is done', async () => {
+  const calls: string[] = [];
+  const api = new Api(async (path, init) => {
+    calls.push(`${init.method} ${path}`);
+    return Response.json(init.method === 'GET' ? { accounts: [bank] } : { changed: !path.endsWith('dryRun=true'), balances: [] });
+  });
+  const store = new ChartStore(api);
+  await store.askStop('470');
+  assert.deepEqual(store.using(), { kind: 'asking', code: '470', balances: [] });
+  await store.setInUse('470', false);
+  assert.deepEqual(calls, ['POST /api/accounts/use?dryRun=true', 'POST /api/accounts/use', 'GET /api/accounts']);
+  assert.equal(store.using().kind, 'idle');
+});

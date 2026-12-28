@@ -42,10 +42,11 @@ export function accountOf(fields: Fields): NewBankAccountRequest | string {
 }
 
 export const freeAccounts = (chart: readonly Account[], held: readonly BankAccountView[]) =>
-  chart.filter((account) => (account.type === 'asset' || account.type === 'liability') && !account.reserved && !held.some((each) => each.code === account.code));
+  chart.filter((account) => (account.type === 'asset' || account.type === 'liability') && !account.reserved && !account.stopped && !held.some((each) => each.code === account.code));
 
 const refusals: Readonly<Record<string, string>> = {
   unknown_account: 'The chart has no account with this code.',
+  account_stopped: 'That account is not in use. Press Use again for it on Settings, Chart of accounts.',
   account_type: 'A bank account is an asset account, or a liability account for a card. An account the books use for something else cannot be one.',
   account_taken: 'This account in the chart is a bank account already.',
   label: 'The name is 1 to 100 characters.',

@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 import pg from 'pg';
+import { setInUse } from '../../src/books/account-use.ts';
+import { importAccounts } from '../../src/books/import-accounts.ts';
+import { reportLineAccounts } from '../../src/reports/lines.ts';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import { addFile, attachFile, detachFile, linkedFiles } from '../../src/files/store.ts';
@@ -105,11 +108,26 @@ test('a draft is made once, changed from the revision read, and gone once discar
 
 test('an invoice draft is saved by revision, is its tenant own, and stays discarded', async () => {
   const id = randomUUID();
-  const sale = readInvoiceFields({ customer: 'Example Customer', date: '2027-04-01', currency: 'NZD', lines: [{ amount: '11500' }] })!;
+  await server.withTenant(mine, (client) =>
+    client.query(`INSERT INTO accounts (tenant_id, id, code, name, type) VALUES ($1, gen_random_uuid(), '260', 'Other sales', 'income')`, [mine]));
+  const stop = () => setInUse(server, mine, { code: '260', inUse: false, dryRun: true, by: context.by, now: context.now });
+  const lines = [{ account: '260', amount: '11500' }];
+  const sale = readInvoiceFields({ customer: 'Example Customer', date: '2027-04-01', currency: 'NZD', lines })!;
   const dearer = { ...sale, reference: 'PO 7' };
   const saved = { draft: { id, revision: 1, ...sale } };
   assert.deepEqual(await createInvoiceDraft(server, mine, id, sale, context), saved);
   assert.deepEqual(await createInvoiceDraft(server, mine, id, sale, context), saved);
+  const held = await stop();
+  assert.equal('refused' in held && held.refused[0].code, 'held_invoice_draft');
+  const bill = randomUUID();
+  await createDraft(server, mine, bill, { ...typed, lines: [{ ...typed.lines[0]!, account: '260' }] }, context);
+  const holds = async () => {
+    const answer = await stop();
+    return 'refused' in answer && answer.refused[0].code;
+  };
+  assert.equal(await holds(), 'held_bill_draft');
+  await server.withTenant(mine, (client) => client.query('UPDATE bill_drafts SET approved_at = $2 WHERE id = $1', [bill, context.now]));
+  assert.equal(await holds(), 'held_invoice_draft');
   assert.deepEqual(await createInvoiceDraft(server, mine, id, dearer, context), { refused: 'changed' });
   assert.deepEqual(await changeInvoiceDraft(server, mine, id, 1, dearer, context), { draft: { id, revision: 2, ...dearer } });
   assert.deepEqual(await changeInvoiceDraft(server, mine, id, 1, sale, context), { refused: 'changed' });
@@ -123,6 +141,7 @@ test('an invoice draft is saved by revision, is its tenant own, and stays discar
   assert.equal(await discardInvoiceDraft(server, theirs, id, context), false);
 
   assert.equal(await discardInvoiceDraft(server, mine, id, context), true);
+  assert.deepEqual(await stop(), { changed: false, balances: [] });
   assert.equal(await findInvoiceDraft(server, mine, id), undefined);
   assert.deepEqual(await changeInvoiceDraft(server, mine, id, 2, sale, context), { refused: 'unknown' });
   await server.withTenant(mine, async (client) => {
@@ -1510,3 +1529,25 @@ test('a credit set off against another bill pays it in payable, claims its tax o
   assert.deepEqual(await dues(gone), held);
 });
 
+
+test('a stopped account stays stopped over a chart import, leaves the report lines, and is its tenant own', async () => {
+  const chart = Buffer.from('code,name,type\n270,Old sales,income\n');
+  const bring = () => importAccounts(server, mine, chart, { by: context.by });
+  const stop = (tenant: string, code: string) => setInUse(server, tenant, { code, inUse: false, dryRun: false, by: context.by, now: context.now });
+  const listed = async () => {
+    const answer = await reportLineAccounts(server, mine);
+    return 'refused' in answer ? [] : answer.accounts.map(({ code }) => code).filter((code) => code === '270');
+  };
+  await bring();
+  assert.deepEqual(await listed(), ['270']);
+  const foreign = await stop(theirs, '270');
+  assert.equal('refused' in foreign && foreign.refused[0].code, 'no_account');
+  const invoice = randomUUID();
+  await createInvoiceDraft(server, mine, invoice, readInvoiceFields({ lines: [{ account: '270', amount: '100' }] })!, context);
+  await server.withTenant(mine, (client) =>
+    client.query('UPDATE invoice_drafts SET approved_at = $2, sequence = 900 WHERE id = $1', [invoice, context.now]));
+  assert.deepEqual(await stop(mine, '270'), { changed: true, balances: [] });
+  assert.deepEqual(await stop(mine, '270'), { changed: false, balances: [] });
+  assert.deepEqual(await bring(), { added: 0, renamed: 0, unchanged: 1, stopped: 1 });
+  assert.deepEqual(await listed(), []);
+});

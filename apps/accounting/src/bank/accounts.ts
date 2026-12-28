@@ -7,6 +7,7 @@ import { foreignCurrencies } from '../money.ts';
 import { refused, type Refusal, type Refused } from '../refusal.ts';
 import { record, type Actor } from '../users/events.ts';
 import type { Mapping } from './mapping.ts';
+import { outOfUse } from '../books/not-in-use.ts';
 
 export type BankAccount = {
   id: string;
@@ -21,7 +22,7 @@ export type BankAccount = {
 
 export type NewBankAccount = { code: string; label: string; currency?: string; firstDate?: string; kind?: string; mapping: Mapping };
 
-type Chart = { id: string; type: string; role: string | null; currency: string; opened: string | null; shared: string | null; taken: boolean; payroll: boolean; used: boolean };
+type Chart = { id: string; type: string; role: string | null; currency: string; opened: string | null; shared: string | null; taken: boolean; payroll: boolean; used: boolean; stopped?: boolean };
 
 function currencyProblem({ currency }: NewBankAccount, chart: Chart): Refusal | undefined {
   if (currency === undefined || currency === chart.currency) return undefined;
@@ -39,6 +40,7 @@ export function judgeBankAccount(given: NewBankAccount, chart: Chart | undefined
   const problems: Refusal[] = [];
   const bad = (code: string, message: string) => problems.push({ code, message });
   if (!chart) bad('unknown_account', 'no account has this code');
+  else if (chart.stopped) problems.push(outOfUse);
   else if (!['asset', 'liability'].includes(chart.type) || chart.role) {
     bad('account_type', 'a bank account is an asset account, or a liability account for a card');
   } else if (chart.taken) bad('account_taken', 'the account is a bank account already');
@@ -60,7 +62,7 @@ export function judgeBankAccount(given: NewBankAccount, chart: Chart | undefined
 
 async function chartAccount(client: PoolClient, tenant: string, { code, currency }: NewBankAccount): Promise<Chart | undefined> {
   const { rows } = await client.query<Chart>(
-    `SELECT a.id, a.type, a.role, b.home_currency AS currency,
+    `SELECT a.id, a.type, a.role, a.stopped_at IS NOT NULL AS stopped, b.home_currency AS currency,
        (SELECT max(p.posting_date)::text FROM postings p WHERE p.tenant_id = a.tenant_id AND p.kind = 'opening'
           AND p.state <> 'refused' AND NOT EXISTS (SELECT FROM postings r WHERE r.tenant_id = p.tenant_id
             AND r.reverses_posting_id = p.id AND r.state = 'booked')) AS opened,

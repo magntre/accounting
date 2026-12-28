@@ -11,7 +11,8 @@ export async function listAccounts(database: Database, tenant: string): Promise<
   return database.withTenant(tenant, async (client) => {
     const { rows } = await client.query<Account & { id: string }>(
       `SELECT id, code, name, type, role IS NOT NULL OR EXISTS (SELECT FROM payroll_accounts y
-         WHERE y.tenant_id = a.tenant_id AND y.account_id = a.id) AS reserved
+         WHERE y.tenant_id = a.tenant_id AND y.account_id = a.id) AS reserved,
+         stopped_at IS NOT NULL AS stopped
        FROM accounts a WHERE tenant_id = $1 ORDER BY code`,
       [tenant],
     );

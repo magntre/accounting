@@ -7,6 +7,8 @@ import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import { bookJournal, readJournals } from '../../src/books/journal.ts';
 import { planJournal, submitJournal } from '../../src/books/submit-journal.ts';
+import { setInUse } from '../../src/books/account-use.ts';
+import { reportLineAccounts } from '../../src/reports/lines.ts';
 import { addCredit } from '../../src/documents/credits.ts';
 import { heldAt } from '../../src/reports/fx-position.ts';
 import { bookCreditAgain, bookBillAgain, bookJournalAgain, bookPaymentAgain, markDealt } from '../../src/menu/again.ts';
@@ -119,6 +121,13 @@ test('a refused journal or credit note is booked again from its line once, or ma
   const closed = await bookJournalAgain(server, { ...asked, posting: first!.posting, late });
   assert.equal(typeof closed === 'object' && closed.refused[0].code, 'period_locked');
   const open = { ...late, bookOn: '2026-05-01' };
+  const use = (code: string, inUse: boolean) => setInUse(server, mine, { code, inUse, dryRun: false, by, now });
+  assert.deepEqual(await use('429', false), { changed: true, balances: [] });
+  const lined = await reportLineAccounts(server, mine);
+  assert.ok('accounts' in lined && lined.accounts.some(({ code }) => code === '429'));
+  const unused = await bookJournalAgain(server, { ...asked, posting: first!.posting, late: open });
+  assert.ok(typeof unused === 'object' && unused.refused[0].code === 'account_stopped' && unused.refused[0].message.includes('Use again'));
+  assert.deepEqual(await use('429', true), { changed: true, balances: [] });
   const stranger = { ...asked, tenant: randomUUID() };
   assert.equal(await bookJournalAgain(server, { ...stranger, posting: first!.posting, late: open }), undefined);
   const foreign = await markDealt(server, { ...stranger, posting: first!.posting, note: 'x' });
@@ -128,6 +137,8 @@ test('a refused journal or credit note is booked again from its line once, or ma
   const twice = () => bookJournalAgain(server, { ...asked, posting: first!.posting, late: open });
   assert.deepEqual(await Promise.all([twice(), twice()]), ['booked', 'booked']);
   assert.equal(await twice(), 'booked');
+  const asking = await setInUse(server, mine, { code: '429', inUse: false, dryRun: true, by, now });
+  assert.deepEqual('balances' in asking && asking.balances.map(({ amount, currency }) => [amount, currency]), [['1250', 'NZD']]);
   const shut = await bookCreditAgain(server, 'invoice', { ...asked, posting: second!.posting, late });
   assert.equal(typeof shut === 'object' && shut.refused[0].code, 'period_locked');
   assert.equal(await bookCreditAgain(server, 'invoice', { ...asked, posting: second!.posting, late: open }), 'booked');
@@ -184,6 +195,8 @@ test('a refused journal or credit note is booked again from its line once, or ma
   await refuse();
   const supplied = (await listed()).bookings.find(({ step }) => step === 'bill_credit');
   const booking = { ...asked, posting: supplied!.posting, late: open };
+  const stopped = await use('429', false);
+  assert.ok('changed' in stopped && stopped.changed);
   assert.equal(await bookCreditAgain(server, 'bill', booking), 'booked');
   assert.deepEqual(
     await run(`SELECT c.credit_date::text AS date, p.true_date::text AS taken FROM credit_notes c
