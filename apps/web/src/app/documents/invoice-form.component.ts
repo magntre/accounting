@@ -42,8 +42,8 @@ import { InvoiceFormStore } from './invoice-form-state.ts';
               </datalist>
               <label>Invoice date <input #date name="date" type="date" [value]="text.date" (change)="store.date(date.value)" /></label>
               <label>Due date <input #due name="dueDate" type="date" [value]="text.dueDate" (change)="store.change({ dueDate: due.value })" /></label>
-              <label>Reference <input #reference name="reference" maxlength="100" autocomplete="off" [value]="text.reference" (input)="store.change({ reference: reference.value })" /></label>
-              <label class="wide">Note <input #note name="note" maxlength="500" autocomplete="off" [value]="text.note" (input)="store.change({ note: note.value })" /></label>
+              <label>Reference, printed on the invoice <input #reference name="reference" maxlength="100" autocomplete="off" [value]="text.reference" (input)="store.change({ reference: reference.value })" /></label>
+              <label class="wide">Note, for you only <input #note name="note" maxlength="500" autocomplete="off" [value]="text.note" (input)="store.change({ note: note.value })" /></label>
             </div>
             <p class="muted">Write amounts in {{ home() }}{{ now.choices.registered ? ', with GST' : '' }}.</p>
             <app-bill-lines [lines]="text.lines" [choices]="now.choices" selling (changed)="store.line($event.key, $event.change)" (added)="form.addLine()" (removed)="form.removeLine($event)" />
