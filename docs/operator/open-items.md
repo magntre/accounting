@@ -10,6 +10,10 @@ the id in `$MAGNTRE_HOME/tenant`. Tried on commit `4f880071`, 2026-12-26.
 
 ## Import them
 
+A signed-in owner can do this on **Settings**, **Unpaid invoices and bills**,
+with a file under [our column names](#the-file): check it, then save. The steps
+below do the same from the command line, which also takes your own column names.
+
 1. Write [the file](#the-file), or use one exported elsewhere with
    [its own column names](#your-own-column-names-for-open-items).
 2. Try it. Nothing is written yet:

@@ -20,6 +20,7 @@ const built: Record<string, Pick<Route, 'loadComponent' | 'data'>> = {
   'purchases/contacts': { loadComponent: () => import('./contacts/contacts.component.ts').then((file) => file.ContactsComponent) },
   'settings/chart': { loadComponent: () => import('./books/chart.component.ts').then((file) => file.ChartComponent) },
   'settings/opening': { loadComponent: () => import('./books/opening.component.ts').then((file) => file.OpeningComponent) },
+  'settings/unpaid': { loadComponent: () => import('./books/unpaid.component.ts').then((file) => file.UnpaidComponent) },
   'settings/journals': { loadComponent: () => import('./journals/journals.component.ts').then((file) => file.JournalsComponent) },
   'settings/gst': { loadComponent: () => import('./tax/registration.component.ts').then((file) => file.TaxRegistrationComponent) },
   'settings/close': { loadComponent: () => import('./books/close.component.ts').then((file) => file.CloseBooksComponent) },

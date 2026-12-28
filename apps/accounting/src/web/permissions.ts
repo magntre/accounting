@@ -19,6 +19,7 @@ export const importChart = 'accounts.import';
 export const changeAccountRoles = 'accounts.roles.update';
 export const readOpening = 'opening.read';
 export const bookOpening = 'opening.book';
+export const addOpeningItems = 'opening.items.add';
 export const readPostings = 'postings.read';
 export const readBank = 'bank.read';
 export const addBankAccounts = 'bank.accounts.add';
@@ -109,6 +110,7 @@ const owner = [
   changeAccountRoles,
   readOpening,
   bookOpening,
+  addOpeningItems,
   readTaxRegistration,
   recordTaxRegistration,
   declineTaxRegistration,
