@@ -92,9 +92,9 @@ import { belowMinimum, bringUpToDate, changedSaid, changeSaid, money, settlingSa
                       <td class="amount">{{ difference(person.other) }}</td>
                       <td class="amount">{{ difference(person.net) }}</td>
                     </tr>
-                    @if (settling(person.name, person.net); as said) {
+                    @if (settling(person.name, person.net, run.approvedBy === null); as said) {
                       <tr>
-                        <td colspan="6">{{ said }}</td>
+                        <td colspan="6"><div class="said">{{ said }}</div></td>
                       </tr>
                     }
                   }
@@ -202,6 +202,11 @@ import { belowMinimum, bringUpToDate, changedSaid, changeSaid, money, settlingSa
     }
     .wide {
       overflow-x: auto;
+    }
+    .said {
+      position: sticky;
+      left: 0;
+      max-width: calc(100vw - 5rem);
     }
     dialog {
       border: 1px solid var(--line);

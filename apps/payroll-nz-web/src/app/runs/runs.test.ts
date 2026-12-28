@@ -61,11 +61,12 @@ test('what changed is said for each person', () => {
 
 test('a correction says what is still to pay and what was paid too much', () => {
   assert.deepEqual(['4000', '-4000', '0'].map((minor) => changeSaid({ minor })), ['+$40.00', '−$40.00', '$0.00']);
-  assert.deepEqual(['4000', '-4000', '0'].map((minor) => settlingSaid('Kiri Sample', { minor })), [
-    'Still to pay: $40.00.',
-    'Paid too much: $40.00. This is not taken off a later pay. Agree with Kiri Sample how it is paid back.',
-    null,
-  ]);
+  const back = 'Paid too much: $40.00. This is not taken off a later pay. Agree with Kiri Sample how it is paid back.';
+  assert.deepEqual(['4000', '-4000', '0'].map((minor) => settlingSaid('Kiri Sample', { minor }, false)), ['Still to pay: $40.00.', back, null]);
+  assert.equal(
+    settlingSaid('Kiri Sample', { minor: '-4000' }, true),
+    `${back} Until it is paid back, or you have agreed with Kiri Sample that it will be, it still counts as pay for tax. If this pay has been paid, approve the correction only once one of the two is so.`,
+  );
   assert.match(bringUpToDate(true), /calculate a correction\. It is made beside this run, and nothing changes until you approve it/);
   assert.match(bringUpToDate(false), /Calculate it again/);
   assert.deepEqual(

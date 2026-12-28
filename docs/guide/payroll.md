@@ -182,8 +182,10 @@ To work out the change, open the run.
   **Throw this correction away** removes it and leaves the approved run as it was.
 
 **Still to pay** is what to pay a person on top of what the approved run gave
-them. **Paid too much** is shown only. It is not taken off a later pay. Agree with
-the person how it is paid back.
+them. **Paid too much** is shown only. It is not taken off a later pay. Agree
+with the person how it is paid back. Until it is paid back, or you have agreed
+with the person that it will be, it still counts as pay for tax. If this pay has
+been paid, approve the correction only once one of the two is so.
 
 **Print payslips** prints one payslip to a page, or saves them as a PDF from the
 print window. Hand them out yourself: nothing is sent by email.

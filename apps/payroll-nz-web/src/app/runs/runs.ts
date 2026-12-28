@@ -62,11 +62,13 @@ export function changeSaid({ minor }: { minor: string }): string {
   return minor.startsWith('-') ? `−${money({ minor: minor.slice(1) })}` : `+${money({ minor })}`;
 }
 
-export function settlingSaid(name: string, { minor }: { minor: string }): string | null {
+export function settlingSaid(name: string, { minor }: { minor: string }, draft: boolean): string | null {
   if (minor === '0') return null;
-  return minor.startsWith('-')
-    ? `Paid too much: ${money({ minor: minor.slice(1) })}. This is not taken off a later pay. Agree with ${name} how it is paid back.`
-    : `Still to pay: ${money({ minor })}.`;
+  if (!minor.startsWith('-')) return `Still to pay: ${money({ minor })}.`;
+  const back = `Paid too much: ${money({ minor: minor.slice(1) })}. This is not taken off a later pay. Agree with ${name} how it is paid back.`;
+  return draft
+    ? `${back} Until it is paid back, or you have agreed with ${name} that it will be, it still counts as pay for tax. If this pay has been paid, approve the correction only once one of the two is so.`
+    : back;
 }
 
 export function changedSaid(changed: Summary['changed']): string {
