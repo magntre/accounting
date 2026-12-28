@@ -409,6 +409,12 @@ test('an account with an amount and no report line chosen is listed, one placed 
   assert.deepEqual(unplaced(reportLines, chart, emptied).map(({ account: held }) => held!.code), ['300', '400']);
 });
 
+test('the opening balances account is not listed as lacking a report line', () => {
+  const boxes = [{ accounts: [{ code: 'OPENING', amount: { amount: '5000', currency: 'NZD' } }] }] as unknown as YearEnd['boxes'];
+  const listed = (role: string | null) => unplaced(reportLines, [account('OPENING', 'equity', role)], boxes).map(({ key }) => key);
+  assert.deepEqual([listed('opening_balances'), listed(null)], [[], ['no_report_line']]);
+});
+
 test('a bank account left on the general line of its type is listed, a specific choice is not', () => {
   const chosen = (reportLine: string) => [{ ...account('100', 'asset', 'bank'), bank: true, role: null, reportLine }];
   const listed = (reportLine: string) => unplaced(reportLines, chosen(reportLine), pack(net({ '100': 5_000n })).boxes).map(({ key }) => key);

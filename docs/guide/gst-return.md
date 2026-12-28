@@ -79,6 +79,12 @@ If refunds are more than sales in box 5, or more than purchases in box 11, the
 box is shown below zero. Before you file, ask Inland Revenue, or your accountant
 if you have one, how to show the difference.
 
+These books do not add GST to services you buy from overseas. You have to add it
+yourself to such a service, if it would carry GST when bought here, and you
+expect to use it less than 95% for your sales with GST (at 15% or 0%), or find
+at the end of an adjustment period that you did. This is most likely where much
+of your income is exempt, such as interest or rent of homes.
+
 ## Entries from a period already filed
 
 If you code or take back a line dated in a period you have recorded as filed, the
