@@ -2,7 +2,7 @@ import { addDays, type CalendarDate } from '../../../../libs/payroll-nz/src/run/
 import { allowed } from '../access/permissions.ts';
 import type { Recorded } from '../hours/store.ts';
 import type { ChangedRun } from '../runs/read.ts';
-import { approval, beforeSwitch, changedPeople, daysFrom, employedOn, employedWithin, mondayOf, type Viewing } from './shared.ts';
+import { approval, beforeSwitch, outOfDateRuns, daysFrom, employedOn, employedWithin, mondayOf, type Viewing } from './shared.ts';
 
 export function weekShown(day: CalendarDate) {
   const from = mondayOf(day);
@@ -39,6 +39,5 @@ export function hoursPage(viewing: Viewing & { readonly day: CalendarDate; reado
       return { employmentId, employee, name, role, cells, totals };
     });
   const mayApprove = rows.flatMap(({ cells }) => cells.flatMap(({ record }) => (record?.mayApprove ? [record.id] : [])));
-  const outOfDate = runs.map(({ changed, ...run }) => ({ ...run, changed: changedPeople(viewing, changed) }));
-  return { ...week, days, rows, mayApprove, outOfDate };
+  return { ...week, days, rows, mayApprove, outOfDate: outOfDateRuns(viewing, runs) };
 }

@@ -47,7 +47,12 @@ export function standingOf({ approvedBy, replaced }: Pick<Summary, 'approvedBy' 
 }
 
 export function changedSaid(changed: Summary['changed']): string {
-  return changed.map(({ name, role, what }) => `${what.join(' and ')} of ${name} (${role})`).join('; ');
+  const altered = changed.filter(({ added }) => !added).map(({ name, role, what }) => `${what.join(' and ')} of ${name} (${role})`);
+  const added = changed.filter((one) => one.added).map(({ name, role }) => `${name} (${role})`);
+  return [
+    altered.length ? `Changed after this run was calculated: ${altered.join('; ')}.` : '',
+    added.length ? `Not in this run: ${added.join('; ')}, added after it was calculated.` : '',
+  ].filter(Boolean).join(' ');
 }
 
 export const belowMinimum = ({ amount, minimum }: Run['pays'][number]['notices'][number]) =>

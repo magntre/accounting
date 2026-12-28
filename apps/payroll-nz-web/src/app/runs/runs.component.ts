@@ -58,7 +58,7 @@ import { changedSaid, frequencyNames, money, reasonSaid, standingOf, type Runs }
                 </tr>
                 @if (run.changed.length) {
                   <tr>
-                    <td class="muted" colspan="6">Changed after this run was calculated: {{ changed(run.changed) }}</td>
+                    <td class="muted" colspan="6">{{ changed(run.changed) }}</td>
                   </tr>
                 }
               }

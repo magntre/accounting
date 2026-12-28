@@ -47,9 +47,13 @@ test('a run’s reason names the person, writes dates as the pages do and reads 
 });
 
 test('what changed is said for each person', () => {
-  const who = { employmentId: 'e', role: 'Cook' };
+  const who = { employmentId: 'e', role: 'Cook', added: false };
   assert.equal(
     changedSaid([{ ...who, name: 'Mere', what: ['hours', 'leave'] }, { ...who, name: 'Tama', what: ['pay rate'] }]),
-    'hours and leave of Mere (Cook); pay rate of Tama (Cook)',
+    'Changed after this run was calculated: hours and leave of Mere (Cook); pay rate of Tama (Cook).',
+  );
+  assert.equal(
+    changedSaid([{ ...who, name: 'Kiri', what: [], added: true }]),
+    'Not in this run: Kiri (Cook), added after it was calculated.',
   );
 });

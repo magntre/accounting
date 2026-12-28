@@ -23,7 +23,7 @@ const hidden: Recorded = { ...listed, id: 'r2', kind: 'for-owner' };
 const violence: Recorded = { ...annual, id: 'r3', kind: 'family-violence', enteredBy: 'o' };
 
 const page = (records: readonly Recorded[], change: Partial<Viewing> = {}) =>
-  leavePage({ ...viewing, ...change, day: day('2027-05-05'), records });
+  leavePage({ ...viewing, ...change, day: day('2027-05-05'), records, runs: [] });
 
 test('leave is shown eight weeks at a time from a Monday', () => {
   assert.deepEqual(periodShown(day('2027-05-05')), { from: '2027-05-03', to: '2027-06-27', previous: '2027-03-08', next: '2027-06-28' });
@@ -62,4 +62,12 @@ test('only the period’s leave is shown, sensitive leave never to a clerk, and 
   assert.deepEqual(page([violence], { viewer: owner, othersMayApprove: false }).mayApprove, ['r3']);
   assert.equal(page([violence]).entries[0]!.leave, undefined);
   assert.deepEqual(page([{ ...annual, date: day('2027-05-02') }, { ...annual, date: day('2027-06-28') }]).entries, []);
+});
+
+test('leave names the runs whose records changed, and whom', () => {
+  const employmentId = viewing.employments[0]!.id;
+  const changed = [{ employmentId, hours: false, leave: true, rate: false, added: false }];
+  const runs = [{ id: 'r', from: '2027-05-03', to: '2027-05-09', changed }];
+  const [shown] = leavePage({ ...viewing, day: day('2027-05-05'), records: [], runs }).outOfDate;
+  assert.deepEqual([shown!.id, shown!.changed.map(({ what }) => what)], ['r', [['leave']]]);
 });

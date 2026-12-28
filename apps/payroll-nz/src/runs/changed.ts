@@ -1,6 +1,6 @@
 import type { PoolClient } from 'pg';
 
-export type Change = { readonly employmentId: string; readonly hours: boolean; readonly leave: boolean; readonly rate: boolean };
+export type Change = { readonly employmentId: string; readonly hours: boolean; readonly leave: boolean; readonly rate: boolean; readonly added: boolean };
 
 const differ = (records: 'hours' | 'leave', day: 'worked_on' | 'taken_on', columns: string, amount: string) => `EXISTS (
   WITH used AS (SELECT c.${day}, ${columns} FROM ${records} c
@@ -21,13 +21,32 @@ const rateChanged = `EXISTS (SELECT FROM ${terms('n', '>')} AND n.dated <= r.per
     (SELECT ROW(o.rate_cents, o.overtime_rate_cents) FROM ${terms('o', '<=')} AND o.dated <= greatest(n.dated, r.period_from)
       ORDER BY o.dated DESC LIMIT 1))`;
 
+const current = (records: 'hours' | 'leave', day: 'worked_on' | 'taken_on', amount: string) => `EXISTS (SELECT FROM ${records} c
+  WHERE c.tenant_id = $1 AND c.employment_id = m.id AND c.${day} BETWEEN r.period_from AND r.period_to AND ${amount} > 0
+    AND NOT EXISTS (SELECT FROM ${records} n WHERE n.tenant_id = c.tenant_id AND n.replaces = c.id))`;
+
+const paidElsewhere = `EXISTS (SELECT FROM pay_runs o JOIN pay_run_pays y ON y.tenant_id = o.tenant_id AND y.run_id = o.id
+  WHERE o.tenant_id = $1 AND y.employment_id = m.id AND o.period_from <= r.period_to AND o.period_to >= r.period_from
+    AND NOT EXISTS (SELECT FROM pay_runs n WHERE n.tenant_id = o.tenant_id AND n.replaces = o.id))`;
+
+const addedSince = `SELECT r.id, m.id, false, false, false, true
+  FROM pay_runs r JOIN employments m ON m.tenant_id = r.tenant_id
+  WHERE r.tenant_id = $1 AND r.id = ANY($2) AND m.id <> ALL(r.without_hours) AND NOT ${paidElsewhere}
+    AND NOT EXISTS (SELECT FROM pay_runs n WHERE n.tenant_id = r.tenant_id AND n.replaces = r.id)
+    AND EXISTS (SELECT FROM terms t WHERE t.tenant_id = $1 AND t.employment_id = m.id AND t.pay_cycle = r.pay_cycle
+      AND t.dated <= r.period_to AND NOT EXISTS (SELECT FROM terms s WHERE s.tenant_id = $1 AND s.employment_id = m.id
+        AND s.dated > t.dated AND s.dated <= r.period_from))
+    AND (${current('hours', 'worked_on', 'c.ordinary_hundredths + c.overtime_hundredths')}
+      OR ${current('leave', 'taken_on', 'c.hours_hundredths')})`;
+
 export async function changedSince(client: PoolClient, tenant: string, runs: readonly string[]): Promise<Map<string, Change[]>> {
   const { rows } = await client.query<Change & { run: string }>(
     `SELECT * FROM (
        SELECT r.id AS run, p.employment_id AS "employmentId",
          ${differ('hours', 'worked_on', 'c.ordinary_hundredths, c.overtime_hundredths', 'c.ordinary_hundredths + c.overtime_hundredths')} AS hours,
          ${differ('leave', 'taken_on', 'c.kind, c.hours_hundredths', 'c.hours_hundredths')} AS leave,
-         ${rateChanged} AS rate
+         ${rateChanged} AS rate,
+         false AS added
        FROM pay_runs r
        CROSS JOIN LATERAL (
          SELECT y.employment_id, y.hours_ids, y.leave_ids FROM pay_run_pays y WHERE y.tenant_id = $1 AND y.run_id = r.id
@@ -35,7 +54,8 @@ export async function changedSince(client: PoolClient, tenant: string, runs: rea
        ) p
        WHERE r.tenant_id = $1 AND r.id = ANY($2)
          AND NOT EXISTS (SELECT FROM pay_runs n WHERE n.tenant_id = r.tenant_id AND n.replaces = r.id)
-     ) seen WHERE hours OR leave OR rate`,
+     ) seen WHERE hours OR leave OR rate
+     UNION ALL ${addedSince}`,
     [tenant, runs],
   );
   return new Map([...Map.groupBy(rows, ({ run }) => run)].map(([run, all]) => [run, all.map(({ run: _, ...change }) => change)]));

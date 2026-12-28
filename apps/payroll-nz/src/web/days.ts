@@ -60,7 +60,8 @@ export function dayRoutes(database: Database): Record<string, Route> {
       act: async (request, response, session) => {
         const viewing = await shown(database, request, session, 'leave.approve');
         const records = done(await listLeave(database, session, periodShown(viewing.day)));
-        json(response, leavePage({ ...viewing, records }));
+        const runs = await changedRuns(database, session, periodShown(viewing.day));
+        json(response, leavePage({ ...viewing, records, runs }));
       },
     },
     'POST /api/leave': {

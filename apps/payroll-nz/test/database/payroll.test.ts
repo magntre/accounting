@@ -776,7 +776,7 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   const changed = async (of: string) => {
     const shown = await readRun(server, one!, of);
     assert.ok('run' in shown);
-    return shown.run.changed.map(({ hours, leave, rate }) => ({ hours, leave, rate }));
+    return shown.run.changed.map(({ hours, leave, rate, added }) => ({ hours, leave, rate, ...(added && { added }) }));
   };
   assert.deepEqual(await changed(again), []);
   const longer = await approved('2027-03-01', monday, 700);
@@ -811,6 +811,41 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   assert.deepEqual(await changed(corrected), [], 'a rate from after the period');
   await paidFrom('2027-03-03', 3100);
   assert.deepEqual(await changed(corrected), [{ hours: false, leave: false, rate: true }]);
+  const rated = [{ hours: false, leave: false, rate: true }];
+  const taken = async (role: string, cycle: 'weekly' | 'monthly') => {
+    const late = id();
+    await put(`INSERT INTO employments (tenant_id, id, employee_id, role, starts) VALUES ($1, $2, $3, $4, '2027-01-04')`, late, person, role);
+    await put(`INSERT INTO terms (tenant_id, employment_id, dated, import_id, pay_fixed_by, rate_cents, rate_per, pay_cycle,
+      work_pattern, holiday_region) VALUES ($1, $2, '2027-01-04', $3, 'hour-or-piece', 3000, 'hour', $4, 'mon=8', 'otago')`,
+      late, raise, cycle);
+    return late;
+  };
+  const workedBy = async (employment: string, hundredths = 800, replaces?: string) => {
+    const record = id();
+    await put(`INSERT INTO hours (tenant_id, id, employment_id, worked_on, replaces, ordinary_hundredths, overtime_hundredths,
+      entered_by) VALUES ($1, $2, $3, '2027-03-05', $4, $5, 0, $6)`, record, employment, replaces ?? null, hundredths, clerk);
+    return record;
+  };
+  const porter = await taken('Porter', 'weekly');
+  const cleaner = await taken('Cleaner', 'monthly');
+  const other = await workedBy(cleaner);
+  assert.deepEqual(await changed(corrected), rated, 'no hours or leave yet, or another pay cycle');
+  const shift = await workedBy(porter);
+  assert.deepEqual(await changed(corrected), [...rated, { hours: false, leave: false, rate: false, added: true }]);
+  const cancelled = [await workedBy(porter, 0, shift), await workedBy(cleaner, 0, other)];
+  assert.equal(await approveHours(server, one!, cancelled), undefined);
+  assert.deepEqual(await changed(corrected), rated, 'cancelled hours add nobody');
+  const onlyLeave = id();
+  await put(`INSERT INTO leave (tenant_id, id, employment_id, taken_on, kind, hours_hundredths, entered_by)
+    VALUES ($1, $2, $3, '2027-03-05', 'annual', 800, $4)`, onlyLeave, porter, clerk);
+  assert.deepEqual(await changed(corrected), [...rated, { hours: false, leave: false, rate: false, added: true }]);
+  const back = id();
+  await put(`INSERT INTO leave (tenant_id, id, employment_id, taken_on, replaces, kind, hours_hundredths, entered_by)
+    VALUES ($1, $2, $3, '2027-03-05', $4, 'annual', 0, $5)`, back, porter, onlyLeave, clerk);
+  assert.equal(await approveLeave(server, one!, [back]), undefined);
+  const idled = await workedBy(idle);
+  assert.deepEqual(await changed(corrected), [{ hours: true, leave: false, rate: true }], 'left without hours, not added');
+  assert.equal(await approveHours(server, one!, [await workedBy(idle, 0, idled)]), undefined);
   const overWeek = async (actor: typeof asClerk, from: string, to: string) =>
     (await changedRuns(server, actor!, { from, to })).map((one) => one.id);
   assert.deepEqual(await overWeek(one, '2027-03-07', '2027-03-13'), [corrected]);

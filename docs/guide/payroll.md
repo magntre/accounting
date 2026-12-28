@@ -165,8 +165,11 @@ monthly with holidays left, where no hours in a day are agreed or overtime was
 paid lately.
 
 If hours, leave or a pay rate change after a run is calculated, the run, the
-list of pay runs and the hours of that week say so, and for whom. The note goes
-when the records are as the run used them again. To pay the change, open the run
+list of pay runs, and the Hours and Leave pages over those days say so, and for
+whom. They also name someone added after the run was calculated who has hours or
+leave in its period. A change still waiting for approval counts. The note goes when the records are as the run used them
+again. It does not watch tax codes, declarations or answers about working days,
+so do not rely on it for those. To pay the change, open the run
 and press **Calculate again and replace this run**. The new run replaces the old one, which is kept. This
 happens at once, also to an approved run, and cannot be undone.
 

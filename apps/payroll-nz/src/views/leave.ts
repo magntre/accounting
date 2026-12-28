@@ -1,7 +1,8 @@
 import { addDays, type CalendarDate } from '../../../../libs/payroll-nz/src/run/dates.ts';
 import { allowed } from '../access/permissions.ts';
 import { isSensitive, leaveKinds, shownAs, type Recorded } from '../leave-days/rules.ts';
-import { approval, beforeSwitch, employedWithin, mondayOf, type Viewing } from './shared.ts';
+import type { ChangedRun } from '../runs/read.ts';
+import { approval, beforeSwitch, employedWithin, outOfDateRuns, mondayOf, type Viewing } from './shared.ts';
 
 const weeksShown = 8;
 
@@ -11,8 +12,8 @@ export function periodShown(day: CalendarDate) {
   return { from, to: addDays(from, days - 1), previous: addDays(from, -days), next: addDays(from, days) };
 }
 
-export function leavePage(viewing: Viewing & { readonly day: CalendarDate; readonly records: readonly Recorded[] }) {
-  const { day, records, employments, viewer } = viewing;
+export function leavePage(viewing: Viewing & { readonly day: CalendarDate; readonly records: readonly Recorded[]; readonly runs: readonly ChangedRun[] }) {
+  const { day, records, employments, viewer, runs } = viewing;
   const period = periodShown(day);
   const seesSensitive = allowed(viewer.role, 'leave.sensitive');
   const enters = allowed(viewer.role, 'leave.enter') && !beforeSwitch(viewing, period.to);
@@ -37,6 +38,7 @@ export function leavePage(viewing: Viewing & { readonly day: CalendarDate; reado
   return {
     ...period,
     entries,
+    outOfDate: outOfDateRuns(viewing, runs),
     mayApprove: entries.filter((entry) => entry.mayApprove).map(({ id }) => id),
     entry: enters
       ? {
