@@ -47,6 +47,7 @@ export const menu: readonly Section[] = [
       { path: 'settings/report-lines', label: 'Report lines', permission: 'reports.lines.read' },
       page('settings', 'opening', 'Opening balances'),
       { path: 'settings/unpaid', label: 'Unpaid invoices and bills', permission: 'opening.items.add' },
+      { path: 'settings/invoices', label: 'Your invoices', permission: 'sales.invoices.settings.read' },
       { path: 'settings/gst', label: 'GST', permission: 'tax.registration.read' },
       { path: 'settings/payroll', label: 'Payroll accounts', permission: 'payroll.accounts.read' },
       { path: 'settings/journals', label: 'Journals', permission: 'journals.read' },
