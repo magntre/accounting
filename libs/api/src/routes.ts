@@ -67,6 +67,7 @@ export const routes = {
   purchaseBillPaidOther: 'api/purchases/bills/:id/paid-other',
   purchaseBillSetOffs: 'api/purchases/bills/:id/set-offs',
   salesInvoiceRefunds: 'api/sales/invoices/:id/refunds',
+  salesInvoiceLeftOutBook: 'api/sales/invoices/:id/left-out/book',
   salesInvoiceRefundUndo: 'api/sales/invoices/:id/refunds/:payment/undo',
   purchaseBillPaidOtherUndo: 'api/purchases/bills/:id/paid-other/:payment/undo',
   purchaseBillWriteOff: 'api/purchases/bills/:id/write-off',
@@ -1208,10 +1209,10 @@ export type DocumentDetail = DocumentRow & {
   bookedOn?: string;
   leftOutBy?: { at: string; name: string; note: string };
   taxInvoice?: { heldOn: string | null };
-  paymentsLeftOut?: { amount: Money; date: string; by: string; at: string; note: string }[];
+  paymentsLeftOut?: { payment: string; amount: Money; date: string; by: string; at: string; note: string }[];
   voided: { at: string; reason: string; booking: DocumentDetail['booking'] } | null;
   history: DocumentEvent[];
-  actions: ('void' | 'credit' | 'refund' | 'undo_payment' | 'undo_credit' | 'write_off_tax' | 'undo_write_off' | 'supply_information' | 'withdraw_supply_information' | 'add_file' | 'remove_file')[];
+  actions: ('void' | 'credit' | 'refund' | 'undo_payment' | 'undo_credit' | 'write_off_tax' | 'undo_write_off' | 'supply_information' | 'withdraw_supply_information' | 'add_file' | 'remove_file' | 'book_left_out')[];
 };
 
 export type MenuFigures = {

@@ -166,9 +166,9 @@ export function documentView(document: DocumentDetail, kind: Kind, books: Books 
       const { bankLine, booked, refusal, writeOffs } = document.payments[at]!;
       return { ...payment, bankLine: bankLine && { id: bankLine.id, account: bankLine.account, label: `Bank line of ${day(bankLine.date)}` }, refusal: booked === 'not_booked' ? whyNot(refusal) : '', tax: taxItems(writeOffs, books.currency, day) };
     }),
-    paymentsLeftOut: (document.paymentsLeftOut ?? []).map(({ amount, date, by, at, note }) => {
+    paymentsLeftOut: (document.paymentsLeftOut ?? []).map(({ payment, amount, date, by, at, note }) => {
       const when = day(today(books.timeZone, new Date(at)));
-      return `A payment of ${figure(amount)} on ${day(date)} was left out by ${by} on ${when}: ${note}${/[.!?]$/.test(note) ? '' : '.'}`;
+      return { payment, amount: figure(amount), said: `A payment of ${figure(amount)} on ${day(date)} was left out by ${by} on ${when}: ${note}${/[.!?]$/.test(note) ? '' : '.'}` };
     }),
     credits: document.credits.map((credit) => ({
       id: credit.id,

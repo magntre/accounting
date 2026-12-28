@@ -6,6 +6,9 @@ const unbooked = `FROM set_aside_payments a
   JOIN sent_invoices s ON s.tenant_id = a.tenant_id AND s.source_id = a.source_id
   WHERE a.tenant_id = $1 AND a.source_id = $2 AND NOT coalesce(s.accepted->'payments' ? a.payment_key, false)`;
 
+const notInBooks = `AND NOT EXISTS (SELECT FROM invoice_payments p JOIN documents x ON x.tenant_id = p.tenant_id AND x.id = p.document_id
+  WHERE p.tenant_id = a.tenant_id AND x.source_id = a.source_id AND jsonb_build_array(p.gateway, p.payment_id) = a.payment_key::jsonb)`;
+
 export async function readSetAside(client: PoolClient, tenant: string, invoiceId: string): Promise<SetAside> {
   const { rows } = await client.query<{ key: string; terms: string[] }>(
     `SELECT a.payment_key AS key, array_agg(a.terms_sha256) AS terms ${unbooked} GROUP BY a.payment_key`,
@@ -65,14 +68,14 @@ export async function unbookedPayments(
   );
 }
 
-export type PaymentLeftOut = { amount: string; currency: string; date: string; by: string; at: Date; note: string };
+export type PaymentLeftOut = { payment: string; terms: string; amount: string; currency: string; date: string; by: string; at: Date; note: string };
 
 export async function paymentsLeftOut(client: PoolClient, tenant: string, invoiceId: string): Promise<PaymentLeftOut[]> {
   const { rows } = await client.query<PaymentLeftOut>(
-    `SELECT amount, currency, date, at, note,
+    `SELECT payment, terms, amount, currency, date, at, note,
        coalesce((SELECT u.name FROM users u WHERE u.tenant_id = $1 AND u.id::text = latest.by), latest.by) AS by
      FROM (
-       SELECT DISTINCT ON (a.payment_key) a.seq, a.amount, a.currency, a.paid_on::text AS date, a.by, a.at, a.note ${unbooked}
+       SELECT DISTINCT ON (a.payment_key) a.seq, a.payment_key AS payment, a.terms_sha256 AS terms, a.amount, a.currency, a.paid_on::text AS date, a.by, a.at, a.note ${unbooked} ${notInBooks}
        ORDER BY a.payment_key, a.seq DESC) latest
      ORDER BY seq`,
     [tenant, invoiceId],

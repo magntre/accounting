@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { Api, ApiError } from '../api.ts';
 import { oneDocument, type DocumentDetail, type DocumentRow } from './documents-api.ts';
 import { documentView, waitingForLedger } from './document-view.ts';
+import { notBookedAfterAll } from './paid-other-state.ts';
 import { notVoided, voidLabel, VoidStore } from './void-state.ts';
 import { DocumentsStore, type DocumentsList } from './documents-state.ts';
 import { askedFor, documentLine, emptyList, paymentLines } from './documents-view.ts';
@@ -47,8 +48,8 @@ const detail: DocumentDetail = {
 };
 
 test('a payment left out is said with who left it out, when and why', () => {
-  const left = { amount: money('5000'), date: '2026-07-03', by: 'Sam Example', at: '2026-07-05T01:00:00Z', note: 'paid twice' };
-  assert.deepEqual(documentView({ ...detail, paymentsLeftOut: [left] }, 'sales', books).paymentsLeftOut, ['A payment of 50.00 on 3 Jul was left out by Sam Example on 5 Jul: paid twice.']);
+  const left = { payment: 'p1', amount: money('5000'), date: '2026-07-03', by: 'Sam Example', at: '2026-07-05T01:00:00Z', note: 'paid twice' };
+  assert.deepEqual(documentView({ ...detail, paymentsLeftOut: [left] }, 'sales', books).paymentsLeftOut.map(({ payment, amount, said }) => [payment, amount, said]), [['p1', '50.00', 'A payment of 50.00 on 3 Jul was left out by Sam Example on 5 Jul: paid twice.']]);
   assert.deepEqual(documentView(detail, 'sales', books).paymentsLeftOut, []);
 });
 
@@ -380,4 +381,11 @@ test('a day the tax invoice was held that is not a day is refused', async () => 
   for (const taxInvoice of [{ heldOn: 'soon' }, { heldOn: 20260901 }, {}]) {
     await assert.rejects(oneDocument(server({ '/api/sales/invoices/a': { ...detail, taxInvoice } }).api, 'sales', 'a'), ApiError);
   }
+});
+
+test('a payment that cannot be booked after all says why, and offers the first open day', () => {
+  const said = (code: string, value = '') => notBookedAfterAll(new ApiError(400, 'refused', '', [{ code, value }]), 2026);
+  assert.equal(said('overpaid').said, 'That is more than this invoice still owes, so it stays left out.');
+  assert.equal(said('book_on', '2026-07-16').openDay, '2026-07-16');
+  assert.equal(said('something_new').said, 'The payment was not booked.');
 });
