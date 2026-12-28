@@ -82,9 +82,9 @@ test('figures keep every digit, the day follows the time zone, and a failure say
 
 test('a day in closed books says so instead of saying the figures may change, and final stays the ledger lock', () => {
   const open = { final: false, closedThrough: '2026-11-30' };
-  assert.equal(standing(open, '2026-11-30', 'day'), 'The books are closed through 30 Nov 2026. An owner can open them again.');
+  assert.equal(standing(open, '2026-11-30', 'day'), 'The books are closed through 30 Nov 2026. They can be opened again in Settings, Close the books.');
   assert.equal(standing(open, '2026-12-01', 'day'), 'These figures may still change.');
-  const shut = 'The books are closed through 30 Nov 2026. An owner can open them again.';
+  const shut = 'The books are closed through 30 Nov 2026. They can be opened again in Settings, Close the books.';
   const abroad = { ...open, converted: [{}], unconverted: [] };
   assert.equal(standing(abroad, '2026-11-30', 'day'), `${shut} These figures may still change: a rate can be added or corrected later.`);
   assert.equal(standing({ ...open, unconverted: [{}] }, '2026-11-30', 'day'), shut);

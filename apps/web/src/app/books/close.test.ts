@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { Api, ApiError } from '../api.ts';
 import { offeredDay } from './close-api.ts';
 import { CloseStore } from './close-state.ts';
-import { changeWords, closeProblem, reopeningWords } from './close-texts.ts';
+import { changeWords, closeProblem, closingWords, reopeningWords } from './close-texts.ts';
 
 const zone = 'Pacific/Auckland';
 const session = { today: () => '2026-04-10', timeZone: () => zone };
@@ -142,4 +142,8 @@ test('yesterday can be asked about, and a plan that cannot be read is not shown'
   assert.equal(sent.length, 2);
   assert.equal(store.step().kind, 'choosing');
   assert.notEqual(store.problem(), '');
+});
+
+test('closing says the books can be opened again here', () => {
+  assert.match(closingWords('2026-03-31'), /The books can be opened again on this page\.$/);
 });

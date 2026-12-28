@@ -71,7 +71,7 @@ const refundWords: Record<string, string> = {
   'not-built': 'A refund on this invoice cannot be recorded yet.',
   'not-registered': 'You were not registered for GST on that day, and this invoice has GST. Pick another day.',
   not_booked: 'The books have not answered for this yet: try again shortly.',
-  no_rate: 'There is no exchange rate for that day. An owner adds the rates.',
+  no_rate: 'There is no exchange rate for that day. Add the rate in Settings, Exchange rates.',
   too_large: 'The amount is too large to book.',
 };
 

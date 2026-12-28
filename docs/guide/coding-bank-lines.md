@@ -151,7 +151,7 @@ go if that earlier payment is taken back or is not booked after all. They show
 from the next time the list is loaded, and can show on a New Zealand dollar line
 too, where its coding takes money from such an account.
 
-An owner [adds the rates](exchange-rates.md). Before the first line, ask the
+[Add the rates](exchange-rates.md) you need. Before the first line, ask the
 person who runs the server to set the two accounts this needs ([operator
 guide](../operator/bank-accounts-and-coding.md#lines-in-a-foreign-currency)).
 

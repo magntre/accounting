@@ -51,7 +51,7 @@ function twice(found: readonly { code: string; value?: string; on?: string; text
 
 function sentence({ code, row, column, value }: ErrorDetail, { currency, dated }: Looked): string {
   if (code === 'no_role' || code === 'no_chart') return booksNeedSentence(value);
-  if (code === 'no_rate') return `There is no exchange rate for ${currency} on ${dated}. An owner adds the rates.`;
+  if (code === 'no_rate') return `There is no exchange rate for ${currency} on ${dated}. Add the rate in Settings, Exchange rates.`;
   if (code === 'not-built' && column === 'currency') {
     return `A bill in ${currency} cannot be booked. Bills in EUR, USD and the currency of your books can.`;
   }

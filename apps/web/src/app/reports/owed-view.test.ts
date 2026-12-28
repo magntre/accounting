@@ -27,9 +27,9 @@ const report: Owed = { date: '2026-03-31', currency: 'NZD', oneMoment: true, fin
 test('each contact is summed by age, and each document says how late it is', () => {
   const view = owedView(report);
   const shut = owedView({ ...report, closedThrough: '2026-09-30' });
-  assert.ok(shut.title.endsWith('The books are closed through 30 Sep 2026. An owner can open them again.'), shut.title);
+  assert.ok(shut.title.endsWith('The books are closed through 30 Sep 2026. They can be opened again in Settings, Close the books.'), shut.title);
   assert.equal(shut.closed, '');
-  assert.equal(owedView({ ...report, closedThrough: '2026-02-28' }).closed, 'The books are closed through 28 Feb 2026. An owner can open them again.');
+  assert.equal(owedView({ ...report, closedThrough: '2026-02-28' }).closed, 'The books are closed through 28 Feb 2026. They can be opened again in Settings, Close the books.');
   assert.equal(view.title, 'As at the end of 31 Mar 2026. These figures may still change.');
   const [ours, theirs] = view.sides;
   const [table] = ours!.tables;

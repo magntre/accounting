@@ -30,9 +30,9 @@ const report: BalanceSheet = {
 test('the three sections are listed with their lines, accounts and totals', () => {
   const view = balanceSheetView(report, false);
   const shut = balanceSheetView({ ...report, closedThrough: '2026-09-30' }, false);
-  assert.ok(shut.title.endsWith('The books are closed through 30 Sep 2026. An owner can open them again.'), shut.title);
-  assert.ok(!shut.notes.includes('The books are closed through 30 Sep 2026. An owner can open them again.'));
-  assert.ok(balanceSheetView({ ...report, closedThrough: '2026-02-28' }, false).notes.includes('The books are closed through 28 Feb 2026. An owner can open them again.'));
+  assert.ok(shut.title.endsWith('The books are closed through 30 Sep 2026. They can be opened again in Settings, Close the books.'), shut.title);
+  assert.ok(!shut.notes.includes('The books are closed through 30 Sep 2026. They can be opened again in Settings, Close the books.'));
+  assert.ok(balanceSheetView({ ...report, closedThrough: '2026-02-28' }, false).notes.includes('The books are closed through 28 Feb 2026. They can be opened again in Settings, Close the books.'));
   assert.deepEqual(
     view.rows.map((row) => [row.kind, row.name, row.amount, row.code].filter(Boolean).join(' ')),
     [
