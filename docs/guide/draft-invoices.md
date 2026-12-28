@@ -39,7 +39,9 @@ brought back.
    customer owes, the sales and the GST), the date and the customer. A customer
    you have not used before is added to your contacts.
 3. Choose **Approve**. When the books are closed on the invoice's date, the
-   button also names the day it is booked on instead.
+   button also names the day it is booked on instead. When the GST return for
+   the invoice's date is recorded as filed, the page says that it does not
+   change: the invoice's GST counts when your customer pays.
 
 The invoice is then owed to you and in your reports. Its GST goes into the
 return for the period in which your customer pays. When the money arrives, the

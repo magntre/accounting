@@ -1166,7 +1166,7 @@ export type JournalList = { journals: JournalEntry[]; next: string | null };
 export type Moved = {
   bookedOn: string;
   years?: { counts: string; not: string };
-  gst?: { periodEnd: string; filed: boolean };
+  gst?: { periodEnd: string; filed: boolean; whenPaid?: true };
 };
 export type JournalPlan = { date: string; tax: { row: number; code: string; tax: Money }[]; moved?: Moved };
 export type JournalUndoPlan = { moved?: Moved };
