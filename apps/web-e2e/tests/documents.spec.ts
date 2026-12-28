@@ -180,11 +180,13 @@ test('added and dropped receipts are written up one after another', async ({ pag
   await page.route('**/api/purchases/bills?*', (route) => route.fulfill({ json: { documents: [], next: null } }));
   await expect(page.getByText('2 added.')).toBeVisible();
   await page.getByRole('button', { name: 'Remove the new draft' }).press('Enter');
+  await expect(page.getByRole('listitem').filter({ hasText: 'fuel-again.pdf' })).toContainText('Removed');
   await page.evaluate(() => {
     const dropped = new DataTransfer();
     dropped.items.add(new File(['%PDF-1.7'], 'dropped.pdf', { type: 'application/pdf' }));
     window.dispatchEvent(new DragEvent('drop', { dataTransfer: dropped, cancelable: true }));
   });
+  await expect(page.getByRole('listitem').filter({ hasText: 'dropped.pdf' }).getByRole('link', { name: 'Open draft' })).toBeVisible();
   await page.getByRole('button', { name: 'Write them up (2)' }).press('Enter');
   await expect(page.getByRole('heading', { name: 'Receipt 1 of 2' })).toBeVisible();
   await expect(page.getByLabel('Supplier', { exact: true })).toBeFocused();
