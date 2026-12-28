@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Api, ApiError } from '../api.ts';
 import { boxNumbers, returnPreview } from './return-api.ts';
-import { entryOf, returnProblem, returnView } from './return-view.ts';
-import type { TaxReturnItem, TaxReturnPreview } from '../../../../../libs/api/src/routes.ts';
+import { alreadyRecorded, entryOf, returnProblem, returnView } from './return-view.ts';
+import type { TaxReturnItem, TaxReturnPreview, TaxReturnRecord } from '../../../../../libs/api/src/routes.ts';
 
 const money = (amount: string) => ({ amount, currency: 'NZD' });
 
@@ -159,6 +159,15 @@ test('the preview is asked for the period named, and a half answer or another pe
   ]) {
     await assert.rejects(returnPreview(answering({ ...preview(), ...bad }), undefined), { code: 'bad_answer' });
   }
+});
+
+test('a period already recorded points at the first return listed for it, its newest version', () => {
+  const filed = new ApiError(400, 'refused', 'r', [{ code: 'filed' }]);
+  const record = (id: string, end: string) => ({ id, period: { start: '2026-01-01', end } }) as TaxReturnRecord;
+  const returns = [record('b', '2026-04-30'), record('a', '2026-04-30'), record('c', '2026-02-28')];
+  assert.deepEqual(alreadyRecorded(filed, returns, '2026-04-30'), { id: 'b' });
+  assert.deepEqual(alreadyRecorded(filed, returns, '2026-03-31'), { id: undefined });
+  assert.equal(alreadyRecorded(new ApiError(400, 'refused', 'r', [{ code: 'period' }]), returns, '2026-04-30'), undefined);
 });
 
 test('a refusal says what to do', () => {

@@ -1,7 +1,7 @@
 import { formatDay, formatFigure, numbered } from '../../../../../libs/web/src/format.ts';
 import { reportProblem, unsettledNotes } from '../reports/report-texts.ts';
 import type { ApiError } from '../api.ts';
-import type { Money, TaxReturnItem, TaxReturnPreview } from '../../../../../libs/api/src/routes.ts';
+import type { Money, TaxReturnItem, TaxReturnPreview, TaxReturnRecord } from '../../../../../libs/api/src/routes.ts';
 import { boxes, codeLabels } from './nz-boxes.ts';
 
 export type Entry = { readonly id: string; readonly date: string; readonly what: string; readonly kind: string; readonly amount: string; readonly bill?: string; readonly line?: { readonly account: string; readonly line: string; readonly show: 'all' } };
@@ -96,6 +96,11 @@ export function returnView(report: TaxReturnPreview, decimals: number, today: st
       },
     ].filter(({ total }) => total > 0),
   };
+}
+
+export function alreadyRecorded(error: ApiError, returns: readonly TaxReturnRecord[], asked: string | undefined) {
+  if (!error.details.some(({ code }) => code === 'filed')) return undefined;
+  return { id: returns.find(({ period }) => period.end === asked)?.id };
 }
 
 export function returnProblem(error: ApiError): string {

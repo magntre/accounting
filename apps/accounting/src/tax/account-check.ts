@@ -119,13 +119,15 @@ const duesOf = `tax_dues d JOIN tax_rows t ON t.tenant_id = d.tenant_id AND t.id
 
 const postedUpTo = `SELECT p.entry_id AS "entryId", coalesce(o.kind, p.kind) AS kind, p.posting_date::text AS date,
     coalesce(u.due, 0)::text AS due,
-    CASE WHEN m.released_at IS NULL THEN m.line_id END AS "bankLineId", v.bank_account_id AS "bankAccountId", v.description
+    CASE WHEN m.released_at IS NULL THEN m.line_id END AS "bankLineId", v.bank_account_id AS "bankAccountId",
+    coalesce(v.description, j.reason) AS description
   FROM postings p
   LEFT JOIN postings o ON o.tenant_id = p.tenant_id AND o.id = p.reverses_posting_id
   LEFT JOIN LATERAL (SELECT sum(${signed(claimedTax('d'))}) AS due FROM ${duesOf}
     WHERE d.tenant_id = p.tenant_id AND d.posting_id = p.id) u ON true
   LEFT JOIN bank_matches m ON m.tenant_id = p.tenant_id AND m.posting_id = coalesce(p.reverses_posting_id, p.id) AND m.leg = 1
   LEFT JOIN bank_line_versions v ON v.tenant_id = m.tenant_id AND v.line_id = m.line_id AND v.number = m.line_version
+  LEFT JOIN journals j ON j.tenant_id = p.tenant_id AND j.posting_id = coalesce(p.reverses_posting_id, p.id)
   WHERE p.tenant_id = $1 AND p.state = 'booked' AND p.posting_date <= $2
     AND (p.entry_id = ANY($3)
       OR EXISTS (SELECT FROM tax_dues x WHERE x.tenant_id = p.tenant_id AND x.posting_id = p.id))

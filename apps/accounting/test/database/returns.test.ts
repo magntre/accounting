@@ -681,6 +681,24 @@ test('the tax account is explained by dues and the payment of a return, and tax 
   assert.ok(!('refused' in again), JSON.stringify(again));
   assert.deepEqual([again.balance.amount, again.dues.amount, again.coded.amount], ['0', '0', '0']);
   assert.equal(again.returns[0].settled, null);
+  const journal = {
+    id: randomUUID(),
+    date: '2024-11-01',
+    reason: 'GST put right',
+    lines: [
+      { account: '820', side: 'debit' as const, amount: '1.00' },
+      { account: '400', side: 'credit' as const, amount: '1.00' },
+    ],
+  };
+  const written = await bookJournal(server, { tenant: mine, by: recorder.by, journal, now: new Date(), save: true });
+  assert.ok('posting' in written, JSON.stringify(written));
+  await book(written.posting!);
+  const listed = await taxAccountCheck(server, ledger, mine, '2099-12-31');
+  assert.ok(!('refused' in listed), JSON.stringify(listed));
+  assert.deepEqual(
+    listed.movements.map(({ description }) => description).sort(),
+    [...again.movements.map(({ description }) => description), 'GST put right'].sort(),
+  );
 });
 
 test('a coded journal line is due on the journal date until the journal is undone', async () => {

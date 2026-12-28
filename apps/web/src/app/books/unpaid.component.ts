@@ -22,7 +22,7 @@ import { documents, found, problem, rowProblem } from './unpaid-texts.ts';
     <app-page heading="Unpaid invoices and bills">
       <p>
         Enter the invoices you have sent and the bills you have received by the opening day that were not paid yet. A billing system that sends
-        only paid invoices will not bring them by itself.
+        only paid invoices will not bring them by itself. Where your billing system will report its payment, use the billing system's number.
       </p>
       <p class="muted">The opening balances already hold these amounts, so nothing is posted to the ledger.</p>
       @if (typing()) {
@@ -78,7 +78,7 @@ import { documents, found, problem, rowProblem } from './unpaid-texts.ts';
           @case ('failed') {
             <app-notice wrong>
               {{ typed() ? typedProblem(step.step, step.error) : problem(step.step, step.error) }}
-              @if (step.error.requestId) {
+              @if (step.error.requestId && !(typed() && step.error.details.length)) {
                 Reference: {{ step.error.requestId }}
               }
             </app-notice>
