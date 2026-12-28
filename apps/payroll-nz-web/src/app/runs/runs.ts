@@ -1,6 +1,6 @@
 import type { runPage, runsPage } from '../../../../payroll-nz/src/views/pay-runs.ts';
 import { formatFigure } from '../../../../../libs/web/src/format.ts';
-import type { Wire } from '../days.ts';
+import { showHours, type Wire } from '../days.ts';
 
 export type Runs = Wire<ReturnType<typeof runsPage>>;
 export type Run = Wire<ReturnType<typeof runPage>>;
@@ -37,9 +37,8 @@ export const again = ({ id, frequency, from, payDate }: Summary): Calculation =>
 export const money = ({ minor }: { minor: string }) => `$${formatFigure(minor, 2)}`;
 
 export function worked(minutes: string): string {
-  const value = BigInt(minutes);
-  const rest = value % 60n;
-  return rest ? `${value / 60n} h ${rest} min` : `${value / 60n} h`;
+  const hundredths = (BigInt(minutes) * 100n + 30n) / 60n;
+  return `${showHours(String(hundredths))} ${hundredths === 100n ? 'hour' : 'hours'}`;
 }
 
 export function standingOf({ approvedBy, replaced }: Pick<Summary, 'approvedBy' | 'replaced'>): string {
@@ -59,7 +58,7 @@ const refusals: Readonly<Record<string, string>> = {
   unknown_run: 'There is no such run.',
   not_current: 'This run has been replaced already. Look again.',
   other_period: 'A run is replaced by one for the same pay cycle and period.',
-  would_drop: 'Someone the old run pays is not in the new one, and a run cannot take a pay back yet.',
+  would_drop: 'Someone the old run pays is not in the new one, and a run cannot take a pay back yet. The old run stands.',
   not_waiting: 'This run no longer waits for approval. Look again.',
   changed: 'The records have changed since this was calculated. Calculate it again.',
   own_entry: 'Another owner has to approve a run you calculated.',

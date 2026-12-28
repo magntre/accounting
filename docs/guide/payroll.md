@@ -89,8 +89,7 @@ many hours it would have had. They can choose average daily pay instead. The law
 allows that only where the day's pay cannot be worked out from those hours or
 differs within the pay period, and the app leaves that judgement to you.
 
-An owner confirms it under **Leave**, at **Would a day have been worked?**, which opens **Would the day have been
-worked?**:
+An owner confirms it under **Leave**, at **Would the day have been worked?**:
 
 1. Choose who and which day, and press **Look up**. The app says what the terms,
    or the last 13 of that weekday, suggest.
@@ -106,8 +105,8 @@ Average daily pay is the gross earnings of the 52 weeks before the pay period,
 divided by the days worked or on paid leave in them. It is taken from the pay
 brought over and from approved runs, and is refused while either has a gap.
 
-Sick, bereavement, family violence and alternative days you have approved are
-paid for the days that would otherwise have been worked, which you confirm the
+Sick, bereavement and family violence leave and alternative holidays you have
+approved are paid for the days that would otherwise have been worked, which you confirm the
 same way for a person whose days are not fixed. A day that would not have been
 worked is paid nothing and uses no leave. The payslip calls sick, bereavement and
 family violence leave all **Paid leave** and shows no balance. A run is refused
@@ -163,8 +162,9 @@ holidays left, where too few earlier pays are on record, or, for someone paid
 monthly with holidays left, where no hours in a day are agreed or overtime was
 paid lately.
 
-If hours change after a run is calculated, open it and press **Calculate again**.
-The new run replaces the old one, which is kept.
+If hours change after a run is calculated, open it and press **Calculate again
+and replace this run**. The new run replaces the old one, which is kept. This
+happens at once, also to an approved run, and cannot be undone.
 
 **Print payslips** prints one payslip to a page, or saves them as a PDF from the
 print window. Hand them out yourself: nothing is sent by email.

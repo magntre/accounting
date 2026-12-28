@@ -25,7 +25,7 @@ export const refusals = {
     byHand: 'Check the dates at employment.govt.nz and update the app once they are entered.',
   },
   'no-rules-for-date': {
-    what: 'A date with no rules table',
+    what: 'A date the app has no rules for yet',
     byHand: `${taxByHand} Or update the app once rules for that date are published.`,
   },
   'minimum-wage-not-entered': {
@@ -46,7 +46,7 @@ export const refusals = {
   },
   'below-minimum-wage': {
     what: 'Pay below the minimum wage',
-    byHand: 'Raise every line of work to at least the minimum wage for its minutes: pay above it on another line does not count.',
+    byHand: 'Raise each rate to at least the minimum wage: a higher rate for other hours does not make up for it.',
   },
   'board-or-lodging-over-the-cap': {
     what: 'A deduction for board or lodging above its limit under the Minimum Wage Act',

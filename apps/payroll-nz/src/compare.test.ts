@@ -121,7 +121,7 @@ test('what was not compared is said: absent columns, a row with no amount and a 
   const report = compare([`${columns}\n2027-04-01,weekly,M,926.28,\n2026-03-31,weekly,M,926.28,1`]);
   assert.equal(report.lines[0], 'file 1: has no column student_loan, kiwisaver_employee, kiwisaver_employer, esct, so it is not compared.');
   assert.equal(report.lines[1], 'file 1 row 2: not compared: It has no PAYE amount: write 0 where none was deducted.');
-  assert.match(report.lines[2]!, /^file 1 row 3: not compared: A date with no rules table/);
+  assert.match(report.lines[2]!, /^file 1 row 3: not compared: A date the app has no rules for yet/);
   assert.deepEqual([report.rows, report.values, report.notCompared], [2, 0, 2]);
 });
 
