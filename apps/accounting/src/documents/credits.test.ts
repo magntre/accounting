@@ -23,6 +23,7 @@ const invoice = (rest: Partial<Creditable> = {}): Creditable => ({
   paid: 0n,
   released: 0n,
   openItem: false,
+  dueSinceIssue: false,
   lines: [line()],
   ...rest,
 });
@@ -378,4 +379,45 @@ test('money paid on tax never claimed is taken off what was paid, not given back
   const made = credit(23000n, bill);
   assert.ok(!('refused' in made));
   assert.deepEqual(adjustedAtHome(bill, made, []).given, [{ line: 1, excess: 1043n, inHome: 1043n, unclaimed: { gross: 8000n, inHome: 8000n } }]);
+});
+
+test('a credit note on an invoice whose GST was due at issue takes that GST back on its own date', () => {
+  const issued = invoice({ dueSinceIssue: true, lines: [line({ dueGross: 115000n, dueTax: 15000n })] });
+  const judged = credit(115000n, issued);
+  assert.ok(!('refused' in judged));
+  assert.deepEqual(adjustedAtHome(issued, judged, []).moved, [
+    { line: 1, currency: 'NZD', net: -100000n, tax: -15000n, gross: -115000n, inHome: { net: -100000n, tax: -15000n, gross: -115000n } },
+  ]);
+});
+
+test('a credit note on a bill whose GST was claimed at issue hands the tax back as an adjustment', () => {
+  const issued = invoice({ of: 'bill', dueSinceIssue: true, lines: [line({ dueGross: 115000n, dueTax: 15000n })] });
+  const judged = credit(23000n, issued);
+  assert.ok(!('refused' in judged));
+  assert.deepEqual(adjustedAtHome(issued, judged, []), { given: [{ line: 1, excess: 3000n, inHome: 3000n }], moved: [] });
+});
+
+test('a credit that closes an invoice due at issue takes back each line under its own code, in part or whole', () => {
+  const zeroRated = line({ account: 'exports', code: 'zero_rated', tax: 0n, gross: 10000n, dueGross: 10000n });
+  const issued = invoice({ dueSinceIssue: true, lines: [line({ dueGross: 115000n, dueTax: 15000n }), zeroRated] });
+  const taken = (wanted: { line: number; gross: bigint }[]) => {
+    const judged = judgeCredit(wanted, issued, when);
+    assert.ok(!('refused' in judged), JSON.stringify(judged, (_, value) => String(value)));
+    return adjustedAtHome(issued, judged, []).moved.map(({ line, tax, gross }) => [line, tax, gross]);
+  };
+  assert.deepEqual(taken([{ line: 1, gross: 115000n }, { line: 2, gross: 10000n }]), [[1, -15000n, -115000n], [2, 0n, -10000n]]);
+  assert.deepEqual(taken([{ line: 1, gross: 23000n }]), [[1, -3000n, -23000n]]);
+  const whole = [{ line: 1, gross: 115000n }, { line: 2, gross: 10000n }];
+  const whenPaid = judgeCredit(whole, { ...issued, dueSinceIssue: false }, when);
+  assert.equal(refusedAs(whenPaid), 'not-built');
+});
+
+test('a credit note on a foreign invoice due at issue takes the GST back at the value the invoice carries', () => {
+  const home = { tax: 24000n, gross: 184000n, creditedTax: 0n, creditedGross: 0n, dueGross: 184000n, dueTax: 24000n };
+  const issued = invoice({ currency: 'USD', dueSinceIssue: true, lines: [line({ dueGross: 115000n, dueTax: 15000n, home })] });
+  const judged = credit(23000n, issued);
+  assert.ok(!('refused' in judged));
+  assert.deepEqual(adjustedAtHome(issued, judged, []).moved, [
+    { line: 1, currency: 'USD', net: -20000n, tax: -3000n, gross: -23000n, inHome: { net: -32000n, tax: -4800n, gross: -36800n } },
+  ]);
 });

@@ -235,6 +235,10 @@ test('money out refunds what an invoice was paid above what it holds, and takes 
   assert.deepEqual(given.dues, [{ taxRow: 'row', net: -10000n, tax: 0n, gross: -10000n, home: undefined }]);
 });
 
+test('a refund of an invoice whose GST was due at issue moves no GST: the credit note has moved it', () => {
+  assert.deepEqual(entry(-23000n, [{ document: 'inv', amount: '-230.00' }], [{ ...overpaid, dueSinceIssue: true }]), ['credit 100 23000', 'debit 610 23000']);
+});
+
 test('a document whose opening GST is unsettled is neither paid nor refunded', () => {
   const overpaid = { ...invoice, paid: 138000n };
   for (const [amount, document] of [[115000n, invoice], [-23000n, overpaid]] as const) {

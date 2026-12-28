@@ -23,11 +23,12 @@ import { notHeld, notInBooks } from './unheld.ts';
 import { record, type Actor } from '../users/events.ts';
 import { creditsHeld } from './credited.ts';
 import { latestSupply, supplyInfoNow } from '../tax/supply.ts';
+import { dueSinceIssue } from './tax-day.ts';
 
 export type CreditableLine = { account: string; code: string; tax: bigint; gross: bigint; creditedTax: bigint; creditedGross: bigint; dueGross: bigint; dueTax: bigint; unheld: boolean; written: boolean; pending: boolean; home?: Home };
 export type Home = Record<'tax' | 'gross' | 'creditedTax' | 'creditedGross' | 'dueGross' | 'dueTax', bigint>;
 export type Credited = 'invoice' | 'bill';
-export type Creditable = { of: Credited; currency: string; home: string; date: string; paid: bigint; released: bigint; lines: CreditableLine[]; openItem: boolean };
+export type Creditable = { of: Credited; currency: string; home: string; date: string; paid: bigint; released: bigint; lines: CreditableLine[]; openItem: boolean; dueSinceIssue: boolean };
 export type Amounts = { net: bigint; tax: bigint; gross: bigint };
 export type CreditedLine = Amounts & { line: number; account: string; excess: bigint; home?: Amounts };
 
@@ -39,7 +40,7 @@ const total = (amounts: bigint[]) => amounts.reduce((sum, amount) => sum + amoun
 
 export function judgeCredit(
   wanted: { line: number; gross: bigint }[],
-  { of, currency, home, date, paid, released, lines, openItem }: Creditable,
+  { of, currency, home, date, paid, released, lines, openItem, dueSinceIssue }: Creditable,
   { date: creditDate, received, openedOn, today, spread }: Given,
 ): CreditedLine[] | Refused {
   const no = (code: string, message: string, line?: number, most?: bigint) =>
@@ -107,7 +108,7 @@ export function judgeCredit(
   if (moved.length && lines.some((held) => held.pending)) {
     return no('not_booked', `the books have not booked a payment of this ${of}: try again shortly`);
   }
-  if (miscounts(of, lines, credited, moved, paid)) {
+  if (!(of === 'invoice' && dueSinceIssue) && miscounts(of, lines, credited, moved, paid)) {
     const kept = of === 'bill' ? 'purchases' : 'sales';
     const message = `a credit that leaves nothing owed on this ${of}, with other ${kept} or tax due than it keeps, is not built yet`;
     return no('not-built', message);
@@ -170,8 +171,13 @@ type GivenBack = { line: number; excess: bigint; inHome: bigint; unclaimed?: { g
 type Due = Moved & { inHome: Amounts };
 export type Adjusted = { given: GivenBack[]; moved: Due[] };
 
+const takenBack = ({ line, net, tax, gross, home }: CreditedLine, currency: string): Due => {
+  const inHome = home ?? { net, tax, gross };
+  return { line, currency, net: -net, tax: -tax, gross: -gross, inHome: { net: -inHome.net, tax: -inHome.tax, gross: -inHome.gross } };
+};
+
 export function adjustedAtHome(
-  { of, currency, lines }: Pick<Creditable, 'of' | 'currency' | 'lines'>,
+  { of, currency, lines, dueSinceIssue }: Pick<Creditable, 'of' | 'currency' | 'lines' | 'dueSinceIssue'>,
   credited: readonly CreditedLine[],
   moved: readonly Moved[],
 ): Adjusted {
@@ -194,10 +200,12 @@ export function adjustedAtHome(
       const gross = held.dueGross - left[line - 1]!.dueGross;
       return { ...given, unclaimed: { gross, inHome: value ? held.home!.dueGross - value.dueGross : gross } };
     }),
-    moved: moved.map((due) => {
-      const value = valued[due.line - 1];
-      return { ...due, inHome: value ? dueAtHome(left[due.line - 1]!, value, due) : due };
-    }),
+    moved: of === 'invoice' && dueSinceIssue
+      ? credited.map((taken) => takenBack(taken, currency))
+      : moved.map((due) => {
+          const value = valued[due.line - 1];
+          return { ...due, inHome: value ? dueAtHome(left[due.line - 1]!, value, due) : due };
+        }),
   };
 }
 
@@ -275,10 +283,11 @@ const collected = `payment_not_refused(i)
     WHERE r.tenant_id = i.tenant_id AND r.reverses_posting_id = i.posting_id AND r.state = 'booked')`;
 
 export async function standing(client: PoolClient, tenant: string, document: string, of: Credited): Promise<Creditable | Refused | undefined> {
-  const { rows } = await client.query<Record<'currency' | 'home' | 'date' | 'paid' | 'fromBank' | 'fromSender' | 'unvalued', string> & Record<'openingDay' | 'unbooked', boolean>>(
+  const { rows } = await client.query<Record<'currency' | 'home' | 'date' | 'paid' | 'fromBank' | 'fromSender' | 'unvalued', string> & Record<'openingDay' | 'unbooked' | 'dueSinceIssue', boolean>>(
     `SELECT d.currency, b.home_currency AS home, d.document_date::text AS date,
        ${atTheStart} AS "openingDay",
        ${notInBooks('d')} AS unbooked,
+       ${dueSinceIssue('d')} AS "dueSinceIssue",
        (SELECT coalesce(sum(a.home_released), 0) FROM allocations a
           JOIN bank_matches m ON m.tenant_id = a.tenant_id AND m.id = a.match_id AND m.released_at IS NULL
           WHERE a.tenant_id = d.tenant_id AND a.document_id = d.id)::text AS "fromBank",
@@ -331,7 +340,7 @@ export async function standing(client: PoolClient, tenant: string, document: str
      WHERE l.tenant_id = $1 AND l.document_id = $2 ORDER BY l.position`,
     [tenant, document],
   );
-  const { currency, home, date, paid, fromBank, fromSender, unvalued, openingDay } = rows[0]!;
+  const { currency, home, date, paid, fromBank, fromSender, unvalued, openingDay, dueSinceIssue: sinceIssue } = rows[0]!;
   const opened = await openingDate(client, tenant);
   const whole = (column: 'gross' | 'homeGross') => total(lines.rows.map((line) => BigInt(line[column] ?? '0')));
   const released = BigInt(fromBank) + BigInt(fromSender) + carriedShare(whole('homeGross'), BigInt(unvalued), whole('gross') || 1n);
@@ -342,6 +351,7 @@ export async function standing(client: PoolClient, tenant: string, document: str
     home,
     date,
     paid: BigInt(paid),
+    dueSinceIssue: sinceIssue,
     openItem: openingDay && opened !== undefined && date <= opened,
     lines: lines.rows.map((line) => ({
       account: line.account,
@@ -426,7 +436,7 @@ type Entry = [string, 'debit' | 'credit', bigint, string];
 async function entriesOf(
   client: PoolClient,
   tenant: string,
-  { of, currency, home }: Creditable,
+  { of, currency, home, dueSinceIssue }: Creditable,
   { credited: lines, given, moved }: { credited: CreditedLine[] } & Adjusted,
 ) {
   const named = of === 'bill' ? 'payable' : 'receivable';
@@ -435,17 +445,18 @@ async function entriesOf(
     [tenant, named],
   );
   const account = (role: string) => roles.rows.find((row) => row.role === role)?.id;
-  const [control, taxPending, clearing] = [account(named), account('tax_pending'), account('fx_clearing')];
+  const gstRole = dueSinceIssue ? ('tax' as const) : ('tax_pending' as const);
+  const [control, gst, clearing] = [account(named), account(gstRole), account('fx_clearing')];
   const valued = lines.map((line) => line.home ?? line);
   const tax = total(valued.map((line) => line.tax));
   const excess = total(given.map((line) => line.inHome));
   const claimed = total(moved.map((line) => line.inHome.tax));
   const foreign = currency !== home;
-  const claims = Boolean(excess || claimed);
+  const claims = !dueSinceIssue && Boolean(excess || claimed);
   const missing = missingRoles(
     account,
     named,
-    ...(tax || claims ? (['tax_pending'] as const) : []),
+    ...(tax || claims ? [gstRole] : []),
     ...(claims ? (['tax'] as const) : []),
     ...(foreign ? (['fx_clearing'] as const) : []),
   );
@@ -454,14 +465,14 @@ async function entriesOf(
   for (const [index, line] of lines.entries()) nets.set(line.account, (nets.get(line.account) ?? 0n) + valued[index]!.net);
   const [undone, owed] = of === 'bill' ? (['credit', 'debit'] as const) : (['debit', 'credit'] as const);
   const taken: Entry[] = [...nets].map(([held, net]) => [held, undone, net, home]);
-  if (tax) taken.push([taxPending!, undone, tax, home]);
+  if (tax) taken.push([gst!, undone, tax, home]);
   const gross = total(lines.map((line) => line.gross));
   const off: Entry = [control, owed, gross, currency];
   const across: Entry[] = foreign
     ? [[clearing!, undone, gross, currency], [clearing!, owed, total(valued.map((line) => line.gross)), home]]
     : [];
-  const back = excess - claimed;
-  if (back) taken.push([taxPending!, 'debit', back, home], [account('tax')!, 'credit', back, home]);
+  const back = claims ? excess - claimed : 0n;
+  if (back) taken.push([gst!, 'debit', back, home], [account('tax')!, 'credit', back, home]);
   const entries = of === 'bill' ? [off, ...across, ...taken] : [...taken, ...across, off];
   return entries.filter(([, , amount]) => amount !== 0n).map(flipped);
 }
@@ -504,14 +515,14 @@ export async function planCredit(
       tax: money(total(credited.map((line) => line.tax))),
       warnings: await alike(client, tenant, of, document, wanted),
     };
-    return { plan, booking };
+    return { plan, booking, gstDue: held.dueSinceIssue && plan.tax.amount !== '0' };
   });
   const done = await onFirstOpenDay(late, planned);
   if ('refused' in done) return done;
   if (!done.plan) return undefined;
-  const { plan, booking } = done;
+  const { plan, booking, gstDue } = done;
   if (!booking.trueDate) return plan;
-  return { ...plan, moved: await movedPlan(database, tenant, booking, true, undefined) };
+  return { ...plan, moved: await movedPlan(database, tenant, booking, true, gstDue ? booking.trueDate : undefined) };
 }
 
 async function alike(client: PoolClient, tenant: string, of: Credited, document: string, wanted: { line: number; gross: bigint }[]) {

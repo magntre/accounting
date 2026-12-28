@@ -11,6 +11,7 @@ import { approveInvoice, planInvoice } from '../../src/documents/approve-invoice
 import { approveDraft, planApproval } from '../../src/documents/approve.ts';
 import { payOther } from '../../src/documents/paid-other.ts';
 import { createDraft, readFields } from '../../src/documents/drafts.ts';
+import { addCredit, planCredit } from '../../src/documents/credits.ts';
 import { createInvoiceDraft, readInvoiceFields } from '../../src/documents/invoice-drafts.ts';
 import { markExternal } from '../../src/tax/filing.ts';
 import { returnAsItStands } from '../../src/tax/returns.ts';
@@ -128,5 +129,35 @@ test('money before the bill brings its GST in the return to the day it was paid,
   assert.deepEqual(
     late.preview.late.flatMap(({ items }) => items).filter(({ due }) => due.documentId === bill.id).map(({ due }) => due.date),
     ['2026-09-10'],
+  );
+});
+
+test('on the invoice basis a credit note moves its GST on the GST account only, and an invoice gives it back on its own date', async () => {
+  await rows(`UPDATE postings SET state = 'booked', entry_id = 'entry-' || id WHERE state = 'pending'`);
+  const documents = await rows(`SELECT id, kind FROM documents WHERE number IS DISTINCT FROM '' ORDER BY document_date`);
+  const id = (kind: string) => documents.find((each) => each.kind === kind)!.id;
+  const lines = [{ line: 1, gross: '2300' }];
+  const shown = await planCredit(server, tenant, 'bill', id('bill'), { date: '2026-11-10', lines }, context);
+  assert.ok(shown && 'entries' in shown, JSON.stringify(shown));
+  assert.deepEqual(
+    shown.entries.map(({ account, side, amount }) => [account.code, side, amount.amount]),
+    [['800', 'debit', '2300'], ['400', 'credit', '2000'], ['820', 'credit', '300']],
+  );
+  const note = { id: randomUUID(), number: 'CN-1', date: '2026-11-10', reason: 'returned', lines };
+  assert.equal(await addCredit(server, tenant, 'invoice', id('invoice'), note, context), 'saved');
+  assert.deepEqual(
+    await rows(`SELECT d.due_date::text AS date, d.net::int, d.tax::int, d.gross::int FROM tax_dues d JOIN postings p ON p.id = d.posting_id WHERE p.kind = 'credit'`),
+    [{ date: '2026-11-10', net: -2000, tax: -300, gross: -2300 }],
+  );
+  assert.deepEqual(
+    await rows(`SELECT a.code, l.side, l.amount::int FROM posting_lines l JOIN accounts a ON a.id = l.account_id
+      JOIN postings p ON p.id = l.posting_id WHERE p.kind = 'credit' ORDER BY l.position`),
+    [{ code: '200', side: 'debit', amount: 2000 }, { code: '820', side: 'debit', amount: 300 }, { code: '610', side: 'credit', amount: 2300 }],
+  );
+  assert.equal(await addCredit(server, tenant, 'bill', id('bill'), { ...note, id: randomUUID() }, context), 'saved');
+  assert.deepEqual(
+    await rows(`SELECT d.kind, d.tax::int FROM tax_dues d JOIN credit_notes c ON c.posting_id = d.posting_id
+      JOIN documents o ON o.id = c.document_id WHERE o.kind = 'bill'`),
+    [{ kind: 'adjustment', tax: 300 }],
   );
 });
