@@ -49,8 +49,10 @@ test('the question before stopping says the balance, and a refusal says what hol
   const account = { code: '470', name: 'Old costs' };
   assert.match(stopQuestion(account, [], 'NZD'), /^Stop using 470 Old costs\? It is offered in no list/);
   assert.match(stopQuestion(account, [{ amount: '-123450', currency: 'NZD', decimals: 2 }], 'NZD'), /a balance of 1,234\.50 NZD credit\./);
-  const held = new ApiError(400, 'refused', 'r', [{ code: 'held_role', value: 'fx_gain' }]);
-  assert.equal(useProblem(held), 'It stays in use: it has the role "fx gain".');
+  const held = (code: string, value: string) => useProblem(new ApiError(400, 'refused', 'r', [{ code, value }]));
+  assert.equal(held('held_role', 'sales'), 'It stays in use: the books need it for sales from the billing system. While nothing is booked to it, you can choose another account for that under Accounts the books need.');
+  assert.equal(held('held_role', 'gateway_clearing'), 'It stays in use: the books book money from a payment gateway to it.');
+  assert.equal(held('held_payroll', 'wages'), 'It stays in use: pay runs book to it as "Wages, the cost". Choose another account for that on Settings, Payroll accounts first.');
   assert.equal(summary({ added: 0, renamed: 0, unchanged: 3, stopped: 1 }), '0 new accounts, 0 renamed, 3 unchanged. 1 account in the file is not in use, and stays so.');
 });
 
