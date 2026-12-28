@@ -367,7 +367,7 @@ export function planDigest(line: string, planned: Planned): string {
   const digested = {
     ...{ line: line.toLowerCase(), date, amount, currency, version, registration, lines, shown, rows, paid, warnings, hints, valued },
     ...{ contact: contact && { id: contact.id, name: contact.name }, note, booked: booked === date ? undefined : booked },
-    ...{ transfer: transfer && { other: transfer.other, answers: transfer.answers } },
+    ...{ transfer: transfer && { other: transfer.other, answers: transfer.answers, shown: transfer.shown } },
   };
   const text = JSON.stringify(digested, (_, value) => (typeof value === 'bigint' ? String(value) : value));
   return hash('sha256', text, 'base64url');

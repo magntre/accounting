@@ -33,7 +33,7 @@ export type Entered = {
   readonly filled?: { readonly date: string; readonly text: string } | undefined;
   readonly again?: { readonly date: string; readonly text: string } | undefined;
   readonly find: string;
-  readonly pays: { readonly account: string } | { readonly document: string; readonly currency?: string } | undefined;
+  readonly pays: { readonly account: string } | { readonly document: string; readonly currency?: string } | { readonly transfer: string; readonly other?: string } | undefined;
   readonly tax: string;
   readonly reason: string;
   readonly supplyInfo: SupplyInfo | '';
@@ -55,7 +55,8 @@ export function lastUsed(part: Entered, last: Filled | undefined): Partial<Enter
 export type SentPart =
   | { account: string; amount: string; tax?: string; reason?: string; supplyInfo?: SupplyInfo }
   | { account: string; amount: string; currency: string; taken: string; fee?: string; feeAccount?: string; tax?: string; reason?: string; supplyInfo?: SupplyInfo }
-  | { document: string; amount: string; settles?: string };
+  | { document: string; amount: string; settles?: string }
+  | { account: string; amount: string; other?: string };
 
 export type Unfinished = { readonly row: number; readonly field: 'pays' | 'amount' | 'settles' | 'tax' | 'payout' | 'taken' | 'fee' | 'feeAccount' } | { readonly left: bigint };
 
@@ -116,6 +117,11 @@ export function sent(line: bigint, parts: readonly Entered[], decimals: number, 
       const abroad = typedAmount(settles, foreignDecimals);
       if (abroad === undefined || abroad === 0n) return { row, field: 'settles' };
       out.push({ ...paying, settles: wireAmount(signedAs(amount, abroad < 0n ? -abroad : abroad), foreignDecimals) });
+      continue;
+    }
+    if ('transfer' in pays) {
+      const { transfer, other } = pays;
+      out.push({ account: transfer, amount: wireAmount(amount, decimals), ...(other && { other }) });
       continue;
     }
     const taxed = {

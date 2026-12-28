@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ApiError } from '../api.ts';
-import { codingProblems, filledText, notTakenBack, unfinishedText } from './coding-texts.ts';
+import { codingProblems, filledText, notTakenBack, unfinishedText, codedSideText, transferPlanText, waitingSideText, partWords } from './coding-texts.ts';
 
 test('a line that could not be taken back says so, unless the ledger already has the opposite entry', () => {
   assert.equal(notTakenBack('PERIOD_LOCKED through 2026-01-31'), 'It could not be taken back: the period is closed, up to 31 Jan 2026. The line is still coded.');
@@ -26,4 +26,34 @@ test('a refusal about what a part pays or its GST code says invoice or bill and 
   assert.equal(unfinishedText({ row: 1, field: 'settles' }, 2, false), 'Enter how much of the invoice or bill this pays, in its own currency.');
   assert.equal(unfinishedText({ row: 1, field: 'tax' }, 2, false), 'Choose a GST code.');
   assert.match(filledText({ date: '2026-03-02', text: 'RENT' }, 2026), /^GST code as last used with this account/);
+});
+
+test('the other side of a transfer is told by day and account, and whether what will be booked joins it', () => {
+  const transfers = { accounts: [{ code: '120', name: 'Savings', currency: 'NZD' }], waiting: [], coded: [] };
+  const side = { line: 'w', account: '120', date: '2026-10-03' };
+  assert.equal(waitingSideText(transfers, side, 500n, 2026), 'This looks like the other side of the transfer of 3 Oct from Savings.');
+  assert.equal(waitingSideText(transfers, side, -500n, 2026), 'This looks like the other side of the transfer of 3 Oct to Savings.');
+  assert.equal(
+    codedSideText(transfers, { ...side, coded: { code: '6300', name: 'Travel' } }, 2026),
+    'A line of the same amount on 3 Oct in Savings is coded to 6300 Travel. If that was this transfer, code it again as one.',
+  );
+  assert.equal(transferPlanText({ code: '120', name: 'Savings' }, 2026), 'No line in 120 Savings is coded as the other side of this transfer yet.');
+  assert.equal(transferPlanText({ code: '120', name: 'Savings', otherSide: '2026-10-03' }, 2026), 'This is the other side of the transfer of 3 Oct in 120 Savings.');
+});
+
+test('what is refused about a transfer is said about the accounts, and not about other parts', () => {
+  const choices = { registered: false, taxCodes: [], accounts: [], documents: [], last: null };
+  const part = { find: '', tax: '', reason: '', supplyInfo: '' as const, amount: '', settles: '', payout: '', taken: '', fee: '', feeAccount: '' };
+  const moved = { ...part, pays: { transfer: '120' } };
+  const said = (parts: typeof moved[], code: string) => partWords(choices, parts)(code);
+  assert.match(said([moved, moved], 'bad_parts')!, /whole line, in one part/);
+  assert.equal(said([moved], 'bad_parts'), undefined);
+  assert.match(said([moved], 'not-built')!, /same foreign currency/);
+  assert.equal(said([moved, moved], 'not-built'), undefined);
+  const refused = ['same_account', 'other_currency', 'no_other_side'].map((code) => ({ code }));
+  assert.deepEqual(codingProblems(new ApiError(409, 'refused', 'r', refused), false), [
+    'This line is of that account. Choose your other account.',
+    'The two accounts have different currencies. Record this as a conversion instead.',
+    'That line is no longer waiting as the other side. Choose again.',
+  ]);
 });

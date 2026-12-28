@@ -56,6 +56,7 @@ export async function shownPlan(database: Database, { tenant, line, parts, maxAg
     }),
     tax: taxShown(planned.rows, money),
     ...settledOf(planned),
+    ...(planned.transfer && { transfer: planned.transfer.shown }),
     contact: planned.contact ? { id: planned.contact.id ?? null, name: planned.contact.name } : null,
     note: planned.note ?? null,
     warnings: planned.warnings,

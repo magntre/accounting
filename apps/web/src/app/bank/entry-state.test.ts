@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { Api, ApiError } from '../api.ts';
 import { codingProblems, differenceText, exchangeText, paidAbroadText, preparedPaidText, settledText } from './coding-texts.ts';
 import type { CodingChoices } from './coding-api.ts';
-import { EntryStore, firstAsked, offered, payeeName, type EntryState, type Typed } from './entry-state.ts';
+import { EntryStore, firstAsked, offered, transferHints, payeeName, type EntryState, type Typed } from './entry-state.ts';
 import { found, options } from './find.ts';
 
 type Ready = Extract<EntryState, { kind: 'ready' }>;
@@ -473,4 +473,51 @@ test('an earlier line that reads nearly the same is offered, filled in only when
   assert.equal(offered({ ...offering, accounts: [] }, line, [empty]), undefined);
   const bill = { id: 'b', kind: 'bill' as const, number: 'B-1', party: 'Coast Power', date: '2026-03-01', outstanding: { amount: '500', currency: 'NZD' } };
   assert.equal(offered({ ...offering, documents: [bill] }, line, [empty]), undefined);
+  assert.equal(offered({ ...offering, transfers: { accounts: [], waiting: [{ line: 'w', account: '120', date: '2026-03-10' }], coded: [] } }, line, [empty]), undefined);
+});
+
+test('money moved to another own account fills from the waiting side, is sent with it and without a tax code or payee', async () => {
+  const transfers = { accounts: [{ code: '120', name: 'Credit card', currency: 'NZD' }], waiting: [{ line: 'w', account: '120', date: '2026-03-10' }], coded: [] };
+  const known = { ...choices, registered: true, transfers, last: { contact: { id: 'c', name: 'Vale' } } };
+  const { entry, sent, ready } = await opened((path) => (path.endsWith('choices') ? [200, known] : undefined), -500n);
+  const option = found(options(ready().choices, [], { amount: -500n, decimals: 2 }), 'credit card')!;
+  assert.deepEqual([option.label, option.pays], ['To my other account: 120 Credit card', { transfer: '120' }]);
+  assert.equal(options(ready().choices, [], { amount: 500n, decimals: 2 })[0]?.label, 'From my other account: 120 Credit card');
+  entry.change(0, { pays: { transfer: '120', other: 'w' } });
+  assert.equal(payeeName(ready()), '');
+  await entry.go();
+  assert.deepEqual(sent.at(-1), ['/api/bank/lines/b/coding/plan', { parts: [{ account: '120', amount: '-5.00', other: 'w' }] }]);
+});
+
+test('a transfer that is refused says it in words about the two accounts, once', async () => {
+  const known = { ...choices, transfers: { accounts: [{ code: '120', name: 'Credit card', currency: 'USD' }], waiting: [], coded: [] } };
+  const answer = (path: string): [number, unknown] | undefined => (path.endsWith('choices') ? [200, known] : path.endsWith('plan') ? refusal(409, { code: 'not-built' }, { code: 'not-built' }) : undefined);
+  const { entry, ready } = await opened(answer);
+  entry.change(0, { pays: { transfer: '120' } });
+  await entry.go();
+  assert.deepEqual(ready().problems, ['Money between two accounts in the same foreign currency cannot be recorded as a transfer yet.']);
+  assert.deepEqual(codingProblems(new ApiError(409, 'refused', 'r', [{ code: 'which_side' }, { code: 'which_side' }]), false), [
+    'More than one transfer could be the other side of this one. Say which above.',
+  ]);
+});
+
+test('one suggestion at a time: a document, then a waiting side, then an earlier line, and only then a coded one', async () => {
+  const side = { line: 'w', account: '120', date: '2026-03-10' };
+  const coded = [{ line: 'c', account: '120', date: '2026-03-09', coded: { code: '400', name: 'Power' } }];
+  const transfers = { accounts: [], waiting: [side], coded };
+  const alike = { account: '400', date: '2026-02-12', text: 'Coast Power FEB' };
+  const known: CodingChoices = { ...choices, accounts: [{ code: '400', name: 'Power', type: 'expense', role: null }], last: null, transfers };
+  const line = { id: 'l', amount: -500n, currency: 'NZD', decimals: 2, text: 'Coast Power MAR', date: '2026-03-12' };
+  const part = { find: '', pays: undefined, tax: '', reason: '', supplyInfo: '' as const, amount: '', settles: '', payout: '', taken: '', fee: '', feeAccount: '' };
+  const none = { waiting: [], coded: [] };
+  const bill = { id: 'b', kind: 'bill' as const, number: 'B-1', party: 'Coast Power', date: '2026-03-01', outstanding: { amount: '500', currency: 'NZD' } };
+  assert.deepEqual(transferHints(known, line, [part]), { waiting: [side], coded: [] });
+  assert.deepEqual(transferHints(known, line, [{ ...part, pays: { transfer: '120', other: 'w' } }]), none);
+  assert.deepEqual(transferHints({ ...known, documents: [bill] }, line, [part]), none);
+  assert.deepEqual(transferHints({ ...known, documents: [bill] }, line, [{ ...part, pays: { transfer: '120' } }]), { waiting: [side], coded: [] });
+  assert.deepEqual(transferHints(known, line, [part, part]), none);
+  const alone = { ...known, transfers: { ...transfers, waiting: [] } };
+  assert.deepEqual(transferHints(alone, line, [part]), { waiting: [], coded });
+  assert.deepEqual(transferHints({ ...alone, alike }, line, [part]), none);
+  assert.deepEqual(transferHints(alone, line, [{ ...part, again: { date: alike.date, text: alike.text } }]), none);
 });

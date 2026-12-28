@@ -1,7 +1,7 @@
 import { signal } from '@angular/core';
 import { ApiError, type Api } from '../api.ts';
 import { codingChoices, codingPlan, saveCoding, type Annotation, type CodingChoices, type CodingPlan } from './coding-api.ts';
-import { codingProblems, outsideOnly, unfinishedText } from './coding-texts.ts';
+import { codingProblems, partWords, unfinishedText } from './coding-texts.ts';
 import { documentsOf, options, fitting } from './find.ts';
 import { unrated } from '../rates/rates-texts.ts';
 import { entered, lastUsed, foreignDecimals, restInLast, sent, split, typedFields, wireAmount, type Entered } from './parts-draft.ts';
@@ -66,9 +66,21 @@ function asCoded(choices: CodingChoices, line: Line, part: Entered, earlier: Non
 export function offered(choices: CodingChoices, line: Line, parts: readonly Entered[]) {
   const { alike } = choices;
   const [part] = parts;
-  if (!alike || parts.length !== 1 || !part || part.find || fitting(choices, line).length) return undefined;
+  if (!alike || parts.length !== 1 || !part || part.find || fitting(choices, line).length || choices.transfers?.waiting.length) return undefined;
   const filled = asCoded(choices, line, part, alike);
   return filled && { ...alike, account: filled.find, filled };
+}
+
+export function transferHints(choices: CodingChoices, line: Line, parts: readonly Entered[]) {
+  const { transfers } = choices;
+  const [part] = parts;
+  const fits = fitting(choices, line).length === 1;
+  const pays = part?.pays;
+  const moving = pays && 'transfer' in pays ? pays : undefined;
+  if (!transfers || parts.length !== 1 || !part || (fits && !moving)) return { waiting: [], coded: [] };
+  const used = moving?.other;
+  const offeredElsewhere = fits || transfers.waiting.length > 0 || part.again !== undefined || offered(choices, line, parts) !== undefined;
+  return { waiting: transfers.waiting.filter((side) => side.line !== used), coded: offeredElsewhere ? [] : transfers.coded };
 }
 
 export function firstAsked(state: EntryState): 'pays' | 'tax' | 'go' {
@@ -90,6 +102,7 @@ function annotation(payee: string, note: string): Annotation {
 
 export function payeeName({ payee, parts, choices }: Pick<Extract<EntryState, { kind: 'ready' }>, 'payee' | 'parts' | 'choices'>): string {
   if (payee !== undefined) return payee;
+  if (parts.some(({ pays }) => pays && 'transfer' in pays)) return '';
   const paid = parts.flatMap(({ pays }) => (pays && 'document' in pays ? [documentsOf(choices).find(({ id }) => id === pays.document)?.party ?? ''] : []));
   if (!paid.length) return choices.last?.contact?.name ?? '';
   return new Set(paid).size === 1 ? paid[0]! : '';
@@ -202,7 +215,7 @@ export class EntryStore {
         return 'stays';
       }
       const choices = await codingChoices(this.#api, id).catch((again: unknown) => (failure(again), now.choices));
-      const problems = codingProblems(found, false, outsideOnly(choices, now.parts), now.parts.length > 1);
+      const problems = codingProblems(found, false, partWords(choices, now.parts), now.parts.length > 1);
       this.#state.set({ ...now, choices, parts: relabelled(choices, now.parts, this.#line), plan: undefined, problems, unrated: unrated(found.details), busy: false });
     }
     return 'stays';
