@@ -112,7 +112,7 @@ import { RateLinkComponent } from '../rates/rate-link.component.ts';
                   <p>{{ view.waiting }}</p>
                 }
                 @if (view.monthColumn) {
-                  <app-notice wrong>Income and expense differ on nearly every account: a month column was probably picked instead of year to date.</app-notice>
+                  <app-notice wrong>Income and expense differ on nearly every account, so no causes are looked for. Check first that their file has the year to date, not one month. If it does, find the entries below.</app-notice>
                 }
                 @if (view.causes.length) {
                   <h2>Causes found: {{ view.causes.length }}</h2>

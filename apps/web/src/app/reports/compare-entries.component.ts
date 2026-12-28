@@ -16,7 +16,7 @@ type Column = 'date' | 'account' | 'amount' | 'debit' | 'credit' | 'description'
   template: `
     @let step = store().month();
     <h2>Find the entries behind the differences</h2>
-    <p class="muted">Save every account’s entries of that month in the old system as CSV, on the accrual (invoice) basis. The file is not kept.</p>
+    <p class="muted">Save every account’s entries of that month in the old system as CSV, on the accrual (invoice) basis, with the account code on every row and no total under each account. The file is not kept.</p>
     <form (submit)="find($event)">
       <fieldset [disabled]="step.kind === 'comparing'">
         <label>
