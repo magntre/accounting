@@ -197,6 +197,19 @@ test('a run goes on without a person it cannot work out, only when that is asked
   assert.match('refused' in nobody ? nobody.refused.join() : '', /nothing to pay/);
 });
 
+test('someone paid for the period another way stays out of a correction, though they can be worked out', () => {
+  const second: Employed = { ...cook, id: 'e2', employee: 'E02' };
+  const facts = { today: day('2027-03-08'), switchesOn: day('2027-03-01'), employments: [cook, second] };
+  const result = assembleRun(week, facts, [], [], ['e2']);
+  assert.ok('pays' in result);
+  assert.deepEqual(result.pays.map(({ employmentId }) => employmentId), ['e1']);
+  assert.deepEqual(result.leftOut, [{ employmentId: 'e2', reason: 'was paid for this period another way' }]);
+  const salaried: Employed = { ...second, terms: [{ ...second.terms[0]!, ratePer: 'year' }] };
+  const unworkable = assembleRun(week, { ...facts, employments: [cook, salaried] }, [], [], ['e2']);
+  assert.ok('pays' in unworkable);
+  assert.deepEqual(unworkable.leftOut, result.leftOut);
+});
+
 test('pay a person was left out of is unknown, so nothing that looks back over it is worked out', () => {
   const notPaidHere = [{ from: day('2027-02-15'), to: day('2027-02-21') }, { from: day('2027-02-22'), to: day('2027-02-28') }];
   const unknown = /was left out of the pay run for 2027-02-15 to 2027-02-21, so what they were paid for it is not on record/;

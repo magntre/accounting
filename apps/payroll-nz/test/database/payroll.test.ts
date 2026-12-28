@@ -1316,6 +1316,12 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   const takingIn = await readRun(server, one!, await calculated({ ...nextWeek, replaces: without, leaveOut }));
   assert.ok('run' in takingIn);
   assert.deepEqual([takingIn.run.takenIn, takingIn.run.leftOut], [[driver], []]);
+  assert.equal(refusal(await approveRun(server, two!, takingIn.run.id)), 'unasked');
+  assert.equal(refusal(await approveRun(server, two!, takingIn.run.id, [], [], [driver, id()])), 'unasked');
+  const paidElsewhere = [{ employmentId: driver, note: null, paidElsewhere: true }];
+  assert.equal(refusal(await calculateRun(server, one!, { ...nextWeek, leaveOut: paidElsewhere }, today)), 'not_left_out');
+  const others = await calculated({ ...nextWeek, replaces: takingIn.run.id, leaveOut: paidElsewhere });
+  assert.equal(await approveRun(server, two!, others, [], [driver]), undefined, 'the correction for everyone else is approved');
   const [sickDay] = [id()];
   await put(`INSERT INTO leave (tenant_id, id, employment_id, taken_on, kind, taken_seconds, entered_by)
     VALUES ($1, $2, $3, '2027-03-01', 'sick', 28800, $4)`, sickDay, driver, clerk);
@@ -1323,6 +1329,11 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   const marchRun = await calculateRun(server, one!, { ...request, from: parseDate('2027-03-01'), to: parseDate('2027-03-07'), payDate: parseDate('2027-03-10') }, today);
   assert.ok('refused' in marchRun);
   assert.match(marchRun.refused.map(({ message }) => message).join(), /Driver: was left out of the pay run for 2027-02-22 to 2027-02-28/);
+  const paidHere = await calculated({ ...nextWeek, replaces: others });
+  const takenInAgain = await readRun(server, one!, paidHere);
+  assert.ok('run' in takenInAgain);
+  assert.deepEqual([takenInAgain.run.takenIn, takenInAgain.run.leftOut], [[driver], []]);
+  assert.equal(await approveRun(server, two!, paidHere, [], [], [driver]), undefined);
 });
 
 async function readable(tenant: string, name: string): Promise<string[][]> {
