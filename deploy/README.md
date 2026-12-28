@@ -4,8 +4,10 @@ One server running PostgreSQL, the core, the ledger and accounting in containers
 **It is not ready for real books:** there are no backups yet.
 
 Tried on commit `c628faf2`, 2026-12-28, with invented figures: setting up, the
-books commands, certificate renewal, resealing and `check`. Not tried as root on a
-Linux server, nor with a real sign-in provider.
+books commands, certificate renewal, resealing and `check`. Tried again on commit
+`acf357ac`, 2026-12-29, as root in a container: setting up, the books commands,
+the web server with a stand-in sign-in provider, resealing and `check`. Not tried
+on a Linux server of its own, nor with a real sign-in provider.
 
 For payroll without accounting there is [a bundle of its own](payroll-nz/README.md).
 
@@ -15,16 +17,22 @@ saved and never sent. [`check`](#checking-an-installation) names such a tenant.
 
 ## What you need
 
-A Linux server with Docker and the Compose plugin, and access to the internet
-while the images are built.
+A Linux server with Docker and its Buildx and Compose plugins, git to get this
+repository, and access to the internet while the images are built. In a trial on
+8 processors with 8 GB of memory the first `setup` took 9 minutes, and its images
+and build cache took 9 GB of disk.
 
 ## Setting up
 
-As root, from a checkout of this repository:
+As root, get this repository and run `setup` from it:
 
 ```sh
+git clone https://github.com/magntre/accounting.git
+cd accounting
 ./deploy/setup
 ```
+
+Run the other commands on this page from that folder too.
 
 It builds the core and the ledger from the two commits named at the top of
 `deploy/setup` and accounting from the checkout, makes the keys, certificates,
@@ -105,9 +113,10 @@ your copy of the key file while you keep a database backup made before the
 change, which only that key opens. Copy the new key file elsewhere, as you did
 the first one.
 
-It is started once `web.env` exists in `MAGNTRE_HOME`. Put a certificate a
-browser trusts, for the name people will use, in `web/server.pem` (with its
-chain) and its key in `web/server.key`, and write `web.env`:
+It is started once `web.env` exists in `MAGNTRE_HOME`. Make the folder `web`
+there, put a certificate a browser trusts, for the name people will use, in
+`web/server.pem` (with its chain) and its key in `web/server.key`, and write
+`web.env`:
 
 ```
 ACCOUNTING_WEB_ORIGIN=https://books.example
@@ -130,7 +139,8 @@ in `MAGNTRE_HOME`. The other [web settings](../docs/operator/browser-interface.m
 Then run `setup` again, also after changing `web.env`. After replacing a client
 secret, restart `accounting`. Add each person with
 `books users add --tenant <tenant> --provider google --name <name>`, with
-`books` as under [Books](#books).
+`books` as under [Books](#books). It prints a
+[code for their first sign-in](../docs/operator/sign-in-and-users.md).
 A published port is not held back by most host firewall rules, so choose the
 address with that in mind. Add `--env-file "$MAGNTRE_HOME/web.env"` to the
 Compose commands above once it exists.
@@ -184,6 +194,10 @@ Then run [`check`](#checking-an-installation), and open the origin from outside
 your network.
 
 ## A bank feed
+
+**The bank feed program cannot reach accounting yet**, so until it can, the way in
+is [statement files](../docs/guide/bank-files.md). See
+[how this shows](../docs/operator/bank-feed-and-billing.md#a-bank-feed).
 
 The `accounting-feed` service takes the lines of a
 [bank feed](../docs/operator/bank-feed-and-billing.md#a-bank-feed). Its port is not published: a

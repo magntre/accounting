@@ -8,7 +8,11 @@ updating from commit `edf2c54c` to `142f8853` with a migration made to fail,
 once before any of accounting's migrations applied and once after nine had.
 The old version pinned an older ledger, so the ledger was updated too.
 Afterwards every table of both databases, and the debits and credits of every
-account in the ledger, matched what they were at the dump.
+account in the ledger, matched what they were at the dump. On 2026-12-29 the
+update from `d921352b` to `acf357ac` and the way back from the dumps were run
+again with invented books: after each, the user and the booked opening entry were
+listed and `./deploy/check` found nothing to attend to. The tables were not
+compared that time.
 
 ## Before you update
 
@@ -36,6 +40,13 @@ dumps=/root/magntre-dumps-$(date +%Y%m%d-%H%M%S)
 Go on only when both dumps ran without an error. They hold everything in the
 books, so keep them as safe as [an export](export.md#keep-the-file-safe), and
 note the folder's name. Then check out the new version and run `./deploy/setup`.
+For the newest version, which is the `main` branch:
+
+```sh
+git fetch
+git checkout origin/main
+./deploy/setup
+```
 
 ## If setup stops at a migration
 
