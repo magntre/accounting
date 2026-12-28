@@ -356,6 +356,11 @@ paid falls in the period, which a run does not work out yet and so refuses.
 `"replaces"` names the run a new one corrects. Naming an approved run makes a correction
 waiting beside it, and is refused as `not_current` while one is waiting already. To work a
 waiting correction out again, name the correction: the new one takes its place.
+Someone the corrected run paid who has no hours or leave left in the period is in
+the correction with a pay of nothing, and is named in `overpaid` like anyone
+paid too much. A correction with nothing to book is sent to accounting only where
+it replaces a run that stands there; otherwise it is never sent and gets no
+answer.
 `"overpaid"` holds `{"employment","answer"}` for each person whose gross and net
 pay the correction lowers, and nobody else: those are the entries of `overpaid`
 in `GET api/pay-run`, with `over`, the difference in net pay. `answer` is what

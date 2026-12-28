@@ -1230,6 +1230,17 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   const june = await listHours(server, one!, { from: parseDate('2027-06-07'), to: parseDate('2027-06-13') });
   assert.ok(Array.isArray(june));
   assert.deepEqual(june.map((record) => record.noOvertimeRate), [true, false, false], 'only overtime on a day whose terms give no rate');
+  const earlierMonday = await approved('2027-02-15');
+  const earlierWeek = { from: parseDate('2027-02-15'), to: parseDate('2027-02-21'), payDate: parseDate('2027-02-24') };
+  const paidEarlier = await calculated(earlierWeek);
+  assert.equal(await approveRun(server, two!, paidEarlier), undefined);
+  await approved('2027-02-15', earlierMonday, 0);
+  const emptied = await calculated({ ...earlierWeek, replaces: paidEarlier });
+  assert.equal(await approveRun(server, two!, emptied, [{ employmentId, answer: 'not-paid' }]), undefined);
+  assert.deepEqual(await all(server, tenant, `SELECT lines FROM pay_run_journals WHERE run_id = '${emptied}'`), [{ lines: [] }]);
+  await keepMissingJournals(server, tenant);
+  const toBook = (await sendJournals(server, tenant, answering('REFUSED'))).map(({ run }) => run);
+  assert.deepEqual([toBook.includes(paidEarlier), toBook.includes(emptied)], [true, false]);
 });
 
 async function readable(tenant: string, name: string): Promise<string[][]> {

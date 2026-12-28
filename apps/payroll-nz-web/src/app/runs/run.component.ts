@@ -4,7 +4,7 @@ import { formatDay } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { API } from '../services.ts';
 import { RunStore } from './runs-state.ts';
-import { belowMinimum, bringUpToDate, changedSaid, changeSaid, money, settlingSaid, answersToGive, keptSaid, paidWithoutOvertime, standingOf, worked, reasonSaid, correctionNote, type OverpaymentAnswer, type Run, type Runs } from './runs.ts';
+import { belowMinimum, bringUpToDate, changedSaid, changeSaid, money, settlingSaid, answersToGive, keptSaid, keptOnSlip, paidWithoutOvertime, standingOf, worked, reasonSaid, correctionNote, type OverpaymentAnswer, type Run, type Runs } from './runs.ts';
 
 @Component({
   selector: 'app-run',
@@ -208,7 +208,7 @@ import { belowMinimum, bringUpToDate, changedSaid, changeSaid, money, settlingSa
           }
           @for (person of now.view.overpaid; track person.employmentId) {
             @if (person.answer === 'neither' && person.employmentId === pay.employmentId) {
-              <p>{{ kept(person.over) }}</p>
+              <p>{{ keptOnSlip(person.over) }}</p>
             }
           }
           <p class="muted">The employer also pays KiwiSaver {{ money(slip.employer.kiwisaver) }}, of which tax {{ money(slip.employer.esct) }}.</p>
@@ -295,6 +295,7 @@ export class RunComponent {
   protected readonly settling = settlingSaid;
   protected readonly choices = answersToGive;
   protected readonly kept = keptSaid;
+  protected readonly keptOnSlip = keptOnSlip;
   protected readonly answered = signal<Readonly<Record<string, OverpaymentAnswer>>>({});
   readonly #router = inject(Router);
   readonly #year = new Date().getFullYear();

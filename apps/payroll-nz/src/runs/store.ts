@@ -27,9 +27,11 @@ async function assembled(
   tenant: string,
   request: RunRequest,
   on?: CalendarDate,
+  corrected?: string,
 ): Promise<(Assembled & { readonly on: CalendarDate }) | Refused> {
   const facts = await runFacts(client, tenant, request.from, request.to, on);
-  const run = assembleRun(request, facts);
+  const before = corrected === undefined ? [] : await paysAsPaid(client, tenant, corrected);
+  const run = assembleRun(request, facts, before.map(({ employmentId }) => employmentId));
   return 'refused' in run
     ? { refused: run.refused.map((message) => ({ code: 'not_worked_out', message })), more: 0 }
     : { ...run, on: facts.today };
@@ -92,10 +94,10 @@ export function calculateRun(database: Database, actor: Actor, request: Calculat
     await locked(client, tenant);
     const notMine = await notAllowed(client, actor, 'pay.run');
     if (notMine) return notMine;
-    const run = await assembled(client, tenant, request, on);
+    const replaces = await correctedBy(client, tenant, request.replaces);
+    const run = await assembled(client, tenant, request, on, replaces);
     if ('refused' in run) return run;
     const paid = run.pays.map(({ employmentId }) => employmentId);
-    const replaces = await correctedBy(client, tenant, request.replaces);
     const asked = { ...request, ...(replaces !== undefined && { replaces }) };
     const cover = refusedCover({ ...asked, paid }, await earlierRuns(client, tenant, asked));
     if (cover) return cover;
@@ -174,7 +176,7 @@ export function approveRun(
       to: parseDate(to),
       payDate: parseDate(payDate),
       anniversaryDayInPeriod: false,
-    }, parseDate(calculatedOn));
+    }, parseDate(calculatedOn), replaces ?? undefined);
     const stored = await storedRun(client, tenant, id, withoutHours);
     if ('refused' in now || !isDeepStrictEqual(comparable(now), comparable(stored))) {
       return refused('changed', 'the records have changed since this was calculated: calculate it again');

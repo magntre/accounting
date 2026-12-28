@@ -86,6 +86,9 @@ export function settlingSaid(name: string, { minor }: { minor: string }, draft: 
 export const keptSaid = ({ minor }: { minor: string }) =>
   `Paid ${money({ minor })} more than worked out. It still counts as pay for tax.`;
 
+export const keptOnSlip = ({ minor }: { minor: string }) =>
+  `After deductions ${money({ minor })} more reached your account than was worked out. It still counts as pay for tax.`;
+
 export function changedSaid(changed: Summary['changed']): string {
   const altered = changed.filter(({ added }) => !added).map(({ name, role, what }) => `${what.join(' and ')} of ${name} (${role})`);
   const added = changed.filter((one) => one.added).map(({ name, role }) => `${name} (${role})`);

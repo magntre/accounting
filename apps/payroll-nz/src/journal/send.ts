@@ -15,6 +15,7 @@ async function storedRuns(client: PoolClient, tenant: string, only?: string): Pr
     id: string;
     replaces: string | null;
     approved: boolean;
+    nothingToBook: boolean;
     posting: Posting | null;
     state: Answer['state'] | null;
     reason: string | null;
@@ -23,11 +24,12 @@ async function storedRuns(client: PoolClient, tenant: string, only?: string): Pr
     answeredOn: string | null;
     ids: string[] | null;
   }>(
-    `SELECT r.id, r.replaces, a.run_id IS NOT NULL AS approved, p.posting, n.state, n.reason,
+    `SELECT r.id, r.replaces, a.run_id IS NOT NULL AS approved, coalesce(j.lines = '[]'::jsonb, false) AS "nothingToBook", p.posting, n.state, n.reason,
        n.booked_date::text AS "bookedDate", n.reversal_date::text AS "reversalDate",
        (n.answered_at AT TIME ZONE 'Pacific/Auckland')::date::text AS "answeredOn", i.ids
      FROM pay_runs r
      LEFT JOIN pay_run_approvals a ON a.tenant_id = r.tenant_id AND a.run_id = r.id
+     LEFT JOIN pay_run_journals j ON j.tenant_id = r.tenant_id AND j.run_id = r.id
      LEFT JOIN pay_run_postings p ON p.tenant_id = r.tenant_id AND p.run_id = r.id
      LEFT JOIN LATERAL (SELECT array_agg(journal_id ORDER BY number DESC) AS ids FROM pay_run_journal_ids
        WHERE tenant_id = r.tenant_id AND run_id = r.id) i ON true
@@ -39,9 +41,10 @@ async function storedRuns(client: PoolClient, tenant: string, only?: string): Pr
      ORDER BY r.pay_date, r.calculated_at`,
     [tenant, only ?? null],
   );
-  return rows.map(({ id, replaces, approved, posting, state, reason, bookedDate, reversalDate, answeredOn, ids }) => ({
+  return rows.map(({ id, replaces, approved, nothingToBook, posting, state, reason, bookedDate, reversalDate, answeredOn, ids }) => ({
     id,
     approved,
+    ...(nothingToBook && { nothingToBook }),
     ...(replaces && { replaces }),
     ...(posting && { posting: ids && ids.length > 1 ? { ...posting, id: ids[0]!, replaces: ids[1]! } : posting }),
     ...(answeredOn && { answeredOn }),
