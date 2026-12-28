@@ -99,7 +99,7 @@ test('the account and code of the supplier’s last bill are offered, and fill o
   const { asked, api: server } = api((path) => {
     if (path.startsWith('/api/journals/choices')) return choices;
     if (path.startsWith('/api/contacts')) return { contacts: [{ id: 'c1', name: 'Cloud Tools', email: '', fromSender: false }], next: null };
-    if (path.startsWith('/api/purchases/bills?')) return { documents: [{ ...row, id: 'b0', party: 'Cloud Tools Europe' }, row], next: null };
+    if (path.startsWith('/api/purchases/bills?')) return { documents: [{ ...row, id: 'b0', party: 'Cloud Tools Europe' }, { ...row, id: 'v1', number: 'CT-7', isVoid: true }, row], next: null };
     return { ...row, contact: null, net: money, tax: money, lines: [{ account: { code: '6100', name: 'Software' }, taxCode: 'outside', net: money, tax: money, gross: money }], payments: [], credits: [], history: [], booking: { state: 'booked', refusal: null }, voided: null, actions: [] };
   });
   const store = new BillFormStore(server, 'id-1');

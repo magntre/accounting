@@ -52,7 +52,7 @@ export function documentLine(row: DocumentRow, kind: Kind, { currency, today }: 
     dueDay,
     overdue,
     late: late > 0,
-    over: row.leftOut ? 'Left out of the books' : row.voidRefused ? 'Void was refused' : row.unheld ? 'Not in the books' : owing < 0n ? (BigInt(row.credited.amount) > 0n ? creditOwed[kind] : 'Overpaid') : '',
+    over: row.isVoid ? 'Void' : row.leftOut ? 'Left out of the books' : row.voidRefused ? 'Void was refused' : row.unheld ? 'Not in the books' : owing < 0n ? (BigInt(row.credited.amount) > 0n ? creditOwed[kind] : 'Overpaid') : '',
     notBooked: BigInt(row.notBooked.amount) === 0n ? '' : `${money(row.notBooked, row.decimals, currency)} of payments is not in the books.`,
     total: money(row.total, row.decimals, currency),
     owing: money(row.owing, row.decimals, currency),

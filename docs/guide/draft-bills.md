@@ -184,8 +184,9 @@ A bill that should not have been approved is voided. It is not removed.
 2. Under **Why is it void?**, write the reason. It is kept with the bill.
 3. Choose **Void this bill**.
 
-The bill is then no longer owed, leaves the lists of bills, and its reversal is
-booked on the bill's date. It cannot be undone: if the bill was right after all,
+The bill is then no longer owed. It leaves **Open** and **Paid** and shows as
+**Void** under **All**, with its reason on its page. Its reversal is booked on
+the bill's date. It cannot be undone: if the bill was right after all,
 have it entered and approve it again. You only see the button if your role lets
 you void bills.
 
@@ -197,5 +198,4 @@ you void bills.
   and books the reversal then. The cursor moves to **Keep it**, so pressing
   Enter again voids nothing.
 - If the ledger does not take the reversal, the bill's page says so. Choose
-  **Book the reversal** before you leave the page: a void bill is no longer in
-  the lists.
+  **Book the reversal**. You find the bill again under **All**.

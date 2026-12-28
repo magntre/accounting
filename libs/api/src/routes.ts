@@ -1149,6 +1149,7 @@ export type DocumentRow = {
   leftOut?: true;
   unheld?: true;
   voidRefused?: true;
+  isVoid?: true;
 };
 
 export const documentShows = ['open', 'paid', 'all'] as const;
