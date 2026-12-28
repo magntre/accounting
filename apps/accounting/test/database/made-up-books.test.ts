@@ -12,7 +12,7 @@ before(async () => {
 
 after(() => books.drop());
 
-for (const seed of [1, 2, 18, 30]) {
+for (const seed of [2, 3, 33, 109]) {
   test(`books made up from seed ${seed} agree with themselves after every step`, async () => {
     const steps = madeUp(seed, 30);
     await keep(books.server, steps, reached).catch(async () => {
@@ -22,7 +22,7 @@ for (const seed of [1, 2, 18, 30]) {
   });
 }
 
-test('the seeds above reach a payout, a payout that waits, a paid bill and a refused one', () => {
-  const wanted = ['paid out', 'unsettled', 'bill saved', 'bill entry_refused'];
+test('the seeds above reach payouts, bills, a close and entries on the first open day', () => {
+  const wanted = ['paid out', 'unsettled', 'bill saved', 'bill entry_refused', 'closed', 'first open day', 'held late', 'late payment', 'close waits'];
   assert.ok(wanted.every((what) => reached.has(what)), JSON.stringify([...reached]));
 });
