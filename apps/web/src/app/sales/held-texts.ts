@@ -31,6 +31,23 @@ const reasons: Record<string, string> = {
 
 export const reasonWords = (reason: string): string => (Object.hasOwn(reasons, reason) ? reasons[reason]! : `The books do not take it. Tell the person who runs the server this code: ${reason}.`);
 
+type Reasoned = { readonly reason: string; readonly booked: boolean; readonly dismissable: boolean };
+
+const paymentIsLate = ({ reason, booked, dismissable }: Reasoned) => reason === 'PERIOD_CLOSED' && booked && dismissable;
+
+export function heldWords(first: Reasoned, ...rest: readonly Reasoned[]): string {
+  const all = [first, ...rest];
+  if (!all.some(paymentIsLate)) return reasonWords(first.reason);
+  return all.every(paymentIsLate) ? 'Its payment is dated in a closed period.' : 'The invoice or its payment is dated in a closed period.';
+}
+
+export const lateEntryWords = (invoice: Reasoned, day: string) => `${paymentIsLate(invoice) ? 'The payment' : 'It'} is booked on ${day}, the first open day, and keeps its own date for GST.`;
+
+export const dismissedWords = ({ number, booked }: { readonly number: string; readonly booked: boolean }) => {
+  if (booked) return `The change to ${number || 'the invoice'} is dismissed. The invoice stays in the books as it was.`;
+  return `${number ? `Invoice ${number}` : 'The invoice'} is dismissed. It is not booked.`;
+};
+
 export const dismissWords = 'Dismissing it books nothing: what is already in your books stays as it is. If it was never booked, it is left out of them, and no later copy of it is booked by itself.';
 
 export const alikeWords = (numbers: readonly string[], own: string) =>

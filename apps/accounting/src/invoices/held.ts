@@ -27,6 +27,7 @@ export type Held = {
   reason: IntakeReason | 'PAID_BEFORE_OPENING' | 'PAYMENT_LEFT_OUT_BEFORE';
   alike: string[];
   dismissable: boolean;
+  booked: boolean;
   leftBefore: string[];
   leavesOut: number;
 };
@@ -235,9 +236,12 @@ export async function listHeld(
   { after = '', limit = 100 }: { after?: string; limit?: number } = {},
 ): Promise<{ invoices: Held[]; next: string | null; openedOn: string | null; leftOut: { count: number; invoices: LeftOut[] } }> {
   return database.withTenant(tenant, async (client) => {
-    const { rows } = await client.query<{ id: string; content: string; reason: IntakeReason; accepted: boolean | null; body: string }>(
+    const { rows } = await client.query<{ id: string; content: string; reason: IntakeReason; accepted: boolean | null; booked: boolean; body: string }>(
       `SELECT DISTINCT ON (s.source_id) s.source_id AS id, s.held_hash AS content, s.held_reason AS reason,
-         s.accepted->>'hash' = s.held_hash AS accepted, d.body
+         s.accepted->>'hash' = s.held_hash AS accepted, d.body,
+         EXISTS (SELECT FROM documents x WHERE x.tenant_id = s.tenant_id AND x.source_id = s.source_id)
+           AND (EXISTS (SELECT FROM postings p WHERE p.tenant_id = s.tenant_id AND p.external_id = s.sale_key AND p.state NOT IN ('refused', 'conflicted'))
+             OR NOT EXISTS (SELECT FROM postings p WHERE p.tenant_id = s.tenant_id AND p.external_id = s.sale_key)) AS booked
          ${heldDeliveries}
          AND s.source_id > $2
        ORDER BY s.source_id LIMIT $3`,
@@ -248,7 +252,7 @@ export async function listHeld(
       if (accepted && (await unbookedSale(client, tenant, id))) bookedOnly.add(id);
     }
     const openedOn = (await openingDate(client, tenant)) ?? null;
-    const page = rows.slice(0, limit).map(({ id, content, reason, body }) => ({ invoiceId: id, content, ...shown(body), reason: heldFor(reason, body, openedOn), dismissable: !bookedOnly.has(id) }));
+    const page = rows.slice(0, limit).map(({ id, content, reason, body, booked }) => ({ invoiceId: id, content, ...shown(body), reason: heldFor(reason, body, openedOn), dismissable: !bookedOnly.has(id), booked }));
     const alike = await alikeOpenItems(client, tenant, openedOn, page.filter(({ reason }) => reason === 'BEFORE_OPENING_UNMATCHED'));
     const unbooked = await unbookedPayments(client, tenant, rows.slice(0, limit).map(({ id, body }) => ({ invoiceId: id, body })));
     const invoices: Held[] = page.map((one) => {

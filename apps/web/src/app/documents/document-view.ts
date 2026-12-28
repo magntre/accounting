@@ -132,7 +132,7 @@ export function documentView(document: DocumentDetail, kind: Kind, books: Books 
     : owing > 0n
       ? `${full(document.owing)} ${side.say}, of ${figure(document.total)}.`
       : owing < 0n
-        ? `${overLabel} ${full(over)}, on ${figure(document.total)}.`
+        ? `${overLabel} ${full(over)} on this ${pageWords[kind].one.toLowerCase()} of ${figure(document.total)}.`
         : `Paid in full, ${full(document.total)}.`;
   const { contact } = document;
   return {
