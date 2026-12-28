@@ -12,14 +12,20 @@ account in the ledger, matched what they were at the dump. On 2026-12-29 the
 update from `d921352b` to `acf357ac` and the way back from the dumps were run
 again with invented books: after each, the user and the booked opening entry were
 listed and `./deploy/check` found nothing to attend to. The tables were not
-compared that time.
+compared that time. Later the same day both ways back were tried from `7161338a`,
+with invented books and migrations made to fail: an export made after each
+matched one made before the update, apart from the record of the exports.
 
 ## Before you update
 
 There are no backups yet, and a database that has been migrated cannot be moved
-back. Do this once, before the first attempt: after a failed one, keep the dumps
-you have. Note the commit you run now, stop what writes, and copy both databases to
-a folder outside the checkout:
+back. Note the commit you run now, stop what writes, and copy both databases to a
+folder outside the checkout.
+
+After a failed attempt, keep the dumps and the commit you noted. If the old
+version has run since, people may have worked: before the next attempt make new
+dumps, with the commands below except `git rev-parse`, which would now name the
+new version.
 
 ```sh
 export MAGNTRE_HOME=/etc/magntre MAGNTRE_CA=/etc/magntre/ca
@@ -85,8 +91,10 @@ setup: nothing was changed, start the old version with:
 The line after it is a command: run it as it is printed. It puts back the images
 the old version ran, which `setup` kept in `images.env.previous` in
 `MAGNTRE_HOME`, and starts accounting, the delivery and the listener from them.
-The core and the ledger stay as the new version left them. If the old version
-does not start that way, check out the commit you noted and run its `setup`.
+The core and the ledger stay as the new version left them, and the checkout
+stays at the new version, so the next `./deploy/setup` is the next attempt at the
+update. If the old version does not start that way, check out the commit you
+noted and run its `setup`.
 
 ### Migrations were applied
 
