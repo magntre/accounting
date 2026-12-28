@@ -19,5 +19,5 @@ cannot be given one of those jobs later, even after payroll moves to another one
 The page says how many totals have no account yet. A pay run that needs one of
 them is held: choose the account, then have the payroll system send the run
 again. A change does not move a pay run already booked, queued to be booked or
-refused by the journal: it keeps its accounts. A run that is held, or waiting for
+refused by the ledger: it keeps its accounts. A run that is held, or waiting for
 an earlier run, takes the accounts chosen when the payroll system next sends it.

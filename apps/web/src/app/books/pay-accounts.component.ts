@@ -26,7 +26,7 @@ import { payLabels, payOptions, payProblem, stillMissing } from './pay-accounts-
         }
         @case ('ready') {
           <p>{{ missing(now.accounts) }}</p>
-          <p class="muted">A pay run already booked, queued to be booked or refused by the journal keeps its accounts. A run that is held, or waiting for an earlier run, takes the accounts chosen when the payroll system next sends it. An account chosen here cannot later become a bank account or be given another job, such as GST or a payment gateway, even after payroll moves to another one.</p>
+          <p class="muted">A pay run already sent to the ledger keeps its accounts. One that is held takes the accounts chosen here when the payroll system sends it again. An account chosen here cannot be given another job later, such as GST, a bank account or a payment gateway.</p>
           <p><a routerLink="/settings/chart">Add to the chart of accounts</a></p>
           @for (each of now.accounts; track each.role) {
             <form novalidate (submit)="save($event, each.role, picked()[each.role] ?? each.code)">
