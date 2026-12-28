@@ -8,6 +8,7 @@ import { InvoiceSettingsStore } from './invoice-settings-state.ts';
 @Component({
   selector: 'app-invoice-settings',
   imports: [NoticeComponent, PageComponent],
+  host: { '(window:beforeunload)': 'unload($event)' },
   template: `
     @let now = store.shown();
     @let saving = store.saving();
@@ -73,5 +74,13 @@ export class InvoiceSettingsComponent {
 
   constructor() {
     void this.store.load();
+  }
+
+  mayLeave(): boolean {
+    return !this.store.changed() || confirm('What you typed is not saved. Go on without it?');
+  }
+
+  protected unload(event: Event): void {
+    if (this.store.changed()) event.preventDefault();
   }
 }

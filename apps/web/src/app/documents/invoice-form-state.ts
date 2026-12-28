@@ -1,5 +1,5 @@
 import type { InvoiceDraftFields } from '../../../../../libs/api/src/routes.ts';
-import type { ApiError, Api } from '../api.ts';
+import { ApiError, type Api } from '../api.ts';
 import { billFields, started, textOf, type BillText } from './bill-draft.ts';
 import { DraftFormStore, refusalWords, type Shown, type Stored } from './draft-form-state.ts';
 import type { DraftBooks } from './draft-view.ts';
@@ -9,9 +9,9 @@ import { emptyLine, forSales, type Choices, type LineText } from './repeat-draft
 
 export type InvoiceText = Pick<BillText, 'date' | 'dueDate' | 'reference' | 'note' | 'lines'> & { readonly customer: string };
 
-export function dueFrom(date: string, days: number): string {
+export function dueFrom(date: string, days: number | null): string {
   const day = Date.parse(date);
-  return Number.isNaN(day) ? '' : new Date(day + days * 86_400_000).toISOString().slice(0, 10);
+  return days === null || Number.isNaN(day) ? '' : new Date(day + days * 86_400_000).toISOString().slice(0, 10);
 }
 
 const asBill = ({ customer, ...text }: InvoiceText, currency: string): BillText => ({ ...text, supplier: customer, number: '', currency });
@@ -43,7 +43,7 @@ const empty: InvoiceText = { customer: '', date: '', dueDate: '', reference: '',
 
 export class InvoiceFormStore extends DraftFormStore<InvoiceText, InvoiceDraftFields> {
   readonly customers = this.names;
-  #dueDays = 0;
+  #dueDays: number | null = null;
 
   constructor(api: Api, id: string = crypto.randomUUID(), editing = false) {
     super(api, id, editing, empty, forSales, gone);
@@ -71,8 +71,13 @@ export class InvoiceFormStore extends DraftFormStore<InvoiceText, InvoiceDraftFi
     return newLine(key, now.kind === 'ready' ? usualAccount(now.choices.accounts) : '');
   }
 
-  async #usualDays(): Promise<number> {
-    this.#dueDays = (await readInvoiceSettings(this.api)).dueDays;
+  async #usualDays(): Promise<number | null> {
+    try {
+      this.#dueDays = (await readInvoiceSettings(this.api)).dueDays;
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.code !== 'forbidden') throw error;
+      this.#dueDays = null;
+    }
     return this.#dueDays;
   }
 

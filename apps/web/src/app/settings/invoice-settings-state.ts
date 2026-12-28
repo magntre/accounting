@@ -41,6 +41,7 @@ export class InvoiceSettingsStore {
   readonly #api: Api;
   readonly #shown = signal<SettingsState>({ kind: 'loading' });
   readonly #save = signal<SettingsSave>({ kind: 'idle' });
+  #stored = '';
   readonly shown = this.#shown.asReadonly();
   readonly saving = this.#save.asReadonly();
 
@@ -65,6 +66,11 @@ export class InvoiceSettingsStore {
     if (this.#save().kind !== 'saving') this.#save.set({ kind: 'idle' });
   }
 
+  changed(): boolean {
+    const now = this.#shown();
+    return now.kind === 'ready' && JSON.stringify(now.text) !== this.#stored;
+  }
+
   async save(): Promise<void> {
     const now = this.#shown();
     if (now.kind !== 'ready' || this.#save().kind === 'saving') return;
@@ -80,6 +86,8 @@ export class InvoiceSettingsStore {
   }
 
   #ready(settings: InvoiceSettings): void {
-    this.#shown.set({ kind: 'ready', text: settingsText(settings) });
+    const text = settingsText(settings);
+    this.#stored = JSON.stringify(text);
+    this.#shown.set({ kind: 'ready', text });
   }
 }

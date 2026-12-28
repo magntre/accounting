@@ -805,3 +805,24 @@ test('a draft invoice is written and discarded by keyboard, after being asked', 
   await expect(page.getByText('No draft invoices.')).toBeVisible();
   await expect(page).toHaveURL('/sales/invoices?show=drafts');
 });
+
+test('the invoice settings ask before they are left with something not saved', async ({ page }) => {
+  await draftBill(page);
+  await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, permissions: ['sales.invoices.settings.read', 'sales.invoices.settings.update'], currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
+  await page.route('**/api/sales/invoice-settings', (route) => route.fulfill({ json: { addressLines: [], email: '', phone: '', website: '', prefix: 'INV-', dueDays: 14 } }));
+  await page.route('**/api/sales/invoices', (route) => route.fulfill({ json: { documents: [], next: null } }));
+  await page.goto('/settings/invoices');
+  const phone = page.getByLabel('Phone');
+  await phone.fill('00 000 0000');
+  expect(await page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true })))).toBe(true);
+
+  const asked = dismissedDialog(page);
+  await page.getByRole('link', { name: 'Sales', exact: true }).press('Enter');
+  await expect.poll(asked).toBe('What you typed is not saved. Go on without it?');
+  await expect(page).toHaveURL('/settings/invoices');
+  await expect(phone).toHaveValue('00 000 0000');
+
+  page.once('dialog', (dialog) => void dialog.accept());
+  await page.getByRole('link', { name: 'Sales', exact: true }).press('Enter');
+  await expect(page).toHaveURL('/sales/invoices');
+});
