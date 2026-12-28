@@ -37,7 +37,7 @@ booked. When box 15 differs from the tax of the items, the difference is posted
 between the accounts with the roles `tax` and `tax_rounding`, dated the period
 end. A difference over one cent for each taxed item needs a `note`. If the ledger
 refuses that posting, no later return is recorded until the cause is fixed and
-`books tax post-rounding --tenant <tenant> --period <end>` has sent it again.
+`books tax post-rounding --tenant <tenant> --period <end>` or **Book it again** on **Refused bookings** has sent it again.
 
 When the books are locked for the period end, that difference is booked on the
 first open day, and the posting keeps the period end as its true date (ADR 0020).

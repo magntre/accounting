@@ -36,6 +36,7 @@ export const routes = {
   refusedPayment: 'api/postings/refused/:posting/payment',
   refusedInvoice: 'api/postings/refused/:posting/invoice',
   refusedBill: 'api/postings/refused/:posting/bill',
+  refusedRounding: 'api/postings/refused/:posting/rounding',
   refusedDealt: 'api/postings/refused/:posting/dealt',
   menuFigures: 'api/menu/figures',
   summaryLayout: 'api/summary/layout',
@@ -1338,7 +1339,7 @@ export type MenuFigures = {
   gstReturn?: (TaxPeriod & { days: number }) | null;
 };
 
-export type RefusedStep = 'journal' | 'invoice' | 'invoice_credit' | 'bill_credit' | 'payment' | 'bill';
+export type RefusedStep = 'journal' | 'invoice' | 'invoice_credit' | 'bill_credit' | 'payment' | 'bill' | 'rounding';
 
 export type RefusedBooking = {
   posting: string;

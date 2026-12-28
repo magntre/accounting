@@ -1,3 +1,4 @@
+import { bookRoundingAgain } from '../../src/menu/again.ts';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
@@ -229,9 +230,18 @@ test('a return is recorded once, in order, with its items taken and its rounding
   await postingStore(server, mine).settle(rounding.id, { state: 'refused', refusal: 'PERIOD_LOCKED' });
   assert.ok((await server.withTenant(mine, (client) => listRefused(client, mine))).bookings.map(({ what }) => what).some((what) => /^GST return, .+ to 31 Mar 2025$/.test(what)));
   assert.equal(await again(), 'unsettled');
-  const resent = await posted();
-  assert.ok('id' in resent, JSON.stringify(resent));
-  await book(resent.id);
+  const offered = () => server.withTenant(mine, async (client) => (await listRefused(client, mine)).bookings);
+  const [line] = await offered();
+  assert.deepEqual([line!.step, line!.canDeal], ['rounding', undefined]);
+  const asked = { tenant: mine, posting: rounding.id, user: randomUUID(), now: later.now, late: {} };
+  await inTenant(`INSERT INTO users (tenant_id, id, name, role) VALUES ('${mine}', '${asked.user}', 'Owner', 'owner')`);
+  assert.equal(await bookRoundingAgain(server, asked), 'booked');
+  assert.equal(await bookRoundingAgain(server, asked), 'booked');
+  assert.deepEqual(await offered(), []);
+  assert.equal(code(await posted()), 'no_posting');
+  const queued = await inTenant("SELECT id FROM postings WHERE kind = 'return' AND state = 'pending'");
+  assert.equal(queued.length, 1);
+  await book(queued[0].id);
   assert.equal(await again(), 'done');
   const filed = await server.withTenant(mine, async (client) => {
     const found = await registration(client, mine);
@@ -239,12 +249,12 @@ test('a return is recorded once, in order, with its items taken and its rounding
     return filedReturns(client, mine, found);
   });
   assert.deepEqual(filed.map(({ figures }) => figures?.carried), [undefined, 300n, 0n]);
-  const asked = await server.withTenant(mine, async (client) => {
+  const filedBy = await server.withTenant(mine, async (client) => {
     const found = await registration(client, mine);
     assert.ok(!('refused' in found));
     return [await isFiled(client, mine, found, '2025-03-31'), await isFiled(client, mine, found, '2099-03-31')];
   });
-  assert.deepEqual(asked, [true, false]);
+  assert.deepEqual(filedBy, [true, false]);
 
   await book(await coded('2024-06-01', ['23.00'], 'standard_sale'));
   const included = await previewed('2026-03-31', [{ periodEnd: '2024-09-30', include: true }]);
