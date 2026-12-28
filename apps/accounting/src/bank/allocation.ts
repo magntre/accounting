@@ -15,6 +15,7 @@ export type OpenDocument = {
   paid: bigint;
   released?: bigint;
   unsettledGst?: boolean;
+  dueSinceIssue?: boolean;
   lines: {
     taxRow: string | null;
     gross: bigint;
@@ -110,7 +111,9 @@ export function judgeAllocation(
   const released = releasedBy(document, paying);
   const paid = { document: document.id, kind, number, amount: paying, currency, released };
   if (document.unsettledGst) return refused(openingGstRefusal);
-  if (!taxed.length) return { ...paid, tax: 0n, dues: [], warnings: [] };
+  const unheld = kind === 'bill' && taxed.some((line) => line.tax && line.supplyInfo !== 'held');
+  const warnings = unheld ? [`the GST of bill ${number} is not claimed until you have its tax invoice`] : [];
+  if (document.dueSinceIssue || !taxed.length) return { ...paid, tax: 0n, dues: [], warnings };
   if (!registered && taxed.some((line) => line.tax || line.dueTax)) {
     return refused({ code: 'not-registered', message: 'not registered for tax on this date, so no tax can fall due' });
   }
@@ -126,7 +129,5 @@ export function judgeAllocation(
     const { net, tax, gross } = amounts;
     return gross || tax || home?.gross || home?.tax ? [{ taxRow: line.taxRow!, net, tax, gross, home }] : [];
   });
-  const unheld = kind === 'bill' && taxed.some((line) => line.tax && line.supplyInfo !== 'held');
-  const warnings = unheld ? [`the GST of bill ${number} is not claimed until you have its tax invoice`] : [];
   return { ...paid, tax: dues.reduce((sum, due) => sum + (due.home ?? due).tax, 0n), dues, warnings };
 }

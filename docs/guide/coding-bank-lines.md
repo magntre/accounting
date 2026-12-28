@@ -32,6 +32,13 @@ the top of **Lines to code** leads there.
    in the GST code you used then and
    says on which line, so check it. It does not answer whether you hold the
    tax invoice: that is about this purchase.
+   For an account you have not coded a bank line to, the page fills in the
+   usual code where the kind of account settles it, and says **Usual for**
+   that kind: wages and salaries, drawings and Inland Revenue tax are
+   **Outside GST**, and interest and dividends are **Exempt**. Nothing is
+   filled in for sales or expenses, for money coming in on a wages account,
+   or for an account you added whose report line is only the one its name
+   suggested.
 5. If you want it kept with the line, type who was paid or who paid in **Paid
    to** or **Received from**, and a note. Both can be left empty. A name your
    contacts do not have is added to them when you book. The page fills in the

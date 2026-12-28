@@ -122,6 +122,7 @@ test('the file carries the balances, each named item and what is not explained',
   assert.equal(rows.length, 1 + 3 + 8 * 2 + 1);
   assert.match(rows[1]!, /balance on the statement, typed.*1253\.00/);
   assert.match(rows.at(-1)!, /,not explained,,,,NZD,0\.00,/);
+  assert.ok(rows.some((row) => /,booking the ledger did not take,.*,locked,/.test(row)));
   assert.match(bankReconciliationCsv(tied({ statement: { amount: 126_300n, from: 'typed' } }).found), /perhaps by a wrong opening balance or days missing.*newest bank line 2026-04-28/);
 });
 

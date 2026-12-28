@@ -26,6 +26,7 @@ test('a refusal about what a part pays or its GST code says invoice or bill and 
   assert.equal(unfinishedText({ row: 1, field: 'settles' }, 2, false), 'Enter how much of the invoice or bill this pays, in its own currency.');
   assert.equal(unfinishedText({ row: 1, field: 'tax' }, 2, false), 'Choose a GST code.');
   assert.match(filledText({ date: '2026-03-02', text: 'RENT' }, 2026), /^GST code as last used with this account/);
+  assert.equal(filledText({ usual: 'wages and salaries' }, 2026), 'Usual for wages and salaries. Change it if this one differs.');
 });
 
 test('the other side of a transfer is told by day and account, and whether what will be booked joins it', () => {

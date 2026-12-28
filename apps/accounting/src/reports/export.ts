@@ -92,7 +92,7 @@ const reconciled: Record<ReconciliationWhy, string> = {
   held: 'bank line held',
   left_out: 'bank line left out',
   waiting: 'booking on its way to the ledger',
-  refused: 'booking refused by the ledger',
+  refused: 'booking the ledger did not take',
   entry_later: 'bank line booked after this day',
   line_later: 'booked before the bank took it',
   no_line: 'in the books with no bank line',

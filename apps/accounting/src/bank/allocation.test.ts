@@ -242,3 +242,20 @@ test('a document whose opening GST is unsettled is neither paid nor refunded', (
     assert.equal('refused' in result && result.refused[0].code, 'opening_gst');
   }
 });
+
+test('IR375 page 36, Brent: an invoice on the invoice basis made its GST due when issued, so paying it moves none', () => {
+  const issued: OpenDocument = { ...invoice, dueSinceIssue: true, lines: [{ ...whole, gross: 11500n, tax: 1500n }] };
+  for (const amount of [11500n, 5000n]) {
+    const result = judgeAllocation(amount, issued, { currency: 'NZD', country: newZealand, registered: true });
+    assert.ok('dues' in result);
+    assert.deepEqual([result.tax, result.dues, result.warnings], [0n, [], []]);
+  }
+  assert.ok('dues' in judgeAllocation(11500n, issued, { currency: 'NZD', country: newZealand, registered: false }));
+});
+
+test('a bill on the invoice basis still says its GST waits for the tax invoice', () => {
+  const issued: OpenDocument = { ...bill, dueSinceIssue: true };
+  const result = judgeAllocation(-115000n, issued, { currency: 'NZD', country: newZealand, registered: true });
+  assert.ok('dues' in result);
+  assert.deepEqual([result.dues, result.warnings], [[], ['the GST of bill 1 is not claimed until you have its tax invoice']]);
+});

@@ -32,6 +32,7 @@ import type { Ledger } from '../../src/ledger.ts';
 import { postingStore } from '../../src/outbox/store.ts';
 import { rejected } from '../../src/web/errors.ts';
 import { snapshot } from '../../src/reports/everything.ts';
+import { addAccount } from '../../src/books/own-account.ts';
 import { reportLineAccounts, setReportLine } from '../../src/reports/lines.ts';
 import { addBankAccount, type NewBankAccount } from '../../src/bank/accounts.ts';
 import { setRole } from '../../src/tax/roles.ts';
@@ -1712,4 +1713,32 @@ test('an account that becomes a bank account or gets a use loses only the genera
     { code: '151', report_line: 'term_deposits' },
     { code: '152', report_line: null },
   ]);
+});
+
+test('a usual code is offered for an account not coded yet, and not for one on its line by name alone', async () => {
+  const [coding, asking] = [randomUUID(), randomUUID()];
+  for (const id of [coding, asking]) {
+    await inTenant(`INSERT INTO bank_lines (tenant_id, id, bank_account_id, upload_id)
+      SELECT tenant_id, '${id}', bank_account_id, upload_id FROM bank_lines WHERE id = '${line}'`);
+    await inTenant(`INSERT INTO bank_line_versions (tenant_id, line_id, bank_account_id, number, line_date, amount, currency,
+        description) SELECT tenant_id, '${id}', bank_account_id, 1, line_date, amount, currency, 'USUAL'
+        FROM bank_line_versions WHERE line_id = '${line}'`);
+  }
+  for (const [code, name] of [['5991', 'Casual wages'], ['5992', 'Crew']] as const) {
+    const added = await addAccount(server, mine, { code, name, type: 'expense', reportLine: 'salaries' }, who);
+    assert.ok('code' in added, JSON.stringify(added));
+  }
+  const offered = async () => {
+    const found = await codingChoices(server, mine, asking);
+    assert.ok(found && 'accounts' in found);
+    return found.accounts.filter(({ usual, code }) => usual && code.startsWith('599')).map(({ code }) => code);
+  };
+  assert.deepEqual(await offered(), ['5992']);
+  for (const reportLine of [null, 'salaries']) await setReportLine(server, mine, { code: '5991', line: reportLine }, who);
+  assert.deepEqual(await offered(), ['5991', '5992']);
+  const coded = await saveCoding(server, mine, coding, parts.map((part) => ({ ...part, account: '5992' })), who);
+  assert.ok('id' in coded, JSON.stringify(coded));
+  assert.deepEqual(await offered(), ['5991']);
+  await settle(coded.id, 'refused');
+  assert.deepEqual(await offered(), ['5991', '5992']);
 });

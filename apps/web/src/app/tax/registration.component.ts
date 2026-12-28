@@ -60,7 +60,7 @@ import { askedOf, frequencies, historyWords, monthNames, periodWords, unpaidWord
             @if (session.may('tax.registration.record')) {
               @if (step.kind === 'choosing') {
                 <p class="actions">
-                  <button type="button" class="go" (click)="fill()">Registered for GST…</button>
+                  <button type="button" class="go register" (click)="fill()">Registered for GST…</button>
                   @if (!now.declined && session.may('tax.registration.decline')) {
                     <button type="button" [disabled]="store.busy()" (click)="store.decline()">Not registered for GST</button>
                   }
@@ -99,7 +99,7 @@ import { askedOf, frequencies, historyWords, monthNames, periodWords, unpaidWord
                   }
                   <p class="actions">
                     <button type="submit" class="go">Continue</button>
-                    <button type="button" (click)="store.forget()">Cancel</button>
+                    <button type="button" (click)="leave()">Cancel</button>
                   </p>
                 </form>
               } @else if (step.kind === 'confirming') {
@@ -177,6 +177,11 @@ export class TaxRegistrationComponent {
   protected keep(): void {
     this.store.forget();
     this.#focus('.take');
+  }
+
+  protected leave(): void {
+    this.store.forget();
+    this.#focus('.register');
   }
 
   protected back(asked: Asked): void {

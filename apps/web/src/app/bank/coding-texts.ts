@@ -4,13 +4,15 @@ import type { ApiError } from '../api.ts';
 import type { AppliedRate } from '../../../../../libs/api/src/routes.ts';
 import { formatDay, formatFigure, numbered } from '../../../../../libs/web/src/format.ts';
 import type { CodingChoices, CodingPlan } from './coding-api.ts';
-import { foreignDecimals, type Entered, type Unfinished } from './parts-draft.ts';
+import { foreignDecimals, type Entered, type FilledFrom, type Unfinished } from './parts-draft.ts';
 import { booksNeed, openingGstWords } from '../missing-role-texts.ts';
 
 type Words = (code: string, row?: number) => string | undefined;
 
-export const filledText = (from: { readonly date: string; readonly text: string }, thisYear: number) =>
-  `GST code as last used with this account, on ${formatDay(from.date, thisYear)}${from.text && `: ${from.text}`}. Change it if this one differs.`;
+export const filledText = (from: FilledFrom, thisYear: number) => {
+  const source = 'usual' in from ? `Usual for ${from.usual}` : `GST code as last used with this account, on ${formatDay(from.date, thisYear)}${from.text && `: ${from.text}`}`;
+  return `${source}. Change it if this one differs.`;
+};
 
 export const againText = (from: { readonly date: string; readonly text: string }, thisYear: number) =>
   `Filled in as coded last time, on ${formatDay(from.date, thisYear)}${from.text && `: ${from.text}`}. Change what differs.`;

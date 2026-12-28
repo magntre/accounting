@@ -128,7 +128,7 @@ export const marks: { [Name in ToolName]: Marks<Results[Name]> } = {
   },
   coding_choices: {
     taxCodes: [{ code: 'ours', label: 'ours', reasons: [{ code: 'ours', label: 'ours' }] }],
-    accounts: [{ ...account, role: 'ours', last: { tax: 'ours', reason: 'ours', date: 'ours', text: 'theirs' }, holds: ['ours'] }],
+    accounts: [{ ...account, role: 'ours', last: { tax: 'ours', reason: 'ours', date: 'ours', text: 'theirs' }, usual: { tax: 'ours', of: 'ours' }, holds: ['ours'] }],
     documents: [document],
     foreignDocuments: [document],
     billed: [{ id: 'ours', number: 'theirs', party: 'theirs', total: money, account: 'ours', refundedFrom: 'ours' }],

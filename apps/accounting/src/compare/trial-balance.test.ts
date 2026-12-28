@@ -91,6 +91,18 @@ test('nearly all income and expense differing is said to look like a month colum
   const theirs = { '200': -1000n, '404': 200n, '469': 800n, '489': 700n, '090': 100n };
   assert.equal(compared(four, theirs).monthColumn, true);
   assert.equal(compared(four, { ...theirs, '469': 9000n }).monthColumn, false);
+  assert.equal(compared(mine, { '404': 200n, '469': 800n }).monthColumn, true);
+});
+
+test('differences that go both ways are not taken for a month column', () => {
+  const mine = ours({ '200': -12000n, '404': 3000n, '469': 9000n });
+  assert.equal(compared(mine, { '200': -15000n, '404': 200n, '469': 800n }).monthColumn, false);
+  assert.equal(compared(mine, { '200': 1000n, '404': 200n, '469': 800n }).monthColumn, false);
+  const four = ours({ '200': -12000n, '404': 3000n, '469': 9000n, '489': 700n });
+  const smaller = { '200': -1000n, '404': 200n, '469': 800n, '489': 100n };
+  assert.equal(compared(four, { ...smaller, '200': 1000n }).monthColumn, true);
+  assert.equal(compared(four, { ...smaller, '200': 1000n, '404': 5000n }).monthColumn, false);
+  assert.equal(compared(ours({ '200': -12000n, '404': 3000n }), { '200': -1000n, '404': 200n }).monthColumn, false);
 });
 
 test('a mapping is refused by name, and so is a code the chart does not have', () => {
@@ -123,7 +135,7 @@ test('the answer is the accounts that differ, then the small ones with their sum
   assert.deepEqual(said.slice(5, 8).map((line) => line.split(':')[0]), [
     'trial balance to 2027-05-31, NZD, debits positive, difference is ours less theirs',
     'bookings not in the ledger yet, and not counted',
-    'income and expense still differ on nearly every account',
+    'income and expense are still smaller in the file on nearly every account',
   ]);
   assert.equal(said[6], 'bookings not in the ledger yet, and not counted: 2');
   assert.deepEqual(said.slice(1, 5), [

@@ -59,6 +59,7 @@ const built: Record<string, Pick<Route, 'loadComponent' | 'data' | 'canDeactivat
   'reports/compare': { loadComponent: () => import('./reports/compare.component.ts').then((file) => file.CompareComponent) },
   'reports/balance-sheet': { loadComponent: () => import('./reports/balance-sheet.component.ts').then((file) => file.BalanceSheetComponent) },
   'reports/owed-by-age': { loadComponent: () => import('./reports/owed.component.ts').then((file) => file.OwedComponent) },
+  'reports/bank-reconciliation': { loadComponent: () => import('./reports/bank-reconciliation.component.ts').then((file) => file.BankReconciliationComponent) },
   'reports/currency-position': { loadComponent: () => import('./reports/fx-position.component.ts').then((file) => file.FxPositionComponent) },
   'reports/year-end': { loadComponent: () => import('./reports/year-end.component.ts').then((file) => file.YearEndComponent) },
   'reports/profit': { loadComponent: () => import('./reports/profit.component.ts').then((file) => file.ProfitComponent) },

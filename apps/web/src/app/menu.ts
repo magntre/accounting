@@ -34,6 +34,7 @@ export const menu: readonly Section[] = [
       page('reports', 'balance-sheet', 'Balance sheet'),
       page('reports', 'trial-balance', 'Trial balance'),
       page('reports', 'owed-by-age', 'Owed by age'),
+      { path: 'reports/bank-reconciliation', label: 'Bank reconciliation', permission: 'reports.bank_reconciliation.read' },
       { path: 'reports/year-end', label: 'Year-end figures', permission: 'reports.year_end.read' },
       { path: 'reports/currency-position', label: 'Currency position', permission: 'reports.fx_position.read' },
       { path: 'reports/compare', label: 'Compare with old system', permission: 'reports.compare.read' },

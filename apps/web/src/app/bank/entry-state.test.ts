@@ -78,7 +78,7 @@ test('an account fills the tax code last used with it and says from which line, 
     ...choices,
     registered: true,
     taxCodes: [{ code: 'standard_purchase', direction: 'purchase', label: 'GST on purchases', supplyInfo: true, reasons: [] }, { code: 'outside', direction: 'none', label: 'Outside GST', supplyInfo: false, reasons: [] }],
-    accounts: [{ code: '400', name: 'Supplies', last: { ...last, reason: 'exported' } }, { code: '401', name: 'Fees' }, { code: '402', name: 'Gone', last: { ...last, tax: 'retired' } }],
+    accounts: [{ code: '400', name: 'Supplies', last: { ...last, reason: 'exported' } }, { code: '401', name: 'Fees' }, { code: '402', name: 'Gone', last: { ...last, tax: 'retired' } }, { code: '403', name: 'Drawings', usual: { tax: 'outside', of: 'drawings' } }],
   };
   const { entry, ready } = await opened((path) => (path.endsWith('choices') ? [200, registered] : undefined));
   const part = () => [ready().parts[0]!.tax, ready().parts[0]!.supplyInfo, ready().parts[0]!.filled];
@@ -97,6 +97,11 @@ test('an account fills the tax code last used with it and says from which line, 
   entry.change(0, { pays: { account: '401' } });
   entry.change(0, { pays: { account: '400' } });
   assert.deepEqual(part(), ['outside', '', undefined]);
+  entry.change(0, { tax: '' });
+  entry.change(0, { pays: { account: '403' } });
+  assert.deepEqual(part(), ['outside', '', { usual: 'drawings' }]);
+  entry.change(0, { pays: { account: '401' } });
+  assert.deepEqual(part(), ['', '', undefined]);
 });
 
 test('a kept payment of a document says what is owed now', async () => {

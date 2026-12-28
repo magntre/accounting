@@ -79,6 +79,7 @@ import { payLabels, payOptions, payProblem, stillMissing } from './pay-accounts-
     }
     label {
       display: grid;
+      grid-template-columns: minmax(0, 1fr);
       gap: var(--s1);
       min-width: 0;
       max-width: 100%;

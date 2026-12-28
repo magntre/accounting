@@ -25,6 +25,7 @@ import { signedAmount } from './statement.ts';
 import { judgeCoding, payoutsIn, type Account, type Coding, type Drawn, type Part, type Payouts } from './parts.ts';
 import { latestSupply, supplyInfoNow } from '../tax/supply.ts';
 import { postingsByKey } from '../outbox/by-key.ts';
+import { dueSinceIssue } from '../documents/tax-day.ts';
 
 export type Match = { key: string; state: State };
 export type Rated = { quoted: string; quote: Quote; date: string; source: string };
@@ -117,7 +118,7 @@ export async function openDocuments(client: PoolClient, tenant: string, parts: P
   const ids = named.filter(isUuid);
   if (!ids.length) return [];
   const { rows } = await client.query<DocumentRow>(
-    `SELECT d.id, d.kind, d.number, d.currency, t.id AS "taxRow",
+    `SELECT d.id, d.kind, d.number, d.currency, t.id AS "taxRow", ${dueSinceIssue('d')} AS "dueSinceIssue",
        ${supplyInfoNow} AS "supplyInfo",
        (l.gross - ${creditedLine('gross', 'l')})::text AS gross, (l.tax - ${creditedLine('tax', 'l')})::text AS tax,
        coalesce(u.gross, 0)::text AS "dueGross",
@@ -149,9 +150,9 @@ export async function openDocuments(client: PoolClient, tenant: string, parts: P
   );
   const found = new Map<string, OpenDocument>();
   for (const row of rows) {
-    const { id, kind, number, currency, taxRow, supplyInfo } = row;
+    const { id, kind, number, currency, taxRow, supplyInfo, dueSinceIssue } = row;
     const paid = BigInt(row.paid);
-    const document = found.get(id) ?? { id, kind, number, currency, paid, released: BigInt(row.released), lines: [] };
+    const document = found.get(id) ?? { id, kind, number, currency, paid, released: BigInt(row.released), dueSinceIssue, lines: [] };
     found.set(id, document);
     const amounts = { gross: BigInt(row.gross), tax: BigInt(row.tax), dueGross: BigInt(row.dueGross), dueTax: BigInt(row.dueTax) };
     const home =
