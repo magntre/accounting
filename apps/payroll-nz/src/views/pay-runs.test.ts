@@ -30,6 +30,7 @@ const run: StoredRun = {
   paid: 1,
   grossCents: '24000',
   netCents: '20000',
+  changed: [],
 };
 
 test('a run waiting for another owner is offered for approval, a replaced or own one is not', () => {
@@ -66,4 +67,13 @@ test('a run names whom it pays and whom it leaves out', () => {
   const noted = runPage(viewing, { run, pays: [{ ...paid[0]!, pay: { ...pay, withoutOvertime: ['2027-03-04'], notices: ['a notice'] } as never }], employerName: 'Example Ltd', idInUse: false });
   assert.deepEqual([noted.pays[0]!.withoutOvertime, noted.pays[0]!.notices], [['2027-03-04'], ['a notice']]);
   assert.deepEqual(shown.withoutHours.map(({ name, role }) => [name, role]), [['Mere', 'Baker']]);
+});
+
+test('a run whose records changed names whom and what', () => {
+  const changed = [
+    { employmentId: 'e3', hours: false, leave: false, rate: true },
+    { employmentId: 'e1', hours: true, leave: true, rate: false },
+  ];
+  const [shown] = runsPage(viewing, { runs: [{ ...run, changed }], next: null }).runs;
+  assert.deepEqual(shown!.changed.map(({ name, what }) => [name, what]), [['Mere', ['hours', 'leave']], ['Tama', ['pay rate']]]);
 });

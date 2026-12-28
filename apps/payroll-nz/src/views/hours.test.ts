@@ -74,3 +74,10 @@ test('an owner approves what waits, their own entry only when nobody else can', 
   assert.deepEqual(page({ viewer: owner, othersMayApprove: false }).mayApprove, ['r1']);
   assert.deepEqual(page({ viewer: { user: 'x', role: 'owner' } }).mayApprove, ['r1']);
 });
+
+test('a week names the runs whose records changed, and whom', () => {
+  const change = { employmentId: 'e1', hours: true, leave: false, rate: false };
+  const runs = [{ id: 'r', from: '2027-05-03', to: '2027-05-09', changed: [change] }];
+  const [shown] = hoursPage({ ...viewing, day: day('2027-05-09'), records, runs }).outOfDate;
+  assert.deepEqual([shown!.id, shown!.changed.map(({ name, what }) => [name, what])], ['r', [['Mere', ['hours']]]]);
+});

@@ -4,6 +4,7 @@ import type { Paid } from './assemble.ts';
 import type { PayFrequency } from '../../../../libs/payroll-nz/src/nz/rules/paye.ts';
 import { refused, type Refused } from '../../../../libs/signin/src/refused.ts';
 import { notAllowed, type Actor } from '../access/actor.ts';
+import { changedSince, runsOver, type Change } from './changed.ts';
 import { readBack } from './stored.ts';
 
 export type StoredRun = {
@@ -20,6 +21,7 @@ export type StoredRun = {
   readonly paid: number;
   readonly grossCents: string;
   readonly netCents: string;
+  readonly changed: readonly Change[];
 };
 
 export type StoredPay = { readonly employmentId: string; readonly pay: Paid; readonly alternativeDates: readonly string[] };
@@ -53,9 +55,10 @@ export function listRuns(
       (SELECT b.period_to, b.calculated_at, b.id FROM pay_runs b WHERE b.tenant_id = $1 AND b.id = $3)`;
     const listed = `(SELECT * FROM pay_runs r WHERE r.tenant_id = $1 ${before ? older : ''} ${newest} LIMIT $2)`;
     const values = [actor.tenant, size + 1, ...(before ? [before] : [])];
-    const { rows } = await client.query<StoredRun>(`${runs(listed)} ${grouped}, r.period_to, r.calculated_at ${newest}`, values);
+    const { rows } = await client.query<Omit<StoredRun, 'changed'>>(`${runs(listed)} ${grouped}, r.period_to, r.calculated_at ${newest}`, values);
     const shown = rows.slice(0, size);
-    return { runs: shown, next: rows.length > size ? shown.at(-1)!.id : null };
+    const changed = await changedSince(client, actor.tenant, shown.map(({ id }) => id));
+    return { runs: shown.map((run) => ({ ...run, changed: changed.get(run.id) ?? [] })), next: rows.length > size ? shown.at(-1)!.id : null };
   });
 }
 
@@ -67,7 +70,7 @@ export function readRun(
   return database.withTenant(actor.tenant, async (client) => {
     const forbidden = await notAllowed(client, actor, 'pay.read');
     if (forbidden) return forbidden;
-    const { rows } = await client.query<StoredRun>(`${runs('pay_runs')} AND r.id = $2 ${grouped}`, [actor.tenant, id]);
+    const { rows } = await client.query<Omit<StoredRun, 'changed'>>(`${runs('pay_runs')} AND r.id = $2 ${grouped}`, [actor.tenant, id]);
     const [run] = rows;
     if (!run) return refused('unknown_run', 'there is no such run');
     const pays = await client.query<{ employmentId: string; pay: string; alternativeDates: string[] }>(
@@ -85,9 +88,20 @@ export function readRun(
       [actor.tenant, id],
     );
     return {
-      run,
+      run: { ...run, changed: (await changedSince(client, actor.tenant, [id])).get(id) ?? [] },
       pays: pays.rows.map(({ pay, ...rest }) => ({ ...rest, pay: readBack<Paid>(pay) })),
       ...named.rows[0]!,
     };
+  });
+}
+
+export type ChangedRun = { readonly id: string; readonly from: string; readonly to: string; readonly changed: readonly Change[] };
+
+export function changedRuns(database: Database, actor: Actor, { from, to }: { readonly from: string; readonly to: string }): Promise<readonly ChangedRun[]> {
+  return database.withTenant(actor.tenant, async (client) => {
+    if (await notAllowed(client, actor, 'pay.read')) return [];
+    const over = await runsOver(client, actor.tenant, from, to);
+    const changed = await changedSince(client, actor.tenant, over.map(({ id }) => id));
+    return over.flatMap((run) => (changed.has(run.id) ? [{ ...run, changed: changed.get(run.id)! }] : []));
   });
 }

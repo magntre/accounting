@@ -164,8 +164,10 @@ holidays left, where too few earlier pays are on record, or, for someone paid
 monthly with holidays left, where no hours in a day are agreed or overtime was
 paid lately.
 
-If hours change after a run is calculated, open it and press **Calculate again
-and replace this run**. The new run replaces the old one, which is kept. This
+If hours, leave or a pay rate change after a run is calculated, the run, the
+list of pay runs and the hours of that week say so, and for whom. The note goes
+when the records are as the run used them again. To pay the change, open the run
+and press **Calculate again and replace this run**. The new run replaces the old one, which is kept. This
 happens at once, also to an approved run, and cannot be undone.
 
 **Print payslips** prints one payslip to a page, or saves them as a PDF from the

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { again, belowMinimum, calculationOf, money, paidWithoutOvertime, payProblem, reasonSaid, standingOf, worked, type Summary } from './runs.ts';
+import { again, belowMinimum, calculationOf, changedSaid, money, paidWithoutOvertime, payProblem, reasonSaid, standingOf, worked, type Summary } from './runs.ts';
 
 const asked = { frequency: 'weekly', from: '2027-03-01', payDate: '2027-03-10', anniversaryDayInPeriod: false };
 
@@ -44,4 +44,12 @@ test('a run’s reason names the person, writes dates as the pages do and reads 
   assert.equal(said('E2 as Cook: holiday pay cannot be worked out'), 'E2 (Cook): Holiday pay cannot be worked out.');
   assert.equal(said('the period starts before the switch on 2025-04-01'), 'The period starts before the switch on 1 Apr 2025.');
   assert.equal(said('E1 as Cook: Pay below the minimum wage.'), 'Aroha Example (Cook): Pay below the minimum wage.');
+});
+
+test('what changed is said for each person', () => {
+  const who = { employmentId: 'e', role: 'Cook' };
+  assert.equal(
+    changedSaid([{ ...who, name: 'Mere', what: ['hours', 'leave'] }, { ...who, name: 'Tama', what: ['pay rate'] }]),
+    'hours and leave of Mere (Cook); pay rate of Tama (Cook)',
+  );
 });

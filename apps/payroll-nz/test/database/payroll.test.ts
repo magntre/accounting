@@ -26,7 +26,7 @@ import { sendAgain, sendJournals } from '../../src/journal/send.ts';
 import { keepMissingJournals, recordLost } from '../../src/journal/store.ts';
 import type { Answer, Posting } from '../../src/journal/posting.ts';
 import { entries } from './export-zip.ts';
-import { listRuns, readRun } from '../../src/runs/read.ts';
+import { changedRuns, listRuns, readRun } from '../../src/runs/read.ts';
 import { approveRun, calculateRun } from '../../src/runs/store.ts';
 import { runFacts } from '../../src/runs/facts.ts';
 import { averageOf } from '../../src/runs/past.ts';
@@ -773,9 +773,49 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   assert.equal(refusal(await approveRun(server, two!, run)), 'not_waiting');
   assert.equal(await approveRun(server, two!, again), undefined);
   assert.equal(refusal(await approveRun(server, two!, again)), 'not_waiting');
-  await approved('2027-03-01', monday, 700);
+  const changed = async (of: string) => {
+    const shown = await readRun(server, one!, of);
+    assert.ok('run' in shown);
+    return shown.run.changed.map(({ hours, leave, rate }) => ({ hours, leave, rate }));
+  };
+  assert.deepEqual(await changed(again), []);
+  const longer = await approved('2027-03-01', monday, 700);
+  assert.deepEqual(await changed(again), [{ hours: true, leave: false, rate: false }]);
+  const restored = await approved('2027-03-01', longer, 800);
+  assert.deepEqual(await changed(again), [], 'the hours are as the run used them');
+  await approved('2027-03-01', restored, 700);
   const corrected = await calculated({ replaces: again });
   assert.equal(await approveRun(server, two!, corrected), undefined);
+  assert.deepEqual([await changed(again), await changed(corrected)], [[], []], 'a replaced run is not watched');
+  const leave = async (hundredths: number, replaces?: string) => {
+    const record = id();
+    await put(`INSERT INTO leave (tenant_id, id, employment_id, taken_on, replaces, kind, hours_hundredths, entered_by)
+      VALUES ($1, $2, $3, '2027-03-04', $4, 'annual', $5, $6)`, record, employmentId, replaces ?? null, hundredths, clerk);
+    return record;
+  };
+  const takenOff = await leave(800);
+  assert.deepEqual(await changed(corrected), [{ hours: false, leave: true, rate: false }]);
+  assert.equal(await approveLeave(server, one!, [await leave(0, takenOff)]), undefined);
+  assert.deepEqual(await changed(corrected), []);
+  const raise = id();
+  await put(`INSERT INTO imports (tenant_id, id, kind, sha256, imported_by) VALUES ($1, $2, 'terms', repeat('a', 64), 'test')`, raise);
+  const paidFrom = (dated: string, cents: number) =>
+    put(`INSERT INTO terms (tenant_id, employment_id, dated, import_id, pay_fixed_by, rate_cents, rate_per, pay_cycle,
+      work_pattern, holiday_region) VALUES ($1, $2, $3, $4, 'hour-or-piece', $5, 'hour', 'weekly', 'mon=8', 'otago')`,
+      idle, dated, raise, cents);
+  await paidFrom('2027-02-25', 3100);
+  await paidFrom('2027-03-01', 3000);
+  await paidFrom('2027-03-02', 3000);
+  assert.deepEqual(await changed(corrected), [], 'the same rate imported again');
+  await paidFrom('2027-03-08', 3200);
+  assert.deepEqual(await changed(corrected), [], 'a rate from after the period');
+  await paidFrom('2027-03-03', 3100);
+  assert.deepEqual(await changed(corrected), [{ hours: false, leave: false, rate: true }]);
+  const overWeek = async (actor: typeof asClerk, from: string, to: string) =>
+    (await changedRuns(server, actor!, { from, to })).map((one) => one.id);
+  assert.deepEqual(await overWeek(one, '2027-03-07', '2027-03-13'), [corrected]);
+  assert.deepEqual(await overWeek(one, '2027-03-08', '2027-03-14'), []);
+  assert.deepEqual([await overWeek(asClerk, '2027-03-01', '2027-03-07'), await overWeek(stranger, '2027-03-01', '2027-03-07')], [[], []]);
   assert.deepEqual(
     await all(server, tenant, `SELECT r.replaces, p.pay->'gross'->'minor'->>'$bigint' AS gross, a.own_entry AS own
       FROM pay_runs r JOIN pay_run_pays p ON p.run_id = r.id LEFT JOIN pay_run_approvals a ON a.run_id = r.id

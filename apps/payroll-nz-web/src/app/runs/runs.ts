@@ -46,6 +46,10 @@ export function standingOf({ approvedBy, replaced }: Pick<Summary, 'approvedBy' 
   return approvedBy === null ? 'Waiting' : 'Approved';
 }
 
+export function changedSaid(changed: Summary['changed']): string {
+  return changed.map(({ name, role, what }) => `${what.join(' and ')} of ${name} (${role})`).join('; ');
+}
+
 export const belowMinimum = ({ amount, minimum }: Run['pays'][number]['notices'][number]) =>
   `${money(amount)} is paid for time whose minimum wage is ${money(minimum)}. Check it before you approve.`;
 
