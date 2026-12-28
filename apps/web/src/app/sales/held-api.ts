@@ -27,7 +27,7 @@ export async function heldInvoices(api: Api, after: string | null): Promise<Held
 
 export async function releaseInvoice(api: Api, request: HeldRequest): Promise<HeldReleased> {
   const body = (await api.post(`/${routes.heldRelease}`, request)) as Partial<HeldReleased> | undefined;
-  if (!['released', 'held', 'stale'].includes(body?.outcome as string)) throw badAnswer();
+  if (!['released', 'matched', 'held', 'stale'].includes(body?.outcome as string)) throw badAnswer();
   return body as HeldReleased;
 }
 

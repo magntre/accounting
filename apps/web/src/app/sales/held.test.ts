@@ -250,3 +250,16 @@ test('sales from before the books are booked together, except one that looks lik
   assert.deepEqual(ids(), ['b']);
   assert.equal(words(), 'Taken into the books on 2026-04-01: A, C.');
 });
+
+test('a payment matched to an open invoice is not called a sale taken into the books', async () => {
+  const early = (id: string) => ({ ...invoice(id), reason: 'BEFORE_OPENING_UNMATCHED' });
+  const read: [number, unknown] = [200, { invoices: [early('a'), early('b')], next: null, openDay: null, startDay: '2026-04-01', leftOut: { count: 0, invoices: [] } }];
+  const { store, words } = await opened([200, { outcome: 'matched', reason: null }], read);
+  await store.bookAll('BEFORE_OPENING_UNMATCHED', 'billed in March', (day) => day);
+  assert.equal(words(), 'Matched to open invoices already entered, with no sale booked again: A, B.');
+
+  const one = await opened([200, { outcome: 'matched', reason: null }], read);
+  one.store.choose(early('a') as never);
+  await one.store.decide('release', 'billed in March');
+  assert.match(one.words(), /is matched to the open invoice already entered\. No sale is booked again\.$/);
+});

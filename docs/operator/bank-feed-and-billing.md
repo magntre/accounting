@@ -147,9 +147,14 @@ the ledger is not seen when a delivery arrives.
 An invoice billed on or before the opening day and paid after it, which matches no
 open item, is `BEFORE_OPENING_UNMATCHED`. Released with `--book-on` set to the day
 after the opening day, or the first open day if later, it is booked as a sale of
-these books with the payments dated after the opening day. Release only a sale the
-old system never had: one it counted is in the opening balances already, so dismiss
-it and, if it is not listed, import it as an open item. A release with that day
+these books with the payments dated after the opening day. Release it like that only
+for a sale the old system never had. One it counted is in the opening balances
+already: import it as an open item with the same number and the amount still owing,
+then release it. The payment is taken against that item, also one through a payment
+service, and no sale is booked. The item must have that number exactly and nothing
+paid or credited against it; to change an item already imported,
+[remove it](open-items.md#remove-one) and import it again. Dismiss only a sale whose
+payment is in the books some other way. A release with that day
 is refused as `paid_before_opening` when part was paid earlier, and as
 `gst_before_books` when it has GST and the basis for its date is not the payments
 basis. For the first, which the list gives as `PAID_BEFORE_OPENING`, import what is
@@ -172,7 +177,8 @@ The browser API offers the same three:
 - `POST /api/invoices/held/release` with
   `{ "invoice": <id>, "content": <content>, "note": <text> }`, and `"bookOn": <day>`
   for closed books or a `BEFORE_OPENING_UNMATCHED` invoice (the day is `openDay` or
-  `startDay`), answers `released`, `held` with the reason that remains, or `stale`
+  `startDay`), answers `released`, `matched` when the payments were taken against an open
+  item and no sale was booked, `held` with the reason that remains, or `stale`
   for that newer delivery. A day that is no longer the right one leaves it held: read
   the list again for the day. It answers 400 `refused` with the detail
   `paid_before_opening` or `gst_before_books` in the two cases above.

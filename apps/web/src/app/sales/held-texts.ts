@@ -28,10 +28,10 @@ const reasons: Record<string, string> = {
 
 export const reasonWords = (reason: string): string => (Object.hasOwn(reasons, reason) ? reasons[reason]! : `The books do not take it (${reason}).`);
 
-export const alikeWords = (numbers: readonly string[]) =>
-  `Check first: open invoice ${numbers.join(', ')} has the same customer and amount, or almost the same number. If it is this sale, dismiss this one.`;
+export const alikeWords = (numbers: readonly string[], own: string) =>
+  `Check first: open invoice ${numbers.join(', ')} has the same customer and amount, or almost the same number. If it is this sale, ask the person who runs the server to give it the number ${own} and the amount still owing, then press the button here.`;
 
-export const neverHadWords = 'Book only sales your old system never had. One it did count is in your opening balances already: dismiss it here.';
+export const neverHadWords = 'Book only sales your old system never had. One it did count is in your opening balances already: ask the person who runs the server to list it as an open invoice with the same number, then press the button here. Its payment is then taken against that invoice and no sale is booked again.';
 
 export const leftWords = (count: number) =>
   count === 1
@@ -40,10 +40,11 @@ export const leftWords = (count: number) =>
 
 const some = (names: readonly string[]) => names.join(', ');
 
-export function batchWords(booked: readonly string[], held: readonly string[], gone: readonly string[], day: string | null, stopped: string | null, untried: readonly string[]): string {
+export function batchWords(booked: readonly string[], held: readonly string[], gone: readonly string[], day: string | null, stopped: string | null, untried: readonly string[], matched: readonly string[] = []): string {
   const on = day === null ? '' : ` on ${day}`;
   const said = [
-    booked.length ? `Taken into the books${on}: ${some(booked)}.` : 'Nothing was taken into the books.',
+    booked.length ? `Taken into the books${on}: ${some(booked)}.` : matched.length ? '' : 'Nothing was taken into the books.',
+    matched.length ? `Matched to open invoices already entered, with no sale booked again: ${some(matched)}.` : '',
     held.length ? `Still held: ${some(held)}.` : '',
     gone.length ? `Already taken into the books or dismissed: ${some(gone)}.` : '',
     stopped ?? '',

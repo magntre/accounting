@@ -43,19 +43,19 @@ counts from that day, only payments dated after the opening day are booked, and
 GST on the payments basis falls due with each payment. Several shown together can
 be booked with one press.
 
-For a sale the old system did count, **Dismiss** the held invoice. The money it
-brought is then taken against what you were owed:
+For a sale the old system did count, ask the person who runs the server to
+[add it as an open invoice](../operator/open-items.md) with the same number and
+what was still owing on the opening day. Then press **Book it on** as above: its
+payment is taken against that invoice, also where it came through a payment
+service, and no sale is booked again.
 
-1. Ask the person who runs the server to
-   [add it as an open invoice](../operator/open-items.md), with what was still
-   owing on the opening day.
-2. When the money is on your bank statement, choose that open invoice for the
-   bank line, as for [any invoice you listed](coding-bank-lines.md). No sale is booked
-   again.
+**Dismiss** it only if its payment is already in the books some other way.
 
 - Where an open invoice has the same customer and amount, or a number that
   differs only in spaces or capitals, the page warns you and leaves it out of the
-  press. If it is the same sale, dismiss the held one.
+  press. If it is the same sale, ask the person who runs the server to give the
+  open invoice the same number and the amount still owing, then press the button.
+  The warning goes once the number, the amount and the customer all match.
 - A sale part paid before the books started stays held: nothing is guessed. The
   person who runs the server adds what is still owing as an open invoice with the
   same number. Then press **Try to book it**: the payment is taken against it.

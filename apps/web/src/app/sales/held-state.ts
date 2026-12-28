@@ -108,6 +108,7 @@ export class HeldInvoicesStore {
       }
       const { outcome, reason } = await releaseInvoice(this.#api, request);
       if (outcome === 'released') return this.#gone(invoice, `${named(invoice)} is taken into the books.`);
+      if (outcome === 'matched') return this.#gone(invoice, `${named(invoice)} is matched to the open invoice already entered. No sale is booked again.`);
       if (outcome === 'stale') {
         return this.#step.set({ kind: 'refused', words: 'A newer version of this invoice has arrived since, so this one cannot be booked. Dismiss it.' });
       }
@@ -140,15 +141,16 @@ export class HeldInvoicesStore {
     const chosen = unlike(now.invoices.filter((each) => each.reason === reason));
     const day = bookDay({ reason }, now);
     const untried: string[] = [];
+    const matched: string[] = [];
     for (const [at, invoice] of chosen.entries()) {
       const name = nameOf(invoice);
       try {
         const { outcome } = await releaseInvoice(this.#api, this.#request(invoice, note));
-        if (outcome !== 'released') {
+        if (outcome !== 'released' && outcome !== 'matched') {
           held.push(name);
           continue;
         }
-        booked.push(name);
+        (outcome === 'matched' ? matched : booked).push(name);
       } catch (error) {
         const failed = failure(error);
         if (failed.details.some(({ code }) => code === 'held_changed')) {
@@ -165,7 +167,7 @@ export class HeldInvoicesStore {
       this.#changeList((invoices) => invoices.filter((each) => each.invoiceId !== invoice.invoiceId));
     }
     if (held.length || stopped) await this.load();
-    const words = batchWords(booked, held, gone, day && dayWords(day), stopped, untried);
+    const words = batchWords(booked, held, gone, day && dayWords(day), stopped, untried, matched);
     this.#step.set({ kind: held.length || stopped ? 'refused' : 'done', words });
   }
 

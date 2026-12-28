@@ -84,7 +84,8 @@ export class HeldController {
     const result = await releaseHeld(this.#database, tenant, invoice, content, note, by, this.#maxAgeDays, late);
     if ('refused' in result) throw rejected(result);
     if (result.outcome === 'HELD') return { outcome: 'held', reason: result.reason };
-    return { outcome: result.outcome === 'STALE' ? 'stale' : 'released', reason: null };
+    if (result.outcome === 'STALE') return { outcome: 'stale', reason: null };
+    return { outcome: 'matched' in result && result.matched ? 'matched' : 'released', reason: null };
   }
 
   @Post(routes.heldDismiss)

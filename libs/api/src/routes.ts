@@ -796,7 +796,7 @@ export type HeldInvoices = {
 
 export type HeldRequest = { invoice: string; content: string; note: string; bookOn?: string };
 
-export type HeldReleased = { outcome: 'released' | 'held' | 'stale'; reason: string | null };
+export type HeldReleased = { outcome: 'released' | 'matched' | 'held' | 'stale'; reason: string | null };
 
 export type HeldDismissed = { dismissed: true };
 

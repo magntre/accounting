@@ -50,7 +50,7 @@ const release: Command = {
       output.warn('not taken: a newer delivery of this invoice has arrived; dismiss this one');
       return exit.refusedByCheck;
     }
-    output.say('released');
+    output.say('matched' in result && result.matched ? 'released: matched to an open item, no new sale' : 'released');
     return exit.done;
   },
 };
