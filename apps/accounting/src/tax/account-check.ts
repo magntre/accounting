@@ -177,7 +177,7 @@ const tooLarge = (message: string) => refused({ code: 'too_large', message });
 
 export async function allLines(
   ledger: Reads,
-  { tenant, ledgerId, account, to }: { tenant: string; ledgerId: string; account: string; to: Day },
+  { tenant, ledgerId, account, to, named = 'the tax account' }: { tenant: string; ledgerId: string; account: string; to: Day; named?: string },
   now: () => number = Date.now,
 ): Promise<Line[] | Refused> {
   const lines: Line[] = [];
@@ -192,8 +192,8 @@ export async function allLines(
     }
     page = read.next_page_token || undefined;
     if (page && !read.lines.length) throw new CallError(status.UNAVAILABLE, 'a page without lines');
-    if (lines.length > mostLines) return tooLarge(`the tax account has more than ${mostLines} lines at this date`);
-    if (page && now() >= until) return tooLarge(`the tax account took over ${mostReadMillis / 1000} seconds to read at this date`);
+    if (lines.length > mostLines) return tooLarge(`${named} has more than ${mostLines} lines at this date`);
+    if (page && now() >= until) return tooLarge(`${named} took over ${mostReadMillis / 1000} seconds to read at this date`);
   } while (page);
   return lines;
 }

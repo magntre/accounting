@@ -416,6 +416,8 @@ test('every route is listed with its permission', () => {
     ['GET /api/reports/year-end/export', 'reports.year_end.export'],
     ['GET /api/fx/position', 'reports.fx_position.read'],
     ['GET /api/fx/position/export', 'reports.fx_position.export'],
+    ['GET /api/reports/bank-reconciliation', 'reports.bank_reconciliation.read'],
+    ['GET /api/reports/bank-reconciliation/export', 'reports.bank_reconciliation.export'],
     ['GET /api/reports/owed', 'reports.owed.read'],
     ['GET /api/reports/owed/summary', 'reports.owed.summary.read'],
     ['GET /api/reports/owed/export', 'reports.owed.export'],
@@ -1160,6 +1162,34 @@ test('entries are paired once at a time for a tenant, and the place is given bac
     assert.notEqual((await paired).status, 429);
     const again = await post('f');
     assert.notEqual(again.status, 429, again.body);
+  } finally {
+    await web.close();
+    web = first;
+  }
+});
+
+test('a reconciliation file takes the tenant its one place, and gives it back', { timeout: 5000 }, async () => {
+  const path = `/api/reports/bank-reconciliation/export?account=${bankAccount.id}&date=2026-03-31`;
+  const get = (letter: string) => send('GET', path, { cookie: `__Host-session=${letter.repeat(43)}` });
+  const reading = Promise.withResolvers<void>();
+  const answered = Promise.withResolvers<{ rows: never[] }>();
+  const held = {
+    query: async (text: string) => {
+      if (!text.startsWith('SELECT ledger_id')) return client.query(text);
+      reading.resolve();
+      return answered.promise;
+    },
+  };
+  const first = web;
+  web = await start({ ...database, withTenant: async (_: string, work: (client: object) => unknown) => work(held) }, asTheLedger({}));
+  try {
+    const file = get('d');
+    assert.equal(await Promise.race([reading.promise.then(() => 'reading'), file.then(({ status, body }) => `${status} ${body}`)]), 'reading');
+    const other = await get('e');
+    assert.deepEqual([...codeOf(other), other.headers['retry-after']], [429, 'too_many_requests', '30']);
+    answered.resolve({ rows: [] });
+    assert.notEqual((await file).status, 429);
+    assert.notEqual((await get('f')).status, 429);
   } finally {
     await web.close();
     web = first;

@@ -19,6 +19,12 @@ export function asDate(value: unknown): string {
   return value;
 }
 
+export function asStatement(value: unknown): bigint | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string' || !/^-?\d{1,15}$/.test(value)) throw new ApiError('bad_request', { details: [{ code: 'statement' }] });
+  return BigInt(value);
+}
+
 export function asRange(query: Params): { from: string; to: string } {
   const from = asDate(query.from);
   const to = asDate(query.to);
