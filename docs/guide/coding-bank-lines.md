@@ -129,6 +129,14 @@ Code it the same way. Type amounts in the account's currency. Your other account
 are kept in NZ dollars, at the exchange rate of the line's date, or of the
 latest of a few days before it when that date has none.
 
+A line in the list can say **Dated before money already taken out of the
+foreign currency account**. What it books in that account, money in or out, is
+dated before money that had already left the account when you coded the line.
+What was booked earlier keeps its value and is not worked out again. The words
+go if that earlier payment is taken back or is not booked after all. They show
+from the next time the list is loaded, and can show on a New Zealand dollar line
+too, where its coding takes money from such an account.
+
 An owner [adds the rates](exchange-rates.md). Before the first line, ask the
 person who runs the server to set the two accounts this needs ([operator
 guide](../operator/bank-accounts-and-coding.md#lines-in-a-foreign-currency)).

@@ -18,7 +18,7 @@ export const isDay = (value: string | undefined) => {
 
 const codingStates: readonly string[] = ['pending', 'booked', 'conflicted'] satisfies NonNullable<BankLine['coding']>['state'][];
 
-const isCoding = (value: BankLine['coding'] | undefined) => value === null || codingStates.includes(value?.state ?? '');
+const isCoding = (value: BankLine['coding'] | undefined) => value === null || (codingStates.includes(value?.state ?? '') && (value?.late === undefined || value.late === true));
 
 const isOpen = (value: number | null | undefined) => value === null || (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0);
 
