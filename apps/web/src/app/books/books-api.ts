@@ -1,5 +1,5 @@
 import { isAccountRole } from '../../../../../libs/api/src/account-roles.ts';
-import { routes, type Account, type AccountRoleChosen, type AccountRoles, type Imported, type Opening, type OpeningEntry, type OpeningGstView, type OpeningItemList, type OpeningItemRemoved, type OpeningItems, type OpeningLine, type OpeningPlan } from '../../../../../libs/api/src/routes.ts';
+import { routes, type Account, type AccountUsed, type AccountRoleChosen, type AccountRoles, type Imported, type Opening, type OpeningEntry, type OpeningGstView, type OpeningItemList, type OpeningItemRemoved, type OpeningItems, type OpeningLine, type OpeningPlan } from '../../../../../libs/api/src/routes.ts';
 import { ApiError, type Api } from '../api.ts';
 
 export type { Account, Imported, OpeningEntry, OpeningGstView, OpeningItemList, OpeningItemRemoved, OpeningItems, OpeningLine, OpeningPlan };
@@ -16,6 +16,12 @@ export async function chart(api: Api): Promise<readonly Account[]> {
   const body = (await api.get(`/${routes.accounts}`)) as { accounts?: Account[] } | undefined;
   if (!Array.isArray(body?.accounts) || !body.accounts.every(isAccount)) throw badAnswer();
   return body.accounts;
+}
+
+export async function useAccount(api: Api, code: string, inUse: boolean, dryRun = false): Promise<AccountUsed> {
+  const body = (await api.post(`/${routes.accountsUse}${dryRun ? '?dryRun=true' : ''}`, { code, inUse })) as Partial<AccountUsed> | undefined;
+  if (typeof body?.changed !== 'boolean' || !Array.isArray(body.balances)) throw badAnswer();
+  return body as AccountUsed;
 }
 
 export async function importChart(api: Api, file: Blob, dryRun: boolean): Promise<Imported> {

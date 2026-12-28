@@ -11,6 +11,7 @@ const refusals: Record<string, string> = {
   account_used: 'Choose an account with nothing booked to it yet.',
   role_used: 'The account chosen now has entries booked to it, so it cannot be changed.',
   no_account: 'No account has that code any more. Load the page again.',
+  account_stopped: 'That account is not in use. Press Use again for it on Settings, Chart of accounts.',
 };
 
 export function roleLabel(role: AccountRole): string {
@@ -21,7 +22,7 @@ export function roleLabel(role: AccountRole): string {
 export function eligible(role: AccountRole, accounts: readonly Account[], chosen: readonly RoleChoice[]): readonly Account[] {
   const types: readonly string[] = accountRoles[role].types;
   const elsewhere = new Set(chosen.filter((each) => each.role !== role).map((each) => each.code));
-  return accounts.filter((account) => types.includes(account.type) && !elsewhere.has(account.code));
+  return accounts.filter((account) => !account.stopped && types.includes(account.type) && !elsewhere.has(account.code));
 }
 
 export function missingRole(now: RolesState): boolean {

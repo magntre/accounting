@@ -1,10 +1,10 @@
 import { afterNextRender, Component, ElementRef, inject, Injector, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
-import { moveInRows } from '../../../../../libs/web/src/row-in-hand.ts';
 import { API } from '../services.ts';
+import { ChartAccountsComponent } from './chart-accounts.component.ts';
 import { ChartStore } from './chart-state.ts';
-import { changes, importLabel, listCaption, problem, rowProblem, summary } from './chart-texts.ts';
+import { changes, importLabel, problem, rowProblem, summary } from './chart-texts.ts';
 import { ownAccounts } from './own-accounts.ts';
 import { ChartRolesComponent } from './roles.component.ts';
 import { journalSession } from '../journals/session.ts';
@@ -12,7 +12,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 
 @Component({
   selector: 'app-chart',
-  imports: [ChartRolesComponent, NoticeComponent, PageComponent, RouterLink],
+  imports: [ChartAccountsComponent, ChartRolesComponent, NoticeComponent, PageComponent, RouterLink],
   template: `
     @let now = store.list();
     @let step = store.importing();
@@ -89,25 +89,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
           <app-chart-roles [accounts]="now.accounts" />
         }
         @if (now.accounts.length) {
-          <table class="rows">
-            <caption class="muted">{{ listCaption(now.accounts.length) }}</caption>
-            <thead>
-              <tr>
-                <th scope="col">Code</th>
-                <th scope="col">Name</th>
-                <th scope="col">Type</th>
-              </tr>
-            </thead>
-            <tbody (keydown)="move($event, held())" (focusin)="hold($event)">
-              @for (account of now.accounts; track account.code; let index = $index) {
-                <tr [tabindex]="index === held() ? 0 : -1">
-                  <td class="day">{{ account.code }}</td>
-                  <td class="details">{{ account.name }}</td>
-                  <td class="type">{{ account.type }}</td>
-                </tr>
-              }
-            </tbody>
-          </table>
+          <app-chart-accounts [store]="store" [accounts]="now.accounts" />
         }
       }
     </app-page>
@@ -128,20 +110,14 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
     ul {
       margin: 0;
     }
-    .type {
-      text-transform: capitalize;
-    }
   `,
 })
 export class ChartComponent {
   protected readonly store = new ChartStore(inject(API));
   protected readonly session = journalSession();
-  protected readonly held = signal(0);
   protected readonly opened = signal<boolean | undefined>(undefined);
-  protected readonly move = moveInRows;
   protected readonly own = ownAccounts;
   protected readonly changes = changes;
-  protected readonly listCaption = listCaption;
   protected readonly summary = summary;
   protected readonly importLabel = importLabel;
   protected readonly problem = problem;
@@ -163,13 +139,7 @@ export class ChartComponent {
 
   protected async confirm(): Promise<void> {
     await this.store.confirm();
-    this.held.set(0);
     this.#showOutcome();
-  }
-
-  protected hold(event: FocusEvent): void {
-    const row = (event.target as HTMLElement).closest('tr');
-    if (row) this.held.set(row.sectionRowIndex);
   }
 
   #showOutcome(): void {

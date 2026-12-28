@@ -14,6 +14,8 @@ export const actions = [
   'balance_date_set',
   'books_named',
   'role_set',
+  'account_stopped',
+  'account_used_again',
   'feed_bound',
   'feed_unbound',
   'bank_account_added',

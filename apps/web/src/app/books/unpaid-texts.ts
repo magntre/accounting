@@ -19,6 +19,7 @@ const words: Words = {
   number: 'Enter a number of at most 50 characters.',
   party: 'Enter the customer or supplier, at most 200 characters.',
   account: 'Use the code of an account in your chart that is not a bank account. An account with a special use cannot be used, except the one for sales.',
+  account_stopped: 'That account is not in use. Press Use again for it on Settings, Chart of accounts.',
   bad_amount: `Enter an amount such as 1234.50, at most ${largestAmount}, without commas. A foreign row also needs its value in your books' currency, with the same sign.`,
   currency: "Write USD or EUR, or leave it empty for your books' currency.",
   total: 'An invoice or bill comes to more than zero.',

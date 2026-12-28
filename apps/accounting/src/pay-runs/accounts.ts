@@ -3,6 +3,7 @@ import type { AccountType } from '../countries/report.ts';
 import type { Database } from '../database/database.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { record, type Actor } from '../users/events.ts';
+import { outOfUse } from '../books/not-in-use.ts';
 
 export const payRoles = [
   'wages',
@@ -18,7 +19,7 @@ export const payRoles = [
 
 export type PayRole = (typeof payRoles)[number];
 export type PayAccount = { role: PayRole; code: string | null };
-export type Candidate = { id: string; type: AccountType; role: string | null; bank: boolean };
+export type Candidate = { id: string; type: AccountType; role: string | null; bank: boolean; stopped?: boolean };
 
 const costs: PayRole[] = ['wages', 'employer_retirement'];
 
@@ -32,6 +33,7 @@ export function judgePayAccount(role: string, account: Candidate | undefined): R
     return refused({ code: 'role', message: `a payroll role is ${payRoles.join(', ')}` });
   }
   if (!account) return refused({ code: 'no_account', message: 'no account has this code' });
+  if (account.stopped) return refused(outOfUse);
   if (account.role) return refused({ code: 'role_taken', message: `the account already has the role ${account.role}` });
   if (account.bank) return refused({ code: 'bank_account', message: 'a payroll role is never booked to a bank account' });
   const types = typesOf(role as PayRole);
@@ -51,7 +53,8 @@ export async function setPayAccount(
     await lockPostings(client, tenant);
     const { rows } = await client.query<Candidate>(
       `SELECT a.id, a.type, a.role,
-         EXISTS (SELECT FROM bank_accounts b WHERE b.tenant_id = a.tenant_id AND b.account_id = a.id) AS bank
+         EXISTS (SELECT FROM bank_accounts b WHERE b.tenant_id = a.tenant_id AND b.account_id = a.id) AS bank,
+         a.stopped_at IS NOT NULL AS stopped
        FROM accounts a WHERE a.tenant_id = $1 AND a.code = $2`,
       [tenant, code],
     );
@@ -89,7 +92,7 @@ export async function payAccounts(database: Database, tenant: string): Promise<P
 export async function payCandidates(database: Database, tenant: string): Promise<{ code: string; name: string; type: AccountType }[]> {
   const { rows } = await database.withTenant(tenant, (client) =>
     client.query<{ code: string; name: string; type: AccountType }>(
-      `SELECT a.code, a.name, a.type FROM accounts a WHERE a.tenant_id = $1 AND a.role IS NULL
+      `SELECT a.code, a.name, a.type FROM accounts a WHERE a.tenant_id = $1 AND a.role IS NULL AND a.stopped_at IS NULL
          AND NOT EXISTS (SELECT FROM bank_accounts b WHERE b.tenant_id = a.tenant_id AND b.account_id = a.id)
        ORDER BY a.code`,
       [tenant],

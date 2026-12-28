@@ -270,6 +270,7 @@ test('every route is listed with its permission', () => {
     ['GET /api/assistants/connections', 'assistants.read'],
     ['DELETE /api/assistants/connections/:id', 'assistants.withdraw'],
     ['GET /api/accounts', 'accounts.read'],
+    ['POST /api/accounts/use', 'accounts.import'],
     ['GET /api/accounts/roles', 'accounts.read'],
     ['POST /api/accounts/roles', 'accounts.roles.update'],
     ['POST /api/accounts/import', 'accounts.import'],

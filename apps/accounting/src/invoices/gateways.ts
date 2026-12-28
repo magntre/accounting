@@ -8,10 +8,11 @@ import type { By } from '../tax/settings.ts';
 import { giveRole } from '../tax/roles.ts';
 import { record, type Actor } from '../users/events.ts';
 import { gatewayCode } from './delivery.ts';
+import { outOfUse } from '../books/not-in-use.ts';
 
 export type Mapping = { gateway: string; currency: string; code: string };
 export type Setting = Mapping & { at: Date; by: string };
-export type Clearing = { id: string; role: string | null };
+export type Clearing = { id: string; role: string | null; stopped?: boolean };
 type Author = { by: Actor; now: Date };
 
 export function judgeCode({ gateway, currency }: Mapping): Refused | undefined {
@@ -26,6 +27,7 @@ export function judgeGateway(mapping: Mapping, account: Clearing | undefined): R
   const unfit = judgeCode(mapping);
   if (unfit) return unfit;
   if (!account) return refused({ code: 'no_account', message: 'no account has this code' });
+  if (account.stopped) return refused(outOfUse);
   if (account.role !== 'gateway_clearing') {
     return refused({ code: 'not_clearing', message: 'the account needs the role gateway_clearing (accounts role)' });
   }
@@ -33,7 +35,7 @@ export function judgeGateway(mapping: Mapping, account: Clearing | undefined): R
 }
 
 async function mapGateway(client: PoolClient, tenant: string, mapping: Mapping, { by, now }: Author): Promise<boolean | Refused> {
-  const { rows } = await client.query<Clearing>('SELECT id, role FROM accounts WHERE tenant_id = $1 AND code = $2', [
+  const { rows } = await client.query<Clearing>('SELECT id, role, stopped_at IS NOT NULL AS stopped FROM accounts WHERE tenant_id = $1 AND code = $2', [
     tenant,
     mapping.code,
   ]);
@@ -103,7 +105,7 @@ export async function gatewayOverview(database: Database, tenant: string): Promi
     );
     const accounts = await client.query<{ code: string; name: string; clearing: boolean }>(
       `SELECT a.code, a.name, a.role IS NOT NULL AS clearing FROM accounts a
-       WHERE a.tenant_id = $1 AND (a.role = 'gateway_clearing' OR a.role IS NULL AND a.type = 'asset'
+       WHERE a.tenant_id = $1 AND a.stopped_at IS NULL AND (a.role = 'gateway_clearing' OR a.role IS NULL AND a.type = 'asset'
          AND NOT EXISTS (SELECT FROM bank_accounts b WHERE b.tenant_id = a.tenant_id AND b.account_id = a.id)
          AND NOT EXISTS (SELECT FROM payroll_accounts y WHERE y.tenant_id = a.tenant_id AND y.account_id = a.id))
        ORDER BY a.code`,

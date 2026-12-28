@@ -16,6 +16,7 @@ import { isOffered } from '../menu/refused.ts';
 import type { Dated } from '../tax/settings.ts';
 import { bookingDay, type Booking, type Late } from './first-open-day.ts';
 import { judgeDate, lockPostings, openingDate, type Side } from './opening-balances.ts';
+import { outOfUse } from './not-in-use.ts';
 
 type Replaces = { posting: string; user: string };
 
@@ -110,6 +111,7 @@ export function judgeJournal(
     const coded = line.tax !== undefined || line.reason !== undefined || line.supplyInfo !== undefined;
     const adjusts = line.tax === boxNine;
     if (!account) bad('account', 'unknown_account', 'no account has this code');
+    else if (account.stopped) bad('account', outOfUse.code, outOfUse.message);
     else if (accountProblem(account, adjusts ? 'outside' : (line.tax ?? 'outside'), true)) {
       bad('account', 'account', 'a bank account, the opening balances and accounts moved by documents take no journal');
     }
@@ -219,7 +221,8 @@ export async function bookJournal(
     if (replaces && !(await isOffered(client, tenant, replaces.posting))) return notListed();
     const accounts = await client.query<Account & { type: string }>(
       `SELECT a.id, a.code, a.type, a.role,
-         EXISTS (SELECT FROM bank_accounts b WHERE b.tenant_id = a.tenant_id AND b.account_id = a.id) AS bank
+         EXISTS (SELECT FROM bank_accounts b WHERE b.tenant_id = a.tenant_id AND b.account_id = a.id) AS bank,
+         a.stopped_at IS NOT NULL AS stopped
        FROM accounts a WHERE a.tenant_id = $1`,
       [tenant],
     );

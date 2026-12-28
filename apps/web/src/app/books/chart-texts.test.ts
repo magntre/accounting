@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ApiError } from '../api.ts';
-import { importLabel, listCaption, problem, rowProblem, summary } from './chart-texts.ts';
+import { importLabel, listCaption, problem, rowProblem, stopQuestion, summary, useProblem } from './chart-texts.ts';
 
 test('a check says what an import would do', () => {
   assert.equal(summary({ added: 1, renamed: 1, unchanged: 0 }), '1 new account, 1 renamed, 0 unchanged.');
@@ -43,4 +43,13 @@ test('one account is not called accounts', () => {
 
 test('a repeated code is named', () => {
   assert.equal(rowProblem({ code: 'repeated_code', row: 3, column: 'code', value: '1000' }), 'Row 3, code: The code 1000 is in the file twice.');
+});
+
+test('the question before stopping says the balance, and a refusal says what holds the account', () => {
+  const account = { code: '470', name: 'Old costs' };
+  assert.match(stopQuestion(account, [], 'NZD'), /^Stop using 470 Old costs\? It is offered in no list/);
+  assert.match(stopQuestion(account, [{ amount: '-123450', currency: 'NZD', decimals: 2 }], 'NZD'), /a balance of 1,234\.50 NZD credit\./);
+  const held = new ApiError(400, 'refused', 'r', [{ code: 'held_role', value: 'fx_gain' }]);
+  assert.equal(useProblem(held), 'It stays in use: it has the role "fx gain".');
+  assert.equal(summary({ added: 0, renamed: 0, unchanged: 3, stopped: 1 }), '0 new accounts, 0 renamed, 3 unchanged. 1 account in the file is not in use, and stays so.');
 });

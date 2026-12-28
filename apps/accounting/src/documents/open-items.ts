@@ -138,7 +138,8 @@ async function plan(client: PoolClient, tenant: string, file: Read, own: boolean
   if (!opening) return refused({ code: 'no_opening', message: 'open items come after the opening balances' });
   const accounts = await client.query<Account>(
     `SELECT a.id, a.code, a.role,
-       EXISTS (SELECT FROM bank_accounts b WHERE b.tenant_id = a.tenant_id AND b.account_id = a.id) AS bank
+       EXISTS (SELECT FROM bank_accounts b WHERE b.tenant_id = a.tenant_id AND b.account_id = a.id) AS bank,
+       a.stopped_at IS NOT NULL AS stopped
      FROM accounts a WHERE a.tenant_id = $1`,
     [tenant],
   );

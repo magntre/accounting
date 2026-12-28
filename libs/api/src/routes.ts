@@ -18,6 +18,7 @@ export const routes = {
   assistantConnection: 'api/assistants/connections/:id',
   accounts: 'api/accounts',
   accountsImport: 'api/accounts/import',
+  accountsUse: 'api/accounts/use',
   opening: 'api/opening',
   openingGst: 'api/opening/gst',
   openingItems: 'api/opening/items',
@@ -277,11 +278,13 @@ export type Enrolled = { replaced: boolean };
 
 export type Unlock = { unlockedUntil: string };
 
-export type Account = { code: string; name: string; type: string; reserved?: boolean };
+export type Account = { code: string; name: string; type: string; reserved?: boolean; stopped?: boolean };
 
 export type Accounts = { accounts: Account[] };
+export type Balance = Money & { decimals: number };
+export type AccountUsed = { changed: boolean; balances: Balance[] };
 
-export type Imported = { added: number; renamed: number; unchanged: number };
+export type Imported = { added: number; renamed: number; unchanged: number; stopped?: number };
 
 export type Money = { amount: string; currency: string };
 
@@ -1157,7 +1160,7 @@ export type BillApproved = { id: string };
 
 export const billApprovalRefusals = [
   'supplier', 'date', 'before_opening', 'due_date', 'lines', 'total', 'bill_exists',
-  'supply_info', 'account', 'amount', 'not-registered', 'tax_code', 'unknown-tax-code', 'tax-reason', 'tax_amount',
+  'supply_info', 'account', 'account_stopped', 'amount', 'not-registered', 'tax_code', 'unknown-tax-code', 'tax-reason', 'tax_amount',
   'not-built', 'filing-months', 'month', 'no_chart', 'no_books', 'no_role', 'no_rate', 'too_large',
   'likely_coded', 'likely_bill', 'period_locked', 'book_on',
 ] as const;
