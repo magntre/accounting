@@ -433,7 +433,7 @@ test('a held invoice is released once its cause is fixed, or dismissed', async (
   const listed = async (id: string) => (await mine()).find(({ invoiceId }) => invoiceId === id)!.content;
   const held1 = await listed('held-1');
   assert.deepEqual(await mine(), [
-    { invoiceId: 'held-1', content: held1, number: 'INV-90', customer: 'Example Ltd', date: '2026-07-02', total: '115000', currency: 'NZD', reason: 'UNKNOWN_GATEWAY', alike: [], dismissable: true, leftBefore: [], leavesOut: 0 },
+    { invoiceId: 'held-1', content: held1, number: 'INV-90', customer: 'Example Ltd', date: '2026-07-02', total: '115000', currency: 'NZD', reason: 'UNKNOWN_GATEWAY', alike: [], dismissable: true, booked: false, leftBefore: [], leavesOut: 0 },
   ]);
   const release = () => releaseHeld(server, tenant, 'held-1', held1, 'mapped', by, 4);
   assert.deepEqual(await release(), { outcome: 'HELD', reason: 'UNKNOWN_GATEWAY', repeat: false });
@@ -542,7 +542,7 @@ test('a payment dismissed on a booked invoice is left out of later copies until 
   const third = later('aside-3', '1000');
   assert.equal((await send('aside', 'INV-196', [changed, second, third], billed)).reason, 'DISMISSED_BEFORE');
   const again = (await held())!;
-  assert.deepEqual([again.reason, again.leftBefore, again.leavesOut], ['PAYMENT_LEFT_OUT_BEFORE', ['aside-1'], 2]);
+  assert.deepEqual([again.reason, again.booked, again.leftBefore, again.leavesOut], ['PAYMENT_LEFT_OUT_BEFORE', true, ['aside-1'], 2]);
   const released = await releaseHeld(server, tenant, 'aside', again.content, 'it is real', by, 4);
   assert.equal('refused' in released ? released : released.outcome, 'ACCEPTED');
   assert.deepEqual(await booked(), [{ id: 'aside-1' }, { id: 'aside-2' }, { id: 'aside-3' }]);
@@ -1364,8 +1364,8 @@ test('nothing is booked against a sent invoice the ledger refused until it is bo
   assert.equal(await release('stuck-4'), 'CHANGED');
   const sales = async () => (await store.postings()).filter((each) => each.key === keyOf('inv', 'stuck-4')).length;
   assert.equal(await sales(), 1);
-  const { content: changed, dismissable: droppable } = (await held('stuck-4'))!;
-  assert.equal(droppable, true);
+  const { content: changed, dismissable: droppable, booked } = (await held('stuck-4'))!;
+  assert.deepEqual([droppable, booked], [true, false]);
   assert.equal(await dismissHeld(server, tenant, 'stuck-4', changed, 'kept as it was', { by: 'test', now }), true);
   await store.holdUnbooked();
   assert.equal((await held('stuck-4'))!.dismissable, false);
@@ -1379,6 +1379,11 @@ test('nothing is booked against a sent invoice the ledger refused until it is bo
   assert.deepEqual(taken, { outcome: 'HELD', reason: 'PAYMENT_ID_IN_USE' });
   assert.equal(await release('stuck-5'), 'PAYMENT_ID_IN_USE');
   assert.equal((await store.postings()).filter((each) => each.key === keyOf('inv', 'stuck-5')).length, 1);
+
+  assert.deepEqual(await send('stuck-6', 'INV-905', [], sale), { outcome: 'ACCEPTED' });
+  await store.settle((await posting(keyOf('inv', 'stuck-6'))).id, { state: 'conflicted' });
+  assert.deepEqual(await send('stuck-6', 'INV-905', [], later, '2026-07-13T00:00:00Z'), { outcome: 'HELD', reason: 'CHANGED' });
+  assert.equal((await held('stuck-6'))!.booked, false);
 });
 
 test('a sale dated before the books and paid after they start is booked in them only when the owner names the day', async () => {
@@ -1490,6 +1495,9 @@ test('a sale dated before the books and paid after they start is booked in them 
       { kind: 'payment', code: '620', side: 'debit', amount: 115000 },
     ],
   );
+
+  assert.deepEqual(await send('gate', 'INV-405', paid('gate-p'), { billing_date: '2026-06-29' }, '2026-07-13T00:00:00Z'), { outcome: 'HELD', reason: 'CHANGED' });
+  assert.equal((await listHeld(server, tenant)).invoices.find(({ invoiceId }) => invoiceId === 'gate')!.booked, true);
 
   assert.deepEqual(await send('short', 'INV-406', paid('short-p'), before), unmatched);
   const short = randomUUID();

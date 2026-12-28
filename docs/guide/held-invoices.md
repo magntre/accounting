@@ -15,7 +15,8 @@ When another system sends a sales invoice that the books cannot take, it is
      already in your books stays as it is. A changed copy of an invoice that was
      never booked is not booked by itself: it is held again and says that you
      left it out before. Book it only if this sale is not in your books yet, for
-     example from a bank line.
+     example from a bank line. Where the invoice is already booked, dismissing
+     leaves out the change and the invoice stays in your books as it was.
 
 An invoice in US dollars or euro is held while there is no exchange rate for the
 day it was billed or paid, or for one of the few days before it. Once you have added the rate

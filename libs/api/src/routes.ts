@@ -793,6 +793,7 @@ export type HeldInvoice = {
   reason: string;
   alike: string[];
   dismissable: boolean;
+  booked: boolean;
   leftBefore: string[];
   leavesOut: number;
 };
