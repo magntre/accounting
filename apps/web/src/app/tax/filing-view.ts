@@ -12,7 +12,7 @@ const refusals: Record<string, string> = {
   filed: 'A return for this period is already recorded. It is listed under Recorded returns.',
   earlier_period: 'An earlier period’s return is recorded first.',
   incomplete: 'This period starts before the books, so record it under Returns filed in the old system.',
-  unsettled: 'A booking in this period is not in the ledger yet. Try again once it is.',
+  unsettled: 'A booking in this period is not in the ledger yet. Show the period again to see which, then record it.',
   rounding: 'Box 15 differs from the GST of the lines by more than a cent a line. Add a note to accept it.',
   filed_on: 'The date Inland Revenue got it must be after the period ends and not after today.',
   no_books: 'The books are not set up yet.',

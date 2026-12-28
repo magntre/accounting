@@ -11,7 +11,7 @@ import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import { documentDetail } from '../../src/documents/pages.ts';
 import { recordCodingSupplyInfo, withdrawCodingSupplyInfo, recordSupplyInfo, withdrawSupplyInfo } from '../../src/documents/supply-info.ts';
-import { listRefused } from '../../src/menu/refused.ts';
+import { holdingUpTo, listRefused } from '../../src/menu/refused.ts';
 import { postingStore } from '../../src/outbox/store.ts';
 import { roundingMoved } from '../../src/books/late.ts';
 import { acceptedRounding, decideAmendment, requestAmendment, untakenDues } from '../../src/tax/amendments.ts';
@@ -141,6 +141,9 @@ test('a return is recorded once, in order, with its items taken and its rounding
   const redone = await markExternal(server, mine, '2024-09-30', recorder);
   assert.equal('taken' in redone ? redone.taken : code(redone), 1);
   assert.equal(code(await file((await previewed('2025-03-31')).id)), 'unsettled');
+  const held = (tenant: string) => server.withTenant(tenant, (client) => holdingUpTo(client, tenant, '2025-03-31'));
+  assert.deepEqual(await held(mine), [{ what: 'Bank line: x', date: '2024-11-01', state: 'pending' }]);
+  assert.deepEqual(await held(theirs), []);
   await book(waiting);
 
   const preview = await previewed('2025-03-31');

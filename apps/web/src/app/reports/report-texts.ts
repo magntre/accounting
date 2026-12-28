@@ -64,7 +64,7 @@ export function worthRetrying(error: ApiError): boolean {
   return error.status !== 403 && error.code !== 'reports_not_set_up' && !error.details.some(({ code }) => hopeless.includes(code));
 }
 
-export function unsettledNotes({ count, postings }: Unsettled, where = 'these figures'): { refused: string; waiting: string } {
+export function unsettledNotes({ count, postings }: Unsettled, where = 'these figures', pointer = ' See Refused bookings, from Summary.'): { refused: string; waiting: string } {
   const inState = (wanted: string) => postings.filter(({ state }) => state === wanted).length;
   const refused = inState('refused');
   const differing = inState('conflicted');
@@ -75,7 +75,7 @@ export function unsettledNotes({ count, postings }: Unsettled, where = 'these fi
     const rest = count - refused - differing;
     const least = all ? '' : 'At least ';
     const faults = [
-      refused ? `${least}${bookings(refused)} refused by the ledger ${be(refused)} not in ${where}. See Refused bookings, from Summary.` : '',
+      refused ? `${least}${bookings(refused)} refused by the ledger ${be(refused)} not in ${where}.${pointer}` : '',
       differing ? `${least}${bookings(differing)} ${differing === 1 ? 'differs' : 'differ'} from what the ledger already holds. Check the books before entering ${differing === 1 ? 'it' : 'them'} again.` : '',
     ];
     return {
