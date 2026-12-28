@@ -103,8 +103,6 @@ export function compareBalances(
     if (members) line.name = members.map((code) => byCode.get(code)!.name).join(' + ');
   }
   const earned = all.filter((line) => line.profit && (line.theirs || line.ours));
-  const off = earned.filter(({ theirs, ours: mine }) => size(mine - theirs) > cents);
-  const monthColumn = earned.length >= 3 && off.length * 4 >= earned.length * 3;
 
   const lineAt = (code: string) => group.get(code) ?? code;
   const moved = ({ code, earlierYear }: Seen) => {
@@ -112,7 +110,7 @@ export function compareBalances(
     return !!account && earlierYear && profit(account);
   };
   const candidates = candidatesOf(
-    monthColumn ? [] : seen,
+    seen,
     (reason) => {
       const counted = moved(reason) ? mapping.retained : reason.code;
       return counted === undefined ? undefined : lineAt(counted);
@@ -127,6 +125,9 @@ export function compareBalances(
     const rest = line.code === null ? undefined : left.get(line.code);
     if (rest !== undefined) line.explained = line.ours - line.theirs - rest;
   }
+
+  const off = earned.filter((line) => size(unexplained(line)) > cents);
+  const monthColumn = earned.length >= 3 && off.length * 4 >= earned.length * 3;
 
   const small = all.filter((line) => unexplained(line) !== 0n && size(unexplained(line)) <= cents);
   const shown = ({ profit: _, ...line }: Line & { profit: boolean }) => line;
