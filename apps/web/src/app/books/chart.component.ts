@@ -116,6 +116,9 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
       align-items: start;
       gap: var(--s3);
     }
+    .outcome:not(:empty) {
+      margin-top: var(--s3);
+    }
     summary {
       min-height: var(--control);
       cursor: pointer;
