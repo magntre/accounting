@@ -9,8 +9,10 @@ export function booksNeed(value: string | undefined): string {
 
 export const booksNeedSentence = (value: string | undefined) => `T${booksNeed(value).slice(1)}.`;
 
-export const pointsToChart = (said: string | readonly (string | null | undefined)[] | null | undefined) =>
-  [said].flat().some((words) => words?.includes(place));
+const pointsTo = (where: string) => (said: string | readonly (string | null | undefined)[] | null | undefined) =>
+  [said].flat().some((words) => words?.includes(where));
+
+export const pointsToChart = pointsTo(place);
 
 const openingPlace = 'Settings, Opening balances';
 
@@ -18,5 +20,8 @@ export const openingGstWords = `the GST of the unpaid invoices and bills at the 
 
 export const openingGstSentence = `T${openingGstWords.slice(1)}.`;
 
-export const pointsToOpening = (said: string | readonly (string | null | undefined)[] | null | undefined) =>
-  [said].flat().some((words) => words?.includes(openingPlace));
+export const pointsToOpening = pointsTo(openingPlace);
+
+export const pointsToUnpaid = pointsTo('Settings, Unpaid invoices and bills');
+
+export const pointsToBank = pointsTo('Bank, Bank accounts');

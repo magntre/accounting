@@ -50,7 +50,7 @@ export function judgeDate(date: string, timeZone: string, now: Date): Refusal | 
 }
 
 type Fields = CsvRow['fields'];
-type Wrong = { column: string; code: string; message: string };
+type Wrong = { column: string; code: string; message: string; value?: string };
 type Judged = { line?: OpeningLine; wrong?: Wrong[] };
 const no = (column: string, code: string, message: string): Judged => ({ wrong: [{ column, code, message }] });
 
@@ -61,7 +61,9 @@ function foreignRow(fields: Fields, account: Account, side: Side, home: string):
   }
   const owed = account.role === 'receivable' || account.role === 'payable';
   if (!account.foreignCurrency && !owed && account.role !== 'gateway_clearing') {
-    return no('currency', 'currency', `this account is kept in ${home}`);
+    if (!foreignCurrencies.includes(currency)) return no('currency', 'currency', `this account is kept in ${home}`);
+    const message = `this account is kept in ${home}: if it holds ${currency}, add it as a ${currency} bank account first`;
+    return { wrong: [{ column: 'currency', code: 'foreign_bank_first', message, value: currency }] };
   }
   if (!foreignCurrencies.includes(currency)) {
     return no('currency', 'currency', `the currency is ${foreignCurrencies.join(' or ')}`);
@@ -160,7 +162,7 @@ export function judgeOpening(rows: CsvRow[], accounts: Account[], currency: stri
     else if (!account) bad('code', 'unknown_account', 'no account has this code');
     seen.add(one);
     const { line, wrong = [] } = judgeRow(fields, account ?? { id: '', code: fields.code, role: null }, currency);
-    for (const { column, code, message } of wrong) bad(column, code, message);
+    for (const one of wrong) problems.push({ ...one, row });
     if (line && account) lines.push(line);
   }
   const clearing = accounts.find(({ role }) => role === 'fx_clearing')?.id;

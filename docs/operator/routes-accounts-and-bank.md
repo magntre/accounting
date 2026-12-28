@@ -135,6 +135,10 @@ The codes are `no_books`, `too_large`, `not_utf8`, `bad_quotes`, `bad_header`,
 [added entry](chart-and-opening-balances.md#add-money-in-eur-or-usd-later) stands), `reversal_pending`, `bank_first_date`, `pay_run_date`,
 `journal_before_opening` and `history_covers` (an [imported year](earlier-years.md#earlier-years)
 ends after the opening date). `reversal_pending` passes once the reversal is booked.
+Opening balances also answer `currency` and `foreign_bank_first`: a USD or EUR
+row on an account that is no bank account in that currency, with the currency as
+`value`. Add that bank account first, or, if the account holds no other
+currency, leave the row's `currency` empty.
 
 The entry answered, and the one read, is the first opening entry: one added later
 is not in it. It has one of the states of

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ApiError } from '../api.ts';
 import type { OpeningEntry, OpeningPlan } from './books-api.ts';
+import { pointsToBank } from '../missing-role-texts.ts';
 import { difference, gstProblem, gstShut, entryWords, gstMove, lineCount, lineFigures, mayEnter, rowProblem, stateWords } from './opening-texts.ts';
 
 const owed = (amount: string) => ({ difference: { amount, currency: 'NZD' } }) as OpeningPlan;
@@ -14,9 +15,15 @@ test('the difference names the side that balances the file, exactly', () => {
 });
 
 test('every refusal the server makes for an opening file has its own words', () => {
-  const codes = ['bad_header', 'repeated_code', 'unknown_account', 'bad_amount', 'both_sides', 'bad_date', 'nothing_to_book', 'currency', 'no_role', 'account', 'not-built'];
+  const codes = ['bad_header', 'repeated_code', 'unknown_account', 'bad_amount', 'both_sides', 'bad_date', 'nothing_to_book', 'currency', 'no_role', 'account', 'not-built', 'foreign_bank_first'];
   const more = ['opening_exists', 'opening_added', 'reversal_pending', 'bank_first_date', 'pay_run_date', 'journal_before_opening', 'history_covers', 'difference', 'field_count', 'no_books'];
   for (const code of [...codes, ...more]) assert.notEqual(rowProblem({ code }), 'This could not be accepted.', code);
+});
+
+test('a foreign row before its bank account says which account to add', () => {
+  const said = (value: string) => rowProblem({ code: 'foreign_bank_first', row: 3, column: 'currency', value });
+  assert.match(said('USD'), /^Row 3, currency: Add the US dollar bank account first, in Bank, Bank accounts\./);
+  assert.ok(pointsToBank(said('EUR')) && said('EUR').includes('euro bank account'));
 });
 
 test('balances can be entered again only when no entry stands', () => {

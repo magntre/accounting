@@ -95,7 +95,9 @@ test('a row in another currency is refused by what is wrong with it', () => {
     judgeOpening(priced(line), held, 'NZD').problems.map(({ column, code }) => `${column} ${code}`);
   assert.deepEqual(judged('190,5,,,'), ['currency currency']);
   assert.deepEqual(judged('190,5,,EUR,9'), ['currency currency']);
-  assert.deepEqual(judged('100,5,,USD,9'), ['currency currency']);
+  assert.deepEqual(judged('100,5,,USD,9'), ['currency foreign_bank_first']);
+  assert.deepEqual(judged('100,5,,GBP,9'), ['currency currency']);
+  assert.equal(judgeOpening(priced('100,5,,EUR,9'), abroad, 'NZD').problems[0]!.value, 'EUR');
   assert.deepEqual(judged('620,5,,GBP,9'), ['currency currency']);
   assert.deepEqual(judged('190,,5,USD,9'), ['credit not-built']);
   assert.deepEqual(judged('190,5,5,USD,9'), ['credit both_sides']);
