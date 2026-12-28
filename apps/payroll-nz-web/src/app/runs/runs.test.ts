@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { again, belowMinimum, calculationOf, changedSaid, money, paidWithoutOvertime, payProblem, reasonSaid, bringUpToDate, changeSaid, correctionNote, settlingSaid, standingOf, worked, type Summary } from './runs.ts';
+import { again, belowMinimum, calculationOf, changedSaid, money, paidWithoutOvertime, payProblem, reasonSaid, bringUpToDate, changeSaid, correctionNote, settlingSaid, keptSaid, standingOf, worked, type Summary } from './runs.ts';
 
 const asked = { frequency: 'weekly', from: '2027-03-01', payDate: '2027-03-10', anniversaryDayInPeriod: false };
 
@@ -65,8 +65,18 @@ test('a correction says what is still to pay and what was paid too much', () => 
   assert.deepEqual(['4000', '-4000', '0'].map((minor) => settlingSaid('Kiri Sample', { minor }, false)), ['Still to pay: $40.00.', back, null]);
   assert.equal(
     settlingSaid('Kiri Sample', { minor: '-4000' }, true),
-    `${back} Until it is paid back, or you have agreed with Kiri Sample that it will be, it still counts as pay for tax. If this pay has been paid, approve the correction only once one of the two is so.`,
+    `${back} Until it is paid back, or you have agreed with Kiri Sample that it will be, it still counts as pay for tax.`,
   );
+  assert.deepEqual(
+    (['not-paid', 'paid-back', 'agreed', 'neither'] as const).map((answer) => settlingSaid('Kiri Sample', { minor: '-4000' }, false, answer)),
+    [
+      'Paid too much: $40.00. It had not been paid out, so the lower pay stands.',
+      'Paid too much: $40.00. It has been paid back.',
+      'Paid too much: $40.00. This is not taken off a later pay. Kiri Sample has agreed to pay it back.',
+      back,
+    ],
+  );
+  assert.equal(keptSaid({ minor: '4000' }), 'Paid $40.00 more than worked out. It still counts as pay for tax.');
   assert.match(bringUpToDate(true), /calculate a correction\. It is made beside this run, and nothing changes until you approve it/);
   assert.match(bringUpToDate(false), /Calculate it again/);
   assert.deepEqual(

@@ -332,7 +332,7 @@ under way, for up to `PAYROLL_NZ_WEB_REQUEST_SECONDS`, 30 unless set.
 | `GET api/pay-runs?before=` | 50 runs, newest period first, with how many each pays and its gross and net, and `next` |
 | `GET api/pay-run?id=` | the run, the employer’s name when it was calculated (`employerName`, or `null`), a payslip for each employment it pays and whom it leaves out |
 | `POST api/pay-runs` with `{"frequency","from","payDate","anniversaryDayInPeriod"}` | 201 `{"id"}` |
-| `POST api/pay-runs/approvals` with `{"id"}` | 204 |
+| `POST api/pay-runs/approvals` with `{"id"}`, and for a correction that pays someone less `"overpaid"` | 204 |
 | `POST api/pay-runs/discards` with `{"id"}` of a correction not yet approved | 204: the correction is removed |
 
 Without `day` it is today where the employer is. `before` takes the `next` of the
@@ -355,11 +355,16 @@ last day of a period follows from `frequency` and `from`.
 paid falls in the period, which a run does not work out yet and so refuses.
 `"replaces"` names the run a new one corrects. Naming an approved run makes a correction
 waiting beside it, and is refused as `not_current` while one is waiting already. To work a
-waiting correction out again, name the correction: the new one takes its place. A run that cannot be worked out is refused
+waiting correction out again, name the correction: the new one takes its place.
+`"overpaid"` holds `{"employment","answer"}` for each person whose gross and net
+pay the correction lowers, and nobody else: those are the entries of `overpaid`
+in `GET api/pay-run`, with `over`, the difference in net pay. `answer` is what
+has happened to the money: `not-paid`, `paid-back`, `agreed` (that it will be
+paid back) or `neither`. For `neither` the pay goes on counting as paid for tax. A run that cannot be worked out is refused
 as `not_worked_out`, with each reason in the `value` of its detail. A pay run
 is also refused as `already_paid`, `unknown_run`, `not_current`,
 `other_period` or `would_drop` when calculated, as `not_waiting`, `changed`
-or `own_entry` when approved, and as `not_a_draft` when thrown away. None of these calls changes anything when sent again:
+or `own_entry` when approved (`unanswered` where `overpaid` does not name exactly those people), and as `not_a_draft` when thrown away. None of these calls changes anything when sent again:
 `GET api/pay-runs` shows whether the first one took.
 
 The `agreement` of the `GET` has `id`, `agreedOn`, `recordedBy` and `recordedAt`, and `replaces` is its `id`. A `POST`

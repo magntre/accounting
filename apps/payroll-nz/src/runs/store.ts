@@ -12,6 +12,7 @@ import { refusedOwnEntry } from '../days/rules.ts';
 import { assembleRun, type Assembled, type RunRequest } from './assemble.ts';
 import { runFacts } from './facts.ts';
 import { refusedCover, type Earlier } from './rules.ts';
+import { answersFor, figuresOf, overpaidBy, paysAsPaid, type Answered } from './overpaid.ts';
 import { draftCorrection, replacedRun } from './standing.ts';
 import { readBack, written } from './stored.ts';
 
@@ -121,7 +122,7 @@ export function calculateRun(database: Database, actor: Actor, request: Calculat
   });
 }
 
-type Waiting = { frequency: PayFrequency; from: string; to: string; payDate: string; calculatedOn: string; calculatedBy: string; withoutHours: string[] };
+type Waiting = { frequency: PayFrequency; from: string; to: string; payDate: string; calculatedOn: string; calculatedBy: string; withoutHours: string[]; replaces: string | null };
 
 const comparable = ({ pays, withoutHours }: Assembled) => ({
   withoutHours: [...withoutHours].sort(),
@@ -138,7 +139,12 @@ async function storedRun(client: PoolClient, tenant: string, id: string, without
   return { pays: rows.map(({ pay, ...rest }) => ({ ...rest, pay: readBack(pay) })), withoutHours };
 }
 
-export function approveRun(database: Database, actor: Actor, id: string): Promise<Refused | undefined> {
+export function approveRun(
+  database: Database,
+  actor: Actor,
+  id: string,
+  answered: readonly Answered[] = [],
+): Promise<Refused | undefined> {
   const { tenant, user } = actor;
   return database.withTenant(tenant, async (client) => {
     await locked(client, tenant);
@@ -147,7 +153,7 @@ export function approveRun(database: Database, actor: Actor, id: string): Promis
     const { rows } = await client.query<Waiting>(
       `SELECT r.pay_cycle AS frequency, r.period_from::text AS "from", r.period_to::text AS "to", r.pay_date::text AS "payDate",
          r.calculated_on::text AS "calculatedOn", r.calculated_by AS "calculatedBy",
-         r.without_hours::text[] AS "withoutHours"
+         r.without_hours::text[] AS "withoutHours", r.replaces
        FROM pay_runs r
        WHERE r.tenant_id = $1 AND r.id = $2 AND ${notReplaced}
          AND NOT EXISTS (SELECT FROM pay_run_approvals a WHERE a.tenant_id = r.tenant_id AND a.run_id = r.id)`,
@@ -155,7 +161,7 @@ export function approveRun(database: Database, actor: Actor, id: string): Promis
     );
     const [waiting] = rows;
     if (!waiting) return refused('not_waiting', 'this run is not waiting for approval: look again');
-    const { frequency, from, to, payDate, calculatedOn, calculatedBy, withoutHours } = waiting;
+    const { frequency, from, to, payDate, calculatedOn, calculatedBy, withoutHours, replaces } = waiting;
     const own = refusedOwnEntry({
       approver: user,
       enteredBy: calculatedBy,
@@ -169,15 +175,31 @@ export function approveRun(database: Database, actor: Actor, id: string): Promis
       payDate: parseDate(payDate),
       anniversaryDayInPeriod: false,
     }, parseDate(calculatedOn));
-    if ('refused' in now || !isDeepStrictEqual(comparable(now), comparable(await storedRun(client, tenant, id, withoutHours)))) {
+    const stored = await storedRun(client, tenant, id, withoutHours);
+    if ('refused' in now || !isDeepStrictEqual(comparable(now), comparable(stored))) {
       return refused('changed', 'the records have changed since this was calculated: calculate it again');
     }
+    const before = replaces === null ? [] : await paysAsPaid(client, tenant, replaces);
+    const answers = answersFor(overpaidBy(stored.pays, before), answered);
+    if ('refused' in answers) return answers;
     await client.query('INSERT INTO pay_run_approvals (tenant_id, run_id, approved_by, own_entry) VALUES ($1, $2, $3, $4)', [
       tenant,
       id,
       user,
       calculatedBy === user,
     ]);
+    await client.query(
+      `INSERT INTO pay_run_overpayments (tenant_id, run_id, employment_id, answer, over_cents, paid)
+       SELECT $1, $2, * FROM unnest($3::uuid[], $4::text[], $5::bigint[], $6::jsonb[])`,
+      [
+        tenant,
+        id,
+        answers.map(({ employmentId }) => employmentId),
+        answers.map(({ answer }) => answer),
+        answers.map(({ overCents }) => overCents.toString()),
+        answers.map(({ answer, was }) => (answer === 'neither' ? written(figuresOf(was)) : null)),
+      ],
+    );
     await keepJournal(client, tenant, id);
     return undefined;
   });

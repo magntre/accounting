@@ -2,7 +2,7 @@ import type { PoolClient } from 'pg';
 import type { Database } from '../../../../libs/database/src/database.ts';
 import type { CalculatedPay } from '../../../../libs/payroll-nz/src/nz/calc/pay-run.ts';
 import { locked } from '../days/store.ts';
-import { readBack } from '../runs/stored.ts';
+import { paysAsPaid } from '../runs/overpaid.ts';
 import { journalId, type Period } from './id.ts';
 import { linesOf } from './posting.ts';
 
@@ -28,11 +28,8 @@ async function giveId(client: PoolClient, tenant: string, run: string) {
 }
 
 export async function keepJournal(client: PoolClient, tenant: string, run: string) {
-  const { rows } = await client.query<{ pay: string }>(
-    'SELECT pay::text AS pay FROM pay_run_pays WHERE tenant_id = $1 AND run_id = $2',
-    [tenant, run],
-  );
-  const lines = linesOf(run, rows.map(({ pay }) => readBack<CalculatedPay>(pay)));
+  const pays = await paysAsPaid<CalculatedPay>(client, tenant, run);
+  const lines = linesOf(run, pays.map(({ pay }) => pay));
   await client.query('INSERT INTO pay_run_journals (tenant_id, run_id, lines) VALUES ($1, $2, $3)', [tenant, run, JSON.stringify(lines)]);
   const sent = await client.query('SELECT FROM pay_run_postings WHERE tenant_id = $1 AND run_id = $2', [tenant, run]);
   if (!sent.rowCount) await giveId(client, tenant, run);

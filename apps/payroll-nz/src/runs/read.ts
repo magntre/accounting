@@ -6,8 +6,8 @@ import type { PayFrequency } from '../../../../libs/payroll-nz/src/nz/rules/paye
 import { refused, type Refused } from '../../../../libs/signin/src/refused.ts';
 import { notAllowed, type Actor } from '../access/actor.ts';
 import { changedSince, runsOver, type Change } from './changed.ts';
+import { overpaymentsOf, paysAsPaid, type Overpayment } from './overpaid.ts';
 import { correctionOf, replacedRun } from './standing.ts';
-import { readBack } from './stored.ts';
 
 export type StoredRun = {
   readonly id: string;
@@ -31,7 +31,8 @@ export type StoredRun = {
 
 export type StoredPay = { readonly employmentId: string; readonly pay: Paid; readonly alternativeDates: readonly string[] };
 
-const total = (field: 'gross' | 'net') => `coalesce(sum((p.pay->'${field}'->'minor'->>'$bigint')::numeric), 0)::text`;
+const total = (field: 'gross' | 'net') =>
+  `coalesce(sum((coalesce(o.paid, p.pay)->'${field}'->'minor'->>'$bigint')::numeric), 0)::text`;
 
 type Stored = Omit<StoredRun, 'changed' | 'inCorrection'>;
 
@@ -60,6 +61,7 @@ const runs = (from: string) => `SELECT r.id, r.pay_cycle AS frequency, r.period_
   FROM ${from} r
   LEFT JOIN pay_run_approvals a ON a.tenant_id = r.tenant_id AND a.run_id = r.id
   LEFT JOIN pay_run_pays p ON p.tenant_id = r.tenant_id AND p.run_id = r.id
+  LEFT JOIN pay_run_overpayments o ON o.tenant_id = p.tenant_id AND o.run_id = p.run_id AND o.employment_id = p.employment_id
   WHERE r.tenant_id = $1`;
 
 const grouped = 'GROUP BY r.tenant_id, r.id, r.pay_cycle, r.period_from, r.period_to, r.pay_date, r.replaces, r.calculated_by, r.without_hours, a.approved_by';
@@ -92,6 +94,7 @@ export function readRun(
       readonly run: StoredRun;
       readonly pays: readonly StoredPay[];
       readonly corrected: readonly StoredPay[];
+      readonly overpayments: readonly Overpayment[];
       readonly employerName: string | null;
       readonly idInUse: boolean;
     }
@@ -103,14 +106,6 @@ export function readRun(
     const { rows } = await client.query<Stored>(`${runs('pay_runs')} AND r.id = $2 ${grouped}`, [actor.tenant, id]);
     const [run] = rows;
     if (!run) return refused('unknown_run', 'there is no such run');
-    const paysOf = async (runId: string) => {
-      const { rows: stored } = await client.query<{ employmentId: string; pay: string; alternativeDates: string[] }>(
-        `SELECT employment_id AS "employmentId", pay::text AS pay, alternative_dates::text[] AS "alternativeDates"
-         FROM pay_run_pays WHERE tenant_id = $1 AND run_id = $2`,
-        [actor.tenant, runId],
-      );
-      return stored.map(({ pay, ...rest }) => ({ ...rest, pay: readBack<Paid>(pay) }));
-    };
     const named = await client.query<{ employerName: string | null; idInUse: boolean }>(
       `SELECT r.employer_name AS "employerName", coalesce((
          SELECT n.state = 'NOT_SAVED' AND n.reason = 'ID_IN_USE' FROM pay_run_posting_answers n
@@ -122,8 +117,9 @@ export function readRun(
     );
     return {
       run: (await withChanges(client, actor.tenant, [run]))[0]!,
-      pays: await paysOf(id),
-      corrected: run.corrects === null ? [] : await paysOf(run.corrects),
+      pays: await paysAsPaid<Paid>(client, actor.tenant, id),
+      corrected: run.corrects === null ? [] : await paysAsPaid<Paid>(client, actor.tenant, run.corrects),
+      overpayments: await overpaymentsOf(client, actor.tenant, id),
       ...named.rows[0]!,
     };
   });
