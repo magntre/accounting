@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { again, belowMinimum, calculationOf, changedSaid, money, paidWithoutOvertime, payProblem, reasonSaid, bringUpToDate, changeSaid, correctionNote, settlingSaid, keptSaid, keptOnSlip, standingOf, worked, filedSaid, marksOn, paidSaid, type Summary } from './runs.ts';
+import { again, leaveOutOf, toggled, belowMinimum, calculationOf, changedSaid, money, paidWithoutOvertime, payProblem, reasonSaid, bringUpToDate, changeSaid, correctionNote, settlingSaid, keptSaid, keptOnSlip, standingOf, worked, filedSaid, marksOn, paidSaid, type Summary } from './runs.ts';
 
 const asked = { frequency: 'weekly', from: '2027-03-01', payDate: '2027-03-10', anniversaryDayInPeriod: false };
 
@@ -11,8 +11,10 @@ test('a run is asked for with its first day and pay date', () => {
 });
 
 test('calculating again names the run it replaces and keeps its period', () => {
-  const run = { id: 'r', frequency: 'weekly', from: '2027-03-01', payDate: '2027-03-10' } as Summary;
+  const run = { id: 'r', frequency: 'weekly', from: '2027-03-01', payDate: '2027-03-10', leftOut: [] as Summary['leftOut'] } as Summary;
   assert.deepEqual(again(run), { ...asked, replaces: 'r' });
+  const leftOut = [{ employmentId: 'a', reason: 'r', note: 'away', employee: 'E1', name: 'Mere', role: 'Cook' }];
+  assert.deepEqual(again({ ...run, leftOut }).leaveOut, [{ employment: 'a', note: 'away' }]);
 });
 
 test('money, hours and standing are shown in words and figures', () => {
@@ -26,7 +28,9 @@ test('money, hours and standing are shown in words and figures', () => {
 
 test('why a run is refused is told in words, with each reason given', () => {
   const failure = { code: 'refused', requestId: 'q', details: [{ code: 'not_worked_out', value: 'E1 as Cook: has overtime' }] };
-  assert.deepEqual(payProblem(failure), { problem: 'This run cannot be worked out yet.', reasons: ['E1 as Cook: has overtime'] });
+  assert.deepEqual(payProblem(failure), { problem: 'This run cannot be worked out yet.', reasons: ['E1 as Cook: has overtime'], cannot: [] });
+  const cannot = payProblem({ ...failure, details: [{ code: 'cannot_pay', value: 'a E1 as Cook: has no terms' }] });
+  assert.deepEqual([cannot.cannot, cannot.reasons], [[{ employmentId: 'a', reason: 'E1 as Cook: has no terms' }], []]);
   assert.match(payProblem({ ...failure, details: [{ code: 'constructor' }] }).problem, /Reference: q/);
   assert.match(payProblem({ code: 'forbidden', requestId: 'q', details: [] }).problem, /owner/);
 });
@@ -38,7 +42,7 @@ test('what to check before approving is told in words', () => {
 });
 
 test('a run’s reason names the person, writes dates as the pages do and reads as a sentence', () => {
-  const people = [{ employee: 'E1', name: 'Aroha Example' }];
+  const people = [{ employmentId: 'a', employee: 'E1', name: 'Aroha Example', role: 'Cook' }];
   const said = (reason: string) => reasonSaid(reason, people, 2026);
   assert.equal(said('E1 as Cook: has no hours in the period'), 'Aroha Example (Cook) has no hours in the period.');
   assert.equal(said('E1 as Cook: 2026-08-10 has leave: correct it'), 'Aroha Example (Cook): 10 Aug has leave: correct it.');
@@ -114,4 +118,15 @@ test('a correction of a filed pay day says to amend the filing, until it is mark
 
 test('an approved run has the two dates to record', () => {
   assert.deepEqual(marksOn({ marks: { paidOn: '2027-03-10', filedOn: null } }).map(({ kind, on }) => [kind, on]), [['paid', '2027-03-10'], ['filed', null]]);
+});
+
+test('who is left out keeps those left out before, and takes only the people who are ticked', () => {
+  const cannot = [{ employmentId: 'a', reason: 'r' }, { employmentId: 'b', reason: 'r' }];
+  const already = [{ employmentId: 'c', reason: 'r', note: null, employee: 'E3', name: 'Tama', role: 'Cook' }];
+  assert.deepEqual(leaveOutOf(cannot, { a: 'why', gone: '' }, already), [{ employment: 'c', note: '' }, { employment: 'a', note: 'why' }]);
+});
+
+test('ticking a person adds them with no note, and ticking again takes them and their note away', () => {
+  assert.deepEqual(toggled({ a: 'away' }, 'b'), { a: 'away', b: '' });
+  assert.deepEqual(toggled({ a: 'away', b: '' }, 'a'), { b: '' });
 });

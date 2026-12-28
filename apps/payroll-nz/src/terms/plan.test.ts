@@ -16,16 +16,16 @@ const employment = (role: string, ends: string | null = null): Employment => ({
   continuesId: null,
 });
 
-function planned(rows: string[], stored: Stored[] = [], employments = [employment('Cook')]) {
+function planned(rows: string[], stored: Stored[] = [], employments = [employment('Cook')], include = false) {
   const read = readTerms([termsColumns.join(), ...rows].join('\n'), today);
-  return 'refused' in read ? read : planTerms(read.values, stored, employments);
+  return 'refused' in read ? read : planTerms(read.values, stored, employments, include);
 }
 const refusals = (rows: string[], stored?: Stored[], employments?: Employment[]) => {
   const plan = planned(rows, stored, employments);
   return 'refused' in plan ? plan.refused.join('\n') : '';
 };
-const written = (rows: string[], stored?: Stored[], employments?: Employment[]) => {
-  const plan = planned(rows, stored, employments);
+const written = (rows: string[], stored?: Stored[], employments?: Employment[], include?: boolean) => {
+  const plan = planned(rows, stored, employments, include);
   assert.ok('writes' in plan, refusals(rows, stored, employments));
   return plan;
 };
@@ -69,7 +69,7 @@ const recorded: Stored = {
 test('terms are added once, to the employment they name', () => {
   const [write] = written([row()]).writes;
   assert.deepEqual(write, { employmentId: 'm-Cook', terms: { row: 2, ...recorded } });
-  assert.deepEqual(written([row()], [recorded]), { writes: [], unchanged: 1 });
+  assert.deepEqual(written([row()], [recorded]), { writes: [], unchanged: 1, held: [] });
   assert.equal(written([row({ dated: '2027-04-01', rate: '26' })], [recorded]).writes.length, 1);
 });
 
@@ -84,9 +84,23 @@ test('what was not agreed is written as none and a salary has no hourly rate', (
     agreed_by: 'none',
     agreed_on: 'none',
   });
-  const [write] = written([open]).writes;
+  const [write] = written([open], [], undefined, true).writes;
   const { weekDays, dayHours, agreedBy, agreedOn } = write!.terms;
   assert.deepEqual([weekDays, dayHours, agreedBy, agreedOn], [null, null, null, null]);
+});
+
+test('terms not by the hour are held back by row unless asked for, so that the rest of the file goes in', () => {
+  const salary = { role: 'Baker', pay_fixed_by: 'other', rate: '60000', rate_per: 'year' };
+  const plan = written([row(), row(salary)], [], [employment('Cook'), employment('Baker')]);
+  assert.deepEqual(plan.writes.map(({ terms }) => terms.role), ['Cook']);
+  assert.deepEqual(plan.held, ['row 3: E1 as Baker is not paid by the hour and cannot be paid here yet, so these terms were not imported']);
+});
+
+test('a change from hourly pay to other pay goes in, so that the hourly rate does not carry on', () => {
+  const later = row({ dated: '2027-04-01', pay_fixed_by: 'other', rate: '60000', rate_per: 'year' });
+  for (const [plan, writes] of [[written([later], [recorded]), 1], [written([row(), later]), 2]] as const) {
+    assert.deepEqual([plan.held, plan.writes.length], [[], writes]);
+  }
 });
 
 test('the largest rate and an agreement made today are taken', () => {

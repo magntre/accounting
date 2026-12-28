@@ -3,12 +3,13 @@ import { Router, RouterLink } from '@angular/router';
 import { formatDay } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { API } from '../services.ts';
+import { LeaveOutComponent } from './leave-out.component.ts';
 import { RunStore } from './runs-state.ts';
-import { belowMinimum, bringUpToDate, changedSaid, changeSaid, money, settlingSaid, answersToGive, keptSaid, keptOnSlip, paidWithoutOvertime, standingOf, worked, reasonSaid, correctionNote, marksOn, paidSaid, filedSaid, type MarkKind, type OverpaymentAnswer, type Run, type Runs } from './runs.ts';
+import { belowMinimum, bringUpToDate, changedSaid, changeSaid, money, settlingSaid, answersToGive, keptSaid, keptOnSlip, paidWithoutOvertime, standingOf, worked, reasonSaid, correctionNote, marksOn, paidSaid, filedSaid, type MarkKind, type OverpaymentAnswer, type Run, type Runs, type Ticked } from './runs.ts';
 
 @Component({
   selector: 'app-run',
-  imports: [NoticeComponent, RouterLink],
+  imports: [LeaveOutComponent, NoticeComponent, RouterLink],
   host: { class: 'sheet' },
   template: `
     <h1 class="no-print" tabindex="-1">Pay run</h1>
@@ -66,6 +67,30 @@ import { belowMinimum, bringUpToDate, changedSaid, changeSaid, money, settlingSa
             <p>{{ changed(run.changed) }} A correction is waiting: <a routerLink="/pay-run" [queryParams]="{ id: run.correction }">open it</a>.</p>
           } @else {
             <app-notice wrong>{{ changed(run.changed) }} A correction is waiting: <a routerLink="/pay-run" [queryParams]="{ id: run.correction }">open it</a>.</app-notice>
+          }
+        }
+        @if (run.leftOut.length) {
+          <h2>Not in this run: pay them another way</h2>
+          @for (person of run.leftOut; track person.employmentId) {
+            <div>
+              <p><strong>{{ person.name }}</strong> ({{ person.role }}). {{ said(person.reason, now.view.people) }}
+                @if (person.note) {
+                  <br><span class="muted">Note: {{ person.note }}</span>
+                }
+              </p>
+              @if (run.mayApprove) {
+                <label class="check">
+                  <input type="checkbox" [checked]="confirmed().includes(person.employmentId)" (change)="confirm(person.employmentId)">
+                  <span>I know {{ person.name }} ({{ person.role }}) is not paid by this run</span>
+                </label>
+              }
+            </div>
+          }
+          <p>This run holds no pay for them. They are not in what it books or what it gives you to file with Inland Revenue for this pay date, so whoever pays them another way files them another way too.</p>
+        }
+        @if (!run.approvedBy) {
+          @for (person of now.view.takenIn; track person.employmentId) {
+            <app-notice wrong>{{ person.name }} ({{ person.role }}) was left out of the run this one replaces. If they have been paid for this period another way, do not approve this run: its figures are what the app works out, not what they were paid.</app-notice>
           }
         }
         @if (now.view.withoutHours.length) {
@@ -148,9 +173,13 @@ import { belowMinimum, bringUpToDate, changedSaid, changeSaid, money, settlingSa
             <p>Nobody’s pay differs from that run.</p>
           }
         }
+        @if (now.cannot.length) {
+          <app-leave-out [cannot]="now.cannot" [people]="now.view.people" [(ticked)]="ticked" />
+          <p class="muted">Then choose “Calculate again” or the correction once more.</p>
+        }
         <p class="actions">
           @if (run.mayApprove) {
-            <button class="go" type="button" [disabled]="now.busy" (click)="store.approve(answered())">Approve this run</button>
+            <button class="go" type="button" [disabled]="now.busy" (click)="store.approve(answered(), confirmed())">Approve this run</button>
           }
           @if (!run.replaced && run.approvedBy === null) {
             <button type="button" [disabled]="now.busy" (click)="calculateAgain()">Calculate again</button>
@@ -337,6 +366,8 @@ export class RunComponent {
   protected readonly filed = filedSaid;
   protected readonly dayOf = (date: string) => this.day(date);
   protected readonly answered = signal<Readonly<Record<string, OverpaymentAnswer>>>({});
+  protected readonly ticked = signal<Ticked>({});
+  protected readonly confirmed = signal<readonly string[]>([]);
   readonly #router = inject(Router);
   readonly #year = new Date().getFullYear();
 
@@ -345,6 +376,8 @@ export class RunComponent {
       const id = this.id();
       untracked(() => {
         this.answered.set({});
+        this.ticked.set({});
+        this.confirmed.set([]);
         void this.store.load(id);
       });
     });
@@ -352,6 +385,10 @@ export class RunComponent {
 
   protected answer(employmentId: string, answer: OverpaymentAnswer): void {
     this.answered.update((all) => ({ ...all, [employmentId]: answer }));
+  }
+
+  protected confirm(employmentId: string): void {
+    this.confirmed.update((all) => (all.includes(employmentId) ? all.filter((one) => one !== employmentId) : [...all, employmentId]));
   }
 
   protected answerFor({ overpaid }: Run, employmentId: string) {
@@ -368,7 +405,7 @@ export class RunComponent {
   }
 
   protected async calculateAgain(): Promise<void> {
-    const made = await this.store.calculateAgain();
+    const made = await this.store.calculateAgain(this.ticked());
     if (made) await this.#router.navigate(['/pay-run'], { queryParams: { id: made } });
   }
 

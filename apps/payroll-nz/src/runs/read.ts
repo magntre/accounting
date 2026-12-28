@@ -24,6 +24,8 @@ export type StoredRun = {
   readonly calculatedBy: string;
   readonly approvedBy: string | null;
   readonly withoutHours: readonly string[];
+  readonly leftOut: readonly { readonly employmentId: string; readonly reason: string; readonly note: string | null }[];
+  readonly takenIn: readonly string[];
   readonly paid: number;
   readonly grossCents: string;
   readonly netCents: string;
@@ -59,6 +61,11 @@ const runs = (from: string) => `SELECT r.id, r.pay_cycle AS frequency, r.period_
     (SELECT w.run_id FROM pay_run_approvals w WHERE w.tenant_id = r.tenant_id AND w.run_id = r.replaces) AS corrects,
     ${correctionOf('r')} AS correction,
     r.calculated_by AS "calculatedBy", a.approved_by AS "approvedBy", r.without_hours::text[] AS "withoutHours",
+    (SELECT coalesce(json_agg(json_build_object('employmentId', l.employment_id, 'reason', l.reason, 'note', l.note)), '[]')
+      FROM pay_run_left_out l WHERE l.tenant_id = r.tenant_id AND l.run_id = r.id) AS "leftOut",
+    ARRAY(SELECT l.employment_id::text FROM pay_run_left_out l
+      JOIN pay_run_pays p ON p.tenant_id = l.tenant_id AND p.run_id = r.id AND p.employment_id = l.employment_id
+      WHERE l.tenant_id = r.tenant_id AND l.run_id = r.replaces) AS "takenIn",
     count(p.employment_id)::int AS paid, ${total('gross')} AS "grossCents", ${total('net')} AS "netCents"
   FROM ${from} r
   LEFT JOIN pay_run_approvals a ON a.tenant_id = r.tenant_id AND a.run_id = r.id

@@ -30,6 +30,8 @@ const run: StoredRun = {
   calculatedBy: 'p',
   approvedBy: null,
   withoutHours: ['e2'],
+  leftOut: [],
+  takenIn: [],
   paid: 1,
   grossCents: '24000',
   netCents: '20000',
@@ -73,6 +75,14 @@ test('a run names whom it pays and whom it leaves out', () => {
   const noted = runPage(viewing, { run, pays: [{ ...paid[0]!, pay: { ...pay, withoutOvertime: ['2027-03-04'], notices: ['a notice'] } as never }], corrected: [], overpayments: [], employerName: 'Example Ltd', idInUse: false, notYetBooked: false, ...unmarked });
   assert.deepEqual([noted.pays[0]!.withoutOvertime, noted.pays[0]!.notices], [['2027-03-04'], ['a notice']]);
   assert.deepEqual(shown.withoutHours.map(({ name, role }) => [name, role]), [['Mere', 'Baker']]);
+});
+
+test('a run names who is not in it, on the list and on its page, and who a later one took in', () => {
+  const leftOut = [{ employmentId: 'e2', reason: 'E1 as Baker: is not paid by the hour', note: null }];
+  const [listed] = runsPage(viewing, { runs: [{ ...run, leftOut }], next: null }).runs;
+  assert.deepEqual(listed!.leftOut.map(({ name, role, note }) => [name, role, note]), [['Mere', 'Baker', null]]);
+  const shown = runPage(viewing, { run: { ...run, replaces: 'a', takenIn: ['e3'] }, pays: [], corrected: [], overpayments: [], employerName: null, idInUse: false, notYetBooked: false, ...unmarked });
+  assert.deepEqual(shown.takenIn.map(({ name }) => name), ['Tama']);
 });
 
 test('a correction shows for each person what differs from the run it corrects', () => {

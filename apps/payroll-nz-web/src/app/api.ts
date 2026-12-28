@@ -77,8 +77,8 @@ export class Api extends BrowserApi {
     return body.id;
   }
 
-  async approveRun(id: string, overpaid: readonly { employment: string; answer: OverpaymentAnswer }[]): Promise<void> {
-    await this.post('/api/pay-runs/approvals', { id, overpaid });
+  async approveRun(id: string, overpaid: readonly { employment: string; answer: OverpaymentAnswer }[], leftOut: readonly string[] = []): Promise<void> {
+    await this.post('/api/pay-runs/approvals', { id, overpaid, ...(leftOut.length && { leftOut }) });
   }
 
   async markRun(id: string, kind: MarkKind, on: string | null): Promise<void> {

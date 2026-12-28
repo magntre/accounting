@@ -127,6 +127,11 @@ import { weekdays } from './hours.ts';
     .wide {
       overflow-x: auto;
     }
+    form p {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--s3);
+    }
     h2 {
       grid-column: 1 / -1;
       margin: var(--s3) 0 0;

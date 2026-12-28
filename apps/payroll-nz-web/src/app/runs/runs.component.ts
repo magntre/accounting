@@ -5,11 +5,12 @@ import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { API } from '../services.ts';
 import { RunsStore } from './runs-state.ts';
-import { changedSaid, frequencyNames, money, reasonSaid, standingOf, type Runs } from './runs.ts';
+import { LeaveOutComponent } from './leave-out.component.ts';
+import { changedSaid, frequencyNames, leaveOutOf, money, reasonSaid, standingOf, type Runs, type Ticked } from './runs.ts';
 
 @Component({
   selector: 'app-runs',
-  imports: [NoticeComponent, PageComponent, RouterLink],
+  imports: [LeaveOutComponent, NoticeComponent, PageComponent, RouterLink],
   template: `
     <app-page heading="Pay runs">
       @let now = store.state();
@@ -56,6 +57,15 @@ import { changedSaid, frequencyNames, money, reasonSaid, standingOf, type Runs }
                   <td class="amount">{{ money(run.net) }}</td>
                   <td>{{ standing(run) }}</td>
                 </tr>
+                @if (run.leftOut.length) {
+                  <tr>
+                    <td class="muted" colspan="6">Not in this run:
+                      @for (person of run.leftOut; track person.employmentId) {
+                        {{ person.name }} ({{ person.role }}){{ $last ? '.' : ', ' }}
+                      }
+                    </td>
+                  </tr>
+                }
                 @if (run.changed.length) {
                   <tr>
                     <td class="muted" colspan="6">{{ changed(run.changed) }}</td>
@@ -98,6 +108,9 @@ import { changedSaid, frequencyNames, money, reasonSaid, standingOf, type Runs }
               <input name="payDate" type="date" />
             </label>
             <label class="check"><input name="anniversary" type="checkbox" /> A regional anniversary day falls in the period (such a period cannot be calculated here yet)</label>
+            @if (now.cannot.length) {
+              <app-leave-out [cannot]="now.cannot" [people]="shown.people" [(ticked)]="ticked" />
+            }
             <p>
               <button class="go" type="submit" [disabled]="now.busy">Calculate</button>
               <button type="button" (click)="adding.set(false)">Cancel</button>
@@ -119,6 +132,10 @@ import { changedSaid, frequencyNames, money, reasonSaid, standingOf, type Runs }
       display: flex;
       gap: var(--s4);
     }
+    app-leave-out {
+      display: block;
+      grid-column: 1 / -1;
+    }
     h2 {
       grid-column: 1 / -1;
       margin: var(--s3) 0 0;
@@ -130,6 +147,7 @@ export class RunsComponent {
   readonly before = input<string | undefined>(undefined);
   protected readonly store = new RunsStore(inject(API));
   protected readonly adding = signal(false);
+  protected readonly ticked = signal<Ticked>({});
   protected readonly frequencies = frequencyNames;
   protected readonly cycles = Object.entries(frequencyNames);
   protected readonly money = money;
@@ -149,7 +167,10 @@ export class RunsComponent {
     event.preventDefault();
     const fields = new FormData(event.target as HTMLFormElement);
     const typed = (name: string) => String(fields.get(name) ?? '');
+    const now = this.store.state();
+    const leaveOut = now.kind === 'ready' ? leaveOutOf(now.cannot, this.ticked()) : [];
     const made = await this.store.calculate({
+      ...(leaveOut.length && { leaveOut }),
       frequency: typed('frequency'),
       from: typed('from'),
       payDate: typed('payDate'),

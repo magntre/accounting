@@ -8,11 +8,26 @@ import { periodEnd } from '../runs/assemble.ts';
 import { markKinds, markRun, type Mark } from '../runs/marks.ts';
 import { isAnswer, type Answered } from '../runs/overpaid.ts';
 import { listRuns, readRun } from '../runs/read.ts';
-import { approveRun, calculateRun, throwAwayCorrection, type Calculation } from '../runs/store.ts';
+import { approveRun, calculateRun, throwAwayCorrection, type Calculation, type LeftOut } from '../runs/store.ts';
 import { runPage, runsPage } from '../views/pay-runs.ts';
 import { viewingOf } from '../views/store.ts';
 import { asked, date, done, fields, flag, frequency, id } from './asked.ts';
 import { json, type Route } from './routes.ts';
+
+function list(value: unknown): readonly unknown[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) throw new ApiError('bad_request');
+  return value;
+}
+
+function leaveOutAsked(value: unknown): readonly LeftOut[] {
+  return list(value).map((one) => {
+    const { employment, note } = fields(one);
+    const written = note === undefined || note === null ? '' : note;
+    if (typeof written !== 'string' || [...written.trim()].length > 200) throw new ApiError('bad_request');
+    return { employmentId: id(employment), note: written.trim() || null };
+  });
+}
 
 export function calculationAsked(body: unknown): Calculation {
   const asked = fields(body);
@@ -25,13 +40,12 @@ export function calculationAsked(body: unknown): Calculation {
     payDate: date(asked['payDate']),
     anniversaryDayInPeriod: flag(asked['anniversaryDayInPeriod']),
     ...(asked['replaces'] !== undefined && { replaces: id(asked['replaces']) }),
+    ...(asked['leaveOut'] !== undefined && { leaveOut: leaveOutAsked(asked['leaveOut']) }),
   };
 }
 
 export function answersAsked(overpaid: unknown): readonly Answered[] {
-  if (overpaid === undefined) return [];
-  if (!Array.isArray(overpaid)) throw new ApiError('bad_request');
-  return overpaid.map((one) => {
+  return list(overpaid).map((one) => {
     const { employment, answer } = fields(one);
     if (!isAnswer(answer)) throw new ApiError('bad_request');
     return { employmentId: id(employment), answer };
@@ -47,7 +61,7 @@ export function markAsked(body: unknown): Mark {
 
 export function worked<Result>(result: Result | Refused): Result {
   if (typeof result === 'object' && result !== null && 'refused' in result) {
-    const reasons = (result as Refused).refused.filter(({ code }) => code === 'not_worked_out');
+    const reasons = (result as Refused).refused.filter(({ code }) => code === 'not_worked_out' || code === 'cannot_pay');
     if (reasons.length) throw new ApiError('refused', { details: reasons.map(({ code, message }) => ({ code, value: message })) });
   }
   return done(result);
@@ -83,7 +97,7 @@ export function payRunRoutes(database: Database): Record<string, Route> {
       needs: 'pay.approve',
       act: async (request, response, session) => {
         const body = fields(request.body);
-        worked(await approveRun(database, session, id(body['id']), answersAsked(body['overpaid'])));
+        worked(await approveRun(database, session, id(body['id']), answersAsked(body['overpaid']), list(body['leftOut']).map(id)));
         response.statusCode = 204;
         response.end();
       },

@@ -33,6 +33,7 @@ const paidElsewhere = `EXISTS (SELECT FROM pay_runs o JOIN pay_run_pays y ON y.t
 const addedSince = `SELECT r.id, m.id, false, false, false, true
   FROM pay_runs r JOIN employments m ON m.tenant_id = r.tenant_id
   WHERE r.tenant_id = $1 AND r.id = ANY($2) AND m.id <> ALL(r.without_hours) AND NOT ${paidElsewhere}
+    AND NOT EXISTS (SELECT FROM pay_run_left_out l WHERE l.tenant_id = $1 AND l.run_id = r.id AND l.employment_id = m.id)
     AND NOT ${replacedRun('r')}
     AND EXISTS (SELECT FROM terms t WHERE t.tenant_id = $1 AND t.employment_id = m.id AND t.pay_cycle = r.pay_cycle
       AND t.dated <= r.period_to AND NOT EXISTS (SELECT FROM terms s WHERE s.tenant_id = $1 AND s.employment_id = m.id
