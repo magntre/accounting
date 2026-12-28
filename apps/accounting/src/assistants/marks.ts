@@ -6,7 +6,9 @@ import type {
   BankLines,
   CodingChoices,
   CodingProposal,
+  FinalYears,
   ProfitAndLoss,
+  RefusedBrief,
   TrialBalance,
 } from '../../../../libs/api/src/routes.ts';
 
@@ -20,6 +22,8 @@ export type Results = {
   balance_sheet: BalanceSheet;
   coding_choices: CodingChoices;
   prepare_coding: CodingProposal;
+  year_marked_final: FinalYears;
+  list_refused_bookings: RefusedBrief;
 };
 
 export type ToolName = keyof Results;
@@ -158,6 +162,8 @@ export const marks: { [Name in ToolName]: Marks<Results[Name]> } = {
     moved: { bookedOn: 'ours', years: { counts: 'ours', not: 'ours' }, gst: { periodEnd: 'ours' } },
     expires: 'ours',
   },
+  year_marked_final: { markedFinalThrough: 'ours' },
+  list_refused_bookings: { bookings: [{ kind: 'ours', date: 'ours', amounts: [{ total: money }], reason: 'ours', action: 'ours' }] },
 };
 
 function paths(held: unknown, at: string, wanted: Mark[]): string[] {

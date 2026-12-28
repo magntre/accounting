@@ -31,6 +31,8 @@ const codingTools: ReadonlySet<ToolName> = new Set(['coding_choices', 'prepare_c
 
 const sentence = (words: string) => `${words[0]!.toUpperCase()}${words.slice(1).replace(/\.$/, '')}.`;
 
+export const heldBecause = `It may be the same as a line already stored. ${next.held}`;
+
 export function refusalSentence(tool: ToolName, code: string, value?: string, column = ''): string | undefined {
   const report = !codingTools.has(tool) && Object.hasOwn(reportFaults, code) ? reportFaults[code] : undefined;
   const named = `${code}.${column}`;
