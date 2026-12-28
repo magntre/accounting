@@ -6,6 +6,7 @@ import { payRunPrefix } from '../pay-runs/chain.ts';
 import { returnKey } from '../tax/filing.ts';
 import { postingsWhere, waitsForSomebody } from '../books/unsettled.ts';
 import { typedInvoice } from '../documents/unheld.ts';
+import { stillOwed } from '../invoices/record.ts';
 
 type Stopped = {
   id: string;
@@ -142,8 +143,8 @@ export function explain({ kind, state, refusal }: Pick<Stopped, 'kind' | 'state'
   return { reason, action: again[kind] ?? 'Ask your operator: nothing is booked for it.' };
 }
 
-const offered = (step: RefusedStep) =>
-  `${step === 'payment' ? 'Try to book it' : 'Book it again'}, or mark it as dealt with if it is already entered.`;
+const offered = (step: RefusedStep, canDeal: boolean) =>
+  `${step === 'payment' ? 'Try to book it' : 'Book it again'}${canDeal ? ', or mark it as dealt with if it is already entered' : ''}.`;
 
 function stepFor(state: Stopped['state'], subject: Subject | undefined): RefusedStep | undefined {
   if (state !== 'refused' || !subject || subject.reversal) return undefined;
@@ -182,6 +183,10 @@ export async function listRefused(client: PoolClient, tenant: string): Promise<R
   );
   const said = await client.query<Subject & { id: string }>(subjects, [tenant, rows.map(({ id }) => id)]);
   const about = new Map(said.rows.map((subject) => [subject.id, subject]));
+  const owed = new Set<string>();
+  for (const { id, kind } of rows) {
+    if (kind === 'payment' && (await stillOwed(client, tenant, id))) owed.add(id);
+  }
   const bookings = rows.map((posting) => {
     const { id, key, date, state } = posting;
     const amounts = totals.rows
@@ -193,7 +198,9 @@ export async function listRefused(client: PoolClient, tenant: string): Promise<R
     const voiding = bill && subject!.reversal && !posting.refusal?.startsWith('ALREADY_REVERSED');
     const why = explain({ ...posting, kind: voiding ? 'void' : subject?.typed ? 'typed_invoice' : posting.kind });
     const step = stepFor(state, subject);
-    return { posting: id, key, date, what, amounts, state, ...why, ...(step && { step, action: offered(step) }), ...(bill && { bill }) };
+    const canDeal = !owed.has(id);
+    const next = step && { step, action: offered(step, canDeal), ...(canDeal && { canDeal }) };
+    return { posting: id, key, date, what, amounts, state, ...why, ...next, ...(bill && { bill }) };
   });
   return { total: rows[0]?.total ?? 0, bookings };
 }

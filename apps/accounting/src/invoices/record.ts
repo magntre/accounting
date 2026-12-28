@@ -280,6 +280,19 @@ async function pay(
   return undefined;
 }
 
+const owing = ({ lines, paid }: Standing) => lines.reduce((sum, { gross }) => sum + gross, 0n) - paid;
+
+export async function stillOwed(client: PoolClient, tenant: string, posting: string): Promise<boolean> {
+  const { rows } = await client.query<{ sourceId: string; amount: string }>(
+    `SELECT d.source_id AS "sourceId", i.amount::text AS amount
+     FROM invoice_payments i JOIN documents d ON d.tenant_id = i.tenant_id AND d.id = i.document_id
+     WHERE i.tenant_id = $1 AND i.posting_id = $2`,
+    [tenant, posting],
+  );
+  if (!rows[0]) return false;
+  return BigInt(rows[0].amount) <= owing((await standingOf(client, tenant, rows[0].sourceId))!);
+}
+
 export async function payAgain(
   client: PoolClient,
   tenant: string,
@@ -300,7 +313,7 @@ export async function payAgain(
   const standing = (await standingOf(client, tenant, sourceId))!;
   const { currency, lines, paid } = standing;
   const applied = BigInt(amount);
-  if (applied > lines.reduce((sum, { gross }) => sum + gross, 0n) - paid) {
+  if (applied > owing(standing)) {
     return refused({ code: 'owes_less', message: 'the invoice no longer owes as much as this payment' });
   }
   const closed = laterLock(await closedThrough(client, tenant), lockedThrough);

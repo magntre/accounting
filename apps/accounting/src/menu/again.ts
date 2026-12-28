@@ -3,7 +3,7 @@ import type { PoolClient } from 'pg';
 import { bookJournal, type Journal } from '../books/journal.ts';
 import type { Late } from '../books/first-open-day.ts';
 import type { Database } from '../database/database.ts';
-import { NoRoleAccount, payAgain } from '../invoices/record.ts';
+import { NoRoleAccount, payAgain, stillOwed } from '../invoices/record.ts';
 import { addCredit, type Credited } from '../documents/credits.ts';
 import { lockPostings } from '../books/opening-balances.ts';
 import { formatAmount } from '../money.ts';
@@ -122,6 +122,9 @@ export async function markDealt(
     );
     if (rowCount) return 'dealt';
     if (!(await isOffered(client, tenant, posting))) return notListed();
+    if (await stillOwed(client, tenant, posting)) {
+      return refused({ code: 'still_owed', message: 'the invoice still owes this payment, so it cannot be marked as dealt with: try to book it' });
+    }
     await client.query(
       'INSERT INTO refused_dealt (tenant_id, posting_id, note, user_id, at) VALUES ($1, $2, $3, $4, $5)',
       [tenant, posting, note, user, now],
