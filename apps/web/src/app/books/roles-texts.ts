@@ -1,6 +1,7 @@
 import { accountRoles, type AccountRole } from '../../../../../libs/api/src/account-roles.ts';
 import type { ApiError } from '../api.ts';
 import type { Account, RoleChoice } from './books-api.ts';
+import type { RolesState } from './roles-state.ts';
 
 const refusals: Record<string, string> = {
   role_taken: 'That account is already chosen for something else.',
@@ -21,6 +22,19 @@ export function eligible(role: AccountRole, accounts: readonly Account[], chosen
   const types: readonly string[] = accountRoles[role].types;
   const elsewhere = new Set(chosen.filter((each) => each.role !== role).map((each) => each.code));
   return accounts.filter((account) => types.includes(account.type) && !elsewhere.has(account.code));
+}
+
+export function missingRole(now: RolesState): boolean {
+  return now.kind === 'failed' || (now.kind === 'ready' && now.roles.some(({ code }) => code === null));
+}
+
+export function forGood(role: AccountRole, code: string, current: string | null, used: readonly string[]): boolean {
+  return role !== 'fx_clearing' && code !== current && used.includes(code) && !used.includes(current ?? '');
+}
+
+export function forGoodWords(code: string, accounts: readonly Account[]): string {
+  const name = accounts.find((account) => account.code === code)?.name ?? '';
+  return `This cannot be changed later. ${code} ${name} already has entries. Choose it?`;
 }
 
 export function saveProblem(error: ApiError): string {

@@ -2,7 +2,7 @@ import { signal } from '@angular/core';
 import type { ApiError, Api } from '../api.ts';
 import { failure, readRoles, saveRole, type RoleChoice } from './books-api.ts';
 
-export type RolesState = { readonly kind: 'loading' } | { readonly kind: 'failed'; readonly error: ApiError } | { readonly kind: 'ready'; readonly roles: readonly RoleChoice[] };
+export type RolesState = { readonly kind: 'loading' } | { readonly kind: 'failed'; readonly error: ApiError } | { readonly kind: 'ready'; readonly roles: readonly RoleChoice[]; readonly used: readonly string[] };
 
 export type SaveState =
   | { readonly kind: 'idle' }
@@ -42,7 +42,7 @@ export class RolesStore {
 
   async #read(): Promise<void> {
     try {
-      this.#roles.set({ kind: 'ready', roles: await readRoles(this.#api) });
+      this.#roles.set({ kind: 'ready', ...(await readRoles(this.#api)) });
     } catch (error) {
       this.#roles.set({ kind: 'failed', error: failure(error) });
     }
