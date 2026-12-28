@@ -62,7 +62,7 @@ test('the button on a line that one document fits names what it matches, not a p
 });
 
 test('an invoice the billing system sent is named, with the clearing account to code its money to', () => {
-  const invoice = (number: string, amount: string, currency = 'NZD') => ({ number, party: 'Buyer', total: { amount, currency }, account: '6100' });
+  const invoice = (number: string, amount: string, currency = 'NZD') => ({ id: `i-${number}`, number, party: 'Buyer', total: { amount, currency }, account: '6100' });
   const sent = { ...choices, billed: [invoice('S-1', '4600'), invoice('S-2', '4600'), invoice('S-3', '100'), invoice('S-4', '4600', 'USD')] };
   const line = (amount: bigint, text = 'Transfer') => ({ amount, currency: 'NZD', text });
   const empty = [{ find: '', pays: undefined }];
@@ -81,4 +81,28 @@ test('an invoice the billing system sent is named, with the clearing account to 
   assert.deepEqual([unknown?.account, unknown?.words.includes("code it to your billing system's clearing account, not as a sale.")], [undefined, true]);
   const numbered = billedNote({ ...sent, billed: [{ ...invoice('S-9', '7'), account: undefined }] }, line(5n, 'S-9'), empty)!;
   assert.match(numbered.words, /\. It is paid through your billing system's clearing account: code this money there/);
+});
+
+test('money out naming a sent invoice is taken for its refund, to be recorded on the invoice first', () => {
+  const invoice = (number: string, account?: string) => ({ id: `i-${number}`, number, party: 'Buyer', total: { amount: '4600', currency: 'NZD' }, account });
+  const sent = { ...choices, billed: [invoice('S-3', '6100'), invoice('INV-7', '6100')] };
+  const out = (text: string) => ({ amount: -4600n, currency: 'NZD', text });
+  const empty = [{ find: '', pays: undefined }];
+  const note = billedNote(sent, out('Refund s-3'), empty)!;
+  assert.equal(note.words, 'This looks like a refund of invoice S-3 for Buyer, which your billing system sent. Record the refund on the invoice, after its credit note, from the clearing account 6100 Rent. Then code this money to that account, not to the invoice.');
+  assert.deepEqual([note.account?.code, note.refunded], ['6100', { id: 'i-S-3', number: 'S-3' }]);
+  assert.equal(billedNote(sent, out('Transfer'), empty), undefined, 'the amount alone says nothing');
+  assert.equal(billedNote(sent, out('INV-7'), empty), undefined, 'a number that an open document here has is left to it');
+  const chosen = billedNote(sent, out('s-3'), [{ find: '6100 Rent', pays: { account: '6100' } }])!;
+  assert.deepEqual([chosen.account, chosen.refunded?.id], [undefined, 'i-S-3']);
+  const unknown = billedNote({ ...sent, billed: [invoice('S-9')] }, out('S-9'), empty)!;
+  assert.match(unknown.words, /from a gateway clearing account\. Then code this money to that same account/);
+  assert.equal(billedNote(sent, { ...out('s-3'), amount: 4600n }, empty)!.refunded, undefined);
+});
+
+test('an invoice number of digits alone is not read out of a date or an amount', () => {
+  const sent = { ...choices, billed: [{ id: 'i28', number: '28', party: 'Buyer', total: { amount: '4600', currency: 'NZD' } }] };
+  const note = (text: string) => billedNote(sent, { amount: -4600n, currency: 'NZD', text }, [{ find: '', pays: undefined }]);
+  for (const text of ['Power 2026-12-28', 'Fee 28/12', 'Rate 1.28', 'Total 28,500']) assert.equal(note(text), undefined, text);
+  for (const text of ['Refund 28', 'INV-28.', '28 refund']) assert.ok(note(text), text);
 });

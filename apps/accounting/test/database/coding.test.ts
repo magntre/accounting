@@ -433,8 +433,8 @@ test('a line that pays a bill stores what it paid and what fell due, until it is
     SELECT tenant_id, '${sent}', 1, id, 4600, 0, 4600 FROM accounts WHERE code = '400'`);
   const incoming = await choices(received);
   assert.deepEqual(incoming.documents.map(({ kind, number }) => [kind, number]), [['invoice', '7']]);
-  assert.deepEqual(incoming.billed, [{ number: '8', party: 'Buyer', total: { amount: '4600', currency: 'NZD' } }]);
-  assert.equal((await choices(paying)).billed, undefined);
+  assert.deepEqual(incoming.billed, [{ id: sent, number: '8', party: 'Buyer', total: { amount: '4600', currency: 'NZD' } }]);
+  assert.deepEqual((await choices(paying)).billed, incoming.billed);
   assert.equal((await choices(inUsd)).billed, undefined);
   const later = randomUUID();
   await inTenant(`INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency, source_id)
@@ -456,6 +456,7 @@ test('a line that pays a bill stores what it paid and what fell due, until it is
     SELECT tenant_id, '${abroad}', 1, id, 300, 0, 300 FROM accounts WHERE code = '400'`);
   assert.deepEqual((await choices(received)).billed?.map(({ number }) => number), ['8', '9', 'US3']);
   assert.deepEqual((await choices(inUsd)).billed?.map(({ number }) => number), ['US3']);
+  assert.deepEqual((await choices(paying)).billed?.map(({ number }) => number), ['8', '9']);
   const clearing = randomUUID();
   await inTenant(`INSERT INTO accounts (tenant_id, id, code, name, type, role)
     VALUES ('${mine}', '${clearing}', 'CLEARING', 'x', 'asset', 'gateway_clearing')`);
@@ -492,6 +493,7 @@ test('a line that pays a bill stores what it paid and what fell due, until it is
   await settle(refused, 'refused');
   const known = (await choices(received)).billed![0]!;
   assert.deepEqual([known.account, known.usedBefore], ['CLEARING2', true]);
+  assert.equal((await choices(paying)).billed?.find(({ number }) => number === '8')?.account, 'CLEARING2');
   const [posting, note] = [randomUUID(), randomUUID()];
   await inTenant(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date)
     VALUES ('${mine}', '${posting}', 'credit', 'acc:credit/test/1', '2025-04-02')`);

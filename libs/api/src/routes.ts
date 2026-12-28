@@ -452,7 +452,7 @@ export type CodingChoices = {
   accounts: { code: string; name: string; type: string; role: string | null; last?: LastTax; holds?: string[] }[];
   documents: { id: string; kind: 'invoice' | 'bill'; number: string; party: string; date: string; outstanding: Money }[];
   foreignDocuments?: CodingChoices['documents'];
-  billed?: { number: string; party: string; total: Money; account?: string; usedBefore?: true }[];
+  billed?: { id: string; number: string; party: string; total: Money; account?: string; usedBefore?: true }[];
   again?: { account: string; tax?: string; reason?: string; date: string; text: string };
   last: { account?: string; tax?: string; reason?: string; contact: { id: string; name: string } | null } | null;
 };

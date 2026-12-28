@@ -54,6 +54,12 @@ names invoices in its own currency. On a line that is not
 split and pays no invoice or bill, it offers that account with a button.
 Coding the money there, not as a sale, keeps the sale from being counted twice.
 
+Money out that holds such an invoice's number, on a line or in that field, is
+taken for its refund. The page asks you to [record the refund on the
+invoice](credit-notes.md#money-paid-back-through-a-payment-gateway) and then to
+code the line to the same clearing account, and links to the invoice. It books
+nothing by itself.
+
 ## GST codes
 
 | GST code | For |
