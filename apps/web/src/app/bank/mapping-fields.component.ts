@@ -1,7 +1,7 @@
 import { Component, computed, input, linkedSignal, signal } from '@angular/core';
 import { largestFile } from '../books/books-api.ts';
 import type { BankMapping } from './accounts-api.ts';
-import { columnsAt, fileRows, headingAt, headings, isLine, isUtf8, mostColumns, rowsRead, shownForWidth, type FileRow } from './file-columns.ts';
+import { columnsAt, fileRows, headingAt, headingRows, headings, isLine, isUtf8, mostColumns, rowsRead, signsMixed, type FileRow } from './file-columns.ts';
 
 @Component({
   selector: 'app-mapping-fields',
@@ -129,6 +129,9 @@ import { columnsAt, fileRows, headingAt, headings, isLine, isUtf8, mostColumns, 
       </label>
       }
     </div>
+    @if (mixed()) {
+      <p role="alert">Money out has a minus on some lines of this file and not on others, so the file will be refused.</p>
+    }
     @if (read().length) {
       <table class="rows read">
         <caption class="muted">How the first rows are read. A year of two digits is read as 20yy.</caption>
@@ -234,7 +237,7 @@ export class MappingFieldsComponent {
     if (!rows) return null;
     const at = this.at();
     const row = rows[at]!;
-    return { row, first: rows.slice(0, shownForWidth), sample: rows.slice(at + 1, at + 3), names: headings(row), line: isLine(row) };
+    return { row, first: headingRows(rows), sample: rows.slice(at + 1, at + 3), names: headings(row), line: isLine(row) };
   });
   protected readonly two = computed(() => {
     const { amount } = this.chosen();
@@ -247,6 +250,10 @@ export class MappingFieldsComponent {
   protected readonly read = computed(() => {
     const rows = this.rows();
     return rows ? rowsRead(rows, this.at(), this.chosen()) : [];
+  });
+  protected readonly mixed = computed(() => {
+    const rows = this.rows();
+    return rows != null && signsMixed(rows, this.at(), this.chosen());
   });
   #other: BankMapping['amount'] | undefined;
   protected readonly widest = mostColumns;

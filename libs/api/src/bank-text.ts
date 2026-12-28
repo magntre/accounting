@@ -9,11 +9,19 @@ export const fullYear = (text: string): string =>
 
 export type Sided = { text: string; side?: 'in' | 'out' } | 'both' | 'neither';
 
+const nothing = (text: string) => text === '' || (amountShape.test(text) && !/[1-9]/.test(text));
+
 export function sided(fields: Readonly<Record<string, string>>, amount: AmountColumns): Sided {
   if (typeof amount === 'string') return { text: (fields[amount] ?? '').trim() };
   const moneyIn = (fields[amount.in] ?? '').trim();
   const moneyOut = (fields[amount.out] ?? '').trim();
-  if (moneyIn && moneyOut) return 'both';
-  if (moneyIn) return { text: moneyIn, side: 'in' };
-  return moneyOut ? { text: moneyOut, side: 'out' } : 'neither';
+  if (!nothing(moneyIn)) return nothing(moneyOut) ? { text: moneyIn, side: 'in' } : 'both';
+  if (!nothing(moneyOut)) return { text: moneyOut, side: 'out' };
+  return moneyIn || moneyOut ? { text: moneyIn || moneyOut } : 'neither';
+}
+
+export function fewerSigns<T extends { text: string }>(moneyOut: readonly T[]): T[] {
+  const minus = moneyOut.filter(({ text }) => text.startsWith('-'));
+  const plain = moneyOut.filter(({ text }) => !text.startsWith('-'));
+  return minus.length <= plain.length ? minus : plain;
 }

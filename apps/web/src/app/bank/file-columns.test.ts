@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { columnsAt, fileRows, headingAt, headings, isUtf8, rowsRead } from './file-columns.ts';
+import { columnsAt, fileRows, headingAt, headingRows, headings, isUtf8, rowsRead, signsMixed } from './file-columns.ts';
 import { mappingOf } from './accounts-texts.ts';
 
 const bytes = (text: string) => new TextEncoder().encode(text);
@@ -26,8 +26,10 @@ test('a balance is never taken for the amount, and of two that fit neither is gu
 });
 
 test('a heading row may have a hundred rows above it and no more', () => {
-  const skips = fileRows(bytes(`${'x\n'.repeat(101)}Date\n`))!.map(({ skip }) => skip);
-  assert.equal(Math.max(...skips), 100);
+  const skips = headingRows(fileRows(bytes(`x\n${'\n'.repeat(100)}Date\n`))!).map(({ skip }) => skip);
+  assert.deepEqual(skips, [0]);
+  assert.deepEqual(headingRows(fileRows(bytes(`${'\n'.repeat(100)}Date\n`))!).map(({ skip }) => skip), [100]);
+  assert.equal(fileRows(bytes(`${'\n'.repeat(101)}Date\n`)), null);
 });
 
 test('a bank line is never taken for the headings, so a file without them loses no line', () => {
@@ -67,6 +69,20 @@ test('a heading picked from the file is sent as it is written there, a typed one
   const sent = (more: readonly (readonly [string, string])[]) => mappingOf(new Map<string, string>([...given, ...more]));
   assert.deepEqual(sent([['picked', 'yes']]), { skip: 0, date: { column: 'Date', format: 'DD/MM/YYYY' }, amount: ' Amount', description: ['Payee', ' Memo'] });
   assert.deepEqual(sent([]), { skip: 0, date: { column: 'Date', format: 'DD/MM/YYYY' }, amount: 'Amount', description: ['Payee', 'Memo'] });
+});
+
+test('a minus on some lines of money out and not on others is seen anywhere in the file', () => {
+  const file = (last: string) => fileRows(bytes(`Date,Debit,Credit\n1/4/26,1.00,0.00\n1/4/26,2.00,\n1/4/26,3.00,\n1/4/26,4.00,\n1/4/26,5.00,\n1/4/26,,9.00\n${last}\n`))!;
+  const mixed = file('1/4/26,-6.00,');
+  const picked = columnsAt(mixed, 0, undefined);
+  assert.equal(signsMixed(mixed, 0, picked), true);
+  assert.equal(signsMixed(file('1/4/26,6.00,'), 0, picked), false);
+  assert.deepEqual(rowsRead(mixed, 0, picked)[0]!.amount, '−1.00');
+});
+
+test('a minus far down a long file is seen', () => {
+  const rows = fileRows(bytes(`Date,Debit,Credit\n${'1/4/26,1.00,\n'.repeat(300)}1/4/26,-6.00,\n`))!;
+  assert.equal(signsMixed(rows, 0, columnsAt(rows, 0, undefined)), true);
 });
 
 test('money in and money out columns are guessed, and the first rows are shown as they will be read', () => {

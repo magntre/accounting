@@ -1,4 +1,4 @@
-import { amountColumns, amountShape, fullYear, sided, type Sided } from '../../../../libs/api/src/bank-text.ts';
+import { amountColumns, amountShape, fewerSigns, fullYear, sided, type Sided } from '../../../../libs/api/src/bank-text.ts';
 import { readCsv } from '../csv.ts';
 import { isDate } from '../dates.ts';
 import { atMost, parseAmount } from '../money.ts';
@@ -48,6 +48,8 @@ export function readStatement(bytes: Uint8Array, mapping: Mapping, options: Stat
   if ('refused' in file) return file;
   const problems: Refusal[] = [];
   const statement: Statement = { lines: [], zero: 0, early: 0 };
+  const [moneyIn, moneyOut = moneyIn] = amountColumns(mapping.amount);
+  const paidOut: { row: number; text: string }[] = [];
   for (const { row, fields } of file.rows) {
     const bad = (column: string, code: string, message: string) => problems.push({ code, row, column, message });
     const date = lineDate(fullYear(fields[mapping.date.column]), mapping.date.format);
@@ -56,7 +58,7 @@ export function readStatement(bytes: Uint8Array, mapping: Mapping, options: Stat
     const description = tidy(mapping.description.map((name) => fields[name]).join(' '));
     if (!date) bad(mapping.date.column, 'bad_date', `a date is written ${mapping.date.format}`);
     else if (date > today) bad(mapping.date.column, 'future_date', 'the date is after today');
-    const [moneyIn, moneyOut = moneyIn] = amountColumns(mapping.amount);
+    if (typeof given !== 'string' && given.side === 'out' && amount !== undefined) paidOut.push({ row, text: given.text });
     if (given === 'both') bad(moneyOut, 'both_amounts', 'money in and money out are both filled');
     else if (given === 'neither') bad(moneyIn, 'neither_amount', 'neither money in nor money out is filled');
     else if (amount === undefined && given.side === 'in' && signedAmount(given.text, currency) !== undefined) {
@@ -72,5 +74,9 @@ export function readStatement(bytes: Uint8Array, mapping: Mapping, options: Stat
     else if (date < firstDate) statement.early += 1;
     else statement.lines.push({ row, date, amount, description });
   }
-  return problems.length ? refused(...problems) : statement;
+  for (const { row } of fewerSigns(paidOut)) {
+    const message = 'money out has a minus on some lines and not on others: money that came back goes in the money in column, without the minus';
+    problems.push({ code: 'mixed_minus', row, column: moneyOut, message });
+  }
+  return problems.length ? refused(...problems.toSorted((a, b) => a.row! - b.row!)) : statement;
 }

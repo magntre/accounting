@@ -50,7 +50,7 @@ The mapping says how to read the bank's CSV file:
 |---|---|
 | `skip` | The number of rows above the heading row, at most 100. Columns are found by their names in that row, and others are ignored. |
 | `date` | The column, and its format: `DD/MM/YYYY`, where the day and the month may be one digit, or `YYYY-MM-DD`. With `DD/MM/YYYY` a year of two digits is read as 20yy. |
-| `amount` | One column, where money in is positive, with or without `+`, and money out has a `-`. Or two, as `{ "in": "Credit", "out": "Debit" }`: each row fills exactly one, money in without `-`, money out with or without it. A zero counts as filled. Commas between thousands are allowed, and at most two decimals. |
+| `amount` | One column, where money in is positive, with or without `+`, and money out has a `-`. Or two, as `{ "in": "Credit", "out": "Debit" }`: each row fills one, money in without `-`, money out with or without it but the same way through a file (`mixed_minus`, on the rows of the smaller group, or on a tie those with the `-`). A zero beside an amount counts as empty; zeros alone are a line of zero. Commas between thousands are allowed, and at most two decimals. |
 | `description` | 1 to 10 columns, joined in that order, at most 500 characters. |
 
 To replace the mapping:

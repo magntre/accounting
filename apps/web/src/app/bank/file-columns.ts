@@ -1,4 +1,4 @@
-import { amountShape, fullYear, sided } from '../../../../../libs/api/src/bank-text.ts';
+import { amountShape, fewerSigns, fullYear, sided } from '../../../../../libs/api/src/bank-text.ts';
 import { splitCsv } from '../../../../../libs/api/src/csv.ts';
 import { formatDay } from '../../../../../libs/web/src/format.ts';
 import type { BankMapping } from './accounts-api.ts';
@@ -7,6 +7,7 @@ export type FileRow = { readonly skip: number; readonly cells: readonly string[]
 
 const mostSkipped = 100;
 const shownRead = 5;
+const mostRead = 5000;
 const mostDecimals = 2;
 export const shownForWidth = 20;
 export const mostColumns = 100;
@@ -29,16 +30,18 @@ export function fileRows(bytes: Uint8Array): readonly FileRow[] | null {
   } catch {
     return null;
   }
-  const { records, broken } = splitCsv(text, 0, mostSkipped + 2);
+  const { records, broken } = splitCsv(text, 0, mostSkipped + mostRead);
   if (broken) return null;
-  const rows = records.map(({ row, fields }) => ({ skip: row - 1, cells: fields })).filter(({ skip, cells }) => skip <= mostSkipped && cells.some(Boolean));
-  return rows.length ? rows : null;
+  const rows = records.map(({ row, fields }) => ({ skip: row - 1, cells: fields })).filter(({ cells }) => cells.some(Boolean));
+  return rows[0] && rows[0].skip <= mostSkipped ? rows : null;
 }
+
+export const headingRows = (rows: readonly FileRow[]): readonly FileRow[] => rows.slice(0, shownForWidth).filter(({ skip }) => skip <= mostSkipped);
 
 export const isLine = ({ cells }: FileRow): boolean => cells.some((cell) => /^\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}$/.test(cell.trim()));
 
 export function headingAt(rows: readonly FileRow[]): number {
-  const first = rows.slice(0, shownForWidth);
+  const first = headingRows(rows);
   const widest = Math.max(...first.map(({ cells }) => cells.length));
   return Math.max(0, first.findIndex((row) => !isLine(row) && row.cells.length === widest && row.cells.filter(Boolean).length * 2 >= widest));
 }
@@ -107,4 +110,14 @@ export function rowsRead(rows: readonly FileRow[], at: number, { date, amount }:
     const fields = Object.fromEntries(names.map((name, index) => [name, cells[index] ?? '']));
     return { skip, day: dayRead(fields[date.column] ?? '', date.format), amount: amountRead(fields, amount) };
   });
+}
+
+export function signsMixed(rows: readonly FileRow[], at: number, { amount }: BankMapping): boolean {
+  if (typeof amount === 'string' || !amount.out) return false;
+  const names = rows[at]!.cells;
+  const paidOut = rows.slice(at + 1).flatMap(({ cells }) => {
+    const given = sided(Object.fromEntries(names.map((name, index) => [name, cells[index] ?? ''])), amount);
+    return typeof given !== 'string' && given.side === 'out' && amountShape.test(given.text) ? [{ text: given.text }] : [];
+  });
+  return fewerSigns(paidOut).length > 0;
 }

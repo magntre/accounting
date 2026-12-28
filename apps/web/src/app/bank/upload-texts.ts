@@ -12,6 +12,7 @@ const words: Words = {
   bad_amount: 'This is not an amount in the currency of the account.',
   both_amounts: 'Money in and money out are both filled. A line has one of them.',
   neither_amount: 'Neither money in nor money out is filled.',
+  mixed_minus: 'Money out has a minus on some lines and not on others, so it is not clear which way this one goes. If it is money that came back, put it in the money in column of the file, without the minus.',
   signed_money_in: 'Money in has a minus sign. Check which columns are chosen.',
   long_description: 'The description is over 500 characters.',
   bad_add: 'This line can no longer be added. Check the file again.',

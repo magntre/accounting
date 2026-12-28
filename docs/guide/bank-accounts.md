@@ -31,9 +31,12 @@ it a little differently, so you say once which column is which.
 4. Under **Amounts**, say whether the file has them **In one column** or in two.
    In one column, choose the **Amount column**: money going out must have a minus
    sign. In two, choose the **Money in column** and the **Money out column**: each
-   line fills one of the two. Everything in the money out column is money out,
-   with or without a minus sign, so look for refunds written there when you
-   check a file.
+   line fills one of the two. Money out may be written with a minus sign or
+   without, but the same way through one file: a file where only some lines
+   have it is refused, so money that came back goes in the money in column,
+   without the minus. A zero beside an amount counts as empty. Where all money
+   out has a minus, a refund written there looks like any other line, so look
+   for refunds when you check a file.
 5. Look at **How the first rows are read**: each date with its year, and each
    amount with `+` for money in or `−` for money out. If a sign is the wrong way
    round, the columns are swapped.

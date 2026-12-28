@@ -111,14 +111,35 @@ const sides: Mapping = { ...mapping, amount: { in: 'In', out: 'Out' } };
 const twoColumns = (rows: string[]) => readStatement(Buffer.from(['Date,In,Out,Payee,Reference', ...rows].join('\n')), sides, options);
 
 test('money in and money out in two columns become signed amounts, and a year of two digits is 20yy', () => {
-  const result = twoColumns(['10/04/26,"1,150.00",,A,x', '11/04/2026,, 12.50 ,B,x', '12/04/26,,-3.00,C,x', '13/04/26,0.00,,D,x']);
+  const result = twoColumns(['10/04/26,"1,150.00",,A,x', '11/04/2026,, 12.50 ,B,x', '12/04/26,,3.00,C,x', '13/04/26,0.00,,D,x']);
   assert.ok(!('refused' in result));
   assert.deepEqual(result.lines.map(({ date, amount }) => [date, amount]), [['2026-04-10', 115000n], ['2026-04-11', -1250n], ['2026-04-12', -300n]]);
   assert.equal(result.zero, 1);
 });
 
+test('a zero beside an amount is an empty cell, and zeros alone are a line of nothing', () => {
+  const result = twoColumns(['10/04/2026,1.00,0.00,A,x', '11/04/2026,0.00,2.00,B,x', '12/04/2026,0.00,-0.00,C,x', '13/04/2026,,0,D,x']);
+  assert.ok(!('refused' in result));
+  assert.deepEqual(result.lines.map(({ amount }) => amount), [100n, -200n]);
+  assert.equal(result.zero, 2);
+});
+
+test('money out has a minus on every line or on none, else the smaller group is refused by row', () => {
+  const only = twoColumns(['10/04/2026,,-3.00,A,x', '11/04/2026,1.00,,B,x']);
+  assert.ok(!('refused' in only));
+  assert.deepEqual(only.lines.map(({ amount }) => amount), [-300n, 100n]);
+  const refusedRows = (rows: string[]) => {
+    const result = twoColumns(rows);
+    assert.ok('refused' in result);
+    return result.refused.map(({ row, column, code }) => `${row} ${column} ${code}`);
+  };
+  assert.deepEqual(refusedRows(['10/04/2026,,3.00,A,x', '11/04/2026,,-4.00,B,x', '12/04/2026,,5.00,C,x']), ['3 Out mixed_minus']);
+  assert.deepEqual(refusedRows(['10/04/2026,,-3.00,A,x', '11/04/2026,,4.00,B,x', '12/04/2026,,-5.00,C,x']), ['3 Out mixed_minus']);
+  assert.deepEqual(refusedRows(['10/04/2026,,3.00,A,x', '11/04/2026,,-4.00,B,x']), ['3 Out mixed_minus']);
+});
+
 test('a row with both sides filled, neither, or a sign on money in is refused by its number', () => {
-  const result = twoColumns(['10/04/2026,1.00,2.00,A,x', '10/04/2026,,,A,x', '10/04/2026,-1.00,,A,x', '10/04/2026,,x,A,x', '10/04/126,1.00,,A,x', '10/04/2026,1.00,0.00,A,x', '10/04/2026,secret,,A,x']);
+  const result = twoColumns(['10/04/2026,1.00,2.00,A,x', '10/04/2026,,,A,x', '10/04/2026,-1.00,,A,x', '10/04/2026,,x,A,x', '10/04/126,1.00,,A,x', '10/04/2026,1.00,-0.50,A,x', '10/04/2026,secret,,A,x']);
   assert.ok('refused' in result);
   assert.deepEqual(
     result.refused.map(({ row, column, code }) => `${row} ${column} ${code}`),
