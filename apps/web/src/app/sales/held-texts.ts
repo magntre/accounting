@@ -18,12 +18,21 @@ const reasons: Record<string, string> = {
   UNKNOWN_GATEWAY: 'A payment came through a gateway that has no account here yet.',
   NO_RATE: 'There is no exchange rate for it yet, or a payment on it is in another currency. An owner adds rates in Settings, Exchange rates.',
   BEFORE_OPENING_UNMATCHED: 'It is dated before the opening balances and matches no invoice listed in them.',
+  PAID_BEFORE_OPENING: 'Part of it was paid before these books start, and what is left matches no open invoice. It is not booked, so nothing is counted twice.',
   PAYMENT_REMOVED: 'A payment already booked is no longer on it.',
   CHANGED: 'It was changed after it was booked.',
   PERIOD_CLOSED: 'It is dated in a closed period.',
 };
 
 export const reasonWords = (reason: string): string => (Object.hasOwn(reasons, reason) ? reasons[reason]! : `The books do not take it (${reason}).`);
+
+export const alikeWords = (numbers: readonly string[]) =>
+  `Check first: open invoice ${numbers.join(', ')} has the same customer and amount, or almost the same number. If it is this sale, dismiss this one.`;
+
+export const leftWords = (count: number) =>
+  count === 1
+    ? '1 invoice from before your books started was left to the old system'
+    : `${count} invoices from before your books started were left to the old system`;
 
 const some = (names: readonly string[]) => names.join(', ');
 
@@ -47,6 +56,9 @@ export function decideProblem(error: ApiError): string {
   if (error.details.some(({ code }) => code === 'note')) return 'A note is 1 to 500 characters on one line.';
   const role = error.details.find(({ code }) => code === 'no_role');
   if (role) return `It was not booked: ${booksNeed(role.value)}, then try again.`;
+  if (error.details.some(({ code }) => code === 'gst_before_books')) {
+    return 'It was not booked: its GST would belong to a period before these books, as the GST basis for its date is not the payments basis.';
+  }
   if (error.status === 403) return 'You are not allowed to decide on held invoices.';
   if (error.retryable) return 'It is not known whether that was saved. Press the button again: an invoice is never booked twice.';
   return 'That could not be done. Try again.';

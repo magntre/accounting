@@ -27,6 +27,31 @@ period. It is booked on the first open day and keeps its own date for GST. Press
 press the button above them, which says how many and on which day. The note
 above it is kept for each.
 
+## Invoices from before your books started
+
+A sale billed on or before the opening day, and paid after it, is held when no
+open invoice listed with your opening balances matches it. This is usual when
+your billing system sends an invoice only once it is paid. Press **Decide**, then
+**Book it on** the day after the opening day (or the first open day, if that day
+is closed). The sale then counts in the year that starts with these books, only
+payments dated after the opening day are booked, and GST on the payments basis
+falls due with each payment. Several shown together can be booked with one press.
+
+- Where an open invoice has the same customer and amount, or a number that
+  differs only in spaces or capitals, the page warns you and leaves it out of the
+  press. If it is the same sale, dismiss the held one.
+- A sale part paid before the books started stays held: nothing is guessed. Add
+  what is still owing as an open invoice and release it.
+- It is not booked where the GST would belong to a period before these books,
+  which is the case on any basis but the payments basis. Ask your accountant how
+  to book the money, and dismiss the held invoice.
+
+To have the sale count in the year it was billed, list it with your opening
+balances as an open invoice before the opening day; the payment then meets it.
+
+A sale that was billed and paid up to the opening day is left to your old system.
+The page says how many, with a list, and asks nothing.
+
 If a held invoice is itself wrong, correct it in the system that made it. The
 corrected copy is taken in when that system sends it, without pressing anything.
 

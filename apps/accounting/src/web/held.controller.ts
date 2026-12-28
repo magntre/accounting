@@ -13,6 +13,7 @@ import { dismissHeld, listHeld, releaseHeld } from '../invoices/held.ts';
 import type { Reads } from '../reports/trial-balance.ts';
 import { decimalsOf } from '../money.ts';
 import { ApiError, rejected } from './errors.ts';
+import { laterLock } from '../books/closes.ts';
 import { requestedLate } from './late.ts';
 import { Needs } from './needs.ts';
 import { dismissHeldInvoice, readHeld, releaseHeldInvoice } from './permissions.ts';
@@ -54,13 +55,20 @@ export class HeldController {
     const { tenant } = request.session!;
     const page = await listHeld(this.#database, tenant, { after });
     const closed = page.invoices.some(({ reason }) => reason === 'PERIOD_CLOSED');
-    const { lockedThrough } = closed ? await requestedLate(this.#database, this.#ledger, tenant, undefined) : {};
+    const openedOn = page.invoices.some(({ reason }) => reason === 'BEFORE_OPENING_UNMATCHED') ? page.openedOn : null;
+    const { lockedThrough = '' } = closed || openedOn ? await requestedLate(this.#database, this.#ledger, tenant, undefined) : {};
+    const money = (total: string | null, currency: string) => {
+      const amount = total === null ? null : { amount: total, currency };
+      return { total: amount, decimals: amount && decimalsOf(currency) };
+    };
     return {
-      openDay: lockedThrough ? dayAfter(lockedThrough) : null,
-      invoices: page.invoices.map(({ invoiceId, content, number, customer, date, total, currency, reason }) => {
-        const money = total === null ? null : { amount: total, currency };
-        return { invoiceId, content, number, customer, date, total: money, decimals: money && decimalsOf(currency), reason };
-      }),
+      openDay: closed && lockedThrough ? dayAfter(lockedThrough) : null,
+      startDay: openedOn && dayAfter(laterLock(lockedThrough, openedOn)),
+      invoices: page.invoices.map(({ total, currency, ...invoice }) => ({ ...invoice, ...money(total, currency) })),
+      leftOut: {
+        count: page.leftOut.count,
+        invoices: page.leftOut.invoices.map(({ total, currency, ...invoice }) => ({ ...invoice, ...money(total, currency) })),
+      },
       next: page.next,
     };
   }

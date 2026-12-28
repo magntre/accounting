@@ -144,16 +144,34 @@ and keep their own day, and so does the GST. A release reads the ledger's lock, 
 starting `acc:inv/` or `acc:pay/`; nothing books it again yet. A lock set only in
 the ledger is not seen when a delivery arrives.
 
+An invoice billed on or before the opening day and paid after it, which matches no
+open item, is `BEFORE_OPENING_UNMATCHED`. Released with `--book-on` set to the day
+after the opening day, or the first open day if later, it is booked as a sale of
+these books with the payments dated after the opening day. A release with that day
+is refused as `paid_before_opening` when part was paid earlier, and as
+`gst_before_books` when it has GST and the basis for its date is not the payments
+basis. For the first, which the list gives as `PAID_BEFORE_OPENING`, import what is
+still owing as an open item and release it without a day. For the second, dismiss
+it and book the money when it arrives as your accountant says. The billing system
+is told `BEFORE_OPENING_UNMATCHED` in every one of these cases. `held list` gives
+`alike`: the numbers of open invoices that may be the same sale.
+
 The browser API offers the same three:
 
 - `GET /api/invoices/held` gives 100 invoices and `next`, which is passed as `after`
   for the following ones. `openDay` is the first open day when one of them is held
-  as `PERIOD_CLOSED`, and `null` otherwise. It speaks for that page of 100 only.
+  as `PERIOD_CLOSED`, and `null` otherwise. `startDay` is the day a
+  `BEFORE_OPENING_UNMATCHED` one is booked on. Both speak for that page of 100 only.
+  A `BEFORE_OPENING_UNMATCHED` invoice has in `alike` up to three numbers of open
+  invoices that may be the same sale; for the others it is empty.
+  `leftOut`, on the first page only, has the count of the invoices billed and paid
+  up to the opening day, which are not booked, and lists up to 100 of them.
 - `POST /api/invoices/held/release` with
   `{ "invoice": <id>, "content": <content>, "note": <text> }`, and `"bookOn": <day>`
-  for closed books, answers `released`, `held` with the reason that remains, or
-  `stale` for that newer delivery. A day that is no longer the first open one leaves
-  it held as `PERIOD_CLOSED`: read the list again for the day.
+  for closed books or a `BEFORE_OPENING_UNMATCHED` invoice (the day is `openDay` or
+  `startDay`), answers `released`, `held` with the reason that remains, or `stale`
+  for that newer delivery. A day that is no longer the right one leaves it held: read
+  the list again for the day.
 - `POST /api/invoices/held/dismiss` with the same body answers `dismissed`.
 
 A release or dismiss of an invoice with nothing held, also one sent a second time,

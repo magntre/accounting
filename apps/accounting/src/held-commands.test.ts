@@ -18,7 +18,7 @@ async function held(verb: string, answer: unknown) {
 test('the held commands say what happened, and fail when nothing was taken', async () => {
   for (const [verb, answer, code, said] of [
     ['list', { invoices: [], next: null }, exit.done, /nothing is held/],
-    ['list', { invoices: [{ invoiceId: 'i1', total: '100', currency: 'NZD' }], next: null }, exit.done, /"invoice":"i1".*"total":"1.00"/],
+    ['list', { invoices: [{ invoiceId: 'i1', total: '100', currency: 'NZD', alike: [] }], next: null }, exit.done, /"invoice":"i1".*"total":"1.00"/],
     ['release', { outcome: 'ACCEPTED' }, exit.done, /released/],
     ['release', { outcome: 'HELD', reason: 'CHANGED' }, exit.refusedByCheck, /still held: CHANGED/],
     ['release', { outcome: 'STALE' }, exit.refusedByCheck, /newer delivery/],

@@ -1,13 +1,15 @@
 import type { PoolClient } from 'pg';
 import type { Late } from '../books/first-open-day.ts';
+import { openingDate } from '../books/opening-balances.ts';
 import type { Database } from '../database/database.ts';
 import { isDate } from '../dates.ts';
 import { knownCurrency } from '../money.ts';
 import { refused, type Refused } from '../refusal.ts';
 import type { By } from '../tax/settings.ts';
+import { sameName } from './contacts.ts';
 import { readDelivery, type Delivery, type DeliveryRequest } from './delivery.ts';
 import type { IntakeReason, Verdict } from './intake.ts';
-import { NoRoleAccount, recordSale } from './record.ts';
+import { NoRoleAccount, NotBookable, recordSale } from './record.ts';
 import { latestDate } from './service.ts';
 import { keepDelivery, lockInvoice } from './store.ts';
 
@@ -19,8 +21,11 @@ export type Held = {
   date: string;
   total: string | null;
   currency: string;
-  reason: IntakeReason;
+  reason: IntakeReason | 'PAID_BEFORE_OPENING';
+  alike: string[];
 };
+
+export type LeftOut = Pick<Held, 'number' | 'customer' | 'date' | 'total' | 'currency'>;
 
 type Item = {
   delivery: Delivery;
@@ -114,11 +119,70 @@ export async function countHeld(client: PoolClient, tenant: string): Promise<num
   return rows[0]!.count;
 }
 
+function shown(body: string): LeftOut {
+  const { contact, invoice } = JSON.parse(body) as DeliveryRequest;
+  const { number, billing_date: date, total } = invoice!;
+  return {
+    number: oneLine(number, 50),
+    customer: oneLine(contact?.name, 100),
+    date: isDate(date) ? date : '',
+    total: readableTotal(total),
+    currency: total && /^[A-Z]{3}$/.test(total.currency) ? total.currency : '',
+  };
+}
+
+function heldFor(reason: IntakeReason, body: string, openedOn: string | null): Held['reason'] {
+  if (reason !== 'BEFORE_OPENING_UNMATCHED' || !openedOn) return reason;
+  const { payments } = JSON.parse(body) as DeliveryRequest;
+  return payments.some(({ date }) => date <= openedOn) ? 'PAID_BEFORE_OPENING' : reason;
+}
+
+const squashed = (column: string) => `lower(regexp_replace(${column}, '\\s', '', 'g'))`;
+
+async function alikeOpenItems(client: PoolClient, tenant: string, held: readonly (LeftOut & { invoiceId: string })[]): Promise<Map<string, string[]>> {
+  const found = new Map<string, string[]>();
+  if (!held.length) return found;
+  const { rows } = await client.query<{ of: string; number: string }>(
+    `SELECT h.of, o.number FROM unnest($2::text[], $3::text[], $4::text[], $5::text[], $6::numeric[]) h(of, number, party, currency, total)
+     JOIN (SELECT d.number, d.party, d.currency, sum(l.gross) AS total FROM documents d
+       JOIN document_lines l ON l.tenant_id = d.tenant_id AND l.document_id = d.id
+       WHERE d.tenant_id = $1 AND d.kind = 'invoice' AND d.source_id IS NULL AND d.removed_at IS NULL
+       GROUP BY d.tenant_id, d.id) o
+     ON ${squashed('o.number')} = ${squashed('h.number')}
+       OR (${sameName('o.party')} = ${sameName('h.party')} AND o.currency = h.currency AND o.total = h.total)
+     ORDER BY o.number`,
+    [
+      tenant,
+      held.map((one) => one.invoiceId),
+      held.map((one) => one.number),
+      held.map((one) => one.customer),
+      held.map((one) => one.currency),
+      held.map((one) => one.total),
+    ],
+  );
+  for (const { of, number } of rows) found.set(of, [...(found.get(of) ?? []), number].slice(0, 3));
+  return found;
+}
+
+async function leftToOldSystem(client: PoolClient, tenant: string): Promise<{ count: number; invoices: LeftOut[] }> {
+  const { rows } = await client.query<{ count: number; body: string }>(
+    `SELECT count(*) OVER ()::int AS count, body FROM (
+       SELECT DISTINCT ON (s.source_id) s.unbooked_number AS number, d.body FROM sent_invoices s
+       JOIN deliveries d ON d.tenant_id = s.tenant_id AND d.source_id = s.source_id AND d.outcome IN ('ACCEPTED', 'UNCHANGED')
+       WHERE s.tenant_id = $1 AND s.unbooked_number IS NOT NULL
+         AND NOT EXISTS (SELECT FROM documents x WHERE x.tenant_id = s.tenant_id AND x.source_id = s.source_id)
+       ORDER BY s.source_id, d.received_at DESC) left_out
+     ORDER BY number LIMIT 100`,
+    [tenant],
+  );
+  return { count: rows[0]?.count ?? 0, invoices: rows.map(({ body }) => shown(body)) };
+}
+
 export async function listHeld(
   database: Database,
   tenant: string,
   { after = '', limit = 100 }: { after?: string; limit?: number } = {},
-): Promise<{ invoices: Held[]; next: string | null }> {
+): Promise<{ invoices: Held[]; next: string | null; openedOn: string | null; leftOut: { count: number; invoices: LeftOut[] } }> {
   return database.withTenant(tenant, async (client) => {
     const { rows } = await client.query<{ id: string; content: string; reason: IntakeReason; body: string }>(
       `SELECT DISTINCT ON (s.source_id) s.source_id AS id, s.held_hash AS content, s.held_reason AS reason, d.body
@@ -127,21 +191,16 @@ export async function listHeld(
        ORDER BY s.source_id LIMIT $3`,
       [tenant, after, limit + 1],
     );
-    const invoices = rows.slice(0, limit).map(({ id, content, reason, body }) => {
-      const { contact, invoice } = JSON.parse(body) as DeliveryRequest;
-      const { number, billing_date: date, total } = invoice!;
-      return {
-        invoiceId: id,
-        content,
-        number: oneLine(number, 50),
-        customer: oneLine(contact?.name, 100),
-        date: isDate(date) ? date : '',
-        total: readableTotal(total),
-        currency: total && /^[A-Z]{3}$/.test(total.currency) ? total.currency : '',
-        reason,
-      };
-    });
-    return { invoices, next: rows.length > limit ? invoices.at(-1)!.invoiceId : null };
+    const openedOn = (await openingDate(client, tenant)) ?? null;
+    const page = rows.slice(0, limit).map(({ id, content, reason, body }) => ({ invoiceId: id, content, ...shown(body), reason: heldFor(reason, body, openedOn) }));
+    const alike = await alikeOpenItems(client, tenant, page.filter(({ reason }) => reason === 'BEFORE_OPENING_UNMATCHED'));
+    const invoices: Held[] = page.map((one) => ({ ...one, alike: alike.get(one.invoiceId) ?? [] }));
+    return {
+      invoices,
+      next: rows.length > limit ? invoices.at(-1)!.invoiceId : null,
+      openedOn,
+      leftOut: after ? { count: 0, invoices: [] } : await leftToOldSystem(client, tenant),
+    };
   });
 }
 
@@ -154,7 +213,7 @@ export async function releaseHeld(
   by: By,
   maxAgeDays: number,
   late: Late = {},
-): Promise<Verdict | Refused> {
+): Promise<Verdict | { outcome: 'HELD'; reason: Held['reason']; repeat: boolean } | Refused> {
   const bad = judgeNote(note);
   if (bad) return bad;
   const released = database.withTenant(tenant, async (client) => {
@@ -167,9 +226,11 @@ export async function releaseHeld(
     if (verdict.outcome === 'ACCEPTED' || verdict.outcome === 'UNCHANGED') {
       await resolve(client, tenant, item, 'released', note, by);
     }
-    return verdict;
+    if (verdict.outcome !== 'HELD') return verdict;
+    return { ...verdict, reason: heldFor(verdict.reason, item.body, (await openingDate(client, tenant)) ?? null) };
   });
   return released.catch((error: unknown) => {
+    if (error instanceof NotBookable) return refused({ code: error.code, message: error.message });
     if (!(error instanceof NoRoleAccount)) throw error;
     return refused({ code: 'no_role', value: error.roles, message: error.message });
   });
