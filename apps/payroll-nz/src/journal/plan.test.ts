@@ -42,7 +42,8 @@ test('a correction names the nearest earlier posting that still stands', () => {
       { run: 'b', replaces: 'a' },
     ]);
   }
-  assert.deepEqual(dueRuns([approved('a'), approved('b', 'a')]), [{ run: 'b' }]);
+  assert.deepEqual(dueRuns([approved('b', 'a'), approved('a')]), [{ run: 'a' }, { run: 'b' }], 'the corrected run goes first');
+  assert.deepEqual(dueRuns([approved('a'), sent('b', 'BOOKED', 'a')]), [], 'skipped by an earlier version, and stays so');
   assert.deepEqual(dueRuns([sent('a', 'BOOKED'), { id: 'b', approved: false, replaces: 'a' }, approved('c', 'b')]), [
     { run: 'c', replaces: 'a' },
   ]);
@@ -55,6 +56,11 @@ test('a correction waits for an earlier posting that has no answer, which goes f
 
 test('a run that accounting never saved is dropped once a correction of it is approved', () => {
   assert.deepEqual(dueRuns([sent('a', 'NOT_SAVED'), approved('b', 'a')]), [{ run: 'b' }]);
+});
+
+test('a correction waits while the run it corrects has its id in use', () => {
+  const clash: Run = { ...sent('a', 'NOT_SAVED'), answer: { state: 'NOT_SAVED', reason: 'ID_IN_USE' } };
+  assert.deepEqual(dueRuns([clash, approved('b', 'a')]), [{ run: 'a', posting: posting('a') }]);
 });
 
 test('a refused run is reported until a correction of it is approved', () => {
@@ -97,7 +103,7 @@ test('a correction is not sent again before the booked run it replaces answers b
     const posted: string[] = [];
     const told: string[] = [];
     await inTurn(
-      chain.map((one) => ({ posting: one, booked: !neverBooked.includes(one.id) })),
+      chain.map((one) => ({ run: one.id, posting: one, booked: !neverBooked.includes(one.id) })),
       async ({ id }) => {
         posted.push(id);
         return answer(unbooked.includes(id) ? state : 'BOOKED');

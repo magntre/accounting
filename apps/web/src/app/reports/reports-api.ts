@@ -1,7 +1,7 @@
 import { ApiError, type Api } from '../api.ts';
 import { ages } from './owed-view.ts';
 import { dayAsked } from './report-texts.ts';
-import { routes, type AccountBalance, type AccountLine, type AccountLinesPage, type BalanceSheet, type Converted, type Figure, type FxPosition, type FxPositionRow, type Money, type Owed, type OwedDocument, type OwedSide, type ProfitAndLoss, type StatementLine, type StatementSection, type TrialBalance, type TrialBalanceAccount, type TrialBalanceTotal, type Unconverted } from '../../../../../libs/api/src/routes.ts';
+import { routes, type AccountBalance, type AccountLine, type AccountLinesPage, type BalanceSheet, type Converted, type Figure, type FxPosition, type FxPositionRow, type Money, type Owed, type OwedDocument, type OwedSide, type ProfitAndLoss, type StatementLine, type StatementSection, type TrialBalance, type TrialBalanceAccount, type TrialBalanceTotal, type Unconverted, type YearEnd, type YearEndBox } from '../../../../../libs/api/src/routes.ts';
 
 const isMoney = (value: Money | undefined, currency: string) => typeof value?.amount === 'string' && /^-?\d{1,30}$/.test(value.amount) && value.currency === currency;
 
@@ -202,6 +202,48 @@ export async function owed(api: Api, date: string): Promise<Owed> {
   const sound = body?.date === date && typeof body.oneMoment === 'boolean' && typeof body.final === 'boolean' && typeof body.unsettled?.count === 'number' && Array.isArray(body.unsettled.postings) && isOwedSide(body.receivable) && isOwedSide(body.payable);
   if (!sound) throw new ApiError(502, 'bad_answer', '');
   return body as Owed;
+}
+
+const isBox = (box: YearEndBox, currency: string) =>
+  typeof box?.box === 'string' &&
+  typeof box.name === 'string' &&
+  (box.amount === null || isMoney(box.amount, currency)) &&
+  Array.isArray(box.accounts) &&
+  box.accounts.every((account) => typeof account?.code === 'string' && typeof account.name === 'string' && isMoney(account.amount, currency));
+
+const isYearEnd = (body: Partial<YearEnd>, to: string) => {
+  const currency = body.currency;
+  return (
+    (to ? body.to === to : !!dayAsked(body.to)) &&
+    !!dayAsked(body.from) &&
+    typeof currency === 'string' &&
+    isPlaces(body.decimals) &&
+    typeof body.form?.name === 'string' &&
+    typeof body.form.edition === 'string' &&
+    typeof body.oneMoment === 'boolean' &&
+    typeof body.final === 'boolean' &&
+    typeof body.changedWhileReading === 'boolean' &&
+    typeof body.unsettled?.count === 'number' &&
+    Array.isArray(body.unsettled.postings) &&
+    Array.isArray(body.boxes) &&
+    body.boxes.every((box) => isBox(box, currency)) &&
+    Array.isArray(body.checks) &&
+    body.checks.every((check) => (check?.key === 'profit' || check?.key === 'balance') && isMoney(check.difference, currency)) &&
+    Array.isArray(body.look) &&
+    body.look.every((look) => typeof look?.key === 'string') &&
+    (body.foreign === null || (Array.isArray(body.foreign) && body.foreign.every((row) => isPosition(row, currency)))) &&
+    Array.isArray(body.unconverted) &&
+    body.unconverted.every(isUnconverted)
+  );
+};
+
+export const yearEndExport = (to: string) => `/${routes.yearEndExport}?to=${encodeURIComponent(to)}`;
+
+export async function yearEndReport(api: Api, to: string): Promise<YearEnd> {
+  const query = to ? `?to=${encodeURIComponent(to)}` : '';
+  const body = (await api.get(`/${routes.yearEnd}${query}`)) as Partial<YearEnd> | undefined;
+  if (!body || !isYearEnd(body, to)) throw new ApiError(502, 'bad_answer', '');
+  return body as YearEnd;
 }
 
 const isPosition = (row: FxPositionRow, home: string) =>

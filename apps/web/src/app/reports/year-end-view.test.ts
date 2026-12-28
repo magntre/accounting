@@ -1,0 +1,111 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { YearEnd } from '../../../../../libs/api/src/routes.ts';
+import { Api, ApiError } from '../api.ts';
+import { listedAt } from '../menu.ts';
+import { yearEndExport, yearEndReport } from './reports-api.ts';
+import { yearEndProblem, yearEndView } from './year-end-view.ts';
+
+const money = (amount: string, currency = 'NZD') => ({ amount, currency });
+const report: YearEnd = {
+  form: { name: 'IR10', edition: 'March 2026' },
+  from: '2025-04-01',
+  to: '2026-03-31',
+  currency: 'NZD',
+  decimals: 2,
+  boxes: [
+    { box: '2', name: 'Sales', amount: money('1234500'), accounts: [{ code: '4000', name: 'Sales', amount: money('1234500') }] },
+    { box: '26', name: 'Exceptional items', amount: null, accounts: [] },
+    { box: '55', name: 'Disposals of fixed assets', amount: null, accounts: [] },
+  ],
+  checks: [{ key: 'profit', difference: money('0') }, { key: 'balance', difference: money('0') }],
+  look: [],
+  foreign: [],
+  unconverted: [],
+  oneMoment: true,
+  final: false,
+  changedWhileReading: false,
+  unsettled: { count: 0, postings: [] },
+  closedThrough: null,
+};
+
+test('a box the books cannot fill is named at the top and never shown as zero', () => {
+  const view = yearEndView(report, '2026-12-28');
+  assert.equal(view.empty, 'Not filled from these books: boxes 26 and 55. Empty does not mean zero. Work them out yourself.');
+  assert.deepEqual(view.boxes.map(({ amount }) => amount), ['12,345.00', 'Not filled', 'Not filled']);
+  assert.deepEqual(view.boxes[0]!.accounts, [{ code: '4000', name: '4000 Sales', amount: '12,345.00' }]);
+  assert.match(view.title, /^The year from 1 Apr 2025 to 31 Mar 2026\. /);
+  assert.deepEqual(view.warnings, []);
+  assert.match(view.notes.join(' '), /Checked/);
+});
+
+test('a check that does not agree is a warning with its difference, and is not called checked', () => {
+  const view = yearEndView({ ...report, checks: [{ key: 'profit', difference: money('0') }, { key: 'balance', difference: money('-500') }] }, '2026-12-28');
+  assert.deepEqual(view.warnings, ['Total assets less total liabilities differs from owners’ equity by −5.00. Do not use these figures until this is explained.']);
+  assert.doesNotMatch(view.notes.join(' '), /Checked/);
+  const profit = yearEndView({ ...report, checks: [{ key: 'profit', difference: money('100') }] }, '2026-12-28');
+  assert.match(profit.warnings[0]!, /^The net profit of the boxes differs from the profit and loss by 1\.00\./);
+});
+
+test('figures read while the books moved, or with bookings on the way, say so', () => {
+  const view = yearEndView({ ...report, changedWhileReading: true, oneMoment: false, unsettled: { count: 2, postings: [] } }, '2026-12-28');
+  assert.match(view.warnings.join(' '), /Something was booked while this was read.*2 bookings are not in these figures/);
+  assert.match(view.notes.join(' '), /read one by one/);
+});
+
+test('a year still running is called so, its last day included', () => {
+  assert.match(yearEndView(report, '2026-03-31').warnings.join(' '), /has not ended/);
+  assert.deepEqual(yearEndView(report, '2026-04-01').warnings, []);
+});
+
+test('what to look at names its account and keeps the reason a value is missing', () => {
+  const view = yearEndView({
+    ...report,
+    look: [
+      { key: 'credited', account: { code: '1500', name: 'Vehicles' } },
+      { key: 'no_closing_value', account: null, why: 'there is no rate for USD' },
+    ],
+  }, '2026-12-28');
+  assert.deepEqual(view.look.map(({ name, text }) => [name, text]), [
+    ['1500 Vehicles', 'Money came back or was moved out of this account. Check boxes 54, 56 and 57 for it.'],
+    ['', 'Foreign balances could not be valued at the end of the year: there is no rate for USD.'],
+  ]);
+});
+
+test('an account to check names the movement box that lists it, not another box it is behind', () => {
+  const held = [{ code: '1500', name: 'Vehicles', amount: money('100') }];
+  const view = yearEndView({
+    ...report,
+    boxes: [
+      { box: '36', name: 'Vehicles', amount: money('100'), accounts: held },
+      { box: '54', name: 'Additions to fixed assets', amount: money('100'), accounts: held },
+    ],
+    look: [{ key: 'earlier_reversed', account: { code: '1500', name: 'Vehicles' } }],
+  }, '2026-12-28');
+  assert.equal(view.look[0]!.text, 'An entry of an earlier year was reversed on this account in this one. Check box 54 for it.');
+});
+
+test('a day that ends no financial year says when the year does end', () => {
+  const refused = new ApiError(422, 'refused', 'r1', [{ code: 'not_year_end', value: '2027-03-31' }]);
+  assert.equal(yearEndProblem(refused), 'That day does not end a financial year. The year holding it ends on 31 Mar 2027.');
+});
+
+const answering = (body: unknown, asked: string[] = []) =>
+  new Api(async (path) => {
+    asked.push(path);
+    return new Response(JSON.stringify(body), { status: 200 });
+  });
+
+test('with no day chosen none is sent, and an answer for another day is not shown', async () => {
+  const asked: string[] = [];
+  assert.equal((await yearEndReport(answering(report, asked), '')).to, '2026-03-31');
+  await yearEndReport(answering(report, asked), '2026-03-31');
+  assert.deepEqual(asked, ['/api/reports/year-end', '/api/reports/year-end?to=2026-03-31']);
+  await assert.rejects(yearEndReport(answering(report), '2025-03-31'), ApiError);
+  await assert.rejects(yearEndReport(answering({ ...report, boxes: [{ box: '2', name: 'Sales', accounts: [] }] }), ''), ApiError);
+  assert.equal(yearEndExport('2026-03-31'), '/api/reports/year-end/export?to=2026-03-31');
+});
+
+test('entries opened from a year-end box stay under the year-end page in the menu', () => {
+  assert.equal(listedAt('/reports/account-lines?account=4000&back=year-end'), 'reports/year-end');
+});

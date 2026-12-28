@@ -11,6 +11,8 @@ import { documentDetail, documentList } from '../documents/pages.ts';
 import { payOther, planOtherPayment, planRefund, readOtherPayment, refundThroughGateway, undoOtherPayment, undoRefund } from '../documents/paid-other.ts';
 import { planSetOff, readSetOff, setOff } from '../documents/set-off.ts';
 import { voidBill } from '../documents/void.ts';
+import { numberBill } from '../documents/number-bill.ts';
+import { isBillNumber } from '../documents/drafts.ts';
 import { readWriteOff, undoWriteOff, writeOffTax } from '../tax/write-off.ts';
 import type { Refused } from '../refusal.ts';
 import type { RateSettings } from '../fx/settings.ts';
@@ -20,7 +22,7 @@ import { ApiError, rejected } from './errors.ts';
 import { Needs } from './needs.ts';
 import { requestedLate } from './late.ts';
 import { ratesConfigured } from './rates.controller.ts';
-import { allowed, payBills, readPurchases, readSales, undoCodings, voidBills, writeBillCredits, writeCredits, writeOffBillTax } from './permissions.ts';
+import { allowed, approveDrafts, payBills, readPurchases, readSales, undoCodings, voidBills, writeBillCredits, writeCredits, writeOffBillTax } from './permissions.ts';
 import { ledgerReads } from './reports.controller.ts';
 import type { SignedInRequest } from './session.controller.ts';
 
@@ -343,6 +345,21 @@ export class DocumentsController {
     const voided = await voidBill(this.#database, this.#send, tenant, { id, reason, ...late }, { by: { user }, now: new Date() });
     if ('unknown' in voided) throw new ApiError('not_found');
     if ('refused' in voided) throw rejected(voided);
+    return {};
+  }
+
+  @Post(routes.purchaseBillNumber)
+  @HttpCode(200)
+  @Needs(approveDrafts)
+  async number(@Req() request: SignedInRequest, @Param('id') id: string, @Body() body: unknown): Promise<object> {
+    if (Buffer.isBuffer(body)) throw new ApiError('unsupported_media_type');
+    const given = (body as { number?: unknown } | undefined)?.number;
+    const number = typeof given === 'string' ? given.trim() : '';
+    if (!isBillNumber(number)) throw new ApiError('bad_request');
+    const { tenant, user } = request.session!;
+    const numbered = await numberBill(this.#database, tenant, { id, number }, { by: { user }, now: new Date() });
+    if ('unknown' in numbered) throw new ApiError('not_found');
+    if ('refused' in numbered) throw rejected(numbered);
     return {};
   }
 

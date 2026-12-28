@@ -47,7 +47,7 @@ export function accountGroups(accounts: Choices['accounts'], selling = false) {
 
 export const forBills = ({ registered, accounts, taxCodes }: JournalChoices): Choices => ({
   registered,
-  accounts: accounts.filter(({ role }) => !role),
+  accounts: accounts.filter(({ role }) => !role || role === 'sales'),
   taxCodes: taxCodes.filter(({ direction }) => direction !== 'sale'),
 });
 

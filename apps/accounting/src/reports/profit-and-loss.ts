@@ -192,7 +192,7 @@ export async function held(database: Database, tenant: string) {
   });
 }
 
-async function timeZoneOf(database: Database, tenant: string): Promise<string> {
+export async function timeZoneOf(database: Database, tenant: string): Promise<string> {
   return database.withTenant(tenant, async (client) => {
     const { rows } = await client.query<{ timeZone: string }>('SELECT time_zone AS "timeZone" FROM books WHERE tenant_id = $1', [tenant]);
     return rows[0].timeZone;

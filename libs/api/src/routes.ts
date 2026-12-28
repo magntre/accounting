@@ -66,6 +66,7 @@ export const routes = {
   purchaseBills: 'api/purchases/bills',
   purchaseBill: 'api/purchases/bills/:id',
   purchaseBillVoid: 'api/purchases/bills/:id/void',
+  purchaseBillNumber: 'api/purchases/bills/:id/number',
   purchaseBillPaidOther: 'api/purchases/bills/:id/paid-other',
   purchaseBillSetOffs: 'api/purchases/bills/:id/set-offs',
   salesInvoiceRefunds: 'api/sales/invoices/:id/refunds',
@@ -172,6 +173,8 @@ export const shownPermissions = [
   'reports.profit_and_loss.read',
   'reports.profit_and_loss.export',
   'reports.balance_sheet.read',
+  'reports.year_end.read',
+  'reports.year_end.export',
   'reports.balance_sheet.export',
   'reports.fx_position.read',
   'reports.fx_position.export',
@@ -1195,7 +1198,7 @@ export type DocumentEvent = {
     | 'credit_undone'
     | 'credited'
     | 'supply_information' | 'supply_information_withdrawn' | 'tax_written_off' | 'tax_write_off_undone'
-    | 'voided';
+    | 'voided' | 'numbered';
   by: string | null;
   name: string | null;
   amount: Money | null;
@@ -1239,7 +1242,7 @@ export type DocumentDetail = DocumentRow & {
   paymentsLeftOut?: { payment: string; amount: Money; date: string; by: string; at: string; note: string }[];
   voided: { at: string; reason: string; booking: DocumentDetail['booking'] } | null;
   history: DocumentEvent[];
-  actions: ('void' | 'credit' | 'refund' | 'undo_payment' | 'undo_credit' | 'write_off_tax' | 'undo_write_off' | 'supply_information' | 'withdraw_supply_information' | 'add_file' | 'remove_file' | 'book_left_out')[];
+  actions: ('add_number' | 'void' | 'credit' | 'refund' | 'undo_payment' | 'undo_credit' | 'write_off_tax' | 'undo_write_off' | 'supply_information' | 'withdraw_supply_information' | 'add_file' | 'remove_file' | 'book_left_out')[];
 };
 
 export type MenuFigures = {

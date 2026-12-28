@@ -70,6 +70,7 @@ sends it with `journal send` through a real token and listener, and compares the
 entry in accounting and the balances in the ledger with figures worked out by
 hand: first held for a missing account, then booked, sent again with
 `journal again` to an accounting database restored from before it, then replaced.
+Last, it restores payroll from before a run and calculates that run again.
 It is run by hand too. Payroll has no command that calculates a run yet, so
 `apps/payroll-nz/test/end-to-end/driver.ts` does that step.
 

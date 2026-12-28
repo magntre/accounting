@@ -113,7 +113,8 @@ Lower on the page, **Saved already** lists what was unpaid at the start, both wh
 you have entered and what your billing system sent, and puts it beside your
 opening balances. If a row is wrong, press **Remove** on it, then enter it
 again, by hand or from a file. **Enter it again** fills the form with what was
-removed, so you only change what was wrong. One with a payment on it, with a credit note, or that your
+removed, so you only change what was wrong. One with a payment on it, with a
+credit note, or that your
 billing system sent stays. For a paid one, undo the payment first. If a file is refused because a number is saved already
 with other details, **Show the saved one** takes you to it.
 
@@ -123,7 +124,7 @@ with other details, **Show the saved one** takes you to it.
 | `number` | Its number. Rows with the same kind, customer or supplier and number are one document. |
 | `party` | The customer or supplier. |
 | `date` | Its date as `2026-03-12`, not after the opening date. |
-| `account` | The code from your chart of what was sold or bought, not a bank account or one with a special use. |
+| `account` | The code from your chart of what was sold or bought, not a bank account or one with a special use. The one exception is the account where your billing system's invoices are booked (`sales`). |
 | `code` | The GST code, such as `standard_sale` or `standard_purchase`. Empty if you were not registered on that date. |
 | `gross` | The amount still unpaid, with GST. |
 | `tax` | The GST in that amount. Empty where there is none. |

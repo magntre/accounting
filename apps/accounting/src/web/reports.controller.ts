@@ -260,7 +260,8 @@ export class ReportsController {
   @Get(routes.yearEnd)
   @Needs(readYearEnd)
   yearEnd(@Req() request: SignedInRequest, @Query() query: Params): Promise<YearEnd> {
-    const asked = { to: asDate(query.to), maxAgeDays: this.#rates.maxAgeDays, now: new Date() };
+    const to = query.to === undefined ? undefined : asDate(query.to);
+    const asked = { to, maxAgeDays: this.#rates.maxAgeDays, now: new Date() };
     return this.#read((ledger) => yearEndPack(this.#database, ledger, request.session!.tenant, asked));
   }
 

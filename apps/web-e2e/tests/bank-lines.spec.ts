@@ -151,7 +151,7 @@ test('a receipt added earlier is put on a line', async ({ page }) => {
   const sent = page.waitForRequest('**/api/bank/lines/b/receipts');
   await receipt.press('Enter');
   expect((await sent).postDataJSON()).toEqual({ draft: 'd1' });
-  await expect(page.getByRole('link', { name: 'gate hinges.pdf' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Remove this file' })).toBeVisible();
   await page.route('**/api/bank/lines/*/files/f/remove', (route) => route.fulfill({ json: {} }));
   await page.route('**/api/bank/lines/*/files/f/keep', (route) => route.fulfill({ json: {} }));
   used = false;

@@ -24,6 +24,9 @@ owed.
 - A bill may have no number, as a shop receipt often has none: it is kept with an
   empty one, outside the rule that a supplier's number is used once, whether the
   draft was typed in or sent by another system. An invoice needs a number.
+- An approved bill with no number may be given one later, once, by a person who
+  may approve bills. Nothing else of the bill changes and nothing is booked. The
+  history says who added it.
 - A bill that looks like a cost already in the books is approved only with a
   note saying why it is not the same one. Without the note it is refused.
 

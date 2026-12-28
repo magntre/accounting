@@ -1,10 +1,11 @@
 import type { BalanceSheet, ProfitAndLoss, StatementSection, Unconverted, YearEnd, YearEndBox, YearEndLook } from '../../../../libs/api/src/routes.ts';
 import type { AccountType, ReportLines, YearEndForm } from '../countries/report.ts';
 import type { Database } from '../database/database.ts';
+import { addDays, today } from '../dates.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { balanceSheet } from './balance-sheet.ts';
 import { fxPosition } from './fx-position.ts';
-import { held, profitAndLoss } from './profit-and-loss.ts';
+import { held, profitAndLoss, timeZoneOf } from './profit-and-loss.ts';
 import { books } from './reports.ts';
 import type { Reads } from './trial-balance.ts';
 import { buildMoved, movementsOf, type Chart } from './year-end-moved.ts';
@@ -86,18 +87,24 @@ export function buildYearEnd(form: YearEndForm, reportLines: ReportLines, profit
   };
 }
 
+export function latestYearEnd(day: string, opening: { date: string } | null | undefined, history: Parameters<typeof yearStart>[1]): string {
+  const ended = addDays(yearStart(day, history), -1);
+  return opening && opening.date >= ended ? yearEnd(day, history) : ended;
+}
+
 export async function yearEndPack(
   database: Database,
   ledger: Reads,
   tenant: string,
-  { to, maxAgeDays, now }: { to: string; maxAgeDays: number; now: Date },
+  { to: asked, maxAgeDays, now }: { to?: string; maxAgeDays: number; now: Date },
 ): Promise<YearEnd | Refused> {
   const base = await held(database, tenant);
   if ('refused' in base) return base;
   const { history, form, reportLines } = base;
   if (!history.length) return refused({ code: 'no_balance_date', message: 'there is no balance date to find the financial year by' });
+  const to = asked ?? latestYearEnd(today(await timeZoneOf(database, tenant), now), base.opening, history);
   const end = yearEnd(to, history);
-  if (end !== to) return refused({ code: 'not_year_end', message: `the financial year holding ${to} ends on ${end}` });
+  if (end !== to) return refused({ code: 'not_year_end', message: `the financial year holding ${to} ends on ${end}`, value: end });
   const range = { from: yearStart(to, history), to };
   const profit = await profitAndLoss(database, ledger, tenant, { range, compare: false, now });
   if ('refused' in profit) return profit;

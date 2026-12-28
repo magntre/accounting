@@ -10,7 +10,7 @@ import { serverSettings } from '../../src/settings.ts';
 
 const [command, tenant = '', user = '', ...rest] = process.argv.slice(2);
 const actor: Actor = { tenant, user };
-const calculatedOn = parseDate('2027-03-15');
+const calculatedOn = parseDate('2027-03-22');
 const database = new Database(new pg.Pool(serverSettings(process.env)));
 
 function done<T extends object | undefined>(result: T): Exclude<T, { refused: unknown }> {
