@@ -85,6 +85,7 @@ for (const [name, path, heading, value] of [
     const shown = async () => {
       await expect(page.getByRole('heading', { name: heading })).toBeVisible();
       await expect(page.getByText(value).first()).toBeVisible();
+      await expect(page.getByText(/^Loading/)).toHaveCount(0);
     };
     await shown();
     await page.evaluate(() => document.fonts.ready);

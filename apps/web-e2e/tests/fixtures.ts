@@ -1,7 +1,16 @@
-import { expect, test as base } from '@playwright/test';
+import { expect, type Page, test as base } from '@playwright/test';
 import { verdict } from '../src/verdict.ts';
 
 const testProvider = 'https://provider:8443';
+
+export function dismissedDialog(page: Page): () => string {
+  let message = '';
+  page.once('dialog', (dialog) => {
+    message = dialog.message();
+    void dialog.dismiss();
+  });
+  return () => message;
+}
 
 export const test = base.extend<{ expectedProblems: RegExp[]; signsIn: boolean; watched: void }>({
   expectedProblems: [[], { option: true }],
