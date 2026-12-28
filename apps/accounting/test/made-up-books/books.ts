@@ -6,6 +6,9 @@ import { servedMethods } from '../../../../libs/platform-target/src/method-table
 import { addBankAccount, bankAccounts } from '../../src/bank/accounts.ts';
 import { saveCoding } from '../../src/bank/coding.ts';
 import { importStatement } from '../../src/bank/lines.ts';
+import { closeBooks } from '../../src/books/close.ts';
+import type { Late } from '../../src/books/first-open-day.ts';
+import { dayAfter } from '../../src/dates.ts';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import { approveDraft } from '../../src/documents/approve.ts';
@@ -60,7 +63,7 @@ const gateways = { NZD: '620', USD: '621', EUR: '622' };
 const currencies = ['NZD', ...foreign] as const;
 
 type Sent = { request: DeliveryRequest; answer: string; dismissed?: true };
-type Kept = Invoice & { id: string; accepted: DeliveryRequest['payments']; sent: Sent[] };
+type Kept = Invoice & { id: string; accepted: DeliveryRequest['payments']; sent: Sent[]; late?: boolean };
 export type Reached = Map<string, number>;
 
 export async function testDatabase() {
@@ -151,6 +154,20 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
   let sequence = 0;
   const refusing = new Set<string>();
   const by = { by: 'test', now };
+  const user = randomUUID();
+  await inTenant("INSERT INTO users (tenant_id, id, name) VALUES ($1, $2, 'Sam')", [tenant, user]);
+  let closed = '';
+  const open = () => (closed ? dayAfter(closed) : firstDay);
+  const late = (): Late => (closed ? { lockedThrough: closed, bookOn: open() } : {});
+
+  const onOpenDay = async <T extends object>(day: string, run: (late: Late) => Promise<T>, what: string): Promise<T> => {
+    if (day > closed) return run({ lockedThrough: closed || undefined });
+    const unnamed = await run({ lockedThrough: closed });
+    const code = 'refused' in unnamed ? (unnamed.refused as { code: string }[])[0]!.code : JSON.stringify(unnamed);
+    assert.equal(code, 'period_locked', `${what} in a closed period`);
+    reach('first open day');
+    return run(late());
+  };
 
   const service = invoiceService(server, () => {}, 4, () => now);
   const receive = servedMethods([service], invoiceMethods)[1]!.handler;
@@ -192,23 +209,31 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
     sent_at: new Date(Date.parse('2026-07-01T00:00:00Z') + ++sequence * 1000).toISOString(),
   });
 
-  const payment = (made: Payment, amount: bigint, currency: Currency) =>
-    ({ id: `p${++sequence}`, gateway: 'card', date: paidOn(made), amount: money(amount, currency), applied_amount: null, fee: null });
+  const payment = (made: Payment, amount: bigint, currency: Currency, from: string) =>
+    ({ id: `p${++sequence}`, gateway: 'card', date: paidOn(made, from), amount: money(amount, currency), applied_amount: null, fee: null });
 
   const deliver = async (invoice: Kept, asked: DeliveryRequest, expected: string) => {
     assert.equal(await send(asked), expected, `the answer for ${invoice.number}`);
     invoice.sent.push({ request: asked, answer: expected });
   };
 
-  const pay = async (invoice: Kept, made: Payment[]) => {
+  const pay = async (invoice: Kept, made: Payment[], old?: true) => {
     let amount = 0n;
     const added = made.map((one) => {
       const given = amountOf(owing(invoice) - amount, one.amount);
       amount += given;
-      return payment(one, given, invoice.currency);
+      return payment(one, given, invoice.currency, old && !invoice.unbooked ? firstDay : open());
     });
     const expected = paymentAnswer(invoice, amount);
-    await deliver(invoice, request(invoice, [...invoice.accepted, ...added]), expected);
+    const shutOut = expected === 'ACCEPTED' && !invoice.unbooked && added.some(({ date }) => date <= closed);
+    await deliver(invoice, request(invoice, [...invoice.accepted, ...added]), shutOut ? 'HELD PERIOD_CLOSED' : expected);
+    if (shutOut) {
+      const { content } = await heldItem(invoice);
+      const done = await releaseHeld(server, tenant, invoice.id, content, 'the cause is gone', by, 4, late());
+      assert.equal('refused' in done ? done.refused[0]!.code : done.outcome, 'ACCEPTED', `release of a payment of ${invoice.number}`);
+      invoice.sent.at(-1)!.answer = 'ACCEPTED';
+      reach('late payment');
+    }
     if (expected !== 'ACCEPTED') return;
     if (invoice.sent.filter(({ answer }) => answer === 'ACCEPTED').length === 1) invoice.supplied = suppliedOn(invoice.day, added);
     invoice.accepted = [...invoice.accepted, ...added];
@@ -228,7 +253,12 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
   const bankLine = async (day: string, amount: bigint, description: string) => {
     const file = Buffer.from(description);
     const lines = [{ row: 2, date: day, amount, description }];
-    const imported = await importStatement(server, tenant, bank, { file, lines, add: [], save: true, by: actor });
+    const upload = (add: number[]) => importStatement(server, tenant, bank, { file, lines, add, save: true, by: actor });
+    let imported = await upload([]);
+    if (!('refused' in imported) && !imported.upload) {
+      assert.equal(imported.lines[0]!.verdict, 'possible', description);
+      imported = await upload([2]);
+    }
     assert.ok(!('refused' in imported) && imported.upload, description);
     const [found] = await inTenant('SELECT line_id AS line FROM bank_line_versions WHERE description = $1', [description]);
     return found.line as string;
@@ -257,7 +287,7 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
     const drafted = await createDraft(server, tenant, id, fields, { by: actor, now });
     assert.ok('draft' in drafted, `the draft of ${fields.number}`);
     const asked = { id, revision: drafted.draft.revision, supplyInfo: 'held' as const, anyway: 'made up' };
-    const approved = await approveDraft(server, null, tenant, asked, { by: actor, now, maxAgeDays: 4 });
+    const approved = await onOpenDay(day, (when) => approveDraft(server, null, tenant, { ...asked, ...when }, { by: actor, now, maxAgeDays: 4 }), fields.number);
     assert.ok('id' in approved, `${fields.number}: ${JSON.stringify(approved)}`);
     bills.push({ id, day, number: fields.number, contact: step.contact, lines, paid: 0n, unbooked: Boolean(step.refused) });
     if (step.refused) refusing.add(billKey(id));
@@ -269,9 +299,10 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
     const left = total(bill) - bill.paid;
     const amount = amountOf(left, step.amount);
     const description = `Payment ${++sequence}`;
-    const line = await bankLine(dayFrom(bill.day, step.day), -amount, description);
+    const day = dayFrom(bill.day, step.day);
+    const line = await bankLine(day, -amount, description);
     const part = { document: bill.id, amount: `-${decimal(amount)}` };
-    const saved = await saveCoding(server, tenant, line, [part], { by: actor, now, maxAgeDays: 4 });
+    const saved = await onOpenDay(day, (when) => saveCoding(server, tenant, line, [part], { by: actor, now, maxAgeDays: 4, late: when }), description);
     const expected = bill.unbooked ? 'entry_refused' : left === 0n ? 'paid_already' : amount > left ? 'outstanding' : 'saved';
     const answered = 'id' in saved ? 'saved' : 'refused' in saved ? saved.refused[0]!.code : JSON.stringify(saved);
     assert.equal(answered, expected, `${description} of ${amount} with ${left} left on ${bill.number}`);
@@ -306,13 +337,14 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
   const apply = async (step: Step) => {
     if (step.kind === 'invoice') {
       const made = invoices.length + 1;
+      const day = dayFrom(step.old ? firstDay : open(), step.day);
       const invoice: Kept = {
         id: `i${made}`,
         number: `INV-${made}`,
         contact: step.contact,
-        day: dayFrom(firstDay, step.day),
+        day,
         currency: step.currency ?? 'NZD',
-        supplied: dayFrom(firstDay, step.day),
+        supplied: day,
         lines: step.nets.map((net) => ({ net: BigInt(net), tax: gstOn(BigInt(net)), credited: 0n, credits: 0n })),
         paid: 0n,
         received: 0n,
@@ -321,6 +353,11 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
         sent: [],
       };
       invoices.push(invoice);
+      if (day <= closed) {
+        invoice.unbooked = invoice.late = true;
+        reach('held late');
+        return deliver(invoice, request(invoice, []), 'HELD PERIOD_CLOSED');
+      }
       if (step.refused) refuseSale(invoice);
       if (step.paid) await pay(invoice, step.paid);
       if (!step.paid || invoice.sent[0]!.answer !== 'ACCEPTED') await deliver(invoice, request(invoice, []), 'ACCEPTED');
@@ -329,10 +366,11 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
     if (step.kind === 'payout') return payOut(step);
     if (step.kind === 'bill') return approve(step);
     if (step.kind === 'settle') return settle(step);
+    if (step.kind === 'close') return close(step);
     if (!invoices.length) return;
     if (step.kind === 'release') return release(step);
     const invoice = invoices[step.of % invoices.length]!;
-    if (step.kind === 'pay') return pay(invoice, step.payments);
+    if (step.kind === 'pay') return invoice.late ? undefined : pay(invoice, step.payments, step.old);
     if (step.kind === 'repeat' || step.kind === 'late') {
       const at = step.kind === 'repeat' ? invoice.sent.length - 1 : step.which % invoice.sent.length;
       const { request: asked, answer, dismissed } = invoice.sent[at]!;
@@ -353,7 +391,13 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
       reason: 'agreed',
       lines: [{ line: index + 1, gross: String(gross) }],
     };
-    const answer = await addCredit(server, tenant, 'invoice', await documentOf(invoice), note, { by: actor, now });
+    const credited = await documentOf(invoice);
+    const add = async (when: Late) => {
+      const given = await addCredit(server, tenant, 'invoice', credited, note, { by: actor, now, ...when });
+      return typeof given === 'object' ? given : { said: given };
+    };
+    const given = gross > left ? await add({ lockedThrough: closed }) : await onOpenDay(note.date, add, note.number);
+    const answer = 'said' in given ? given.said : given;
     if (answer === 'saved') {
       assert.ok(gross <= left, `a credit of ${gross} fits in the ${left} left on ${invoice.number}`);
       line.credited += gross;
@@ -384,17 +428,38 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
     if (!waiting.length) return;
     const invoice = waiting[of % waiting.length]!;
     let item = await heldItem(invoice);
-    if (item.dismissable) {
+    if (item.dismissable && !invoice.late) {
       assert.equal(await dismissHeld(server, tenant, invoice.id, item.content, 'not this copy', by), true);
       invoice.sent.findLast(({ answer }) => answer.startsWith('HELD'))!.dismissed = true;
       await book();
       item = await heldItem(invoice);
     }
-    assert.equal(item.dismissable, false, `${invoice.number} can only be booked`);
-    const done = await releaseHeld(server, tenant, invoice.id, item.content, 'the cause is gone', by, 4);
-    assert.equal('refused' in done ? done.refused[0]!.code : done.outcome, 'UNCHANGED', `release of ${invoice.number}`);
+    if (!invoice.late) assert.equal(item.dismissable, false, `${invoice.number} can only be booked`);
+    const done = await releaseHeld(server, tenant, invoice.id, item.content, 'the cause is gone', by, 4, late());
+    assert.equal('refused' in done ? done.refused[0]!.code : done.outcome, invoice.late ? 'ACCEPTED' : 'UNCHANGED', `release of ${invoice.number}`);
+    if (invoice.late) invoice.sent[0]!.answer = 'ACCEPTED';
+    invoice.late = false;
     if (refused) refuseSale(invoice);
     else invoice.unbooked = false;
+  };
+
+  const trialBalance = (day: string) => ledger.getTrialBalance(tenant, 'ledger', day);
+  const shut: { day: string; rows: unknown }[] = [];
+
+  const close = async (step: Extract<Step, { kind: 'close' }>) => {
+    const day = dayFrom(open(), step.day % 40);
+    if (day >= lastDay) return;
+    const waits = invoices.some(({ unbooked, accepted }) => unbooked && accepted.some(({ date }) => date <= day));
+    const done = await closeBooks(server, tenant, { through: day, user, now });
+    if (waits) {
+      assert.equal('refused' in done && done.refused[0]!.code, 'close_pending', `closing up to ${day} waits for the payment of a sale not booked`);
+      reach('close waits');
+      return;
+    }
+    assert.deepEqual(done, { closedThrough: day });
+    closed = day;
+    shut.push({ day, rows: (await trialBalance(day)).rows });
+    reach('closed');
   };
 
   const documentOf = async (invoice: Kept) => {
@@ -424,6 +489,7 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
   };
 
   const check = async () => {
+    for (const { day, rows } of shut) assert.deepEqual((await trialBalance(day)).rows, rows, `the figures up to the closed ${day} stay as they are`);
     for (const { external_id, lines } of ledger.entriesOf('ledger')) {
       const off = new Map<string, bigint>();
       for (const { currency, side, amount } of lines) {

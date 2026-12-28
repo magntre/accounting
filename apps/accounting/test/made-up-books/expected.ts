@@ -35,7 +35,7 @@ export function dayFrom(from: string, chosen: number): string {
   return new Date(start + (chosen % days) * dayLength).toISOString().slice(0, 10);
 }
 
-export const paidOn = ({ day }: Payment) => dayFrom(firstDay, day);
+export const paidOn = ({ day }: Payment, from = firstDay) => dayFrom(from, day);
 
 export function amountOf(most: bigint, { size, hundredths }: Amount): bigint {
   const open = most > 0n ? most : 0n;
