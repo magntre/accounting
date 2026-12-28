@@ -126,8 +126,8 @@ export function compareBalances(
     if (rest !== undefined) line.explained = line.ours - line.theirs - rest;
   }
 
-  const off = earned.filter((line) => size(unexplained(line)) > cents);
-  const monthColumn = earned.length >= 3 && off.length * 4 >= earned.length * 3;
+  const short = earned.filter((line) => size(unexplained(line)) > cents && line.theirs * line.ours >= 0n && size(line.theirs) < size(line.ours));
+  const monthColumn = earned.length >= 3 && short.length * 4 >= earned.length * 3;
 
   const small = all.filter((line) => unexplained(line) !== 0n && size(unexplained(line)) <= cents);
   const shown = ({ profit: _, ...line }: Line & { profit: boolean }) => line;

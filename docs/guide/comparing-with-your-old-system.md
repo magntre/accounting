@@ -85,10 +85,10 @@ from tax rounded on each line in one system and on the whole invoice in the
 other. When nothing else differs, the page says that the two agree apart from
 rounding.
 
-If most income and expense accounts differ and no cause explains them, the page
-says last that their file may hold one month instead of the year to date. Once
-you have found the entries, it says so only if they leave most differences
-unexplained too.
+If on most income and expense accounts their file has a smaller figure on the
+same side, or none, and no cause explains it, the page says last that their file
+may hold one month instead of the year to date. Once you have found the entries, it
+says so only if they leave most differences unexplained too.
 
 These books hold GST in two accounts, one for GST on unpaid invoices and bills.
 When the old system has it in one, the page says so: Hold accounts as one fills

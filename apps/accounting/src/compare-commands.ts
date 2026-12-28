@@ -53,7 +53,7 @@ export function showComparison({ date, currency, causes, differences, small, unm
   for (const [first, second] of otherWayRound(differences)) {
     say(`nothing here explains ${amount(size(unexplained(first)))} between ${first.code} ${first.name} and ${second.code} ${second.name}: look for one entry on those two`);
   }
-  if (monthColumn) say('income and expense still differ on nearly every account: the file may hold one month instead of the year to date, so check that');
+  if (monthColumn) say('income and expense are still smaller in the file on nearly every account: it may hold one month instead of the year to date, so check that');
   if (!causes.length && !differences.length && !small.length && !unmatched.length) say('the two agree');
 }
 
