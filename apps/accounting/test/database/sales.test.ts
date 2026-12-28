@@ -11,6 +11,7 @@ import { startListener } from '../../../../libs/platform-target/src/listener.ts'
 import { claims, NOW_SECONDS, testKey } from '../../../../libs/platform-target/src/test-tokens.ts';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
+import { codingChoices } from '../../src/bank/choices.ts';
 import { payableFromBank, saveCoding } from '../../src/bank/coding.ts';
 import { approveInvoice, planInvoice } from '../../src/documents/approve-invoice.ts';
 import { voidDocument } from '../../src/documents/void.ts';
@@ -1938,4 +1939,107 @@ test('typed invoices are numbered without a gap, never taken over by a billing o
   await createInvoiceDraft(server, tenant, zero, readInvoiceFields({ customer: 'Example Ltd', date: '2026-07-20', lines: abroad })!, context);
   assert.ok('number' in (await approve({ id: zero, revision: 1 })));
   assert.deepEqual(await inTenant(`SELECT code, reason, tax::text FROM tax_rows WHERE document_id = '${zero}'`), [{ code: 'zero_sale', reason: 'exported_goods', tax: '0' }]);
+});
+
+test('a typed invoice paid from the bank and credited moves its GST, and a refund takes it out of the return', async () => {
+  const context = { by: { operator: 'test' }, now };
+  const [bank, bankAccount, upload] = [randomUUID(), randomUUID(), randomUUID()];
+  await inTenant(`INSERT INTO accounts (tenant_id, id, code, name, type) VALUES ('${tenant}', '${bank}', '105', 'x', 'asset');
+    INSERT INTO bank_accounts (tenant_id, id, account_id, label, currency, first_date, mapping)
+    VALUES ('${tenant}', '${bankAccount}', '${bank}', 'x', 'NZD', '2026-04-01', '{}');
+    INSERT INTO bank_uploads (tenant_id, id, bank_account_id, source, file_sha256)
+    VALUES ('${tenant}', '${upload}', '${bankAccount}', 'file', sha256('typed'))`);
+  const booked = (posting: string) => postingStore(server, tenant).settle(posting, { state: 'booked', entryId: randomUUID() });
+  const approved = async (amount: string, taxCode: string, tax?: string) => {
+    const id = randomUUID();
+    const lines = [{ account: '210', amount, taxCode, ...(tax ? { tax } : { taxReason: 'exported_goods' }) }];
+    await createInvoiceDraft(server, tenant, id, readInvoiceFields({ customer: 'Example Ltd', date: '2026-07-19', lines })!, context);
+    const answer = await approveInvoice(server, null, tenant, { id, revision: 1 }, context);
+    assert.ok('number' in answer, JSON.stringify(answer));
+    const [sale] = await inTenant(`SELECT id FROM postings WHERE external_id = 'acc:inv/${id}/1'`);
+    await booked(String(sale!.id));
+    return id;
+  };
+  const money = async (document: string, amount: string) => {
+    const moved = randomUUID();
+    await inTenant(`INSERT INTO bank_lines (tenant_id, id, bank_account_id, upload_id)
+      VALUES ('${tenant}', '${moved}', '${bankAccount}', '${upload}');
+      INSERT INTO bank_line_versions (tenant_id, line_id, bank_account_id, number, line_date, amount, currency, description)
+      VALUES ('${tenant}', '${moved}', '${bankAccount}', 1, '2026-07-19', ${amount.replace('.', '')}, 'NZD', 'x')`);
+    const coded = await saveCoding(server, tenant, moved, [{ document, amount }], { ...context, maxAgeDays: 40 });
+    assert.ok('id' in coded, JSON.stringify(coded));
+    await booked(coded.id);
+    return coded.id;
+  };
+  let notes = 0;
+  const credit = async (document: string, gross: string) => {
+    const note = { id: randomUUID(), number: `CN-PAID-${++notes}`, date: '2026-07-19', reason: 'Returned', lines: [{ line: 1, gross }] };
+    assert.equal(await addCredit(server, tenant, 'invoice', document, note, context), 'saved');
+  };
+  const boxes = async () => {
+    const preview = await taxReturnPreview(server, tenant, { periodEnd: '2026-07-31' }, now);
+    assert.ok('boxes' in preview, JSON.stringify(preview));
+    return ['5', '6', '8'].map((box) => BigInt(preview.boxes[box]!.amount));
+  };
+  let last = await boxes();
+  const change = async () => {
+    const [before, after] = [last, await boxes()];
+    last = after;
+    return after.map((amount, index) => amount - before[index]!);
+  };
+
+  const standard = await approved('23000', 'standard_sale', '3000');
+  assert.deepEqual(await change(), [0n, 0n, 0n]);
+  const part = await money(standard, '115.00');
+  assert.deepEqual(await change(), [11500n, 0n, 1500n]);
+  const detail = (await documentDetail(server, tenant, 'invoice', standard, () => true))!;
+  assert.deepEqual([detail.paid.amount, detail.actions.includes('credit')], ['11500', true]);
+  const next = randomUUID();
+  await inTenant(`INSERT INTO bank_lines (tenant_id, id, bank_account_id, upload_id)
+    VALUES ('${tenant}', '${next}', '${bankAccount}', '${upload}');
+    INSERT INTO bank_line_versions (tenant_id, line_id, bank_account_id, number, line_date, amount, currency, description)
+    VALUES ('${tenant}', '${next}', '${bankAccount}', 1, '2026-07-19', 11500, 'NZD', 'x')`);
+  const offered = await codingChoices(server, tenant, next);
+  assert.ok(offered && !('refused' in offered));
+  assert.deepEqual(offered.documents.filter(({ id }) => id === standard).map(({ outstanding }) => outstanding.amount), ['11500']);
+  const entry = await inTenant(`SELECT a.code, l.side, l.amount::int FROM posting_lines l
+    JOIN accounts a ON a.tenant_id = l.tenant_id AND a.id = l.account_id WHERE l.posting_id = '${part}' ORDER BY a.code, l.side`);
+  assert.deepEqual(entry.map(({ code, side, amount }) => `${side} ${code} ${amount}`), ['debit 105 11500', 'credit 610 11500', 'credit 820 1500', 'debit 830 1500']);
+  await credit(standard, '11500');
+  assert.deepEqual(await change(), [0n, 0n, 0n]);
+  const pending = await inTenant(`SELECT sum(CASE l.side WHEN 'credit' THEN l.amount ELSE -l.amount END)::int AS left
+    FROM posting_lines l JOIN accounts a ON a.tenant_id = l.tenant_id AND a.id = l.account_id
+    WHERE a.code = '830' AND l.posting_id IN (SELECT id FROM postings WHERE id = '${part}' OR external_id = 'acc:inv/${standard}/1'
+      UNION SELECT posting_id FROM credit_notes WHERE document_id = '${standard}')`);
+  assert.deepEqual(pending, [{ left: 0 }]);
+
+  const returned = await approved('23000', 'standard_sale', '3000');
+  await credit(returned, '11500');
+  await money(returned, '115.00');
+  assert.deepEqual(await change(), [11500n, 0n, 1500n]);
+  await credit(returned, '11500');
+  assert.deepEqual(await change(), [0n, 0n, 0n]);
+  await money(returned, '-115.00');
+  assert.deepEqual(await change(), [-11500n, 0n, -1500n]);
+
+  const early = await approved('50000', 'zero_sale');
+  await credit(early, '20000');
+  assert.deepEqual(await change(), [0n, 0n, 0n]);
+  await money(early, '300.00');
+  assert.deepEqual(await change(), [30000n, 30000n, 0n]);
+
+  const abroad = await approved('40000', 'zero_sale');
+  await money(abroad, '400.00');
+  assert.deepEqual(await change(), [40000n, 40000n, 0n]);
+  await credit(abroad, '15000');
+  await money(abroad, '-150.00');
+  assert.deepEqual(await change(), [-15000n, -15000n, 0n]);
+  await credit(abroad, '25000');
+  await money(abroad, '-250.00');
+  assert.deepEqual(await change(), [-25000n, -25000n, 0n]);
+  assert.deepEqual(
+    await inTenant(`SELECT DISTINCT t.code, t.reason, sum(d.gross) OVER ()::int AS due, sum(d.tax) OVER ()::int AS tax
+      FROM tax_rows t JOIN tax_dues d ON d.tenant_id = t.tenant_id AND d.tax_row_id = t.id WHERE t.document_id = '${abroad}'`),
+    [{ code: 'zero_sale', reason: 'exported_goods', due: 0, tax: 0 }],
+  );
 });
