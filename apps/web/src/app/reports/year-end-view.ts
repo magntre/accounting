@@ -1,6 +1,7 @@
 import { formatDay } from '../../../../../libs/web/src/format.ts';
-import type { Money, YearEnd, YearEndLook } from '../../../../../libs/api/src/routes.ts';
+import type { Money, NewYearEndLine, YearEnd, YearEndLook } from '../../../../../libs/api/src/routes.ts';
 import type { ApiError } from '../api.ts';
+import { typedAmount } from '../bank/parts-draft.ts';
 import { closedNote, dayAsked, figure, reportProblem, standing, unsettledNotes } from './report-texts.ts';
 import { otherBalances } from './statement.ts';
 
@@ -44,6 +45,35 @@ function unchosenNote({ look }: YearEnd): string {
   return `${count} ${accounts} with figures ${have} no report line chosen. Until ${each}, boxes may be wrong, also one that reads 0.00.`;
 }
 
+export type TypedView = {
+  to: string;
+  decimals: number;
+  boxes: { box: string; name: string }[];
+  lines: { id: string; box: string; label: string; amount: string }[];
+};
+
+const typedProblems = new Map(Object.entries({
+  id_used: 'That line was not added. Press Add line again.',
+  box_not_typed: 'That box is not one you type.',
+  label: 'Say what it is, in at most 100 characters.',
+  amount: 'That amount is too large.',
+  negative: 'This box takes no amount below zero.',
+  too_many_lines: 'This year already holds as many typed lines as it can, removed ones counted.',
+  no_line: 'That line is not there any more. Press Show to read the year again.',
+}));
+
+export function typedLine({ id, to, box, label, amount }: NewYearEndLine, decimals: number): NewYearEndLine | string {
+  const minor = typedAmount(amount, decimals);
+  if (minor === undefined) return `Write the amount as a number${decimals ? ` with at most ${decimals} decimals` : ' with no decimals'}.`;
+  if (!label.trim()) return typedProblems.get('label')!;
+  return { id, to, box, label: label.trim(), amount: String(minor) };
+}
+
+export function typedProblem(error: ApiError): string {
+  const known = error.details.map(({ code }) => typedProblems.get(code)).find(Boolean);
+  return known ?? yearEndProblem(error);
+}
+
 export function yearEndView(report: YearEnd, today: string) {
   const decimals = report.decimals ?? 0;
   const shown = (money: Money) => figure(money, decimals);
@@ -71,7 +101,7 @@ export function yearEndView(report: YearEnd, today: string) {
       closedNote(report, report.to),
       report.imported?.amount ? 'These figures hold figures from an imported file, not proved against the books.' : '',
       report.oneMoment ? '' : 'The accounts were read one by one, so something booked meanwhile may be in only part of these figures.',
-      off.length ? '' : 'Checked: the net profit of the boxes agrees with the profit and loss, and assets less liabilities agree with equity.',
+      off.length ? '' : `Checked: the net profit of the boxes${report.typed.some(({ box }) => box === '26') ? ', leaving out box 26,' : ''} agrees with the profit and loss, and assets less liabilities agree with equity.`,
     ].filter(Boolean),
     look: report.look.map((item) => {
       const { key, account, why, day: starts } = item;
@@ -83,9 +113,16 @@ export function yearEndView(report: YearEnd, today: string) {
         text: why ? `${said.replace(/\.$/, '')}: ${why}.` : said,
       };
     }),
-    boxes: report.boxes.map(({ box, name, amount, accounts }) => ({
+    typed: {
+      to: report.to,
+      decimals,
+      boxes: report.boxes.filter(({ typed }) => typed).map(({ box, name }) => ({ box, name: `${box} ${name}` })),
+      lines: report.typed.map(({ id, box, label, amount }) => ({ id, box, label, amount: shown(amount) })),
+    },
+    boxes: report.boxes.map(({ box, name, amount, accounts, typed }) => ({
       box,
       name,
+      typed: !!typed,
       amount: amount ? shown(amount) : 'Not filled',
       filled: amount !== null,
       accounts: accounts.map((held) => ({ code: held.code, name: [held.code, held.name].filter(Boolean).join(' '), amount: shown(held.amount) })),

@@ -48,6 +48,21 @@ instead, and says that the year has not ended. To see another, give its last day
 **Show**. Nothing is booked, no tax is worked out and nothing is sent to Inland
 Revenue: you copy the figures yourself, or give them to your accountant.
 
+### Figures you type
+
+The books cannot work out exceptional items (box 26), tax adjustments (28), tax
+depreciation (52), untaxed gains (53), loss on disposal (59) or Investment Boost
+assets (60). Under the boxes, choose the box, say what the figure is, write the
+amount and press **Add line**. A box is the sum of its lines, and **Lines** beside
+it shows them. A line is never edited: **Remove** it and add it again. Only boxes
+26 and 28 take an amount below zero. A year takes
+at most 500 lines, removed ones counted.
+
+Box 27 is box 11 less box 25, plus box 26. Type box 26 only for something that is
+not already in boxes 2 to 24. Box 29, the taxable profit, is box 27 plus box 28,
+and is filled once box 28 has a line. Where there is nothing to adjust, add a line
+of 0.00 that says so.
+
 Before you trust the boxes, [give each account its report line](chart-of-accounts.md#give-each-account-its-report-line).
 An account with none is counted in a general box, so another box can read 0.00
 when it should not.
@@ -55,7 +70,8 @@ when it should not.
 **Empty is not zero.** A box that reads **Not filled** is one the books cannot
 work out, and the page names them all at the top. Work those out yourself:
 
-- boxes 26, 28, 29, 52, 53, 59 and 60: tax figures and exceptional items
+- boxes 26, 28, 52, 53, 59 and 60 until you type them, and box 29 until box 28
+  has a line
 - box 55: what you received for fixed assets you sold
 - boxes 54, 56 and 57 as well, in a year that holds imported figures, or in
   which the books were started part way through

@@ -7,6 +7,7 @@ import { reportLines } from '../../src/countries/nz/report-lines.ts';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import { movementsOf, type Chart } from '../../src/reports/year-end-moved.ts';
+import { addTypedLine, mostLines, removeTypedLine, typedLines } from '../../src/reports/year-end-typed.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
 const at = (user: string, database = name) => ({ connectionString: `postgres://${user}@postgres:5432/${database}` });
@@ -89,4 +90,40 @@ test('only an entry whose every debit is on a depreciation account counts as wri
   const rows = await server.withTenant(tenant, (client) => movementsOf(client, tenant, year, ir10, reportLines, chart));
   assert.deepEqual(rows.map(({ net, writeDown, depreciates }) => `${net} ${writeDown} ${depreciates}`).sort(),
     ['-10 true true', '-20 false false', '-30 false true']);
+});
+
+test('a typed line is kept, removed once by another row, never changed, and seen by its tenant only', async () => {
+  const line = (label: string, to = '2027-03-31', id = randomUUID()) => ({ id, to, box: '28', label, amount: '-40000' });
+  const who = { by: { operator: 'test' }, now: new Date() };
+  const add = (typed: ReturnType<typeof line>) => addTypedLine(server, tenant, typed, who);
+  const refusal = async (typed: ReturnType<typeof line>) => {
+    const answer = await add(typed);
+    return 'refused' in answer ? answer.refused[0]!.code : undefined;
+  };
+  assert.equal(await refusal(line('x')), 'no_balance_date');
+  await run(`INSERT INTO balance_dates (tenant_id, starts_on, month) VALUES ($1, '2000-01-01', 3)`, []);
+  assert.equal(await refusal(line('x', '2026-12-31')), 'not_year_end');
+  const sent = line(' Entertainment, half ');
+  const [first, second] = [await add(sent), await add(line('Rebate'))];
+  assert.deepEqual(await add(sent), first);
+  for (const other of [{ amount: '1' }, { label: 'Other' }, { box: '26' }, { to: '2028-03-31' }]) assert.equal(await refusal({ ...sent, ...other }), 'id_used');
+  assert.ok(!('refused' in first) && !('refused' in second));
+  assert.deepEqual([first.label, first.amount], ['Entertainment, half', { amount: '-40000', currency: 'NZD' }]);
+  assert.deepEqual(await removeTypedLine(server, tenant, first.id, who), { changed: true });
+  assert.deepEqual(await removeTypedLine(server, tenant, first.id, who), { changed: false });
+  assert.equal(await refusal(sent), 'id_used');
+  assert.deepEqual((await typedLines(server, tenant, '2027-03-31')).map(({ label }) => label), ['Rebate']);
+  assert.deepEqual(await typedLines(server, tenant, '2028-03-31'), []);
+  assert.deepEqual(await typedLines(server, randomUUID(), '2027-03-31'), []);
+  assert.ok('refused' in (await removeTypedLine(server, randomUUID(), second.id, who)));
+  await assert.rejects(run(`UPDATE year_end_lines SET amount = 1 WHERE tenant_id = $1`, []), /permission denied/);
+  await assert.rejects(run(`DELETE FROM year_end_removals WHERE tenant_id = $1`, []), /permission denied/);
+  const events = await run(`SELECT action FROM events WHERE tenant_id = $1 ORDER BY action`, []);
+  assert.deepEqual(events.rows.map(({ action }) => action), ['year_end_line_added', 'year_end_line_added', 'year_end_line_removed']);
+  await run(`INSERT INTO year_end_lines (tenant_id, id, year_to, box, label, amount, currency, added_at)
+    SELECT $1, gen_random_uuid(), '2027-03-31', '28', 'x', 0, 'NZD', now() FROM generate_series(1, $2)`, [mostLines - 3]);
+  const last = line('the last one');
+  assert.equal(await refusal(last), undefined);
+  assert.equal(await refusal(last), undefined);
+  assert.equal(await refusal(line('one too many')), 'too_many_lines');
 });

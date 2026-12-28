@@ -123,6 +123,8 @@ export const routes = {
   balanceSheetExport: 'api/reports/balance-sheet/export',
   yearEnd: 'api/reports/year-end',
   yearEndExport: 'api/reports/year-end/export',
+  yearEndLines: 'api/reports/year-end/lines',
+  yearEndLineRemovals: 'api/reports/year-end/lines/remove',
   fxPosition: 'api/fx/position',
   fxPositionExport: 'api/fx/position/export',
   heldInvoices: 'api/invoices/held',
@@ -199,6 +201,7 @@ export const shownPermissions = [
   'reports.balance_sheet.read',
   'reports.year_end.read',
   'reports.year_end.export',
+  'reports.year_end.update',
   'reports.balance_sheet.export',
   'reports.fx_position.read',
   'reports.fx_position.export',
@@ -786,7 +789,12 @@ export type YearEndBox = {
   name: string;
   amount: Money | null;
   accounts: { code: string; name: string; amount: Money }[];
+  typed?: boolean;
 };
+
+export type YearEndLine = { id: string; box: string; label: string; amount: Money };
+
+export type NewYearEndLine = { id: string; to: string; box: string; label: string; amount: string };
 
 export type YearEndLook = {
   key: 'no_report_line' | 'general_line' | 'netted' | 'credited' | 'earlier_reversed' | 'other_currency' | 'opened_in_year' | 'opened_with_figures' | 'imported_year' | 'not_depreciated' | 'no_closing_value' | 'closing_value_later';
@@ -803,6 +811,7 @@ export type YearEnd = {
   currency: string;
   decimals: number | null;
   boxes: YearEndBox[];
+  typed: YearEndLine[];
   checks: { key: 'profit' | 'balance'; difference: Money }[];
   look: YearEndLook[];
   foreign: FxPositionRow[] | null;

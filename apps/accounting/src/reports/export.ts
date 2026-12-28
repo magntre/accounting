@@ -355,8 +355,9 @@ export function yearEndCsv(report: YearEnd): string {
       ...boxes.flatMap((box) => {
         const row = (code: string, account: string, value: Money | null, said: string): Cell[] =>
           [report.form.name, box.box, box.name, code, account, currency, amount(value), said];
-        const filled = box.amount ? note : 'not filled from the books: not zero';
-        return [...box.accounts.map((held) => row(held.code, held.name, held.amount, note)), row('', 'Box total', box.amount, filled)];
+        const said = box.typed ? ['typed by hand', note].filter(Boolean).join('; ') : note;
+        const filled = box.amount ? said : 'not filled from the books: not zero';
+        return [...box.accounts.map((held) => row(held.code, held.name, held.amount, said)), row('', 'Box total', box.amount, filled)];
       }),
       ...(report.foreign ?? []).map((held) => [
         'foreign balance',

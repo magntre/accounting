@@ -1,5 +1,5 @@
 import { general } from './lines.ts';
-import type { BalanceSheet, ProfitAndLoss, StatementSection, Unconverted, YearEnd, YearEndBox, YearEndLook } from '../../../../libs/api/src/routes.ts';
+import type { BalanceSheet, ProfitAndLoss, StatementSection, Unconverted, YearEnd, YearEndBox, YearEndLine, YearEndLook } from '../../../../libs/api/src/routes.ts';
 import type { AccountType, ReportLines, YearEndForm } from '../countries/report.ts';
 import type { Database } from '../database/database.ts';
 import { addDays, dayAfter, today } from '../dates.ts';
@@ -8,17 +8,26 @@ import { balanceSheet } from './balance-sheet.ts';
 import { fxPosition } from './fx-position.ts';
 import { held, profitAndLoss, timeZoneOf } from './profit-and-loss.ts';
 import { books } from './reports.ts';
+import { typedLines } from './year-end-typed.ts';
 import type { Reads } from './trial-balance.ts';
 import { buildMoved, movementsOf, undepreciated, type Chart } from './year-end-moved.ts';
 import { yearEnd, yearStart } from './years.ts';
 
-export function buildBoxes(form: YearEndForm, reportLines: ReportLines, currency: string, sections: StatementSection[]): YearEndBox[] {
+export function buildBoxes(form: YearEndForm, reportLines: ReportLines, currency: string, sections: StatementSection[], typedLines: YearEndLine[] = []): YearEndBox[] {
   const money = (amount: bigint) => ({ amount: String(amount), currency });
   const lines = sections.flatMap((section) => section.lines.map((line) => ({ ...line, section: section.key })));
   const amounts = new Map<string, bigint>();
-  return form.boxes.map(({ box, name, sum, section, turned, unfilled }) => {
+  return form.boxes.map(({ box, name, sum, section, turned, unfilled, typed, needs }) => {
     const named = name ?? reportLines.lines.find((line) => line.box === box)!.name;
     if (unfilled) return { box, name: named, amount: null, accounts: [] };
+    if (typed) {
+      const held = typedLines.filter((line) => line.box === box);
+      const added = held.reduce((all, line) => all + BigInt(line.amount.amount), 0n);
+      amounts.set(box, added);
+      const accounts = held.map(({ label, amount }) => ({ code: '', name: label, amount }));
+      return { box, name: named, amount: held.length ? money(added) : null, accounts, typed: true };
+    }
+    if (needs && !typedLines.some((line) => line.box === needs)) return { box, name: named, amount: null, accounts: [] };
     const own = lines.filter((line) => (section ? line.section === section : line.box === box));
     const sign = turned ? -1n : 1n;
     const added = sum
@@ -33,11 +42,15 @@ export function buildBoxes(form: YearEndForm, reportLines: ReportLines, currency
   });
 }
 
-export function buildChecks({ checks }: YearEndForm, currency: string, boxes: YearEndBox[], netProfit: bigint): YearEnd['checks'] {
+export function buildChecks(form: YearEndForm, currency: string, boxes: YearEndBox[], netProfit: bigint): YearEnd['checks'] {
+  const { checks } = form;
   const of = (number: string) => BigInt(boxes.find(({ box }) => box === number)!.amount!.amount);
   const difference = (amount: bigint) => ({ amount: String(amount), currency });
+  const typedInProfit = boxes
+    .filter(({ box, typed, amount }) => typed && amount && form.boxes.find((total) => total.box === checks.profit)?.sum?.includes(box))
+    .reduce((all, { amount }) => all + BigInt(amount!.amount), 0n);
   return [
-    { key: 'profit', difference: difference(of(checks.profit) - netProfit) },
+    { key: 'profit', difference: difference(of(checks.profit) - typedInProfit - netProfit) },
     { key: 'balance', difference: difference(of(checks.assets) - of(checks.liabilities) - of(checks.equity)) },
   ];
 }
@@ -55,9 +68,16 @@ export function unplaced(reportLines: ReportLines, chart: Chart, boxes: YearEndB
   });
 }
 
-export function buildYearEnd(form: YearEndForm, reportLines: ReportLines, profit: ProfitAndLoss, sheet: BalanceSheet, moved = nothingMoved): YearEnd {
+export function buildYearEnd(
+  form: YearEndForm,
+  reportLines: ReportLines,
+  profit: ProfitAndLoss,
+  sheet: BalanceSheet,
+  moved = nothingMoved,
+  typed: YearEndLine[] = [],
+): YearEnd {
   const { currency, decimals, from } = profit;
-  const filled = buildBoxes(form, reportLines, currency, [...profit.sections, ...sheet.sections]);
+  const filled = buildBoxes(form, reportLines, currency, [...profit.sections, ...sheet.sections], typed);
   const boxes = filled.map((box) => ({ ...box, ...moved.boxes.get(box.box) }));
   const key = ({ code, currency }: Unconverted) => `${code} ${currency}`;
   const atTheEnd = new Set(sheet.unconverted.map(key));
@@ -76,6 +96,7 @@ export function buildYearEnd(form: YearEndForm, reportLines: ReportLines, profit
     currency,
     decimals,
     boxes,
+    typed,
     look: moved.look,
     foreign: null,
     checks: buildChecks(form, currency, boxes, BigInt(profit.netProfit.amount.amount)),
@@ -125,7 +146,7 @@ export async function yearEndPack(
     ? null
     : await database.withTenant(tenant, (client) => movementsOf(client, tenant, range, form, reportLines, chart));
   const moved = buildMoved(form, reportLines, currency, chart, reason ? null : rows, sheet);
-  const pack = buildYearEnd(form, reportLines, profit, sheet, moved);
+  const pack = buildYearEnd(form, reportLines, profit, sheet, moved, await typedLines(database, tenant, to));
   const position = await fxPosition(database, tenant, to, maxAgeDays);
   const ended = to < today(await timeZoneOf(database, tenant), now);
   const closing: YearEndLook[] = !('refused' in position)

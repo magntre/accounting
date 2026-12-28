@@ -64,6 +64,8 @@ export const loadOrder = [
   'file_links',
   'bank_matches',
   'bank_transfers',
+  'year_end_lines',
+  'year_end_removals',
   'coding_supply_information',
   'allocations',
   'tax_rows',

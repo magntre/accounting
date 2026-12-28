@@ -4,7 +4,7 @@ import type { YearEnd } from '../../../../../libs/api/src/routes.ts';
 import { Api, ApiError } from '../api.ts';
 import { listedAt } from '../menu.ts';
 import { yearEndExport, yearEndReport } from './reports-api.ts';
-import { yearEndProblem, yearEndView } from './year-end-view.ts';
+import { typedLine, typedProblem, yearEndProblem, yearEndView } from './year-end-view.ts';
 
 const money = (amount: string, currency = 'NZD') => ({ amount, currency });
 const report: YearEnd = {
@@ -18,6 +18,7 @@ const report: YearEnd = {
     { box: '26', name: 'Exceptional items', amount: null, accounts: [] },
     { box: '55', name: 'Disposals of fixed assets', amount: null, accounts: [] },
   ],
+  typed: [],
   checks: [{ key: 'profit', difference: money('0') }, { key: 'balance', difference: money('0') }],
   look: [],
   foreign: [],
@@ -37,6 +38,29 @@ test('a box the books cannot fill is named at the top and never shown as zero', 
   assert.match(view.title, /^The year from 1 Apr 2025 to 31 Mar 2026\. /);
   assert.deepEqual(view.warnings, []);
   assert.match(view.notes.join(' '), /Checked/);
+});
+
+test('typed lines are listed by box, their boxes can be chosen, and box 26 is left out of the check by name', () => {
+  const view = yearEndView({
+    ...report,
+    boxes: [...report.boxes.slice(0, 1), { box: '28', name: 'Tax adjustments', amount: money('40000'), accounts: [{ code: '', name: 'Half of entertainment', amount: money('40000') }], typed: true }],
+    typed: [{ id: 'a', box: '28', label: 'Half of entertainment', amount: money('40000') }],
+  }, '2026-12-28');
+  assert.deepEqual(view.typed.boxes, [{ box: '28', name: '28 Tax adjustments' }]);
+  assert.deepEqual(view.typed.lines, [{ id: 'a', box: '28', label: 'Half of entertainment', amount: '400.00' }]);
+  assert.deepEqual(view.boxes.map(({ typed }) => typed), [false, true]);
+  assert.doesNotMatch(view.notes.join(' '), /box 26/);
+  const exceptional = yearEndView({ ...report, typed: [{ id: 'b', box: '26', label: 'Flood', amount: money('-1') }] }, '2026-12-28');
+  assert.match(exceptional.notes.join(' '), /boxes, leaving out box 26, agrees/);
+});
+
+test('a typed amount is sent in the smallest unit, and what cannot be is said before sending', () => {
+  const line = { id: 'a', to: '2026-03-31', box: '28', label: ' Half ', amount: '-1,234.5' };
+  assert.deepEqual(typedLine(line, 2), { id: 'a', to: '2026-03-31', box: '28', label: 'Half', amount: '-123450' });
+  assert.equal(typedLine({ ...line, amount: '1.234' }, 2), 'Write the amount as a number with at most 2 decimals.');
+  assert.equal(typedLine({ ...line, amount: '1.5' }, 0), 'Write the amount as a number with no decimals.');
+  assert.equal(typedLine({ ...line, label: '  ' }, 2), 'Say what it is, in at most 100 characters.');
+  assert.equal(typedProblem(new ApiError(422, 'refused', '', [{ code: 'negative' }])), 'This box takes no amount below zero.');
 });
 
 test('a check that does not agree is a warning with its difference, and is not called checked', () => {
