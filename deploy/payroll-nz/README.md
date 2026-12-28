@@ -185,9 +185,13 @@ already:
 4. Run `./deploy/payroll-nz/setup`, which starts the sender again.
 
 A run calculated again gets the id the lost one had, so accounting does not book
-it twice. Where its amounts differ, accounting already has this pay run with
-other amounts: `journal send` lists the run as `NOT_SAVED ID_IN_USE`, nothing
-is booked and a correction of it waits. Check which amounts were paid. To have the books take the new ones,
+it twice. Where its amounts differ, accounting already has an entry for this pay
+run that is not the same: the pay run page says so, `journal send` lists the run
+as `NOT_SAVED ID_IN_USE`, nothing is booked and a correction of it waits.
+That answer can also come with equal amounts, when the lost run was a correction
+of a run that had not been booked, because it then went without a link to it.
+
+Check which amounts were paid. To have the books take the new ones,
 record the lost run, with the run id from that line, and send again. This
 reverses what accounting holds under that id, so first look that it is this
 run's entry: runs calculated again in another order can take each other's ids.
@@ -199,6 +203,11 @@ docker compose -p magntre-payroll -f deploy/payroll-nz/compose.yaml run --rm -T 
 
 with `PAYROLL_HOME` and `PAYROLL_CA` set. The next send then reverses the lost
 run's entry and books this one.
+
+A known limit: a run that accounting had answered `NOT_SAVED`, whose correction
+was booked before the restore, can be booked beside that correction, and
+`journal lost` does not take it out. Accounting then shows two entries for one
+pay period: take the first run's entry out with a journal by hand.
 
 A run approved by a version of payroll from before these ids was sent under its
 own run id. Lost and calculated again, it is a new run to accounting: look for
