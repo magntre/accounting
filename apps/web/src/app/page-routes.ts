@@ -35,7 +35,7 @@ const built: Record<string, Pick<Route, 'loadComponent' | 'data' | 'canDeactivat
   },
   'settings/journals': { loadComponent: () => import('./journals/journals.component.ts').then((file) => file.JournalsComponent) },
   'settings/payroll': { loadComponent: () => import('./books/pay-accounts.component.ts').then((file) => file.PayAccountsComponent) },
-  'settings/pay-runs': { loadComponent: () => import('./pay-runs/pay-runs.component.ts').then((file) => file.PayRunsComponent) },
+  'purchases/pay-runs': { loadComponent: () => import('./pay-runs/pay-runs.component.ts').then((file) => file.PayRunsComponent) },
   'settings/gst': { loadComponent: () => import('./tax/registration.component.ts').then((file) => file.TaxRegistrationComponent) },
   'settings/close': { loadComponent: () => import('./books/close.component.ts').then((file) => file.CloseBooksComponent) },
   'settings/rates': { loadComponent: () => import('./rates/rates.component.ts').then((file) => file.RatesComponent) },
@@ -83,7 +83,7 @@ export const pageRoutes: Routes = [
     loadComponent: () => import('./overview/refused.component.ts').then((file) => file.RefusedBookingsComponent),
   },
   {
-    path: 'settings/pay-runs/:id',
+    path: 'purchases/pay-runs/:id',
     title: titled('Pay run'),
     loadComponent: () => import('./pay-runs/pay-run.component.ts').then((file) => file.PayRunComponent),
   },

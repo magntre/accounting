@@ -3,9 +3,10 @@ import { RouterLink } from '@angular/router';
 import { formatDay } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
+import { journalSession } from '../journals/session.ts';
 import { API } from '../services.ts';
 import { payRuns } from './pay-runs-api.ts';
-import { money, shortStates } from './pay-runs-texts.ts';
+import { money, sharedDates, shortStates } from './pay-runs-texts.ts';
 
 @Component({
   selector: 'app-pay-runs',
@@ -13,6 +14,9 @@ import { money, shortStates } from './pay-runs-texts.ts';
   template: `
     <app-page heading="Pay runs">
       <p say class="muted">The pay runs a payroll system has sent, as totals. Pay for each person stays in payroll.</p>
+      @if (session.may('payroll.accounts.read')) {
+        <p><a routerLink="/settings/payroll">Payroll accounts</a></p>
+      }
       @if (found.isLoading() && !found.hasValue()) {
         <p class="muted" role="status">Loading…</p>
       } @else if (found.error()) {
@@ -36,7 +40,7 @@ import { money, shortStates } from './pay-runs-texts.ts';
             <tbody>
               @for (run of list.runs; track run.id) {
                 <tr>
-                  <td><a [routerLink]="['/settings/pay-runs', run.id]">{{ day(run.payDate) }}</a><div class="muted">{{ run.id }}</div></td>
+                  <td><a [routerLink]="['/purchases/pay-runs', run.id]">{{ day(run.payDate) }}</a>@if (shared(list.runs).has(run.payDate)) {<div class="muted">{{ run.id }}</div>}</td>
                   <td>{{ states[run.state] }}</td>
                   <td class="amount">{{ money(run.cost, run.decimals) }}</td>
                 </tr>
@@ -50,6 +54,8 @@ import { money, shortStates } from './pay-runs-texts.ts';
 })
 export class PayRunsComponent {
   readonly #api = inject(API);
+  protected readonly session = journalSession();
+  protected readonly shared = sharedDates;
   protected readonly found = resource({ loader: () => payRuns(this.#api) });
   protected readonly states = shortStates;
   protected readonly money = money;

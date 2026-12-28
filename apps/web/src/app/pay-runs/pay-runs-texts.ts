@@ -30,3 +30,8 @@ export function stateSentence({ state, bookedDate, reversedDate }: Pick<PayRunDe
 }
 
 export const money = ({ amount, currency }: { amount: string; currency: string }, decimals: number) => `${currency} ${formatFigure(amount, decimals)}`;
+
+export function sharedDates(runs: Pick<PayRunSummary, 'payDate'>[]): Set<string> {
+  const dates = runs.map(({ payDate }) => payDate);
+  return new Set(dates.filter((date, at) => dates.indexOf(date) !== at));
+}

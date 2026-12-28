@@ -109,7 +109,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
                     <td role="cell" class="day">{{ row.date }}</td>
                     <td role="cell" class="details">
                       @if (row.payRun) {
-                        <a [routerLink]="['/settings/pay-runs', row.payRun]">{{ row.what }}</a>
+                        <a [routerLink]="['/purchases/pay-runs', row.payRun]">{{ row.what }}</a>
                       } @else {
                         {{ row.what }}
                       }

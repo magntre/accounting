@@ -14,11 +14,11 @@ import { money, stateSentence } from './pay-runs-texts.ts';
   imports: [NoticeComponent, PageComponent, RouterLink],
   template: `
     @let run = found.hasValue() ? found.value() : null;
-    <app-page [heading]="'Pay run ' + id()">
-      <a back routerLink="/settings/pay-runs"><span aria-hidden="true">‹</span> Pay runs</a>
+    <app-page [heading]="run ? 'Pay run paid ' + day(run.payDate) : 'Pay run'">
+      <a back routerLink="/purchases/pay-runs"><span aria-hidden="true">‹</span> Pay runs</a>
       <p say>
         @if (run) {
-          Paid {{ day(run.payDate) }}. {{ sentence(run) }}
+          {{ sentence(run) }}
         }
       </p>
       @if (found.isLoading() && !run) {
@@ -34,10 +34,10 @@ import { money, stateSentence } from './pay-runs-texts.ts';
           <p><a routerLink="/settings/payroll">Open Payroll accounts</a></p>
         }
         @if (run.replaces; as earlier) {
-          <p>It replaces <a [routerLink]="['/settings/pay-runs', earlier.id]">pay run {{ earlier.id }}</a>, paid {{ day(earlier.payDate) }}.</p>
+          <p>It replaces <a [routerLink]="['/purchases/pay-runs', earlier.id]">the pay run paid {{ day(earlier.payDate) }}</a>.</p>
         }
         @for (later of run.replacedBy; track later.id) {
-          <p><a [routerLink]="['/settings/pay-runs', later.id]">Pay run {{ later.id }}</a>, paid {{ day(later.payDate) }}, replaces it.</p>
+          <p><a [routerLink]="['/purchases/pay-runs', later.id]">The pay run paid {{ day(later.payDate) }}</a> replaces it.</p>
         }
         @if (run.lines.length) {
           <table class="rows">
@@ -81,12 +81,17 @@ import { money, stateSentence } from './pay-runs-texts.ts';
             </tbody>
           </table>
         }
+        <p class="muted reference">Payroll's reference: {{ run.id }}</p>
       }
     </app-page>
   `,
   styles: `
     .day {
       white-space: nowrap;
+    }
+    .reference {
+      font-size: 0.8125rem;
+      overflow-wrap: anywhere;
     }
   `,
 })
@@ -101,6 +106,6 @@ export class PayRunComponent {
 
   protected problem(): string {
     const error = this.found.error();
-    return error instanceof ApiError && error.status === 404 ? 'There is no pay run with this number.' : 'We could not read the pay run.';
+    return error instanceof ApiError && error.status === 404 ? 'There is no pay run with this reference.' : 'We could not read the pay run.';
   }
 }

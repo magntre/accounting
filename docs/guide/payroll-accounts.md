@@ -21,3 +21,11 @@ them is held: choose the account, then have the payroll system send the run
 again. A change does not move a pay run already booked, queued to be booked or
 refused by the ledger: it keeps its accounts. A run that is held, or waiting for
 an earlier run, takes the accounts chosen when the payroll system next sends it.
+
+## The pay runs sent
+
+Open **Purchases**, then **Pay runs**, to see each run the payroll system has
+sent: the date it was paid, what it cost, and whether it is booked. A run's page
+shows its totals, the entry it made in the books, and the run it replaces or is
+replaced by. The account lines of a report lead there too. Both show totals only:
+pay for each person stays in payroll.

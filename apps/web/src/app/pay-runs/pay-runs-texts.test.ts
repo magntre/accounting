@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { money, shortStates, stateSentence } from './pay-runs-texts.ts';
+import { money, shortStates, stateSentence, sharedDates } from './pay-runs-texts.ts';
 
 test('a booked run says its day, and a reversed one both days', () => {
   assert.equal(stateSentence({ state: 'booked', bookedDate: '2026-03-20', reversedDate: null }), 'Booked on 20 Mar 2026.');
@@ -18,4 +18,9 @@ test('every state has a short word and a sentence', () => {
 
 test('an amount carries its currency', () => {
   assert.equal(money({ amount: '412000', currency: 'NZD' }, 2), 'NZD 4,120.00');
+});
+
+test('only a pay date that two runs share needs the reference beside it', () => {
+  const runs = ['2026-02-27', '2026-02-13', '2026-02-27'].map((payDate) => ({ payDate }));
+  assert.deepEqual([...sharedDates(runs)], ['2026-02-27']);
 });
