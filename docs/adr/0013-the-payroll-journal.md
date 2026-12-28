@@ -20,8 +20,10 @@ replaced and which days a correction is booked on when a period was locked.
   account with a role of its own. A setting is added, never changed, and counts
   from then on.
 - A run is saved as sent and never edited: its id, the hash of its content, its
-  day, its currency, what it replaces and its lines. The database takes an id once
-  for a tenant, which comes from the token. Its state is read from its postings.
+  day, its pay period when sent, its currency, what it replaces and its lines. The
+  period is not in the hash: it only names the run, and a repeat changes nothing
+  held. The database takes an id once for a tenant, which comes from the token.
+  Its state is read from its postings.
 - A run is queued for the ledger only when every role of it has an account. Until
   then nothing of it is queued, a reversal included, and it answers `HELD`. It is
   queued when it is sent again.

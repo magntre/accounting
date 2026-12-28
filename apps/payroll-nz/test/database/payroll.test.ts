@@ -958,6 +958,9 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   for (const state of ['SAVED', 'SAVED', 'BOOKED'] as const) {
     assert.deepEqual((await sendJournals(sender, tenant, answering(state))).map(({ run }) => run), [again, corrected]);
   }
+  const periods = await all(server, tenant, 'SELECT period_from::text AS period_from, period_to::text AS period_to FROM pay_runs WHERE id = $1', [again]);
+  const sentFor = ({ period_from, period_to }: Posting) => ({ period_from, period_to });
+  assert.deepEqual(sentFor(posted[0]!), periods[0]);
   for (const hidden of ['pay_run_pays', 'pay_runs', 'pay_run_approvals', 'employees', 'employments', 'terms', 'hours', 'leave', 'users']) {
     await assert.rejects(all(sender, tenant, `SELECT * FROM ${hidden}`), /permission denied/, hidden);
   }

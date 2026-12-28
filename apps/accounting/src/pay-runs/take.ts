@@ -113,9 +113,9 @@ async function replacementProblem(client: PoolClient, tenant: string, replaces: 
 
 async function save(client: PoolClient, tenant: string, caller: string, run: PayRun, hash: string): Promise<void> {
   await client.query(
-    `INSERT INTO pay_runs (tenant_id, id, content_sha256, pay_date, currency, caller, replaces)
-     VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-    [tenant, run.id, hash, run.payDate, run.currency, caller, run.replaces],
+    `INSERT INTO pay_runs (tenant_id, id, content_sha256, pay_date, currency, caller, replaces, period_from, period_to)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+    [tenant, run.id, hash, run.payDate, run.currency, caller, run.replaces, run.period?.from, run.period?.to],
   );
   for (const { role, amount, dueDate } of run.lines) {
     await client.query('INSERT INTO pay_run_lines (tenant_id, run_id, role, amount, due_date) VALUES ($1, $2, $3, $4, $5)', [

@@ -30,6 +30,11 @@ test('a field that breaks a rule is named', () => {
     [{ currency: 'nzd' }, 'currency'],
     [{ replaces: '' }, 'replaces'],
     [{ lines: [] }, 'lines'],
+    [{ period_from: '2026-07-01' }, 'period'],
+    [{ period_to: '2026-07-14' }, 'period'],
+    [{ period_from: '2026-07-14', period_to: '2026-07-01' }, 'period'],
+    [{ period_from: '2026-02-30', period_to: '2026-07-14' }, 'period'],
+    [{ period_from: '2026-07-01', period_to: '' }, 'period'],
     [{ lines: [{ ...wages, role: 'ROLE_UNSPECIFIED' }] }, 'lines.role'],
     [{ lines: [{ ...wages, role: 42 }] }, 'lines.role'],
     [{ lines: [wages, wages] }, 'lines.role'],
@@ -68,4 +73,11 @@ test('the content of a run does not depend on the order of its lines, and does o
   ]) {
     assert.notEqual(hashOf(change), hashOf({}));
   }
+});
+
+test('a period is read, and is no part of what makes a repeat the same', () => {
+  const period = { period_from: '2026-07-01', period_to: '2026-07-14' };
+  assert.deepEqual((read(period) as PayRun).period, { from: '2026-07-01', to: '2026-07-14' });
+  assert.equal((read({}) as PayRun).period, null);
+  assert.equal(hashOf(period), hashOf({}));
 });

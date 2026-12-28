@@ -8,26 +8,27 @@ export const abandoned = 'ABANDONED';
 export const lockedThrough = (refusal: string | null) => /^PERIOD_LOCKED through (\d{4}-\d{2}-\d{2})/.exec(refusal ?? '')?.[1];
 
 export async function requeueLocked(client: PoolClient, tenant: string, posting: string): Promise<void> {
-  const { rows } = await client.query<{ key: string; refusal: string; original: string | null; after: string | null }>(
-    `SELECT external_id AS key, refusal, reverses_posting_id AS original, after_posting_id AS after
+  const { rows } = await client.query<{ key: string; refusal: string; original: string | null; after: string | null; day: string }>(
+    `SELECT external_id AS key, refusal, reverses_posting_id AS original, after_posting_id AS after,
+       coalesce(true_date, posting_date)::text AS day
      FROM postings WHERE tenant_id = $1 AND id = $2`,
     [tenant, posting],
   );
-  const { key, refusal, original, after } = rows[0]!;
+  const { key, refusal, original, after, day } = rows[0]!;
   const through = lockedThrough(refusal);
   if (!through) return;
   const [run] = key.slice(payRunPrefix.length).split('/');
   const open = (await client.query<{ day: string }>('SELECT ($1::date + 1)::text AS day', [through])).rows[0]!.day;
   if (original) {
-    await insertReversal(client, tenant, { id: original, key: payRunKey(run!), date: open });
+    await insertReversal(client, tenant, { id: original, key: payRunKey(run!), date: open, trueDate: day });
     return;
   }
   if (!(await followsItsReversal(client, tenant, run!))) return;
   const next = randomUUID();
   await client.query(
-    `INSERT INTO postings (tenant_id, id, kind, external_id, posting_date, after_posting_id)
-     VALUES ($1, $2, 'pay_run', $3, $4, $5)`,
-    [tenant, next, key, open, after],
+    `INSERT INTO postings (tenant_id, id, kind, external_id, posting_date, true_date, after_posting_id)
+     VALUES ($1, $2, 'pay_run', $3, $4, $5, $6)`,
+    [tenant, next, key, open, day, after],
   );
   await client.query(
     `INSERT INTO posting_lines (tenant_id, posting_id, position, account_id, side, amount, currency)

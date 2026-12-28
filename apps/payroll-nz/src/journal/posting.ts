@@ -18,14 +18,16 @@ export type Posting = {
   readonly currency: 'NZD';
   readonly lines: readonly { readonly role: (typeof contractRoles)[JournalRole]; readonly amount: string }[];
   readonly replaces?: string;
+  readonly period_from?: string;
+  readonly period_to?: string;
 };
 
 export function linesOf(runId: string, pays: readonly CalculatedPay[]): Posting['lines'] {
   return journalOf(runId, pays).lines.map(({ role, minor }) => ({ role: contractRoles[role], amount: minor.toString() }));
 }
 
-export function postingOf(run: { id: string; payDate: string }, lines: Posting['lines'], replaces?: string): Posting {
-  return { id: run.id, pay_date: run.payDate, currency: 'NZD', lines, ...(replaces && { replaces }) };
+export function postingOf(run: { id: string; payDate: string; from: string; to: string }, lines: Posting['lines'], replaces?: string): Posting {
+  return { id: run.id, pay_date: run.payDate, period_from: run.from, period_to: run.to, currency: 'NZD', lines, ...(replaces && { replaces }) };
 }
 
 export const answerStates = ['SAVED', 'HELD', 'BOOKED', 'REFUSED', 'NOT_SAVED'] as const;
