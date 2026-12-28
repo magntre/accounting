@@ -116,7 +116,8 @@ test('a bill in US dollars is entered by keyboard and saved as a draft', async (
 test('a saved draft is changed by keyboard', async ({ page }) => {
   await draftBill(page);
   const changes: unknown[] = [];
-  await page.route('**/api/journals/choices*', (route) => route.fulfill({ json: journalChoices }));
+  const accounts = journalChoices.accounts.map((each) => ({ ...each, name: `${each.name} and everything else that is kept with it for the whole year` }));
+  await page.route('**/api/journals/choices*', (route) => route.fulfill({ json: { ...journalChoices, accounts } }));
   await page.route(`**/api/purchases/drafts/${draft.id}`, (route) => {
     if (route.request().method() === 'POST') changes.push(route.request().postDataJSON());
     return route.fulfill({ json: { ...draft, repeated: false } });
@@ -125,6 +126,9 @@ test('a saved draft is changed by keyboard', async ({ page }) => {
 
   await page.getByRole('link', { name: 'Change it' }).press('Enter');
   await expect(page.getByRole('heading', { name: 'Change a draft bill' })).toBeFocused();
+  const sticking = () => page.locator('fieldset label').evaluateAll((labels) => labels.filter((label) => label.querySelector('input, select')!.getBoundingClientRect().right > label.getBoundingClientRect().right + 1).length);
+  await expect(page.getByLabel('Account')).toBeVisible();
+  expect(await sticking()).toBe(0);
   await page.getByLabel('Note').fill('Paid by card');
   page.once('dialog', (dialog) => void dialog.dismiss());
   await page.getByRole('link', { name: 'Cancel' }).press('Enter');
