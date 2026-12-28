@@ -63,6 +63,9 @@ export const routes = {
   accountLines: 'api/reports/account-lines',
   accountLinesExport: 'api/reports/account-lines/export',
   generalLedgerExport: 'api/reports/general-ledger/export',
+  salesDrafts: 'api/sales/drafts',
+  salesDraft: 'api/sales/drafts/:id',
+  salesDraftDiscard: 'api/sales/drafts/:id/discard',
   salesInvoices: 'api/sales/invoices',
   salesInvoice: 'api/sales/invoices/:id',
   salesInvoiceFiles: 'api/sales/invoices/:id/files',
@@ -158,6 +161,7 @@ export const shownPermissions = [
   'bank.held.decide',
   'files.read',
   'sales.read',
+  'sales.drafts.write',
   'invoices.held.read',
   'invoices.held.release',
   'invoices.held.dismiss',
@@ -1111,6 +1115,22 @@ export type BillDraftRequest = BillDraftFields & { id: string };
 export type BillDraft = BillDraftRequest & { revision: number };
 
 export type BillDraftDetail = BillDraft & { repeated: boolean };
+
+export type InvoiceDraftFields = {
+  customer: string | null;
+  date: string | null;
+  dueDate: string | null;
+  currency: string | null;
+  reference: string | null;
+  note: string | null;
+  lines: BillDraftLine[];
+};
+
+export type InvoiceDraftRequest = InvoiceDraftFields & { id: string };
+
+export type InvoiceDraft = InvoiceDraftRequest & { revision: number };
+
+export type InvoiceDraftList = { drafts: InvoiceDraft[]; next: string | null };
 
 export type BillRepeatFields = {
   supplier: string;

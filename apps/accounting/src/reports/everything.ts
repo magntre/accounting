@@ -45,6 +45,7 @@ export const exportedTables = [
   'history_imports',
   'history_lines',
   'identities',
+  'invoice_drafts',
   'invoice_payments',
   'journals',
   'money_movements',

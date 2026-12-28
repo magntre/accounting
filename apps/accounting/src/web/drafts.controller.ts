@@ -27,7 +27,7 @@ function requested(body: unknown) {
 
 export const context = ({ session }: SignedInRequest) => ({ by: { user: session!.user }, now: new Date() });
 
-function saved(result: Saved): BillDraft {
+export function saved<Draft>(result: Saved<Draft>): Draft {
   if ('draft' in result) return result.draft;
   throw new ApiError(result.refused === 'unknown' ? 'not_found' : 'conflict');
 }

@@ -39,6 +39,7 @@ export const expectedTables: shared.Expected = {
   files: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
   gateways: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
   held_resolutions: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
+  invoice_drafts: { policies: [tenantPolicy], triggers: ['empty', 'keep', 'remove'] },
   journals: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
   invoice_payments: { policies: [tenantPolicy], triggers: ['empty', 'keep', 'mark'] },
   history_balances: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
