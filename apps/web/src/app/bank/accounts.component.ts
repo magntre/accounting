@@ -4,7 +4,7 @@ import { ApiError } from '../api.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { API, SESSION } from '../services.ts';
 import { AccountsStore } from './accounts-state.ts';
-import { accountOf, accountRows, freeAccounts, mappingOf, saveProblem } from './accounts-texts.ts';
+import { accountOf, accountRows, freeAccounts, giveFirstDay, mappingOf, saveProblem } from './accounts-texts.ts';
 import { MappingFieldsComponent } from './mapping-fields.component.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 
@@ -23,7 +23,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
         }
         @if (step.kind === 'failed') {
           <app-notice wrong>
-            {{ saveProblem(step.error, step.doing) }}
+            {{ saveProblem(step.error, step.doing, step.undated) }}
             @if (step.error.requestId) {
               Reference: {{ step.error.requestId }}
             }
@@ -143,7 +143,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
                         First day of its lines
                         <input name="firstDate" type="date" />
                       </label>
-                      <p class="muted">Leave it empty to start the day after the opening balances.</p>
+                      <p class="muted">{{ now.noStart ? giveFirstDay : 'Leave it empty to start the day after the opening balances.' }}</p>
                     </div>
                   </div>
                   <h3>Columns of the bank’s file</h3>
@@ -232,6 +232,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 export class BankAccountsComponent {
   protected readonly store = new AccountsStore(inject(API));
   protected readonly saveProblem = saveProblem;
+  protected readonly giveFirstDay = giveFirstDay;
   readonly #session = inject(SESSION);
   readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly #injector = inject(Injector);

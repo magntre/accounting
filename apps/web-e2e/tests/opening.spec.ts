@@ -20,7 +20,11 @@ test('opening balances are checked, then booked', async ({ page }) => {
   });
   await page.goto('/settings/opening');
   await expect(page.getByText('saved and never sent to the ledger')).toBeVisible();
+  await page.getByRole('button', { name: 'Check file' }).click();
+  await expect(page.getByText('Give the day the balances are at first.')).toBeVisible();
   await page.getByLabel('Balances as at the end of').fill(openingEntry.date);
+  await page.getByRole('button', { name: 'Check file' }).click();
+  await expect(page.getByText('Choose a file first.')).toBeVisible();
   await page.getByLabel('Balances file (CSV)').setInputFiles({ name: 'opening.csv', mimeType: 'text/csv', buffer: Buffer.from('code,debit,credit\n1000,12500.00,\n') });
   await page.getByRole('button', { name: 'Check file' }).press('Enter');
   await expect(page.getByText('10,659.50 credit')).toBeVisible();
