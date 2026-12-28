@@ -20,7 +20,7 @@ import { formatFigure } from '../../../../../libs/web/src/format.ts';
       <tbody>
         @for (each of entry(); track $index) {
           <tr>
-            <td>{{ each.code }} {{ each.name }}</td>
+            <td class="holds-names">{{ each.code }} {{ each.name }}</td>
             @if (mixed()) {
               <td>{{ each.amount.currency }}</td>
             }

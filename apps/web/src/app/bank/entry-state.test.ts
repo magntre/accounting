@@ -160,6 +160,9 @@ test('a plan with a figure that is not minor units is not shown, and what is lef
   wrong.entry.change(0, { amount: '4.99' });
   await wrong.entry.go();
   assert.deepEqual(wrong.ready().problems, ['The parts do not add up to the line: 0.01 is left.']);
+  wrong.entry.change(0, { amount: '5.01' });
+  await wrong.entry.go();
+  assert.deepEqual(wrong.ready().problems, ['The parts do not add up to the line: 0.01 too much.']);
 });
 
 test('an answer that does not say the line is on its way is not taken as booked', async () => {
