@@ -41,8 +41,8 @@ export function date(value: unknown): CalendarDate {
   }
 }
 
-export function hundredths(value: unknown): bigint {
-  if (!/^\d{1,4}$/.test(text(value))) throw unreadable();
+export function seconds(value: unknown): bigint {
+  if (!/^\d{1,5}$/.test(text(value))) throw unreadable();
   return BigInt(value as string);
 }
 

@@ -58,7 +58,7 @@ import { kindName } from './leave.ts';
                   <td>{{ listed.name }} <span class="muted">{{ listed.role }}</span></td>
                   <td>
                     @if (listed.leave; as leave) {
-                      <div>{{ kind(leave.kind) }}, {{ hours(leave.hoursHundredths) }} hours</div>
+                      <div>{{ kind(leave.kind) }}, {{ hours(leave.takenSeconds) }} hours</div>
                       @if (leave.partDay; as partDay) {
                         <div>{{ partDaySaid(partDay) }}</div>
                       }
@@ -113,7 +113,7 @@ import { kindName } from './leave.ts';
             </label>
             <label>
               Hours
-              <input name="hours" inputmode="decimal" autocomplete="off" [value]="at.correcting?.leave ? hours(at.correcting.leave.hoursHundredths) : ''" />
+              <input name="hours" autocomplete="off" [value]="at.correcting?.leave ? hours(at.correcting.leave.takenSeconds) : ''" />
             </label>
             <p>
               <button class="go" type="submit" [disabled]="now.busy">Save</button>

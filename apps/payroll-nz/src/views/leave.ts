@@ -25,11 +25,11 @@ export function leavePage(viewing: Viewing & { readonly day: CalendarDate; reado
     const { id, employmentId, employee, role, date } = record;
     const listed = { id, employmentId, employee, name: byId.get(employmentId)?.name ?? '', role, date };
     if (record.kind === 'for-owner') return { ...listed, leave: undefined, mayCorrect: false, mayApprove: false };
-    const { kind, hoursHundredths, corrects, partDay } = record;
+    const { kind, takenSeconds, corrects, partDay } = record;
     const { mayApprove, ...who } = approval(viewing, 'leave.approve', record);
     return {
       ...listed,
-      leave: { kind, hoursHundredths, corrects, ...(partDay && { partDay }), ...who },
+      leave: { kind, takenSeconds, corrects, ...(partDay && { partDay }), ...who },
       mayCorrect: enters && !beforeSwitch(viewing, date),
       mayApprove,
     };

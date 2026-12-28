@@ -34,23 +34,24 @@ const stored = (): Stored => {
   return day;
 };
 
-test('days are written with their hours in hundredths, and part days of two sorts make one day', () => {
+test('days are written with their hours in seconds, and part days of two sorts make one day', () => {
   const plan = planned([row(), row({ day: 'paid-leave', hours: '16.5' }), row({ date: '2026-08-28' })]);
   assert.ok('writes' in plan);
   assert.deepEqual(
-    plan.writes[0]!.days.map(({ day, hoursHundredths }) => [day, hoursHundredths]),
-    [['worked', 750n], ['paid-leave', 1650n], ['worked', 750n]],
+    plan.writes[0]!.days.map(({ day, workedSeconds }) => [day, workedSeconds]),
+    [['worked', 27_000n], ['paid-leave', 59_400n], ['worked', 27_000n]],
   );
 });
 
 test('a day that cannot be read, or is not inside the employment and a pay period, is refused', () => {
   assert.deepEqual(refusals([row({ day: 'sick', hours: '0' })]), [
     'row 2, day: is one of worked, paid-leave',
-    'row 2, hours: is more than 0 and at most 24 with at most two decimals',
+    'row 2, hours: is more than 0 and at most 24, such as 7.5 or 7:20',
   ]);
-  assert.deepEqual(refusals([row({ hours: '24.01' })]), ['row 2, hours: is more than 0 and at most 24 with at most two decimals']);
+  assert.deepEqual(refusals([row({ hours: '24.01' })]), ['row 2, hours: is more than 0 and at most 24, such as 7.5 or 7:20']);
   assert.deepEqual(refusals([row(), row({ hours: '1' })]), ['row 3, date: has a worked row already, row 2: add their hours together']);
-  assert.deepEqual(refusals([row(), row({ day: 'paid-leave', hours: '16.51' })]), ['row 3, hours: make more than 24 in the day']);
+  assert.deepEqual(refusals([row(), row({ day: 'paid-leave', hours: '16:31' })]), ['row 3, hours: make more than 24 in the day']);
+  assert.deepEqual(refusals([row({ hours: '7.33' })]), ['row 2, hours: is not a whole minute: write 7:19 or 7:20']);
   assert.deepEqual(refusals([row({ hours: '24' })]), []);
   const firstWeek = [{ employmentId: 'm1', start: parseDate('2026-08-01'), end: parseDate('2026-08-07') }];
   assert.deepEqual(refusals([row({ date: '2026-08-07' })], [], firstWeek), []);

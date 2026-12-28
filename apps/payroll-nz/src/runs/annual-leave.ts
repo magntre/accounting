@@ -110,7 +110,7 @@ export function overtimeLately({ past, answers }: Employed, { from, to }: { read
   const within = (date: CalendarDate) => date >= first && date <= to;
   const paidNotWorked = past.runs.flatMap(({ leaveDays }) => leaveDays);
   return past.records.some(({ date, overtime }) => overtime && within(date))
-    || paidNotWorked.some((date) => !!answers.get(date)?.overtimeHundredths && within(date));
+    || paidNotWorked.some((date) => !!answers.get(date)?.overtimeSeconds && within(date));
 }
 
 type Day = { readonly date: CalendarDate; readonly minutes: bigint };
@@ -118,8 +118,8 @@ type Day = { readonly date: CalendarDate; readonly minutes: bigint };
 function annualDays(employed: Employed, holidays: Holidays, paying: Paying) {
   const { from, to } = paying.request;
   const days: Day[] = [];
-  for (const { date, kind, hundredths } of employed.leave) {
-    if (kind !== 'annual' || hundredths === 0n || date < from || date > to || holidays.dates.has(date)) continue;
+  for (const { date, kind, seconds } of employed.leave) {
+    if (kind !== 'annual' || seconds === 0n || date < from || date > to || holidays.dates.has(date)) continue;
     const answer = otherwiseWorking(employed, date, paying.today);
     if (answer === undefined) return `answer “Would the day have been worked?” for ${date}, under Leave`;
     if (!answer) continue;
@@ -128,7 +128,7 @@ function annualDays(employed: Employed, holidays: Holidays, paying: Paying) {
     }
     const minutes = hoursOfTheDay(employed, date);
     if (typeof minutes === 'string') return minutes;
-    if (hundredths !== undefined && minutesOf(hundredths) < minutes) {
+    if (seconds !== undefined && minutesOf(seconds) < minutes) {
       return `has leave for less than the day's hours on ${date}. If that is right, this person cannot be paid here yet; if not, correct the leave`;
     }
     days.push({ date, minutes });

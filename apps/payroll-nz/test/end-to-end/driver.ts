@@ -25,9 +25,9 @@ async function work(hundredths: bigint, dates: string[]) {
     const id = randomUUID();
     await database.withTenant(tenant, (client) =>
       client.query(
-        `INSERT INTO hours (tenant_id, id, employment_id, worked_on, replaces, ordinary_hundredths, overtime_hundredths, entered_by)
+        `INSERT INTO hours (tenant_id, id, employment_id, worked_on, replaces, ordinary_seconds, overtime_seconds, entered_by)
          SELECT $1, $2, id, $3, $4, $5, 0, $6 FROM employments WHERE tenant_id = $1`,
-        [tenant, id, date, current?.id ?? null, hundredths.toString(), user],
+        [tenant, id, date, current?.id ?? null, (hundredths * 36n).toString(), user],
       ),
     );
     done(await approveHours(database, actor, [id]));

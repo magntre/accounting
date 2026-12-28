@@ -12,8 +12,8 @@ export type Recorded = {
   readonly employee: string;
   readonly role: string;
   readonly date: CalendarDate;
-  readonly ordinaryHundredths: bigint;
-  readonly overtimeHundredths: bigint;
+  readonly ordinarySeconds: bigint;
+  readonly overtimeSeconds: bigint;
   readonly enteredBy: string;
   readonly corrects: boolean;
   readonly approvedBy: string | null;
@@ -29,7 +29,7 @@ export function enterHours(database: Database, actor: Actor, entry: Entry): Prom
     if (refusal) return refusal;
     const id = randomUUID();
     await client.query(
-      `INSERT INTO hours (tenant_id, id, employment_id, worked_on, replaces, ordinary_hundredths, overtime_hundredths, entered_by)
+      `INSERT INTO hours (tenant_id, id, employment_id, worked_on, replaces, ordinary_seconds, overtime_seconds, entered_by)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
       [
         tenant,
@@ -37,8 +37,8 @@ export function enterHours(database: Database, actor: Actor, entry: Entry): Prom
         entry.employmentId,
         entry.date,
         entry.replaces ?? null,
-        entry.ordinaryHundredths.toString(),
-        entry.overtimeHundredths.toString(),
+        entry.ordinarySeconds.toString(),
+        entry.overtimeSeconds.toString(),
         user,
       ],
     );
@@ -53,7 +53,7 @@ export function approveHours(database: Database, actor: Actor, ids: readonly str
   });
 }
 
-type Row = Omit<Recorded, 'ordinaryHundredths' | 'overtimeHundredths'> & { ordinary: number; overtime: number };
+type Row = Omit<Recorded, 'ordinarySeconds' | 'overtimeSeconds'> & { ordinary: number; overtime: number };
 
 export function listHours(
   database: Database,
@@ -65,9 +65,9 @@ export function listHours(
     if (forbidden) return forbidden;
     const { rows } = await client.query<Row>(
       `SELECT h.id, h.employment_id AS "employmentId", e.code AS employee, m.role, h.worked_on::text AS date,
-         h.ordinary_hundredths AS ordinary, h.overtime_hundredths AS overtime, h.entered_by AS "enteredBy",
+         h.ordinary_seconds AS ordinary, h.overtime_seconds AS overtime, h.entered_by AS "enteredBy",
          h.replaces IS NOT NULL AS corrects, a.approved_by AS "approvedBy",
-         h.overtime_hundredths > 0 AND COALESCE(
+         h.overtime_seconds > 0 AND COALESCE(
            (SELECT t.overtime_rate_cents IS NULL FROM terms t
             WHERE t.tenant_id = h.tenant_id AND t.employment_id = h.employment_id AND t.dated <= h.worked_on
             ORDER BY t.dated DESC LIMIT 1), false) AS "noOvertimeRate"
@@ -82,8 +82,8 @@ export function listHours(
     );
     return rows.map(({ ordinary, overtime, ...row }) => ({
       ...row,
-      ordinaryHundredths: BigInt(ordinary),
-      overtimeHundredths: BigInt(overtime),
+      ordinarySeconds: BigInt(ordinary),
+      overtimeSeconds: BigInt(overtime),
     }));
   });
 }

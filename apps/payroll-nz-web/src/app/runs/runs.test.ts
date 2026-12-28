@@ -16,7 +16,7 @@ test('calculating again names the run it replaces and keeps its period', () => {
 });
 
 test('money, hours and standing are shown in words and figures', () => {
-  assert.deepEqual([money({ minor: '123456' }), money({ minor: '0' }), worked('450'), worked('2400'), worked('60'), worked('460')], ['$1,234.56', '$0.00', '7.5 hours', '40 hours', '1 hour', '7.67 hours']);
+  assert.deepEqual([money({ minor: '123456' }), money({ minor: '0' }), worked('450'), worked('2400'), worked('60'), worked('460')], ['$1,234.56', '$0.00', '7.5 hours', '40 hours', '1 hour', '7:40 hours']);
   assert.deepEqual(
     [standingOf({ approvedBy: null, replaced: false, corrects: null }), standingOf({ approvedBy: 'Ari', replaced: false, corrects: null }), standingOf({ approvedBy: 'Ari', replaced: true, corrects: null })],
     ['Waiting', 'Approved', 'Replaced'],
@@ -108,7 +108,7 @@ test('a correction of a filed pay day says to amend the filing, until it is mark
   assert.equal(filedSaid(unmarked, same), null);
   const filed = { ...unmarked, earlier: { paid: null, filed: { on: '2027-03-11', direct: true } } };
   assert.match(filedSaid(filed, same)!, /filed with Inland Revenue on 2027-03-11\. After you approve this correction, amend that filing in myIR/);
-  assert.match(filedSaid({ ...filed, run: { approvedBy: 'Ari', payDate: '2027-03-10' } }, same)!, /11\. Amend that filing/);
+  assert.match(filedSaid({ ...filed, run: { approvedBy: 'Ari', payDate: '2027-03-10' } }, same)!, /11\. Amend that filing.*“Add employee”.*“Remove employee: Yes”.*unless they keep money/);
   assert.equal(filedSaid({ ...filed, marks: { paidOn: null, filedOn: '2027-03-12' } }, same), null);
 });
 

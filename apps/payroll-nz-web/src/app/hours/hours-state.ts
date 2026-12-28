@@ -27,7 +27,7 @@ export class HoursStore extends DaysStore<Week, Picked> {
     const at = editing(this.state());
     if (!at) return;
     const entry = entryOf(at.row.employmentId, at.cell, ordinary, overtime);
-    if (!entry) this.refuse(unreadHours);
+    if (!entry) this.refuse(unreadHours(ordinary, overtime));
     else await this.send(() => this.#api.enterHours(entry));
   }
 
