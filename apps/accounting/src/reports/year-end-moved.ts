@@ -6,13 +6,15 @@ import { unbookedStates } from './owed.ts';
 
 export type Chart = (Placed & { id: string; code: string; name: string })[];
 
-export type Movement = { posting: string; kind: string; account: string; currency: string; net: string; earlier: boolean; undone: string | null; writeDown: boolean };
+export type Movement = { posting: string; kind: string; account: string; currency: string; net: string; earlier: boolean; undone: string | null; writeDown: boolean; depreciates: boolean };
 
 const movements = `SELECT p.id AS posting, p.kind, l.account_id AS account, l.currency,
     sum(CASE l.side WHEN 'debit' THEN l.amount ELSE -l.amount END)::text AS net,
     coalesce(bool_or(o.posting_date < $2), false) AS earlier, max(o.kind) AS undone,
     NOT EXISTS (SELECT 1 FROM posting_lines d
-      WHERE d.tenant_id = $1 AND d.posting_id = p.id AND d.side = 'debit' AND NOT d.account_id = ANY($5)) AS "writeDown"
+      WHERE d.tenant_id = $1 AND d.posting_id = p.id AND d.side = 'debit' AND NOT d.account_id = ANY($5)) AS "writeDown",
+    EXISTS (SELECT 1 FROM posting_lines d
+      WHERE d.tenant_id = $1 AND d.posting_id = p.id AND d.account_id = ANY($5)) AS depreciates
   FROM postings p
   JOIN posting_lines l ON l.tenant_id = p.tenant_id AND l.posting_id = p.id
   LEFT JOIN postings o ON o.tenant_id = p.tenant_id AND o.id = p.reverses_posting_id
@@ -63,6 +65,25 @@ function added(rows: Movement[], accounts: Chart): Movement[] {
     const net = posted.get(posting)!;
     const takesBack = kind === 'credit' || (kind === 'reversal' && undone !== 'credit');
     return takesBack ? net < 0n : net > 0n;
+  });
+}
+
+export function undepreciated(form: YearEndForm, reportLines: ReportLines, chart: Chart, rows: Movement[], sheet: BalanceSheet): YearEndLook[] {
+  const keys = reportLines.lines.filter(({ box }) => form.wearing.includes(box ?? '')).map(({ key }) => key);
+  const lines = sheet.sections.filter(({ key }) => key === 'assets').flatMap((section) => section.lines);
+  return keys.flatMap((key) => {
+    const ids = new Set(accountsOf(chart, reportLines, (line) => line.key === key).map(({ id }) => id));
+    const writtenOff = new Map<string, bigint>();
+    for (const { depreciates, account, currency, net } of rows) {
+      const own = `${account} ${currency}`;
+      if (depreciates && ids.has(account)) writtenOff.set(own, (writtenOff.get(own) ?? 0n) + BigInt(net));
+    }
+    if ([...writtenOff.values()].some((net) => net < 0n)) return [];
+    return lines
+      .filter((line) => line.key === key)
+      .flatMap((line) => line.accounts)
+      .filter(({ amount }) => BigInt(amount.amount) > 0n)
+      .map(({ code, name }): YearEndLook => ({ key: 'not_depreciated', account: { code, name } }));
   });
 }
 

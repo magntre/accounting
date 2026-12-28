@@ -760,8 +760,9 @@ export type YearEndBox = {
 };
 
 export type YearEndLook = {
-  key: 'no_report_line' | 'general_line' | 'netted' | 'credited' | 'earlier_reversed' | 'other_currency' | 'opened_in_year' | 'imported_year' | 'no_closing_value';
+  key: 'no_report_line' | 'general_line' | 'netted' | 'credited' | 'earlier_reversed' | 'other_currency' | 'opened_in_year' | 'opened_with_figures' | 'imported_year' | 'not_depreciated' | 'no_closing_value' | 'closing_value_later';
   account: { code: string; name: string } | null;
+  day?: string;
   why?: string;
 };
 

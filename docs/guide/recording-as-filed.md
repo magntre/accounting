@@ -30,6 +30,13 @@ for](journals.md#a-date-the-books-are-closed-for).
 If what is closed changes while the page is open, nothing is recorded and the
 page shows the day again.
 
+## Paying Inland Revenue
+
+Pay Inland Revenue from your bank as usual. When the payment, or a refund, shows
+in your bank lines, code it to your GST account with the GST code **Outside
+GST**. It is neither an expense nor income. **GST account check** then shows it
+against the return.
+
 ## Look at it later
 
 **Recorded returns** at the foot of the page lists them. Open one, then **Open

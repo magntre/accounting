@@ -12,8 +12,11 @@ const looks: Record<YearEndLook['key'], string> = {
   earlier_reversed: 'An entry of an earlier year was reversed on this account in this one.',
   other_currency: 'Entries on this account in another currency are not in its box.',
   opened_in_year: 'The books start inside this year, so additions, dividends and drawings are not filled.',
+  opened_with_figures: 'The books start inside this year, so additions, dividends and drawings are not filled.',
   imported_year: 'This year holds imported figures, so additions, dividends and drawings are not filled.',
+  not_depreciated: 'No depreciation is booked on this fixed asset in this year, so box 13 holds none for it. Depreciation is booked as a journal.',
   no_closing_value: 'Foreign balances could not be valued at the end of the year.',
+  closing_value_later: 'Foreign balances are valued at the end of the year once it has ended.',
 };
 
 const listed = (items: string[]) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`);
@@ -26,11 +29,19 @@ function toCheck(report: YearEnd, { key, account }: YearEndLook): string {
   return held ? ` Check box ${held.box} for it.` : ` Check boxes ${listed(movementBoxes)} for it.`;
 }
 
+function booksStart(day: string, key: YearEndLook['key']): string {
+  const before =
+    key === 'opened_with_figures'
+      ? 'The opening balances hold income and expenses from before that: do not add those again, only check that they are complete.'
+      : 'Income and expenses before that are not here: add them from your old records.';
+  return `These books start on ${formatDay(day, 0)}. ${before} Additions, dividends and drawings are not filled.`;
+}
+
 function unchosenNote({ look }: YearEnd): string {
   const count = look.filter(({ key }) => key === 'no_report_line').length;
   if (!count) return '';
   const [accounts, have, each] = count === 1 ? ['account', 'has', 'it has one'] : ['accounts', 'have', 'each has one'];
-  return `${count} ${accounts} with figures ${have} no report line chosen. Until ${each}, boxes may be wrong, a box that reads 0.00 too.`;
+  return `${count} ${accounts} with figures ${have} no report line chosen. Until ${each}, boxes may be wrong, also one that reads 0.00.`;
 }
 
 export function yearEndView(report: YearEnd, today: string) {
@@ -63,8 +74,8 @@ export function yearEndView(report: YearEnd, today: string) {
       off.length ? '' : 'Checked: the net profit of the boxes agrees with the profit and loss, and assets less liabilities agree with equity.',
     ].filter(Boolean),
     look: report.look.map((item) => {
-      const { key, account, why } = item;
-      const said = `${looks[key] ?? key}${toCheck(report, item)}`;
+      const { key, account, why, day: starts } = item;
+      const said = starts ? booksStart(starts, key) : `${looks[key] ?? key}${toCheck(report, item)}`;
       return {
         key: `${key} ${account?.code ?? ''}`,
         code: account?.code ?? '',
