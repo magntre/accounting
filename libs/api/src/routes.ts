@@ -1042,6 +1042,8 @@ export type TaxElsewhereRequest = { through: string };
 
 export type TaxElsewhereTakeBackRequest = { from: string };
 
+export type Holding = { what: string; date: string; state: Unsettled['postings'][number]['state'] };
+
 export type TaxReturnPreview = {
   id: string;
   late: { period: TaxPeriod; items: TaxLateItem[] }[];
@@ -1058,6 +1060,7 @@ export type TaxReturnPreview = {
   uncodedLines: number;
   warnings: { code: string; message: string }[];
   unsettled: Unsettled;
+  holding: Holding[];
 };
 
 export type AccountRoles = { roles: { role: AccountRole; code: string | null }[]; used: string[] };

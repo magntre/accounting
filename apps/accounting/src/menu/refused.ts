@@ -1,11 +1,12 @@
 import type { PoolClient } from 'pg';
 import { codeToTell, refusalReason, unnamedRefusal } from '../../../../libs/api/src/refusals.ts';
-import type { RefusedBookings, RefusedStep } from '../../../../libs/api/src/routes.ts';
+import type { Holding, RefusedBookings, RefusedStep } from '../../../../libs/api/src/routes.ts';
 import { decimalsOf } from '../money.ts';
 import { payRunPrefix } from '../pay-runs/chain.ts';
 import { returnKey } from '../tax/filing.ts';
 import { addedPrefix } from '../books/opening-balances.ts';
 import { postingsWhere, waitsForSomebody } from '../books/unsettled.ts';
+import { unsettledTo } from '../reports/reports.ts';
 import { ownKey, typedInvoice } from '../documents/unheld.ts';
 import { stillOwed } from '../invoices/record.ts';
 
@@ -189,6 +190,19 @@ export async function isOffered(client: PoolClient, tenant: string, posting: str
 export async function countRefused(client: PoolClient, tenant: string): Promise<number> {
   const { rows } = await client.query<{ count: number }>(`SELECT count(*)::int AS count FROM ${stopped}`, [tenant]);
   return rows[0]!.count;
+}
+
+export async function holdingUpTo(client: PoolClient, tenant: string, to: string): Promise<Holding[]> {
+  const { rows } = await client.query<Pick<Stopped, 'id' | 'kind' | 'date'> & Pick<Holding, 'state'>>(
+    `SELECT p.id, p.kind, p.posting_date::text AS date, p.state ${unsettledTo} ORDER BY p.posting_date, p.created_at, p.id LIMIT 10`,
+    [tenant, to],
+  );
+  const said = await client.query<Subject & { id: string }>(subjects, [tenant, rows.map(({ id }) => id)]);
+  const about = new Map(said.rows.map((subject) => [subject.id, subject]));
+  return rows.map(({ id, kind, date, state }) => {
+    const subject = about.get(id);
+    return { what: subject ? whatOf(subject) : (names[kind] ?? kind), date, state };
+  });
 }
 
 export async function listRefused(client: PoolClient, tenant: string): Promise<RefusedBookings> {

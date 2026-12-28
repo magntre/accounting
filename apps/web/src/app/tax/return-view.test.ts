@@ -36,6 +36,7 @@ function preview(more: Partial<TaxReturnPreview> = {}): TaxReturnPreview {
     uncodedLines: 0,
     warnings: [],
     unsettled: { count: 0, postings: [] },
+    holding: [],
     ...more,
   };
 }
@@ -120,6 +121,24 @@ test('warnings and bookings not made are carried over', () => {
   assert.match(shown.unsettled.refused, /refused/);
 });
 
+test('what holds the period up is named, with what there is to do', () => {
+  const shown = view({
+    unsettled: { count: 4, postings: [{ key: 'k', date: '2026-02-01', state: 'refused', refusal: null }] },
+    holding: [
+      { what: 'Bank line: EXAMPLE FUEL', date: '2026-02-01', state: 'refused' },
+      { what: 'Invoice INV-1, Kowhai Cafe', date: '2026-02-03', state: 'pending' },
+      { what: 'Pay run x', date: '2026-02-04', state: 'conflicted' },
+    ],
+  });
+  assert.deepEqual(shown.holding, [
+    'Bank line: EXAMPLE FUEL, 1 Feb 2026: refused by the ledger',
+    'Invoice INV-1, Kowhai Cafe, 3 Feb 2026: on the way to the ledger, nothing to press',
+    'Pay run x, 4 Feb 2026: differs from what the ledger holds',
+  ]);
+  assert.equal(shown.holdingMore, 'The first 3 of 4 are listed.');
+  assert.equal(shown.unsettled.refused, 'At least 1 booking refused by the ledger is not in these figures.');
+});
+
 test('a period that has not ended says so', () => {
   assert.equal(view({}, '2026-02-28').running, 'This period has not ended, so the figures will change.');
   assert.equal(view({}, '2026-03-01').running, '');
@@ -149,6 +168,8 @@ test('the preview is asked for the period named, and a half answer or another pe
     { warnings: [{ code: 'negative-sales' }] },
     { unsettled: { count: 1 } },
     { unsettled: { count: 1, postings: [null] } },
+    { holding: undefined },
+    { holding: [{ what: 'Invoice' }] },
     { period: { start: '2026-01-01', end: '2026-02-28' } },
     { id: undefined },
     { late: [{ period: {}, items: [] }] },

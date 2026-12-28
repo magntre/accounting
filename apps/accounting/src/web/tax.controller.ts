@@ -10,6 +10,7 @@ import { acceptedRounding, decideAmendment, requestAmendment, untakenDues } from
 import { externalChoices, fileReturn, markExternalThrough, taxReturns } from '../tax/filing.ts';
 import { taxReturnCsv } from '../tax/record-csv.ts';
 import { taxReturn } from '../tax/record.ts';
+import { holdingUpTo } from '../menu/refused.ts';
 import { taxReturnPreview } from '../tax/returns.ts';
 import { declineTax, setTax, takeBackRegistration, taxAnswer } from '../tax/settings.ts';
 import { takeBackElsewhere } from '../tax/take-back.ts';
@@ -270,6 +271,8 @@ export class TaxController {
     const done = await taxReturnPreview(this.#database, request.session!.tenant, asReturnAsked(body), new Date());
     if ('refused' in done) throw rejected(done);
     const unclaimed = allowed(request.session!.role, recordSupply) ? done.unclaimed.map(wantingSupply) : done.unclaimed;
-    return { ...done, unclaimed, ...(await this.#moved(request, done.period.end, BigInt(done.rounding.amount))) };
+    const { tenant } = request.session!;
+    const holding = done.unsettled.count ? await this.#database.withTenant(tenant, (client) => holdingUpTo(client, tenant, done.period.end)) : [];
+    return { ...done, unclaimed, holding, ...(await this.#moved(request, done.period.end, BigInt(done.rounding.amount))) };
   }
 }

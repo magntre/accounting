@@ -171,7 +171,7 @@ export async function taxReturnPreview(
   tenant: string,
   asked: Asked,
   now: Date,
-): Promise<TaxReturnPreview | Refused> {
+): Promise<Omit<TaxReturnPreview, 'holding'> | Refused> {
   const read = await database.withTenant(tenant, async (client) => {
     const worked = await workedReturn(client, tenant, asked, now);
     if ('refused' in worked) return worked;
