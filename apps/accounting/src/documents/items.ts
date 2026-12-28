@@ -153,6 +153,10 @@ function judgeTax(read: Read, documentGross: bigint, context: Context, bad: Repo
   return { code: found.code, direction: found.direction, net: gross - tax, tax, gross, ...home(tax) };
 }
 
+export const documentLineAccount = 'the account is a known code, not of a bank account and without a role other than sales';
+
+export const takesDocumentLines = ({ bank, role }: Account) => !bank && (!role || role === 'sales');
+
 export function judgeItems(rows: CsvRow[], context: Context): Item[] | Refused {
   const problems: Refusal[] = [];
   const report = (row: number): Report => (column, code, message) => problems.push({ code, row, column, message });
@@ -166,9 +170,7 @@ export function judgeItems(rows: CsvRow[], context: Context): Item[] | Refused {
     const { row, kind, number, party, date, fields } = read;
     const bad = report(row);
     const account = accounts.get(fields.account);
-    if (!account || account.bank || account.role) {
-      bad('account', 'account', 'the account is a known code, not of a bank account and without a role');
-    }
+    if (!account || !takesDocumentLines(account)) bad('account', 'account', documentLineAccount);
     const amounts = judgeTax(read, totals.get(keyOf(read))!, context, bad);
     const supplyInfo = amounts && judgeSupplyInfo(read, amounts.tax, bad);
     const currency = read.value === undefined ? undefined : read.currency;

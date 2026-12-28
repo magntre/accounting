@@ -80,9 +80,10 @@ export function billedNote(
   const billsNumbers = out ? new Set(fitting(choices, line).map(({ number }) => number)) : undefined;
   const [first, ...rest] = billsNumbers ? numbered.filter(({ number }) => !billsNumbers.has(number)) : numbered.length ? numbered : sized;
   if (!first) return undefined;
-  const clearing = choices.accounts.find(({ code }) => code === first.account);
+  const recorded = out ? first.refundedFrom : undefined;
+  const clearing = choices.accounts.find(({ code }) => code === (recorded ?? first.account));
   const chosen = clearing && parts.some(({ pays }) => pays && 'account' in pays && pays.account === clearing.code);
-  if (chosen && !out) return undefined;
+  if (chosen && (!out || recorded)) return undefined;
   const account = clearing && accountOption(clearing);
   const invoice = `invoice ${first.number} for ${first.party}${rest.length ? ` (and ${rest.length} more)` : ''}`;
   const where = account ? `the clearing account ${account.label}` : "your billing system's clearing account";
@@ -91,7 +92,9 @@ export function billedNote(
   if (out) {
     const from = account ? `the clearing account ${account.label}` : 'a gateway clearing account';
     const to = account ? 'that account' : 'that same account';
-    const words = `This looks like a refund of ${invoice}, which your billing system sent. Record the refund on the invoice, after its credit note, from ${from}. Then code this money to ${to}, not to the invoice.`;
+    const words = recorded
+      ? `A refund of this amount is recorded on ${invoice}. If this money is that refund, code it to ${from}, not to the invoice.`
+      : `This looks like a refund of ${invoice}, which your billing system sent. Record the refund on the invoice, after its credit note, from ${from}. Then code this money to ${to}, not to the invoice.`;
     return { words, refunded: { id: first.id, number: first.number }, ...(offered && { account: offered }) };
   }
   const words = numbered.length

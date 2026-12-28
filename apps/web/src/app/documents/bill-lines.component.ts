@@ -10,7 +10,7 @@ import { accountGroups, type Choices, type LineText } from './repeat-draft.ts';
           <fieldset class="fields">
             <legend>Line {{ index + 1 }}</legend>
             <label class="wide">Description <input #about maxlength="500" autocomplete="off" [attr.data-line]="line.key" [value]="line.description" (input)="changed.emit({ key: line.key, change: { description: about.value } })" /></label>
-            <label>
+            <label class="wide">
               Account
               <select #account (change)="changed.emit({ key: line.key, change: { account: account.value } })">
                 <option value="" [selected]="!line.account">Choose…</option>
@@ -24,7 +24,7 @@ import { accountGroups, type Choices, type LineText } from './repeat-draft.ts';
               </select>
             </label>
             @if (choices().registered) {
-              <label>
+              <label class="pair">
                 GST code
                 <select #tax (change)="changed.emit({ key: line.key, change: { taxCode: tax.value } })">
                   <option value="" [selected]="!line.taxCode">Choose…</option>

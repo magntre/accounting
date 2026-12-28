@@ -64,7 +64,8 @@ import { nearFirst, WaitingReceiptsStore } from './waiting-receipts-state.ts';
     }
     ul {
       margin-top: var(--s2);
-      padding: 0;
+      padding: var(--s1);
+      scroll-padding: var(--s1);
       list-style: none;
       max-height: 16rem;
       overflow-y: auto;

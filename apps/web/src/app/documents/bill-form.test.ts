@@ -4,7 +4,7 @@ import type { BillDraftFields } from '../../../../../libs/api/src/routes.ts';
 import { ApiError, type Api } from '../api.ts';
 import { billFields, chargesGst, codesFor, currenciesFor, emptyBill, stillNeeded, textOf, typedTotal, type BillText } from './bill-draft.ts';
 import { BillFormStore, saveProblem } from './bill-form-state.ts';
-import { accountGroups, type Choices } from './repeat-draft.ts';
+import { accountGroups, forBills, type Choices } from './repeat-draft.ts';
 
 const code = (name: string) => ({ code: name, label: name, direction: 'purchase' as const, supplyInfo: false, reasons: [] });
 const choices: Choices = {
@@ -207,6 +207,12 @@ test('a draft that cannot be read again, or is in an unknown currency, saves not
   currency = 'JPY';
   await store.load(books);
   assert.equal(store.opened().kind, 'closed');
+});
+
+test('a bill offers the accounts without a special use and the one for sales', () => {
+  const account = (code: string, role: 'sales' | 'payable' | null) => ({ code, name: code, type: 'income' as const, role });
+  const { accounts } = forBills({ registered: true, taxCodes: [], accounts: [account('200', 'sales'), account('270', null), account('800', 'payable')] });
+  assert.deepEqual(accounts.map(({ code }) => code), ['200', '270']);
 });
 
 test('a purchase offers costs and assets first and keeps the other accounts', () => {

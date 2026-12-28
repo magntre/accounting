@@ -14,6 +14,7 @@ const context: Context = {
     { id: 'costs', code: '400', role: null, bank: false },
     { id: 'bank', code: '100', role: null, bank: true },
     { id: 'owed', code: '610', role: 'receivable', bank: false },
+    { id: 'billed', code: '201', role: 'sales', bank: false },
   ],
   settingsAt: (day) =>
     day < '2025-04-01'
@@ -101,6 +102,15 @@ test('the tax of a line may differ a little from the figure of the rate', () => 
     assert.deepEqual(codes(`bill,1,Someone,2026-03-01,400,standard_purchase,${row}`), ['tax_amount'], row);
   }
   assert.ok(!('refused' in judged(`bill,${'1'.repeat(50)},${'a'.repeat(200)},2026-03-01,400,exempt,1.00,`)));
+});
+
+test('the account for the sales of a billing system takes a row like any income account', () => {
+  const items = judged(
+    'invoice,1,Someone,2026-03-01,201,standard_sale,115.00,15.00',
+    'bill,1,Someone,2026-03-01,201,standard_purchase,115.00,15.00',
+  );
+  assert.ok(!('refused' in items));
+  assert.deepEqual(items.map(({ lines }) => lines[0].account), ['billed', 'billed']);
 });
 
 test('what does not fit is refused', () => {
