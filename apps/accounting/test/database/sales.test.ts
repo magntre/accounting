@@ -187,7 +187,7 @@ test('an invoice and its payments are recorded once, and a number or a payment i
   assert.deepEqual(await inTenant('SELECT count(*)::int AS count FROM documents'), [{ count: 2 }]);
 
   const removed = await removeItem(server, tenant, listed!.id, { by: { operator: 'test' }, now });
-  assert.equal(removed?.refused[0].code, 'no_item');
+  assert.equal(removed?.refused[0].code, 'item_sent');
   const later = { from: '2026-06-01', basis: 'payments', filingMonths: '2', cycleEndMonth: '3', balanceMonth: '3' };
   const moved = await setTax(server, tenant, later, { by: 'test', now });
   assert.ok(typeof moved !== 'boolean');

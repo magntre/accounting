@@ -14,7 +14,7 @@ import { addCredit, planCredit } from '../../src/documents/credits.ts';
 import { undoCredit } from '../../src/documents/credit-undo.ts';
 import { refundThroughGateway, undoOtherPayment, undoRefund } from '../../src/documents/paid-other.ts';
 import { setOff } from '../../src/documents/set-off.ts';
-import { listItems, removeItem } from '../../src/documents/open-items.ts';
+import { listItems, openList, removeItem } from '../../src/documents/open-items.ts';
 import { documentDetail, documentList } from '../../src/documents/pages.ts';
 import { heldAt } from '../../src/reports/fx-position.ts';
 import { openOn } from '../../src/reports/owed.ts';
@@ -133,6 +133,9 @@ test('a credit note is booked once, and what is owed is less by it from its date
   assert.deepEqual(detail.history.filter(({ what }) => what === 'credited').map(({ name, amount }) => [name, amount!.amount]), [['CN-1', '23000']]);
   assert.deepEqual((await listItems(server, tenant)).map(({ gross, credited }) => [gross, credited]), [['115000', '23000']]);
   assert.equal((await removeItem(server, tenant, invoice, { by: { operator: 'test' }, now: context.now }))?.refused[0].code, 'item_credited');
+  const listed = await openList(server, tenant);
+  assert.ok(!('refused' in listed));
+  assert.deepEqual(listed.items.map(({ kept }) => kept), ['credited']);
 
   assert.equal(await add({ id: randomUUID(), number: 'CN-2', lines: [{ line: 1, gross: '92000' }] }), 'saved');
   assert.deepEqual(await open('2026-07-10'), []);

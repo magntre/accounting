@@ -21,6 +21,7 @@ export const routes = {
   opening: 'api/opening',
   openingGst: 'api/opening/gst',
   openingItems: 'api/opening/items',
+  openingItem: 'api/opening/items/:id',
   taxRegistration: 'api/tax/registration',
   taxNotRegistered: 'api/tax/not-registered',
   taxRegistrationTakeBack: 'api/tax/registration/take-back',
@@ -294,6 +295,18 @@ export type ItemSide = {
 };
 
 export type OpeningItems = { added: number; known: number; contacts: number; sides: ItemSide[]; gstDiffers: boolean; gstToMove: boolean };
+
+export type OpenItemSaved = {
+  id: string;
+  kind: 'invoice' | 'bill';
+  number: string;
+  party: string;
+  date: string;
+  gross: Money;
+  kept: 'paid' | 'credited' | 'sent' | null;
+};
+
+export type OpeningItemList = { items: OpenItemSaved[]; compared?: Pick<OpeningItems, 'sides' | 'gstDiffers' | 'gstToMove'> };
 
 export type WaitingPostings = { count: number; minutes: number };
 

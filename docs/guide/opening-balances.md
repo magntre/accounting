@@ -100,6 +100,13 @@ after the opening balances:
    difference does not stop you, but look for a missing or wrong row first.
 4. Press the **Save** button.
 
+Under the file, **Saved already** lists what was unpaid at the start, both what
+you have entered and what your billing system sent, and puts it beside your
+opening balances. If a row is wrong, press **Remove** on it, then enter it
+again from a file. One with a payment on it, with a credit note, or that your
+billing system sent stays. For a paid one, undo the payment first. If a file is refused because a number is saved already
+with other details, **Show the saved one** takes you to it.
+
 | Column | What to write |
 |---|---|
 | `kind` | `invoice` for one you sent, `bill` for one you received. |

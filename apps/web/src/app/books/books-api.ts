@@ -1,8 +1,8 @@
 import { isAccountRole } from '../../../../../libs/api/src/account-roles.ts';
-import { routes, type Account, type AccountRoleChosen, type AccountRoles, type Imported, type Opening, type OpeningEntry, type OpeningGstView, type OpeningItems, type OpeningLine, type OpeningPlan } from '../../../../../libs/api/src/routes.ts';
+import { routes, type Account, type AccountRoleChosen, type AccountRoles, type Imported, type Opening, type OpeningEntry, type OpeningGstView, type OpeningItemList, type OpeningItems, type OpeningLine, type OpeningPlan } from '../../../../../libs/api/src/routes.ts';
 import { ApiError, type Api } from '../api.ts';
 
-export type { Account, Imported, OpeningEntry, OpeningGstView, OpeningItems, OpeningLine, OpeningPlan };
+export type { Account, Imported, OpeningEntry, OpeningGstView, OpeningItemList, OpeningItems, OpeningLine, OpeningPlan };
 
 export const largestFile = 256 * 1024;
 
@@ -85,6 +85,25 @@ export async function openingItems(api: Api, file: Blob, dryRun: boolean): Promi
   if (![body?.added, body?.known, body?.contacts].every(isCount) || !Array.isArray(body!.sides) || !body!.sides.every(isItemSide)) throw badAnswer();
   if (typeof body!.gstDiffers !== 'boolean' || typeof body!.gstToMove !== 'boolean') throw badAnswer();
   return body as OpeningItems;
+}
+
+export async function openingItemList(api: Api): Promise<OpeningItemList> {
+  const body = (await api.get(`/${routes.openingItems}`)) as Partial<OpeningItemList> | undefined;
+  const saved = (item: Partial<OpeningItemList['items'][number]> | undefined) =>
+    [item?.id, item?.number, item?.party, item?.date].every((value) => typeof value === 'string') &&
+    (item!.kind === 'invoice' || item!.kind === 'bill') &&
+    isMoney(item!.gross) &&
+    [null, 'paid', 'credited', 'sent'].includes(item!.kept!);
+  if (!Array.isArray(body?.items) || !body.items.every(saved)) throw badAnswer();
+  const beside = body.compared;
+  if (beside && !(Array.isArray(beside.sides) && beside.sides.every(isItemSide) && typeof beside.gstDiffers === 'boolean' && typeof beside.gstToMove === 'boolean')) {
+    throw badAnswer();
+  }
+  return body as OpeningItemList;
+}
+
+export async function removeOpeningItem(api: Api, id: string): Promise<void> {
+  await api.delete(`/${routes.openingItem.replace(':id', encodeURIComponent(id))}`);
 }
 
 export type RoleChoice = AccountRoles['roles'][number];

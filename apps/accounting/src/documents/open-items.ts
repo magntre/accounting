@@ -48,11 +48,11 @@ async function openingOf(client: PoolClient, tenant: string, home: string): Prom
   return { date: rows[0].date, balances: openingTotals(lines, home) };
 }
 
-type StoredContent = { content: string; dueDate: string | null };
+type StoredContent = { id: string; content: string; dueDate: string | null };
 
 async function storedContent(client: PoolClient, tenant: string, { kind, number, party }: Item, home: string): Promise<StoredContent | undefined> {
-  const { rows } = await client.query<{ date: string; dueDate: string | null; fields: (string | null)[] }>(
-    `SELECT d.document_date::text AS date, d.due_date::text AS "dueDate",
+  const { rows } = await client.query<{ id: string; date: string; dueDate: string | null; fields: (string | null)[] }>(
+    `SELECT d.id, d.document_date::text AS date, d.due_date::text AS "dueDate",
        ARRAY[l.account_id::text, t.code, l.tax::text, l.gross::text, d.currency,
          CASE WHEN d.currency <> $5 THEN l.home_gross::text END] AS fields
      FROM documents d
@@ -62,7 +62,49 @@ async function storedContent(client: PoolClient, tenant: string, { kind, number,
     [tenant, kind, party, number, home],
   );
   if (!rows.length) return undefined;
-  return { content: contentOf(rows[0].date, rows.map(({ fields }) => fields)), dueDate: rows[0].dueDate };
+  return { id: rows[0].id, content: contentOf(rows[0].date, rows.map(({ fields }) => fields)), dueDate: rows[0].dueDate };
+}
+
+const keptBy = `CASE
+  WHEN d.source_id IS NOT NULL THEN 'sent'
+  WHEN EXISTS (SELECT FROM allocations a
+    JOIN bank_matches m ON m.tenant_id = a.tenant_id AND m.id = a.match_id AND m.released_at IS NULL
+    WHERE a.tenant_id = d.tenant_id AND a.document_id = d.id) THEN 'paid'
+  WHEN EXISTS (SELECT FROM bill_drafts b WHERE b.tenant_id = d.tenant_id AND b.id = d.id AND b.approved_at IS NOT NULL) THEN 'booked'
+  WHEN EXISTS (SELECT FROM (${creditsOf}) c WHERE c.tenant_id = d.tenant_id AND c.document_id = d.id) THEN 'credited'
+END`;
+
+export type OpenItem = Pick<Item, 'number' | 'party' | 'date'> & {
+  id: string;
+  kind: Item['kind'];
+  gross: string;
+  currency: string;
+  kept: 'paid' | 'credited' | 'sent' | null;
+};
+
+export type OpenList = { currency: string; items: OpenItem[]; compared?: { totals: Totals; opening: Totals } };
+
+export async function openList(database: Database, tenant: string): Promise<OpenList | Refused> {
+  return database.withTenant(tenant, async (client) => {
+    const books = await client.query<{ currency: string }>('SELECT home_currency AS currency FROM books WHERE tenant_id = $1', [tenant]);
+    const book = books.rows[0];
+    if (!book) return refused({ code: 'no_books', message: 'set up the books first' });
+    const { currency } = book;
+    const opening = await openingOf(client, tenant, currency);
+    const { rows } = await client.query<OpenItem>(
+      `SELECT d.id, d.kind, d.number, d.party, d.document_date::text AS date, sum(l.gross)::text AS gross, d.currency,
+         ${keptBy} AS kept
+       FROM documents d
+       JOIN document_lines l ON l.tenant_id = d.tenant_id AND l.document_id = d.id
+       WHERE d.tenant_id = $1 AND d.kind IN ('invoice', 'bill') AND d.removed_at IS NULL AND ${atTheStart}
+         AND (d.source_id IS NULL OR d.document_date <= $2)
+       GROUP BY d.tenant_id, d.id ORDER BY d.kind DESC, d.document_date, d.party, d.number`,
+      [tenant, opening?.date ?? null],
+    );
+    if (!opening) return { currency, items: rows };
+    const totals = totalsOf(await savedAtTheStart(client, tenant, opening.date, currency));
+    return { currency, items: rows, compared: { totals, opening: opening.balances } };
+  });
 }
 
 async function savedAtTheStart(client: PoolClient, tenant: string, date: string, home: string): Promise<Summed[]> {
@@ -122,7 +164,7 @@ async function plan(client: PoolClient, tenant: string, file: Read, own: boolean
     if (stored === undefined) added.push(item);
     else if (stored.content !== given || (item.dueDate && item.dueDate !== stored.dueDate)) {
       const message = `this ${item.kind} is stored with other content: see open-items list, then open-items remove`;
-      return refused({ code: 'item_exists', row: item.row, message });
+      return refused({ code: 'item_exists', row: item.row, value: stored.id, message });
     }
   }
   const known = items.length - added.length;
@@ -234,25 +276,24 @@ export async function listItems(database: Database, tenant: string): Promise<Lis
   });
 }
 
+const keptWhy = {
+  sent: 'the billing system sent this invoice, so it cannot be removed here',
+  paid: 'a bank line pays this open item: see bank undo first',
+  booked: 'this is an approved bill, not an open item: its booking stands',
+  credited: 'a credit note is on this open item, so it stays',
+};
+
 export async function removeItem(database: Database, tenant: string, id: string, { by, now }: By): Promise<Refused | undefined> {
   const unknown = refused({ code: 'no_item', message: 'there is no open item with this id, or it is removed already' });
   if (!isUuid(id)) return unknown;
   return database.withTenant(tenant, async (client) => {
     await lockPostings(client, tenant);
-    const allocated = await client.query(
-      `SELECT FROM allocations a
-       JOIN bank_matches m ON m.tenant_id = a.tenant_id AND m.id = a.match_id AND m.released_at IS NULL
-       WHERE a.tenant_id = $1 AND a.document_id = $2`,
+    const held = await client.query<{ kept: keyof typeof keptWhy | null }>(
+      `SELECT ${keptBy} AS kept FROM documents d WHERE d.tenant_id = $1 AND d.id = $2`,
       [tenant, id],
     );
-    if (allocated.rowCount) {
-      return refused({ code: 'item_paid', message: 'a bank line pays this open item: see bank undo first' });
-    }
-    if ((await client.query('SELECT FROM bill_drafts WHERE tenant_id = $1 AND id = $2 AND approved_at IS NOT NULL', [tenant, id])).rowCount) {
-      return refused({ code: 'item_booked', message: 'this is an approved bill, not an open item: its booking stands' });
-    }
-    const credited = await client.query(`SELECT FROM (${creditsOf}) c WHERE c.tenant_id = $1 AND c.document_id = $2`, [tenant, id]);
-    if (credited.rowCount) return refused({ code: 'item_credited', message: 'a credit note is on this open item, so it stays' });
+    const kept = held.rows[0]?.kept;
+    if (kept) return refused({ code: `item_${kept}`, message: keptWhy[kept] });
     const { rowCount } = await client.query(
       'UPDATE documents SET removed_at = $3 WHERE tenant_id = $1 AND id = $2 AND removed_at IS NULL AND source_id IS NULL',
       [tenant, id, now],
