@@ -55,6 +55,8 @@ export async function bookLeftOut(
     if (!found.rows[0]) return undefined;
     const { invoiceId } = found.rows[0];
     await lockInvoice(client, tenant, invoiceId);
+    const live = await client.query('SELECT FROM documents WHERE tenant_id = $1 AND id = $2 AND removed_at IS NULL', [tenant, document]);
+    if (!live.rowCount) return undefined;
     const offered = await paymentsLeftOut(client, tenant, invoiceId);
     const left = offered.find(({ payment }) => payment === key);
     if (!left) return notLeftOut;
