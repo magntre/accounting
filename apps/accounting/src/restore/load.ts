@@ -10,6 +10,7 @@ export const loadOrder = [
   'books',
   'contacts',
   'sent_invoices',
+  'set_aside_payments',
   'accounts',
   'assistant_clients',
   'balance_dates',

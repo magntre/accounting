@@ -5,8 +5,10 @@ import { CallError, type Claims, type Log, type MethodTable, type Service } from
 import type { Database } from '../database/database.ts';
 import { dayAfter, today } from '../dates.ts';
 import { keepContact, readContact, type ContactRequest } from './contacts.ts';
-import { readDelivery, type DeliveryRequest } from './delivery.ts';
+import { readDelivery, type Delivery, type DeliveryRequest } from './delivery.ts';
 import { NoRoleAccount, recordSale } from './record.ts';
+import { readSetAside } from './set-aside.ts';
+import { lockInvoice } from './lock.ts';
 import { keepDelivery } from './store.ts';
 
 const proto = new URL('../../../../proto/magntre/invoices/v1/invoices.proto', import.meta.url);
@@ -55,15 +57,18 @@ export function invoiceService(database: Database, log: Log, maxAgeDays: number,
         let invoice: string | undefined;
         const taken = database.withTenant(tenant, async (client) => {
           const at = now();
-          const delivery = readDelivery(request, at, await latestDate(client, tenant, at));
-          if ('unreadable' in delivery) {
+          const latest = await latestDate(client, tenant, at);
+          const sent = readDelivery(request, at, latest);
+          if ('unreadable' in sent) {
             log('invoice refused', { tenant, sub });
             throw new CallError(status.INVALID_ARGUMENT, 'invoice.id', { 'magntre-refusal': 'BAD_REQUEST' });
           }
-          invoice = delivery.invoiceId;
-          if (delivery.unusableDueDate) {
-            log('invoice due date not kept', { tenant, sub, invoice: delivery.invoiceId, reason: delivery.unusableDueDate });
+          invoice = sent.invoiceId;
+          if (sent.unusableDueDate) {
+            log('invoice due date not kept', { tenant, sub, invoice: sent.invoiceId, reason: sent.unusableDueDate });
           }
+          await lockInvoice(client, tenant, invoice);
+          const delivery = readDelivery(request, at, latest, await readSetAside(client, tenant, invoice)) as Delivery;
           return keepDelivery(client, tenant, sub, delivery, JSON.stringify(request), (within, sent, payments) =>
             recordSale(within, tenant, sent, payments, maxAgeDays),
           );

@@ -4,7 +4,7 @@ import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts
 import { API, SESSION } from '../services.ts';
 import type { HeldInvoice } from './held-api.ts';
 import { bookDay, byReason, HeldInvoicesStore, unlike, type Decision } from './held-state.ts';
-import { alikeWords, leftWords, neverHadWords, listProblem, reasonWords, startingNote } from './held-texts.ts';
+import { alikeWords, asideWords, batchDayWords, bookAllWords, lateDayWords, leavesOutWords, leftBeforeWords, leftWords, neverHadWords, listProblem, reasonWords, startingNote } from './held-texts.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { RateLinkComponent } from '../rates/rate-link.component.ts';
 import { ChartLinkComponent } from '../chart-link.component.ts';
@@ -65,12 +65,12 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
                     <td colspan="3">
                       <form novalidate [attr.aria-label]="group.reason === 'PERIOD_CLOSED' ? 'Book all dated in a closed period' : 'Book all from before the books'" (submit)="bookAll($event, group.reason)">
                         @if (group.reason === 'PERIOD_CLOSED') {
-                          <p class="muted">They are booked on {{ day(on) }}, the first open day, and keep their own dates for GST.</p>
+                          <p class="muted">{{ lateDay(day(on), ready.length) }}</p>
                         } @else {
                           <p>{{ neverHad }}</p>
-                          <p class="muted">They are booked on {{ day(on) }}, so each sale counts from that day. Only payments dated after the opening day are booked.</p>
+                          <p class="muted">{{ batchDay(day(on), ready.length) }}</p>
                           @if (ready.length < group.invoices.length) {
-                            <p class="muted">Those that look like an open invoice already entered are left for you to decide one by one.</p>
+                            <p class="muted">{{ aside(group.invoices.length - ready.length) }}</p>
                           }
                         }
                         <label>
@@ -78,7 +78,7 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
                           <input name="note" autocomplete="off" maxlength="500" [value]="startingNote(group.reason)" />
                         </label>
                         <p class="actions">
-                          <button class="go" type="submit" [disabled]="busy">Book {{ now.next === null && ready.length === group.invoices.length ? 'all' : 'these' }} {{ ready.length }} on {{ day(on) }}</button>
+                          <button class="go" type="submit" [disabled]="busy">{{ bookAllLabel(ready.length, now.next === null && ready.length === group.invoices.length, day(on)) }}</button>
                         </p>
                       </form>
                     </td>
@@ -90,6 +90,9 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
                       {{ invoice.number || 'No number' }}
                       @if (invoice.customer) {
                         <span>{{ invoice.customer }}</span>
+                      }
+                      @if (invoice.leftBefore.length) {
+                        <span>{{ leftBefore(invoice.leftBefore) }}</span>
                       }
                       @if (invoice.alike.length) {
                         <span>Looks like open invoice {{ invoice.alike.join(', ') }}</span>
@@ -117,8 +120,15 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
                           } @else if (chosenDay) {
                             <p>{{ neverHad }}</p>
                             <p class="muted">It is booked on {{ day(chosenDay) }}, so the sale counts from that day. Only payments dated after the opening day are booked, and GST falls due with each. Dismiss it if its payment is already in the books some other way.</p>
+                          } @else if (chosen!.leftBefore.length) {
+                            <p class="muted">Try to book it takes everything new on the invoice, this payment included. Dismiss leaves the payment out again.</p>
+                          } @else if (chosen!.leavesOut) {
+                            <p class="muted">Try to book it once the cause is put right.</p>
                           } @else {
                             <p class="muted">Try to book it once the cause is put right.{{ chosen!.dismissable ? ' Dismiss it to leave it out of the books; no later copy of it is booked by itself.' : '' }}</p>
+                          }
+                          @if (chosen!.leavesOut && chosen!.dismissable && !chosen!.leftBefore.length) {
+                            <p class="muted">{{ leavesOut(chosen!.leavesOut) }}</p>
                           }
                           @if (step.kind === 'refused') {
                             <app-notice wrong>{{ step.words }} <app-chart-link [said]="step.words" /></app-notice>
@@ -217,6 +227,12 @@ export class HeldInvoicesComponent {
   protected readonly alike = alikeWords;
   protected readonly neverHad = neverHadWords;
   protected readonly left = leftWords;
+  protected readonly leftBefore = leftBeforeWords;
+  protected readonly leavesOut = leavesOutWords;
+  protected readonly batchDay = batchDayWords;
+  protected readonly lateDay = lateDayWords;
+  protected readonly aside = asideWords;
+  protected readonly bookAllLabel = bookAllWords;
 
   constructor() {
     void this.store.load();

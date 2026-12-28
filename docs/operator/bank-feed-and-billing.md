@@ -132,7 +132,10 @@ kept delivery is taken in again, and stays held if the cause remains. Dismiss on
 whose content must never be booked: the sender is still answered that it is held, also
 when it sends the same content again. A different delivery of an invoice that was
 never booked is held as `DISMISSED_BEFORE` until it is released, which takes it
-through the usual checks. `total` is an amount in the invoice's currency, and empty when
+through the usual checks. Dismissing on an invoice that is booked also leaves out
+the payments in that delivery that are not booked: later copies are taken without
+them, and for one sent again with another amount or date the sender is answered
+that it is held, with `DISMISSED_BEFORE`. `total` is an amount in the invoice's currency, and empty when
 it cannot be read. A release is not taken when a newer delivery of the invoice has
 arrived: dismiss the held one. The reason codes are those of the
 [invoice contract](../adr/0009-invoices-from-a-billing-system.md).

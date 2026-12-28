@@ -12,6 +12,7 @@ import type { IntakeReason, Verdict } from './intake.ts';
 import { NoRoleAccount, NotBookable, recordSale, untouched } from './record.ts';
 import { latestDate } from './service.ts';
 import { lockInvoice } from './lock.ts';
+import { readSetAside, setAsidePayments, unbookedPayments } from './set-aside.ts';
 import { keepDelivery } from './store.ts';
 import { bookUnbookedSale, unbookedSale } from './unbooked.ts';
 
@@ -23,9 +24,11 @@ export type Held = {
   date: string;
   total: string | null;
   currency: string;
-  reason: IntakeReason | 'PAID_BEFORE_OPENING';
+  reason: IntakeReason | 'PAID_BEFORE_OPENING' | 'PAYMENT_LEFT_OUT_BEFORE';
   alike: string[];
   dismissable: boolean;
+  leftBefore: string[];
+  leavesOut: number;
 };
 
 export type LeftOut = Pick<Held, 'number' | 'customer' | 'date' | 'total' | 'currency'>;
@@ -89,7 +92,7 @@ async function itemOf(
   if (!rows[0]) return undefined;
   const { reason, content, body, caller } = rows[0];
   const request = JSON.parse(body) as DeliveryRequest;
-  const delivery = readDelivery(request, now, await latestDate(client, tenant, now));
+  const delivery = readDelivery(request, now, await latestDate(client, tenant, now), await readSetAside(client, tenant, invoiceId));
   if ('unreadable' in delivery) throw new Error('a held delivery cannot be read');
   return { delivery, body, caller, reason, content };
 }
@@ -107,6 +110,20 @@ async function resolve(
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
     [tenant, delivery.invoiceId, delivery.content.hash, reason, resolution, note, by, now],
   );
+}
+
+async function leaveOutPayments(client: PoolClient, tenant: string, item: Item, note: string, by: By): Promise<void> {
+  const { invoiceId } = item.delivery;
+  const request = JSON.parse(item.body) as DeliveryRequest;
+  await setAsidePayments(client, tenant, invoiceId, request, note, by);
+  const setAside = await readSetAside(client, tenant, invoiceId);
+  const rest = readDelivery(request, by.now, await latestDate(client, tenant, by.now), setAside);
+  if ('unreadable' in rest || rest.content.hash === item.content) return;
+  const booked = await client.query(
+    `SELECT FROM sent_invoices WHERE tenant_id = $1 AND source_id = $2 AND accepted->>'hash' = $3`,
+    [tenant, invoiceId, rest.content.hash],
+  );
+  if (!booked.rowCount) await resolve(client, tenant, { ...item, delivery: rest }, 'dismissed', note, by);
 }
 
 function readableTotal(total: { amount: string; currency: string } | null): string | null {
@@ -233,7 +250,13 @@ export async function listHeld(
     const openedOn = (await openingDate(client, tenant)) ?? null;
     const page = rows.slice(0, limit).map(({ id, content, reason, body }) => ({ invoiceId: id, content, ...shown(body), reason: heldFor(reason, body, openedOn), dismissable: !bookedOnly.has(id) }));
     const alike = await alikeOpenItems(client, tenant, openedOn, page.filter(({ reason }) => reason === 'BEFORE_OPENING_UNMATCHED'));
-    const invoices: Held[] = page.map((one) => ({ ...one, alike: alike.get(one.invoiceId) ?? [] }));
+    const unbooked = await unbookedPayments(client, tenant, rows.slice(0, limit).map(({ id, body }) => ({ invoiceId: id, body })));
+    const invoices: Held[] = page.map((one) => {
+      const found = unbooked.get(one.invoiceId);
+      const leftBefore = one.reason === 'DISMISSED_BEFORE' ? (found?.changed ?? []) : [];
+      const reason = leftBefore.length ? 'PAYMENT_LEFT_OUT_BEFORE' : one.reason;
+      return { ...one, reason, alike: alike.get(one.invoiceId) ?? [], leftBefore, leavesOut: found?.notBooked ?? 0 };
+    });
     return {
       invoices,
       next: rows.length > limit ? invoices.at(-1)!.invoiceId : null,
@@ -311,6 +334,7 @@ export async function dismissHeld(
         return onlyBooked;
       }
       await resolve(client, tenant, item, 'dismissed', note, by);
+      await leaveOutPayments(client, tenant, item, note, by);
       return true as const;
     })
   );

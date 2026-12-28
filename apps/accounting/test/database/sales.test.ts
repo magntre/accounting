@@ -433,7 +433,7 @@ test('a held invoice is released once its cause is fixed, or dismissed', async (
   const listed = async (id: string) => (await mine()).find(({ invoiceId }) => invoiceId === id)!.content;
   const held1 = await listed('held-1');
   assert.deepEqual(await mine(), [
-    { invoiceId: 'held-1', content: held1, number: 'INV-90', customer: 'Example Ltd', date: '2026-07-02', total: '115000', currency: 'NZD', reason: 'UNKNOWN_GATEWAY', alike: [], dismissable: true },
+    { invoiceId: 'held-1', content: held1, number: 'INV-90', customer: 'Example Ltd', date: '2026-07-02', total: '115000', currency: 'NZD', reason: 'UNKNOWN_GATEWAY', alike: [], dismissable: true, leftBefore: [], leavesOut: 0 },
   ]);
   const release = () => releaseHeld(server, tenant, 'held-1', held1, 'mapped', by, 4);
   assert.deepEqual(await release(), { outcome: 'HELD', reason: 'UNKNOWN_GATEWAY', repeat: false });
@@ -513,6 +513,45 @@ test('after a dismissal another copy of the invoice is booked only by the owner'
   assert.equal('refused' in released ? released : released.outcome, 'ACCEPTED');
   assert.equal((await sales()).length, 1);
   assert.deepEqual(await send('left', 'INV-95', paid, billed), { outcome: 'HELD', reason: 'CHANGED' });
+});
+
+test('a payment dismissed on a booked invoice is left out of later copies until it comes again changed', async () => {
+  const by = { by: 'test', now };
+  const billed = { billing_date: '2026-07-02' };
+  const later = (id: string, amount: string) => ({ ...payment(id, amount), date: '2026-07-10' });
+  const left = { ...later('aside-1', '50000'), fee: nzd('100') };
+  const second = later('aside-2', '10000');
+  const held = async () => (await listHeld(server, tenant)).invoices.find(({ invoiceId }) => invoiceId === 'aside');
+  const shown = async () => {
+    const [{ id }] = await inTenant(`SELECT id FROM documents WHERE source_id = 'aside'`);
+    const found = await documentDetail(server, tenant, 'invoice', id, () => true);
+    return found!.paymentsLeftOut?.map(({ amount, note }) => [amount.amount, note]);
+  };
+  const booked = () => inTenant(`SELECT payment_id AS id FROM invoice_payments WHERE payment_id LIKE 'aside-%' ORDER BY 1`);
+  assert.equal((await send('aside', 'INV-196', [], billed)).outcome, 'ACCEPTED');
+  assert.equal((await send('aside', 'INV-196', [left], billed)).reason, 'FEE_NOT_SUPPORTED');
+  assert.equal(await dismissHeld(server, tenant, 'aside', (await held())!.content, 'paid twice', by), true);
+  assert.deepEqual(await send('aside', 'INV-196', [left], billed), { outcome: 'UNCHANGED' });
+  assert.deepEqual(await send('aside', 'INV-196', [left, second], billed), { outcome: 'ACCEPTED' });
+  assert.deepEqual(await booked(), [{ id: 'aside-2' }]);
+  assert.deepEqual(await shown(), [['50000', 'paid twice']]);
+
+  const changed = { ...left, amount: nzd('40000'), fee: null };
+  assert.equal((await send('aside', 'INV-196', [changed, second], billed)).reason, 'DISMISSED_BEFORE');
+  const again = (await held())!;
+  assert.deepEqual([again.reason, again.leftBefore, again.leavesOut], ['PAYMENT_LEFT_OUT_BEFORE', ['aside-1'], 1]);
+  const released = await releaseHeld(server, tenant, 'aside', again.content, 'it is real', by, 4);
+  assert.equal('refused' in released ? released : released.outcome, 'ACCEPTED');
+  assert.deepEqual(await booked(), [{ id: 'aside-1' }, { id: 'aside-2' }]);
+  assert.equal(await shown(), undefined);
+
+  const renamed = { ...billed, lines: [{ ...line, description: 'Advice' }] };
+  const third = later('aside-3', '1000');
+  assert.equal((await send('aside', 'INV-196', [changed, second, third], renamed)).reason, 'CHANGED');
+  assert.equal(await dismissHeld(server, tenant, 'aside', (await held())!.content, 'keep the first', by), true);
+  assert.equal((await send('aside', 'INV-196', [changed, second, third], renamed)).reason, 'CHANGED');
+  assert.equal(await held(), undefined);
+  await assert.rejects(inTenant(`UPDATE set_aside_payments SET note = 'x'`), /is not allowed|permission denied/);
 });
 
 test('the due date of the newest delivery taken is what is owed by, and one without takes it back', async () => {

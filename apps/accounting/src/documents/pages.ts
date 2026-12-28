@@ -17,6 +17,7 @@ import { adjustedBy } from '../tax/adjustment.ts';
 import { writeOffStands } from '../tax/written-off.ts';
 import { writeOffsOf } from '../tax/write-off.ts';
 import { supplyClaimed, supplyHeld, supplyWanted, taxGivenBack } from '../tax/supply.ts';
+import { paymentsLeftOut } from '../invoices/set-aside.ts';
 
 const documentsAPage = 100;
 const documentsARequest = 1000;
@@ -229,6 +230,7 @@ export async function documentDetail(
     const { sourceId, supplyWanted, supplyWithdrawable, supplyHeld: invoiceHeld, heldOn, filed, contact, voidReason, voidedAt, ...held } = found.rows[0];
     const lines = (await client.query<Line>(lineRows, [tenant, id])).rows;
     const payments = (await client.query<Payment>(paymentRows, [tenant, id])).rows;
+    const leftOut = sourceId === null ? [] : await paymentsLeftOut(client, tenant, sourceId);
     const credits = (await client.query<Record<'id' | 'number' | 'date' | 'received' | 'reason' | 'amount' | 'tax', string> & Pick<DocumentCredit, 'booked'> & { undoing: boolean; posting: string }>(
       creditRows,
       [tenant, id],
@@ -297,6 +299,9 @@ export async function documentDetail(
       booking,
       voided,
       ...(invoiceHeld && { taxInvoice: { heldOn } }),
+      ...(leftOut.length && {
+        paymentsLeftOut: leftOut.map(({ amount, date, by, at, note }) => ({ amount: money(amount), date, by, at: at.toISOString(), note })),
+      }),
       actions: voided
         ? may(voidBills) && settled && rebookable(voided.booking) ? ['void'] : []
         : [

@@ -24,6 +24,7 @@ const reasons: Record<string, string> = {
   PAYMENT_REMOVED: 'A payment already booked is no longer on it. The books still hold the first version. If the sale was cancelled and the money went back, enter a credit note for the whole invoice and record the refund on it, unless they are there already, then Dismiss this.',
   CHANGED: 'It was changed after it was booked. The books still hold the first version. If only its total went down, enter a credit note for the difference on the invoice, unless it is there already, then Dismiss this.',
   DISMISSED_BEFORE: 'You left an earlier copy of this invoice out of the books. Book it only if this sale is not in your books yet, for example from a bank line.',
+  PAYMENT_LEFT_OUT_BEFORE: 'A payment you left out has come again.',
   PERIOD_CLOSED: 'It is dated in a closed period.',
   LEDGER_REFUSED: 'The ledger refused it, so it is not booked yet and its payments wait. The reason is on the Refused bookings page. Once that is put right, press Try to book it.',
 };
@@ -32,6 +33,29 @@ export const reasonWords = (reason: string): string => (Object.hasOwn(reasons, r
 
 export const alikeWords = (numbers: readonly string[], own: string) =>
   `Check first: open invoice ${numbers.join(', ')} has the same customer and amount, or almost the same number. If it is this sale, ask the person who runs the server to give it the number ${own} and the amount still owing, then press the button here.`;
+
+export const leftBeforeWords = (payments: readonly string[]) =>
+  `You left payment ${payments.join(', ')} out before. It has come again with another amount or date.`;
+
+export const leavesOutWords = (count: number) =>
+  `Dismiss also leaves out ${count === 1 ? 'the payment' : `the ${count} payments`} on it that ${count === 1 ? 'is' : 'are'} not in your books. A payment left out cannot be booked later yet.`;
+
+export function batchDayWords(day: string, count: number): string {
+  return count === 1
+    ? `It is booked on ${day}, so the sale counts from that day. Only payments dated after the opening day are booked.`
+    : `They are booked on ${day}, so each sale counts from that day. Only payments dated after the opening day are booked.`;
+}
+
+export const lateDayWords = (day: string, count: number) =>
+  count === 1 ? `It is booked on ${day}, the first open day, and keeps its own date for GST.` : `They are booked on ${day}, the first open day, and keep their own dates for GST.`;
+
+export const asideWords = (count: number) =>
+  count === 1
+    ? 'One that looks like an open invoice already entered is left for you to decide by itself.'
+    : 'Those that look like an open invoice already entered are left for you to decide one by one.';
+
+export const bookAllWords = (count: number, whole: boolean, day: string) =>
+  count === 1 ? `Book this one on ${day}` : `Book ${whole ? 'all' : 'these'} ${count} on ${day}`;
 
 export const neverHadWords = 'Book only sales your old system never had. One it did count is in your opening balances already: ask the person who runs the server to list it as an open invoice with the same number, then press the button here. Its payment is then taken against that invoice and no sale is booked again.';
 

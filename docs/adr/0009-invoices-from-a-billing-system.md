@@ -57,6 +57,12 @@ and their payments. The contract is `magntre.invoices.v1`, whose page is
 - Once an owner has dismissed an invoice that was never booked, no later delivery
   of its id is booked by itself: a changed one is held as `DISMISSED_BEFORE` for
   the owner, who may have entered the sale another way.
+- Dismissing a held delivery of a booked invoice sets aside its payments that are
+  not booked, by gateway and payment id with amount, currency and date. Later
+  copies are judged without those that come back unchanged, so the sender is
+  answered as usual. One that comes back changed holds the delivery as
+  `DISMISSED_BEFORE`. Money set aside still counts towards a closed invoice being
+  paid. What was set aside is never removed, and the invoice's page shows it.
 - A document keeps the name written on it and points to its contact, so a
   renamed contact keeps its documents. It takes a contact once, from empty,
   except by the taking over above.

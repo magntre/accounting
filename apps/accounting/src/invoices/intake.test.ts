@@ -40,6 +40,13 @@ test('dismissed content is never taken, and another copy waits for the owner unl
   assert.deepEqual(judge({ dismissed, accepted: content }, changed), { outcome: 'ACCEPTED', payments: [] });
 });
 
+test('dismissing a badly sent copy of a booked invoice leaves a good copy unchanged', () => {
+  const kept = { accepted: content, dismissed: { h1: 'BAD_VALUE' } } as const;
+  assert.deepEqual(judge(kept), { outcome: 'UNCHANGED' });
+  assert.deepEqual(judge(kept, { sentAt: undefined }), holding('BAD_VALUE', true));
+  assert.deepEqual(judge(kept, { contact: undefined }), holding('BAD_VALUE', true));
+});
+
 test('an older delivery is stale and one of the same time is not', () => {
   assert.deepEqual(judge({ newestSentAt: 21n }), { outcome: 'STALE' });
   assert.deepEqual(judge({ newestSentAt: 21n }, { contact: undefined }), { outcome: 'STALE' });

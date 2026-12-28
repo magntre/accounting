@@ -61,10 +61,13 @@ export type Delivery = {
   contact?: Contact;
   content: Content;
   held?: HeldReason;
+  again?: string[];
   sale?: Sale;
   dueDate?: string;
   unusableDueDate?: UnusableDueDate;
 };
+
+export type SetAside = Readonly<Record<string, readonly string[]>>;
 
 const identifier = /^[\x20-\x7e]{1,128}$/;
 export const gatewayCode = /^[a-z0-9-]{1,32}$/;
@@ -106,6 +109,19 @@ function withoutEndSpaces(text: string): string {
 
 const paymentKey = ({ gateway, id }: Payment) => JSON.stringify([gateway, id]);
 const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+const termsOf = (p: Payment) => [p.date, amountKey(p.amount), amountKey(p.applied_amount ?? p.amount), amountKey(p.fee)];
+const appliedOf = (p: Payment) => p.applied_amount ?? p.amount;
+
+export function readPayments({ invoice, payments }: DeliveryRequest) {
+  return payments.flatMap((payment) => {
+    const { id, gateway, date } = payment;
+    const applied = appliedOf(payment);
+    const amount = minorOf(applied) ?? 0n;
+    if (!identifier.test(id) || !gatewayCode.test(gateway) || !isDate(date) || amount <= 0n) return [];
+    if (applied!.currency !== invoice?.total?.currency) return [];
+    return [{ key: paymentKey(payment), terms: digest(termsOf(payment)), id, date, amount: String(amount), currency: applied!.currency }];
+  });
+}
 
 function contentOf(request: DeliveryRequest, invoice: Invoice, number: string): Content {
   const fields = [
@@ -116,10 +132,7 @@ function contentOf(request: DeliveryRequest, invoice: Invoice, number: string): 
     amountKey(invoice.tax_total),
     invoice.lines.map(lineKey),
   ];
-  const payments = request.payments.map((p) => ({
-    key: paymentKey(p),
-    terms: [p.date, amountKey(p.amount), amountKey(p.applied_amount ?? p.amount), amountKey(p.fee)],
-  }));
+  const payments = request.payments.map((payment) => ({ key: paymentKey(payment), terms: termsOf(payment) }));
   const hash = digest([
     fields,
     invoice.closed,
@@ -177,7 +190,13 @@ function badValue({ invoice, payments }: { invoice: Invoice; payments: Payment[]
   );
 }
 
-function heldReason(request: DeliveryRequest, invoice: Invoice, number: string, latest: string): HeldReason | undefined {
+function heldReason(
+  request: DeliveryRequest,
+  invoice: Invoice,
+  number: string,
+  latest: string,
+  leftOut: Payment[],
+): HeldReason | undefined {
   const { payments, credit_notes, applied_credits, refunds } = request;
   if (credit_notes.length || applied_credits.length) return 'CREDIT_NOT_SUPPORTED';
   if (refunds.length) return 'REFUND_NOT_SUPPORTED';
@@ -201,7 +220,9 @@ function heldReason(request: DeliveryRequest, invoice: Invoice, number: string, 
   }
   const paid = sum(payments.map((payment) => minorOf(payment.applied_amount ?? payment.amount)!));
   if (paid > total) return 'OVERPAID';
-  return invoice.closed && paid < total ? 'UNPAID_CLOSED' : undefined;
+  const inCurrency = leftOut.map(appliedOf).filter((money) => money?.currency === currency);
+  const settled = paid + sum(inCurrency.map((money) => minorOf(money) ?? 0n));
+  return invoice.closed && settled < total ? 'UNPAID_CLOSED' : undefined;
 }
 
 function treatmentOf({ tax, treatment, zero_rating_ground: ground }: Line): TaxTreatment {
@@ -238,15 +259,29 @@ function dueDateOf({ due_date: due, billing_date: billed }: Invoice): Pick<Deliv
   return due < billed ? { unusableDueDate: 'before_billing_date' } : { dueDate: due };
 }
 
-export function readDelivery(request: DeliveryRequest, now: Date, latest: string): Delivery | { unreadable: true } {
-  const { invoice } = request;
+export function readDelivery(
+  whole: DeliveryRequest,
+  now: Date,
+  latest: string,
+  setAside: SetAside = {},
+): Delivery | { unreadable: true } {
+  const { invoice } = whole;
   if (!invoice || !identifier.test(invoice.id)) return { unreadable: true };
   const number = withoutEndSpaces(invoice.number);
-  const delivery = { invoiceId: invoice.id, content: contentOf(request, invoice, number), ...dueDateOf(invoice) };
+  const unchanged = (payment: Payment) => !!setAside[paymentKey(payment)]?.includes(digest(termsOf(payment)));
+  const leftOut = whole.payments.filter(unchanged);
+  const request = { ...whole, payments: whole.payments.filter((payment) => !unchanged(payment)) };
+  const again = request.payments.filter((payment) => setAside[paymentKey(payment)]).map(({ id }) => id);
+  const delivery = {
+    invoiceId: invoice.id,
+    content: contentOf(request, invoice, number),
+    ...dueDateOf(invoice),
+    ...(again.length > 0 && { again }),
+  };
   const sentAt = instantNotAhead(request.sent_at, now);
   if (sentAt === undefined) return { ...delivery, held: 'BAD_VALUE' };
   const contact = readContact(request.contact, now);
   if ('field' in contact) return { ...delivery, sentAt, held: 'BAD_VALUE' };
-  const held = heldReason(request, invoice, number, latest);
+  const held = heldReason(request, invoice, number, latest, leftOut);
   return { ...delivery, sentAt, contact, held, sale: held ? undefined : saleOf(invoice, number, request.payments) };
 }
