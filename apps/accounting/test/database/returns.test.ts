@@ -17,7 +17,7 @@ import { acceptedRounding, decideAmendment, requestAmendment, untakenDues } from
 import type { Reads } from '../../src/reports/trial-balance.ts';
 import { taxAccountCheck } from '../../src/tax/account-check.ts';
 import { filedReturns, isFiled } from '../../src/tax/filed.ts';
-import { fileReturn, markExternal, postRoundingAgain, taxReturns } from '../../src/tax/filing.ts';
+import { externalChoices, fileReturn, markExternal, markExternalThrough, postRoundingAgain, taxReturns } from '../../src/tax/filing.ts';
 import { chosenRoles, setRole } from '../../src/tax/roles.ts';
 import { taxReturn } from '../../src/tax/record.ts';
 import { compareGstReturn } from '../../src/compare/gst-return.ts';
@@ -705,4 +705,31 @@ test('a typed box 9 adjustment is a due of the return, in box 9', async () => {
     ['input_adjustment', 6000n, journal.reason],
     ['input_adjustment', -6000n, journal.reason],
   ]);
+});
+
+test('periods filed elsewhere are recorded through a day in one step, all or none', async () => {
+  const tenant = randomUUID();
+  await inTenant(`INSERT INTO books VALUES ('${tenant}', 'ledger', 'NZ', 'NZD', 'Pacific/Auckland')`, tenant);
+  await inTenant(`INSERT INTO balance_dates (tenant_id, starts_on, month) VALUES ('${tenant}', '1900-01-01', 3)`, tenant);
+  assert.equal(await setTax(server, tenant, registered, who), true);
+  const at = { by: recorder.by, now: new Date('2026-04-10T00:00:00Z') };
+  const recorded = () => inTenant('SELECT period_end::text AS "end" FROM tax_returns ORDER BY period_end', tenant);
+
+  assert.equal(code(await markExternalThrough(server, tenant, '2025-09-30', at)), 'after_opening');
+  assert.deepEqual(await externalChoices(server, tenant, at.now), { periods: [], next: { start: '2024-04-01', end: '2024-09-30', due: '2024-10-28' } });
+  const opening = randomUUID();
+  await inTenant(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date) VALUES ('${tenant}', '${opening}', 'opening', 'acc:opening/1', '2025-10-15')`, tenant);
+  await inTenant(`UPDATE postings SET state = 'booked', entry_id = 'e' WHERE id = '${opening}'`, tenant);
+  assert.equal(code(await markExternalThrough(server, tenant, '2026-09-30', at)), 'after_opening');
+  const waiting = randomUUID();
+  await inTenant(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date) VALUES ('${tenant}', '${waiting}', 'opening', 'acc:opening/2', '2025-02-01')`, tenant);
+  assert.equal(code(await markExternalThrough(server, tenant, '2025-09-30', at)), 'unsettled');
+  assert.deepEqual(await recorded(), []);
+  await inTenant(`UPDATE postings SET state = 'booked', entry_id = 'f' WHERE id = '${waiting}'`, tenant);
+  assert.deepEqual(await markExternalThrough(server, tenant, '2025-09-30', at), { returns: 3 });
+  assert.equal(code(await markExternalThrough(server, tenant, '2025-09-30', at)), 'filed');
+  assert.deepEqual((await recorded()).map(({ end }) => end), ['2024-09-30', '2025-03-31', '2025-09-30']);
+  const left = await externalChoices(server, tenant, at.now);
+  assert.ok('periods' in left);
+  assert.deepEqual([left.periods.map(({ end }) => end), left.next?.end], [['2026-03-31'], '2026-09-30']);
 });

@@ -8,6 +8,7 @@ import { ReportStore } from '../reports/report-state.ts';
 import { API, SESSION } from '../services.ts';
 import { returnPreview } from './return-api.ts';
 import { offeredDay } from '../books/close-api.ts';
+import { FiledElsewhereComponent } from './elsewhere.component.ts';
 import { FilingFormComponent } from './filing-form.component.ts';
 import { FilingStore } from './filing-state.ts';
 import { problemWords, standingOf } from './filing-view.ts';
@@ -21,7 +22,7 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
 
 @Component({
   selector: 'app-gst-return',
-  imports: [BusinessNameComponent, FilingFormComponent, NoticeComponent, RecordedReturnsComponent, ReturnBoxesComponent, ReturnEntriesComponent, RouterLink, PageComponent, ChartLinkComponent],
+  imports: [BusinessNameComponent, FilingFormComponent, NoticeComponent, RecordedReturnsComponent, ReturnBoxesComponent, ReturnEntriesComponent, RouterLink, PageComponent, ChartLinkComponent, FiledElsewhereComponent],
   template: `
     @let now = store.state();
     <app-page heading="GST return">
@@ -104,6 +105,7 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
           }
         </div>
         <div class="side no-print">
+          <app-filed-elsewhere (recorded)="elsewhere()" />
           @if (shown(); as view) {
             @if (filing.problem(); as problem) {
               <app-notice wrong>{{ problemWords(problem, view.end) }} <app-chart-link [said]="problem.words" /></app-notice>
@@ -207,6 +209,13 @@ export class ReturnComponent implements OnChanges {
     const next = dayAsked(periodEnd);
     if (next === this.asked) void this.store.load(next);
     else void this.#router.navigate([], { queryParams: next ? { periodEnd: next } : {} });
+  }
+
+  protected elsewhere(): void {
+    this.filing.forget();
+    void this.filing.load();
+    if (this.asked !== undefined) void this.#router.navigate([], { queryParams: {} });
+    else void this.store.load(this.asked);
   }
 
   protected async record(end: string, filing: TaxReturnFiling): Promise<void> {

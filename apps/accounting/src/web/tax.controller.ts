@@ -1,12 +1,13 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Req, Res } from '@nestjs/common';
-import { routes, type CodingSupplyInfoHeld, type CodingSupplyInfoWithdrawn, type SupplyInfoHeld, type SupplyInfoWithdrawn, type TaxOutcomePlan, type TaxRegistrationState, type TaxReturn, type TaxReturnPreview, type TaxReturns, type TaxReturnUntaken } from '../../../../libs/api/src/routes.ts';
+import { routes, type CodingSupplyInfoHeld, type CodingSupplyInfoWithdrawn, type SupplyInfoHeld, type SupplyInfoWithdrawn, type TaxOutcomePlan, type TaxRegistrationState, type TaxReturn, type TaxReturnPreview, type TaxElsewhere, type TaxReturns, type TaxReturnUntaken } from '../../../../libs/api/src/routes.ts';
 import { Database } from '../database/database.ts';
+import { isDate } from '../dates.ts';
 import { roundingMoved } from '../books/late.ts';
 import type { Send } from '../books/submit-opening.ts';
 import { recordCodingSupplyInfo, recordSupplyInfo, withdrawCodingSupplyInfo, withdrawSupplyInfo } from '../documents/supply-info.ts';
 import type { Reads } from '../reports/trial-balance.ts';
 import { acceptedRounding, decideAmendment, requestAmendment, untakenDues } from '../tax/amendments.ts';
-import { fileReturn, taxReturns } from '../tax/filing.ts';
+import { externalChoices, fileReturn, markExternalThrough, taxReturns } from '../tax/filing.ts';
 import { taxReturnCsv } from '../tax/record-csv.ts';
 import { taxReturn } from '../tax/record.ts';
 import { taxReturnPreview } from '../tax/returns.ts';
@@ -109,6 +110,26 @@ export class TaxController {
   ): Promise<string> {
     const found = await this.#one(request, id);
     return download(response, `tax-return-${found.period.end}.csv`, taxReturnCsv(found));
+  }
+
+  @Get(routes.taxElsewhere)
+  @Needs(readTaxReturns)
+  async elsewhere(@Req() request: SignedInRequest): Promise<TaxElsewhere> {
+    const done = await externalChoices(this.#database, request.session!.tenant, new Date());
+    if ('refused' in done) throw rejected(done);
+    return done;
+  }
+
+  @Post(routes.taxElsewhere)
+  @HttpCode(200)
+  @Needs(fileTaxReturns)
+  async recordElsewhere(@Req() request: SignedInRequest, @Body() body: unknown): Promise<TaxReturns> {
+    const { tenant, user } = request.session!;
+    const { through } = (body ?? {}) as Record<string, unknown>;
+    if (typeof through !== 'string' || !isDate(through)) throw new ApiError('bad_request');
+    const done = await markExternalThrough(this.#database, tenant, through, { by: { user }, now: new Date() });
+    if ('refused' in done) throw rejected(done);
+    return this.list(request);
   }
 
   @Post(routes.taxReturns)
