@@ -91,6 +91,8 @@ type Item = OpeningItemList['items'][number];
       font-variant-numeric: tabular-nums;
     }
     th[scope='row'] {
+      color: var(--ink);
+      font-size: var(--body);
       text-align: left;
       font-weight: 400;
     }
