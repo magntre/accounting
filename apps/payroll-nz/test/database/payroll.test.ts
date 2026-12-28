@@ -1202,6 +1202,16 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   );
   assert.equal((await sendAgain(server, tenant, '2050-01-10', answering('BOOKED'))).length, 1, 'already the 10th in New Zealand');
   assert.deepEqual(await sendAgain(server, tenant, '2050-01-11', answering('BOOKED')), []);
+  await put(`INSERT INTO terms (tenant_id, employment_id, dated, import_id, pay_fixed_by, rate_cents, rate_per,
+    overtime_rate_cents, pay_cycle, work_pattern, holiday_region)
+    VALUES ($1, $2, '2027-06-09', $3, 'hour-or-piece', 3000, 'hour', 4500, 'weekly', 'mon=8', 'otago')`, idle, importId);
+  for (const [date, ordinary, overtime] of [['2027-06-07', 0, 100], ['2027-06-08', 800, 0], ['2027-06-09', 0, 100]]) {
+    await put(`INSERT INTO hours (tenant_id, id, employment_id, worked_on, ordinary_hundredths, overtime_hundredths, entered_by)
+      VALUES ($1, gen_random_uuid(), $2, $3, $4, $5, $6)`, idle, date, ordinary, overtime, clerk);
+  }
+  const june = await listHours(server, one!, { from: parseDate('2027-06-07'), to: parseDate('2027-06-13') });
+  assert.ok(Array.isArray(june));
+  assert.deepEqual(june.map((record) => record.noOvertimeRate), [true, false, false], 'only overtime on a day whose terms give no rate');
 });
 
 async function readable(tenant: string, name: string): Promise<string[][]> {

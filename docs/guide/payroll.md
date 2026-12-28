@@ -65,15 +65,16 @@ cycle for one period, from hours that are approved.
    approve it yourself.
 
 **Overtime** hours are paid at the overtime rate of the person's terms. Terms
-without one make the run refuse overtime. Paid leave and public holidays not
-worked are paid without overtime unless you say the person would have worked it:
-answer **Would the day have been worked?** for that day, give the overtime hours,
-and calculate the run. Where overtime was worked in the four weeks before such a
+without one make the run refuse overtime, and **Hours** tells an owner so as
+soon as such overtime is entered. Paid leave and public holidays not worked are
+paid without overtime unless you say the person would have worked it: answer
+**Would the day have been worked?** for that day, give the overtime hours, and
+calculate the run. Where overtime was worked in the four weeks before such a
 day, the run says so under that person's pay, on the screen and not on the
-payslip. Where overtime was paid in the four weeks before annual
-holidays (or in the last pay period, if that is longer), the usual week they are compared with is the agreed week or the
-average of those four weeks, whichever is more. For someone paid monthly, a run
-does not work out holidays after recent overtime.
+payslip. Where overtime was paid in the four weeks before annual holidays (or in
+the last pay period, if that is longer), the usual week they are compared with
+is the agreed week or the average of those four weeks, whichever is more. For
+someone paid monthly, a run does not work out holidays after recent overtime.
 
 Where a rate changes within the period, each day is paid at the rate dated on or
 before it, and annual holidays at the terms of their first day. A change of pay

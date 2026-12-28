@@ -17,6 +17,7 @@ export type Recorded = {
   readonly enteredBy: string;
   readonly corrects: boolean;
   readonly approvedBy: string | null;
+  readonly noOvertimeRate: boolean;
 };
 
 export function enterHours(database: Database, actor: Actor, entry: Entry): Promise<{ id: string } | Refused> {
@@ -65,7 +66,11 @@ export function listHours(
     const { rows } = await client.query<Row>(
       `SELECT h.id, h.employment_id AS "employmentId", e.code AS employee, m.role, h.worked_on::text AS date,
          h.ordinary_hundredths AS ordinary, h.overtime_hundredths AS overtime, h.entered_by AS "enteredBy",
-         h.replaces IS NOT NULL AS corrects, a.approved_by AS "approvedBy"
+         h.replaces IS NOT NULL AS corrects, a.approved_by AS "approvedBy",
+         h.overtime_hundredths > 0 AND COALESCE(
+           (SELECT t.overtime_rate_cents IS NULL FROM terms t
+            WHERE t.tenant_id = h.tenant_id AND t.employment_id = h.employment_id AND t.dated <= h.worked_on
+            ORDER BY t.dated DESC LIMIT 1), false) AS "noOvertimeRate"
        FROM hours h
        JOIN employments m ON m.tenant_id = h.tenant_id AND m.id = h.employment_id
        JOIN employees e ON e.tenant_id = m.tenant_id AND e.id = m.employee_id

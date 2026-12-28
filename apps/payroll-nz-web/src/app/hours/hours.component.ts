@@ -37,6 +37,13 @@ import { weekdays } from './hours.ts';
           <a routerLink="." [queryParams]="{ day: shown.next }">Later week</a>
         </p>
         <app-out-of-date [runs]="shown.outOfDate" />
+        @if (shown.unrated?.length) {
+          <app-notice wrong>
+            No overtime rate for {{ shown.unrated.join(', ') }} on a day with overtime. The hours are kept, but a pay run will refuse
+            to work out this pay until it is settled. If a rate was agreed, ask whoever set up your payroll to add it to the employment terms; if the
+            time was not overtime, correct the hours.
+          </app-notice>
+        }
         @if (shown.rows.length) {
           <div class="wide">
             <table class="rows">
@@ -59,6 +66,9 @@ import { weekdays } from './hours.ts';
                           <div>{{ hours(record.ordinaryHundredths) }}</div>
                           @if (record.overtimeHundredths !== '0') {
                             <div>+ {{ hours(record.overtimeHundredths) }} overtime</div>
+                          }
+                          @if (record.noOvertimeRate) {
+                            <div>No overtime rate</div>
                           }
                           <div class="muted">{{ standing(record) }}</div>
                         }
