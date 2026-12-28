@@ -30,10 +30,10 @@ When all four are done, the list goes away.
 Below it the Summary has these parts, side by side on a wide window:
 
 - **What waits** counts what needs you: a GST return that has ended, bank lines to
-  code, held bank lines and invoices, draft bills to approve, bookings the books
-  refused and pay runs not yet booked. A late return is marked **Late**. A kind
+  code, held bank lines and invoices, draft bills to approve, refused
+  bookings and pay runs not yet booked. A late return is marked **Late**. A kind
   with nothing waiting is not listed. Draft bills are counted only for someone who
-  may approve them. **Bookings the books refused** opens a list saying why each was
+  may approve them. **Refused bookings** opens a list saying why each was
   refused and what to do.
 - **In the bank** gives each bank account's balance in your books and, where a
   bank feed gives one, the balance at the bank and its date.

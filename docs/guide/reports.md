@@ -97,11 +97,11 @@ A report does say when bookings are still on their way or were refused. The CSV
 says it in its **note** column, also when there is nothing else to list: the file
 then has one row with only the note.
 
-## A payment the books refused
+## A refused payment
 
 **Owed by age** leaves off an invoice that other payments and credit notes cover
 in full, even when one payment from the system that sends your invoices was
-refused. **Bookings the books refused** still lists that payment.
+refused. **Refused bookings** still lists that payment.
 
 ## Booked later
 

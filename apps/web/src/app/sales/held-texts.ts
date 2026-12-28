@@ -25,7 +25,7 @@ const reasons: Record<string, string> = {
   CHANGED: 'It was changed after it was booked. The books still hold the first version. If only its total went down, enter a credit note for the difference on the invoice, unless it is there already, then Dismiss this.',
   DISMISSED_BEFORE: 'You left an earlier copy of this invoice out of the books. Book it only if this sale is not in your books yet, for example from a bank line.',
   PERIOD_CLOSED: 'It is dated in a closed period.',
-  LEDGER_REFUSED: 'The ledger refused it, so it is not booked yet and its payments wait. The reason is on the Bookings the books refused page. Once that is put right, press Try to book it.',
+  LEDGER_REFUSED: 'The ledger refused it, so it is not booked yet and its payments wait. The reason is on the Refused bookings page. Once that is put right, press Try to book it.',
 };
 
 export const reasonWords = (reason: string): string => (Object.hasOwn(reasons, reason) ? reasons[reason]! : `The books do not take it. Tell the person who runs the server this code: ${reason}.`);

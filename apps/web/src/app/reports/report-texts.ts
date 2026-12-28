@@ -75,7 +75,7 @@ export function unsettledNotes({ count, postings }: Unsettled, where = 'these fi
     const rest = count - refused - differing;
     const least = all ? '' : 'At least ';
     const faults = [
-      refused ? `${least}${bookings(refused)} refused by the ledger ${be(refused)} not in ${where}. See Bookings the books refused, from Summary.` : '',
+      refused ? `${least}${bookings(refused)} refused by the ledger ${be(refused)} not in ${where}. See Refused bookings, from Summary.` : '',
       differing ? `${least}${bookings(differing)} ${differing === 1 ? 'differs' : 'differ'} from what the ledger already holds. Check the books before entering ${differing === 1 ? 'it' : 'them'} again.` : '',
     ];
     return {

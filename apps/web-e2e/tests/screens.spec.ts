@@ -56,7 +56,7 @@ test.beforeEach(async ({ page }) => {
 
 for (const [name, path, heading, value] of [
   ['overview', '/overview/summary', 'Summary', 'Bank lines to code'],
-  ['overview-refused', '/overview/refused', 'Bookings the books refused', 'The period is closed'],
+  ['overview-refused', '/overview/refused', 'Refused bookings', 'The period is closed'],
   ['bank-lines', '/bank/lines?show=all', 'Lines to code', 'HARBOUR HARDWARE 4471'],
   ['sales-invoices', '/sales/invoices', 'Invoices', 'Harbour Cafe'],
   ['sales-invoice', '/sales/invoices/a', 'Invoice INV-1042 Harbour Cafe', 'Still owed to you'],
