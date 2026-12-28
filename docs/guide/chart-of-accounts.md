@@ -63,7 +63,11 @@ and again for accounts you add.
 3. Press **Save**. Nothing is saved before that.
 
 An account whose line comes from what it is, such as a bank account or GST,
-says **By its use** and needs nothing from you.
+says **By its use** and needs nothing from you. So add your
+[bank accounts](bank-accounts.md) first. If the general line for its type was
+chosen for an account that then becomes a bank account, or is given a use such
+as GST, that choice is taken off and the use decides. Any other line you chose
+stays.
 
 ## Changing it later
 

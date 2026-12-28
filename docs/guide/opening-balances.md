@@ -174,7 +174,8 @@ accounts, so their total does not change. **No** puts the GST on the account for
 unpaid invoices and bills and leaves your GST account as it is.
 
 Chose the wrong answer? Press **Take the move back** on the same page, then answer
-again. A second entry cancels the first; nothing booked is removed.
+again. A second entry cancels the first; nothing booked is removed. While the
+books are locked through the opening date, the page says so and books neither.
 
 Where the books do not say which account is which, the page says what to set
 instead of showing the button.

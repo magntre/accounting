@@ -320,6 +320,7 @@ const disagrees = {
 
 const toLookAt = {
   no_report_line: 'no report line is chosen for this account: it is in the box for its type',
+  general_line: 'this bank account has the general line of its type chosen: it is not in the box for cash',
   netted: 'one entry both adds to and takes from fixed assets, this account the one taken from: check what box 54 holds of it',
   credited: 'money came back or was moved out of this account: check the box',
   earlier_reversed: 'an entry of an earlier year was reversed on this account in this one: check the box',

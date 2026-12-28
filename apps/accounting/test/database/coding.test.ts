@@ -33,6 +33,8 @@ import { postingStore } from '../../src/outbox/store.ts';
 import { rejected } from '../../src/web/errors.ts';
 import { snapshot } from '../../src/reports/everything.ts';
 import { reportLineAccounts, setReportLine } from '../../src/reports/lines.ts';
+import { addBankAccount, type NewBankAccount } from '../../src/bank/accounts.ts';
+import { setRole } from '../../src/tax/roles.ts';
 import { documentDetail, documentList } from '../../src/documents/pages.ts';
 import { openOn } from '../../src/reports/owed.ts';
 import { profitAndLoss } from '../../src/reports/profit-and-loss.ts';
@@ -235,6 +237,7 @@ test('a report line is kept for an account, and the profit and loss asks the boo
   assert.deepEqual(await choose('purchases'), { changed: false });
   const listed = await reportLineAccounts(server, mine);
   assert.ok('accounts' in listed);
+  assert.equal(listed.banked, true);
   assert.deepEqual(
     listed.accounts.map(({ code, line, chosen, given, suggested }) => [code, line, chosen, given, suggested]),
     [['100', 'bank', false, true, null], ['400', 'purchases', true, false, null], ['820', 'tax_payable', false, true, null], ['GSTUNPAID', 'tax_unpaid_credit', false, true, null]],
@@ -1668,4 +1671,21 @@ test('a waiting draft bill and a held invoice are seen, and no other draft or de
     VALUES ('${tenant}', '${reversal}', 'reversal', 'acc:bill/${approved}/1/void', '2024-06-20', '${booking!.id}')`, tenant);
   await postingStore(server, tenant).settle(reversal, { state: 'booked', entryId: 'undone-bill' });
   assert.deepEqual(await unpaid(), []);
+});
+
+test('an account that becomes a bank account or gets a use loses only the general line chosen for it', async () => {
+  for (const [code, line] of [['150', 'other_current_assets'], ['151', 'term_deposits'], ['152', 'other_current_assets']]) {
+    await inTenant(`INSERT INTO accounts (tenant_id, id, code, name, type, report_line) VALUES ('${mine}', gen_random_uuid(), '${code}', 'Savings', 'asset', '${line}')`);
+  }
+  const by = { operator: 'tester' };
+  for (const code of ['150', '151']) {
+    const added = await addBankAccount(server, mine, { code, label: code, mapping: {} } as unknown as NewBankAccount, by);
+    assert.ok('id' in added, JSON.stringify(added));
+  }
+  assert.equal(await setRole(server, mine, { code: '152', role: 'receivable' }, { by, now: new Date() }), true);
+  assert.deepEqual(await inTenant(`SELECT code, report_line FROM accounts WHERE code IN ('150', '151', '152') ORDER BY code`), [
+    { code: '150', report_line: null },
+    { code: '151', report_line: 'term_deposits' },
+    { code: '152', report_line: null },
+  ]);
 });

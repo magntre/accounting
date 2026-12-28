@@ -81,7 +81,7 @@ export class ReportLinesStore {
       const read = await readReportLines(this.#api);
       const first = (this.#first ??= new Set(read.accounts.filter(without).map(({ code }) => code)));
       const accounts = read.accounts.toSorted((one, other) => Number(first.has(other.code)) - Number(first.has(one.code)));
-      this.#shown.set({ kind: 'ready', lines: read.lines, accounts });
+      this.#shown.set({ kind: 'ready', lines: read.lines, banked: read.banked, accounts });
     } catch (error) {
       failure(error);
       this.#shown.set({ kind: 'failed' });

@@ -1,3 +1,4 @@
+import { lateFor } from './books/late.ts';
 import { refused } from './refusal.ts';
 import { sayUnread } from './books/own-columns.ts';
 import { exit, refuse, type Command, type Output } from './command.ts';
@@ -109,7 +110,7 @@ const openingGst: Command = {
     const codes = [held, fresh].map((move) => (move.difference > 0n ? move.from : move.to));
     const chosen = from === codes[0] ? 'tax' : from === codes[1] ? 'opening_balances' : undefined;
     if (!chosen) return refuse(refused({ code: 'from', message: `--book needs --from=${codes[0]} or --from=${codes[1]}` }), output);
-    const id = await saveOpeningGst(services.database, tenant!, held.difference, chosen, { operator: by ?? 'operator' });
+    const id = await saveOpeningGst(services.database, tenant!, held.difference, chosen, { operator: by ?? 'operator' }, await lateFor(services, tenant!, undefined, output.warn));
     if (typeof id !== 'string') return refuse(id, output);
     return send(delivery(services, tenant!, 'open-items gst', output), id, output);
   },

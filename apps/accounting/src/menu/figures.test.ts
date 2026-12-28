@@ -54,6 +54,8 @@ test('a refused booking is named by what it is about', () => {
       named({ kind: 'invoice', reversal: true, number: 'INV-7', party: 'Harbour Cafe' }),
       named({ kind: 'opening' }),
       named({ kind: 'bill', number: '', party: 'Market Stall' }),
+      named({ kind: 'opening', gstMove: true }),
+      named({ kind: 'opening', reversal: true, gstMove: true }),
     ],
     [
       'Invoice INV-7, Harbour Cafe',
@@ -67,6 +69,8 @@ test('a refused booking is named by what it is about', () => {
       'Reversal of invoice INV-7, Harbour Cafe',
       'Opening balances',
       'Bill with no number, Market Stall',
+      'Move of GST on unpaid invoices and bills',
+      'Reversal of move of GST on unpaid invoices and bills',
     ],
   );
 });

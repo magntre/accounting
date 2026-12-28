@@ -1,4 +1,5 @@
 import type { ReportLineAccounts } from '../../../../libs/api/src/routes.ts';
+import type { PoolClient } from 'pg';
 import { countries } from '../countries/countries.ts';
 import type { AccountType, ReportLines } from '../countries/report.ts';
 import type { Database } from '../database/database.ts';
@@ -16,6 +17,8 @@ export function lineOf(account: Placed, country: ReportLines): string {
   return account.reportLine ?? byUse(account, country) ?? country.defaults[account.type as AccountType];
 }
 
+export const general = ({ type, reportLine }: Placed, { defaults }: ReportLines) => reportLine === defaults[type as AccountType];
+
 export function placed(account: Placed & { name: string }, country: ReportLines) {
   const chosen = account.reportLine !== null;
   const given = !chosen && byUse(account, country) !== undefined;
@@ -31,6 +34,21 @@ export const accountsWithLines = `SELECT a.id, a.code, a.name, a.type, a.role, a
     AND NOT EXISTS (SELECT FROM history_balances h WHERE h.tenant_id = a.tenant_id AND h.account_id = a.id)
     AND NOT EXISTS (SELECT FROM history_lines h WHERE h.tenant_id = a.tenant_id AND h.account_id = a.id) AS unused
   FROM accounts a WHERE a.tenant_id = $1 ORDER BY a.code`;
+
+export async function leaveToUse(client: PoolClient, tenant: string, id: string, { by, now }: { by: Actor; now: Date }): Promise<void> {
+  const { rows } = await client.query<Placed & { country: string }>(
+    `SELECT k.country, a.type, a.role, a.report_line AS "reportLine",
+       EXISTS (SELECT FROM bank_accounts b WHERE b.tenant_id = a.tenant_id AND b.account_id = a.id) AS bank
+     FROM accounts a JOIN books k ON k.tenant_id = a.tenant_id
+     WHERE a.tenant_id = $1 AND a.id = $2 AND a.report_line IS NOT NULL`,
+    [tenant, id],
+  );
+  const account = rows.at(0);
+  const lines = account && countries.find(({ code }) => code === account.country)?.reportLines;
+  if (!lines || !general(account!, lines) || byUse(account!, lines) === undefined) return;
+  await client.query('UPDATE accounts SET report_line = NULL WHERE tenant_id = $1 AND id = $2', [tenant, id]);
+  await record(client, { tenant, at: now, by, action: 'report_line_set', subject: id, reason: 'default' });
+}
 
 export async function countryLines(database: Database, tenant: string): Promise<ReportLines | Refused> {
   const found = await database.withTenant(tenant, async (client) => {
@@ -50,6 +68,7 @@ export async function reportLineAccounts(database: Database, tenant: string): Pr
   });
   return {
     lines: held.lines.map(({ key, name, type, box }) => ({ key, name, type, box: box ?? null })),
+    banked: accounts.some(({ bank }) => bank),
     accounts: accounts.map((account) => ({
       code: account.code,
       name: account.name,

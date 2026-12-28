@@ -4,6 +4,7 @@ import type { RefusedBookings, RefusedStep } from '../../../../libs/api/src/rout
 import { decimalsOf } from '../money.ts';
 import { payRunPrefix } from '../pay-runs/chain.ts';
 import { returnKey } from '../tax/filing.ts';
+import { addedPrefix } from '../books/opening-balances.ts';
 import { postingsWhere, waitsForSomebody } from '../books/unsettled.ts';
 import { ownKey, typedInvoice } from '../documents/unheld.ts';
 import { stillOwed } from '../invoices/record.ts';
@@ -31,6 +32,7 @@ export type Subject = {
   ofBill?: boolean | null;
   unsold?: boolean | null;
   typed?: boolean | null;
+  gstMove?: boolean | null;
 };
 
 const stopped = `${postingsWhere(`p.state IN ('refused', 'conflicted')`)}
@@ -61,6 +63,8 @@ const names: Record<string, string> = {
 const again: Record<string, string> = {
   invoice: 'Book it on the Held invoices page.',
   opening: 'Book the opening balances again.',
+  gst_move: 'Move it again on the Opening balances page.',
+  gst_move_back: 'Take the move back again on the Opening balances page.',
   bank: 'Code the bank line again.',
   journal: 'Enter the journal again.',
   payment: 'Book its invoice first, on the Held invoices page.',
@@ -77,8 +81,8 @@ const again: Record<string, string> = {
 const inWords = (day: string) =>
   new Intl.DateTimeFormat('en-NZ', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(day));
 
-export function whatOf({ kind, reversal, line, journal, run, from, to, number, party, ofBill }: Omit<Subject, 'document'>): string {
-  const name = names[kind] ?? kind;
+export function whatOf({ kind, reversal, line, journal, run, from, to, number, party, ofBill, gstMove }: Omit<Subject, 'document'>): string {
+  const name = gstMove ? 'Move of GST on unpaid invoices and bills' : (names[kind] ?? kind);
   const credit = `Credit note on ${ofBill ? 'bill' : 'invoice'}`;
   const about = { payment: 'Payment for invoice', credit, paid_other: 'Payment of bill', set_off: 'Set-off on bill', refund: 'Refund of invoice' }[kind] ?? name;
   const invoice = number === null ? name : `${about} ${number || 'with no number'}, ${party}`;
@@ -116,7 +120,11 @@ const subjects = `WITH asked AS (
       AND a.kind = 'invoice' AND d.kind = 'invoice' AND a.key = 'acc:inv/' || d.id || '/1')
   SELECT a.id, a.kind, a.reversal, v.description AS line, j.reason AS journal, r.id AS run,
     t.period_start::text AS "from", t.period_end::text AS "to", d.number, d.party, d.id AS document, d.kind = 'bill' AS "ofBill", ${unsold('d')} AS unsold,
-    d.kind = 'invoice' AND ${typedInvoice('d')} AS typed
+    d.kind = 'invoice' AND ${typedInvoice('d')} AS typed,
+    a.kind = 'opening' AND starts_with(a.key, '${addedPrefix}') AND (SELECT count(*) = 2
+        AND count(*) FILTER (WHERE c.role = 'tax_pending') = 1 AND count(*) FILTER (WHERE c.role IN ('tax', 'opening_balances')) = 1
+      FROM posting_lines x JOIN accounts c ON c.tenant_id = x.tenant_id AND c.id = x.account_id
+      WHERE x.tenant_id = $1 AND x.posting_id = a.posted) AS "gstMove"
   FROM asked a
   LEFT JOIN bank_matches m ON m.tenant_id = $1 AND m.posting_id = a.posted AND m.leg = 1
   LEFT JOIN bank_line_versions v ON v.tenant_id = $1 AND v.line_id = m.line_id AND v.number = m.line_version
@@ -208,7 +216,8 @@ export async function listRefused(client: PoolClient, tenant: string): Promise<R
     const invoice = subject?.kind === 'invoice' && subject.typed ? subject.document : null;
     const voidKind = bill ? 'void' : invoice ? 'void_invoice' : undefined;
     const voiding = voidKind && subject!.reversal && !posting.refusal?.startsWith('ALREADY_REVERSED');
-    const why = explain({ ...posting, kind: voiding ? voidKind : posting.kind });
+    const moveStep = subject?.gstMove ? (subject.reversal ? 'gst_move_back' : 'gst_move') : undefined;
+    const why = explain({ ...posting, kind: voiding ? voidKind : (moveStep ?? posting.kind) });
     const step = stepFor(state, subject);
     const canDeal = step !== 'invoice' && step !== 'bill' && !owed.has(id);
     const next = step && { step, action: offered(step, canDeal), ...(canDeal && { canDeal }) };

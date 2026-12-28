@@ -6,7 +6,7 @@ import { planReversal, saveReversal } from '../books/reversal.ts';
 import type { Database } from '../database/database.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { record, type Actor } from '../users/events.ts';
-import { shutOut } from './opening-gst.ts';
+import { lockedOut, shutOut } from './opening-gst.ts';
 
 const standingMove = `SELECT p.external_id AS key, p.posting_date::text AS date, k.home_currency AS currency,
     max(x.amount)::text AS amount, max(a.code) FILTER (WHERE x.side = 'debit') AS "from",
@@ -39,19 +39,13 @@ export async function openingGstMoved(database: Database, tenant: string): Promi
   return database.withTenant(tenant, (client) => standing(client, tenant));
 }
 
-function lockedOut(date: string, { lockedThrough }: Late): Refused | undefined {
-  if (!lockedThrough || date > lockedThrough) return undefined;
-  const message = `the books are locked through ${lockedThrough} and the move is dated ${date}: it cannot be taken back while they are`;
-  return refused({ code: 'period_locked', message, value: lockedThrough });
-}
-
 export async function takeBackOpeningGst(database: Database, tenant: string, key: string, by: Actor, late: Late = {}): Promise<string | Refused> {
   const original = await planReversal(database, tenant, key);
   if ('refused' in original) return original;
   const stillStands = async (client: PoolClient) => {
     const move = await standing(client, tenant);
     if (move?.key !== key) return refused({ code: 'difference', message: 'this move is not the last one that stands' });
-    return shutOut(move) ?? lockedOut(move.date, late);
+    return shutOut(move) ?? lockedOut(move.date, late, 'it cannot be taken back');
   };
   const event = { tenant, at: new Date(), by, action: 'undone' as const, subject: original.id };
   return saveReversal(database, tenant, original, (client) => record(client, event), {}, stillStands);

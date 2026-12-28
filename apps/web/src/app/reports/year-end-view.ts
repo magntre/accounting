@@ -6,6 +6,7 @@ import { otherBalances } from './statement.ts';
 
 const looks: Record<YearEndLook['key'], string> = {
   no_report_line: 'No report line is chosen for this account, so it is in the box for its type. Choose its line in Settings, Report lines.',
+  general_line: 'This bank account has the general line for its type chosen, so it is not in the box for bank money. In Settings, Report lines, take the choice off or choose its line.',
   netted: 'One entry both adds to and takes from fixed assets, and this is the account taken from. Check what box 54 holds of it.',
   credited: 'Money came back or was moved out of this account.',
   earlier_reversed: 'An entry of an earlier year was reversed on this account in this one.',

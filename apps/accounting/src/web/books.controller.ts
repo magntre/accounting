@@ -125,7 +125,8 @@ export class BooksController {
     if (typeof difference !== 'string' || !/^-?\d{1,18}$/.test(difference) || !isGstSource(from)) {
       throw new ApiError('bad_request');
     }
-    const done = await saveOpeningGst(this.#database, tenant, BigInt(difference), from, { user });
+    const late = await requestedLate(this.#database, this.#ledger, tenant, undefined);
+    const done = await saveOpeningGst(this.#database, tenant, BigInt(difference), from, { user }, late);
     if (typeof done !== 'string') throw rejected(done);
     await this.#send?.(tenant);
     return { key: done };
