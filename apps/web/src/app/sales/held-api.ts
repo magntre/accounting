@@ -12,7 +12,7 @@ const isTotal = ({ total, decimals }: Partial<HeldInvoice>) =>
 const isShown = (value: Partial<LeftInvoice>) => [value?.number, value?.customer, value?.date].every(text) && isTotal(value);
 
 const isHeld = (value: Partial<HeldInvoice>) =>
-  isShown(value) && [value.invoiceId, value.content, value.reason].every(text) && [value.alike, value.leftBefore].every((list) => Array.isArray(list) && list.every(text)) && Number.isSafeInteger(value.leavesOut) && typeof value.dismissable === 'boolean';
+  isShown(value) && [value.invoiceId, value.content, value.reason].every(text) && [value.alike, value.leftBefore].every((list) => Array.isArray(list) && list.every(text)) && Number.isSafeInteger(value.leavesOut) && typeof value.dismissable === 'boolean' && typeof value.booked === 'boolean' && typeof value.leavable === 'boolean';
 
 const isDay = (value: unknown) => value === null || (text(value) && /^\d{4}-\d\d-\d\d$/.test(value));
 
@@ -34,4 +34,9 @@ export async function releaseInvoice(api: Api, request: HeldRequest): Promise<He
 export async function dismissInvoice(api: Api, request: HeldRequest): Promise<void> {
   const body = (await api.post(`/${routes.heldDismiss}`, request)) as { dismissed?: unknown } | undefined;
   if (body?.dismissed !== true) throw badAnswer();
+}
+
+export async function leaveOutInvoice(api: Api, request: HeldRequest): Promise<void> {
+  const body = (await api.post(`/${routes.heldLeaveOut}`, request)) as { leftOut?: unknown } | undefined;
+  if (body?.leftOut !== true) throw badAnswer();
 }

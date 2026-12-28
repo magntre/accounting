@@ -10,6 +10,10 @@ the id in `$MAGNTRE_HOME/tenant`. Tried on commit `4f880071`, 2026-12-26.
 
 ## Import them
 
+A signed-in owner can do this on **Settings**, **Unpaid invoices and bills**,
+with a file under [our column names](#the-file): check it, then save. The steps
+below do the same from the command line, which also takes your own column names.
+
 1. Write [the file](#the-file), or use one exported elsewhere with
    [its own column names](#your-own-column-names-for-open-items).
 2. Try it. Nothing is written yet:
@@ -18,8 +22,8 @@ the id in `$MAGNTRE_HOME/tenant`. Tried on commit `4f880071`, 2026-12-26.
    books open-items import --tenant <tenant> < items.csv
    ```
 
-   The command shows how many documents and contacts are new, and the file's
-   totals beside the opening balances of the accounts with the roles `receivable`,
+   The command shows how many documents and contacts are new, and the totals
+   of what is stored already and what is new beside the opening balances of the accounts with the roles `receivable`,
    `payable` and `tax_pending`, with the difference. A difference is not refused;
    for `tax_pending` see [GST on unpaid items](#gst-on-unpaid-items).
 3. Store them:
@@ -127,8 +131,8 @@ balance date is not part of it. No exchange rate is stored.
 First give the opening balances of the `receivable` and `payable` accounts their
 amounts in each currency, as
 [for a foreign account](chart-and-opening-balances.md#book-the-opening-balances).
-The command then shows, for each currency, the file's totals and values beside
-the opening balances. A document in another currency is
+The command then shows, for each currency, the totals and values beside the
+opening balances. A document in another currency is
 [paid from a bank line](bank-accounts-and-coding.md#paying-a-document-in-eur-or-usd)
 like any other. A file with
 [your own column names](#your-own-column-names-for-open-items) holds home

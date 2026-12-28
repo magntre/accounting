@@ -1,8 +1,8 @@
 import { signal } from '@angular/core';
 import { ApiError, type Api } from '../api.ts';
 import type { HeldInvoices } from '../../../../../libs/api/src/routes.ts';
-import { dismissInvoice, heldInvoices, releaseInvoice, type HeldInvoice } from './held-api.ts';
-import { batchWords, decideProblem, noteProblem, reasonWords } from './held-texts.ts';
+import { dismissInvoice, heldInvoices, leaveOutInvoice, releaseInvoice, type HeldInvoice } from './held-api.ts';
+import { batchWords, decideProblem, dismissedWords, heldWords, noteProblem } from './held-texts.ts';
 
 export type HeldList =
   | { readonly kind: 'loading' }
@@ -15,7 +15,7 @@ export type HeldStep =
   | { readonly kind: 'refused'; readonly words: string }
   | { readonly kind: 'done'; readonly words: string };
 
-export type Decision = 'release' | 'dismiss';
+export type Decision = 'release' | 'dismiss' | 'leaveOut';
 
 const idle: HeldStep = { kind: 'idle' };
 
@@ -110,7 +110,11 @@ export class HeldInvoicesStore {
     try {
       if (how === 'dismiss') {
         await dismissInvoice(this.#api, request);
-        return this.#gone(invoice, `${named(invoice)} is dismissed. It is not booked.`);
+        return this.#gone(invoice, dismissedWords(invoice));
+      }
+      if (how === 'leaveOut') {
+        await leaveOutInvoice(this.#api, request);
+        return this.#gone(invoice, `${named(invoice)} is left out of the books. It is not booked and nothing is owed on it.`);
       }
       const { outcome, reason, customer } = await releaseInvoice(this.#api, request);
       if (outcome === 'released') return this.#gone(invoice, `${named(invoice)} is booked.`);
@@ -122,11 +126,11 @@ export class HeldInvoicesStore {
       if (takesDay(still.reason)) {
         this.#chosen.set(null);
         await this.load();
-        return this.#step.set({ kind: 'refused', words: `Still held. ${reasonWords(still.reason)} Press Decide again to see the day it is booked on.` });
+        return this.#step.set({ kind: 'refused', words: `Still held. ${heldWords(still)} Press Decide again to see the day it is booked on.` });
       }
       this.#changeList((invoices) => invoices.map((each) => (each.invoiceId === still.invoiceId ? still : each)));
       this.#chosen.set(still);
-      this.#step.set({ kind: 'refused', words: `Still held. ${reasonWords(still.reason)}` });
+      this.#step.set({ kind: 'refused', words: `Still held. ${heldWords(still)}` });
     } catch (error) {
       await this.#refused(invoice, failure(error));
     }

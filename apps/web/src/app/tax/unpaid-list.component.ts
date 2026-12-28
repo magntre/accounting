@@ -1,11 +1,12 @@
-import { ChangeDetectorRef, Component, computed, inject, input, signal } from '@angular/core';
+import { Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { unpaidPage, unpaidVisible, type UnpaidRow } from './account-view.ts';
+import { pagedList } from '../paged-list.ts';
+import { unpaidVisible, type UnpaidRow } from './account-view.ts';
 
 @Component({
   selector: 'app-unpaid-list',
   imports: [RouterLink],
-  host: { '(window:beforeprint)': 'print(true)', '(window:afterprint)': 'print(false)' },
+  host: { '(window:beforeprint)': 'list.print(true)', '(window:afterprint)': 'list.print(false)' },
   template: `
     <table class="rows moves" role="table" aria-label="GST on unpaid invoices and bills">
       <caption class="muted">The invoices and bills behind that figure. A minus amount is GST still to come back to you: on a bill, once it is paid; on an invoice, for a credit note not yet refunded or set off.</caption>
@@ -30,24 +31,13 @@ import { unpaidPage, unpaidVisible, type UnpaidRow } from './account-view.ts';
       </tbody>
     </table>
     @if (visible().more) {
-      <p class="no-print"><button type="button" (click)="more()">Show more</button></p>
+      <p class="no-print"><button type="button" (click)="list.more()">Show more</button> <span class="muted">{{ visible().more }}</span></p>
     }
   `,
   styleUrls: ['../reports/reports.css', './account.css'],
 })
 export class UnpaidListComponent {
+  protected readonly list = pagedList();
   readonly rows = input.required<readonly UnpaidRow[]>();
-  readonly #shown = signal(unpaidPage);
-  readonly #printing = signal(false);
-  protected readonly visible = computed(() => unpaidVisible(this.rows(), this.#shown(), this.#printing()));
-  readonly #changes = inject(ChangeDetectorRef);
-
-  protected print(printing: boolean): void {
-    this.#printing.set(printing);
-    this.#changes.detectChanges();
-  }
-
-  protected more(): void {
-    this.#shown.update((count) => count + unpaidPage);
-  }
+  protected readonly visible = computed(() => unpaidVisible(this.rows(), this.list.shown(), this.list.printing()));
 }

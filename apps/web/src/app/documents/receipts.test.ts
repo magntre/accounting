@@ -110,3 +110,25 @@ test('what already has the file is opened where there is a page for it', () => {
   const paths = (['draft', 'bill', 'invoice', 'line', 'journal'] as const).map((kind) => elsewherePath({ kind, id: 'x' }));
   assert.deepEqual(paths, [['/purchases/bills/drafts', 'x'], ['/purchases/bills', 'x'], ['/sales/invoices', 'x'], null, null]);
 });
+
+test('the added receipts are written up one after another, and a skipped one is kept for later', async () => {
+  const { store } = answering([200, draft], [200, { id: 'f', added: true }], [200, draft], [200, { id: 'f', added: true }], [200, draft], [200, { id: 'f', added: true }], [200, {}]);
+  const added = store.add([file('a.pdf'), file('b.pdf'), file('c.pdf')]);
+  store.writeUp();
+  assert.equal(store.turn(), null);
+  await added;
+  store.writeUp();
+  assert.deepEqual(store.turn(), { draft: 'd1', at: 1, of: 3 });
+  store.saved(true);
+  store.next();
+  assert.deepEqual(store.turn(), { draft: 'd3', at: 3, of: 3 });
+  store.saved(false);
+  assert.equal(store.turn(), null);
+  assert.deepEqual([store.written(), store.approvable(), store.unwritten()], [2, 1, ['d2']]);
+  store.writeUp();
+  assert.deepEqual(store.turn(), { draft: 'd2', at: 1, of: 1 });
+  store.stop();
+  assert.equal(store.turn(), null);
+  await store.remove(store.list()[0]!.key);
+  assert.deepEqual([store.written(), store.approvable()], [1, 0]);
+});

@@ -14,7 +14,7 @@ import { latestDate } from './service.ts';
 import { lockInvoice } from './lock.ts';
 import { readSetAside, setAsidePayments, unbookedPayments } from './set-aside.ts';
 import { keepDelivery } from './store.ts';
-import { bookUnbookedSale, unbookedSale } from './unbooked.ts';
+import { bookUnbookedSale, leftOut, unbookedSale } from './unbooked.ts';
 
 export type Held = {
   invoiceId: string;
@@ -27,8 +27,10 @@ export type Held = {
   reason: IntakeReason | 'PAID_BEFORE_OPENING' | 'PAYMENT_LEFT_OUT_BEFORE';
   alike: string[];
   dismissable: boolean;
+  booked: boolean;
   leftBefore: string[];
   leavesOut: number;
+  leavable: boolean;
 };
 
 export type LeftOut = Pick<Held, 'number' | 'customer' | 'date' | 'total' | 'currency'>;
@@ -49,6 +51,9 @@ const heldDeliveries = `FROM sent_invoices s
   JOIN deliveries d ON d.tenant_id = s.tenant_id AND d.source_id = s.source_id
     AND d.body_sha256 = s.held_body AND d.outcome = 'HELD'
   WHERE s.tenant_id = $1 AND ${open}`;
+
+const unrecorded = `${untouched} AND NOT EXISTS (SELECT FROM invoice_payments i
+  WHERE i.tenant_id = d.tenant_id AND i.document_id = d.id)`;
 
 const notHeld = refused({ code: 'not_held', message: 'this invoice has nothing held' });
 const heldChanged = refused({ code: 'held_changed', message: 'another delivery is held now: list it again' });
@@ -101,7 +106,7 @@ async function resolve(
   client: PoolClient,
   tenant: string,
   { delivery, reason }: Item,
-  resolution: 'released' | 'dismissed',
+  resolution: 'released' | 'dismissed' | 'left_out',
   note: string,
   { by, now }: By,
 ): Promise<void> {
@@ -235,20 +240,27 @@ export async function listHeld(
   { after = '', limit = 100 }: { after?: string; limit?: number } = {},
 ): Promise<{ invoices: Held[]; next: string | null; openedOn: string | null; leftOut: { count: number; invoices: LeftOut[] } }> {
   return database.withTenant(tenant, async (client) => {
-    const { rows } = await client.query<{ id: string; content: string; reason: IntakeReason; accepted: boolean | null; body: string }>(
+    const { rows } = await client.query<{ id: string; content: string; reason: IntakeReason; accepted: boolean | null; booked: boolean; body: string }>(
       `SELECT DISTINCT ON (s.source_id) s.source_id AS id, s.held_hash AS content, s.held_reason AS reason,
-         s.accepted->>'hash' = s.held_hash AS accepted, d.body
+         s.accepted->>'hash' = s.held_hash AS accepted, d.body,
+         EXISTS (SELECT FROM documents x WHERE x.tenant_id = s.tenant_id AND x.source_id = s.source_id)
+           AND (EXISTS (SELECT FROM postings p WHERE p.tenant_id = s.tenant_id AND p.external_id = s.sale_key AND p.state NOT IN ('refused', 'conflicted'))
+             OR NOT EXISTS (SELECT FROM postings p WHERE p.tenant_id = s.tenant_id AND p.external_id = s.sale_key)) AS booked
          ${heldDeliveries}
          AND s.source_id > $2
        ORDER BY s.source_id LIMIT $3`,
       [tenant, after, limit + 1],
     );
     const bookedOnly = new Set<string>();
+    const leavable = new Set<string>();
     for (const { id, accepted } of rows.slice(0, limit)) {
-      if (accepted && (await unbookedSale(client, tenant, id))) bookedOnly.add(id);
+      if (!accepted || !(await unbookedSale(client, tenant, id))) continue;
+      bookedOnly.add(id);
+      const free = await client.query(`SELECT FROM documents d WHERE d.tenant_id = $1 AND d.source_id = $2 AND ${unrecorded}`, [tenant, id]);
+      if (free.rowCount) leavable.add(id);
     }
     const openedOn = (await openingDate(client, tenant)) ?? null;
-    const page = rows.slice(0, limit).map(({ id, content, reason, body }) => ({ invoiceId: id, content, ...shown(body), reason: heldFor(reason, body, openedOn), dismissable: !bookedOnly.has(id) }));
+    const page = rows.slice(0, limit).map(({ id, content, reason, body, booked }) => ({ invoiceId: id, content, ...shown(body), reason: heldFor(reason, body, openedOn), dismissable: !bookedOnly.has(id), booked, leavable: leavable.has(id) }));
     const alike = await alikeOpenItems(client, tenant, openedOn, page.filter(({ reason }) => reason === 'BEFORE_OPENING_UNMATCHED'));
     const unbooked = await unbookedPayments(client, tenant, rows.slice(0, limit).map(({ id, body }) => ({ invoiceId: id, body })));
     const invoices: Held[] = page.map((one) => {
@@ -264,6 +276,52 @@ export async function listHeld(
       leftOut: after ? { count: 0, invoices: [] } : await leftToOldSystem(client, tenant),
     };
   });
+}
+
+async function takeBack(client: PoolClient, tenant: string, invoiceId: string): Promise<boolean | 'number_taken'> {
+  const out = await client.query(`SELECT WHERE ${leftOut('$1', '$2')}`, [tenant, invoiceId]);
+  if (!out.rowCount) return false;
+  const { rowCount } = await client.query(
+    `UPDATE documents d SET removed_at = NULL WHERE d.tenant_id = $1 AND d.source_id = $2
+       AND NOT EXISTS (SELECT FROM documents x WHERE x.tenant_id = d.tenant_id AND x.id <> d.id AND x.number = d.number
+         AND x.removed_at IS NULL AND (x.source_id IS NOT NULL OR x.kind = d.kind AND x.party = d.party))
+       AND NOT EXISTS (SELECT FROM sent_invoices s WHERE s.tenant_id = d.tenant_id AND s.source_id <> d.source_id
+         AND s.unbooked_number = d.number)`,
+    [tenant, invoiceId],
+  );
+  return rowCount ? true : 'number_taken';
+}
+
+export async function leaveOutHeld(
+  database: Database,
+  tenant: string,
+  invoiceId: string,
+  content: string,
+  note: string,
+  by: By,
+): Promise<true | Refused> {
+  return (
+    judgeNote(note) ??
+    database.withTenant(tenant, async (client) => {
+      await lockInvoice(client, tenant, invoiceId);
+      const item = await itemOf(client, tenant, invoiceId, by.now);
+      if (!item) return notHeld;
+      if (item.content !== content) return heldChanged;
+      if (!(await unbookedSale(client, tenant, invoiceId)) || !(await isAccepted(client, tenant, invoiceId, content))) {
+        return refused({ code: 'not_leavable', message: 'only an invoice the ledger refused is left out: dismiss any other' });
+      }
+      const { rowCount } = await client.query(
+        `UPDATE documents d SET removed_at = $3 WHERE d.tenant_id = $1 AND d.source_id = $2 AND ${unrecorded}`,
+        [tenant, invoiceId, by.now],
+      );
+      if (!rowCount) {
+        return refused({ code: 'recorded', message: 'a payment, credit note or refund of it is recorded: it has to be booked' });
+      }
+      await resolve(client, tenant, item, 'left_out', note, by);
+      await clearHeld(client, tenant, invoiceId);
+      return true as const;
+    })
+  );
 }
 
 export async function releaseHeld(
@@ -283,10 +341,13 @@ export async function releaseHeld(
     const item = await itemOf(client, tenant, invoiceId, by.now);
     if (!item) return notHeld;
     if (item.content !== content) return heldChanged;
-    const unbooked = await unbookedSale(client, tenant, invoiceId);
-    const sale = item.reason === 'PERIOD_CLOSED' || item.reason === 'LEDGER_REFUSED' ? unbooked : undefined;
     await client.query('SAVEPOINT release');
+    const back = await takeBack(client, tenant, invoiceId);
+    if (back === 'number_taken') return heldAs(client, tenant, invoiceId, 'NUMBER_IN_USE');
+    const unbooked = await unbookedSale(client, tenant, invoiceId);
+    const sale = back || item.reason === 'PERIOD_CLOSED' || item.reason === 'LEDGER_REFUSED' ? unbooked : undefined;
     if (sale && !(await bookUnbookedSale(client, tenant, invoiceId, sale, late))) {
+      await client.query('ROLLBACK TO SAVEPOINT release');
       return heldAs(client, tenant, invoiceId, 'PERIOD_CLOSED');
     }
     if (sale && (await isAccepted(client, tenant, invoiceId, content))) {
@@ -298,7 +359,7 @@ export async function releaseHeld(
     const book = (within: PoolClient, sent: Delivery, payments: string[]) =>
       recordSale(within, tenant, sent, payments, maxAgeDays, late, pressed);
     const verdict = await keepDelivery(client, tenant, item.caller, item.delivery, item.body, book, { again: true });
-    if (sale && (verdict.outcome === 'HELD' || verdict.outcome === 'STALE')) {
+    if (sale && (verdict.outcome === 'STALE' || (verdict.outcome === 'HELD' && !back))) {
       await client.query('ROLLBACK TO SAVEPOINT release');
       return verdict.outcome === 'HELD' ? heldAs(client, tenant, invoiceId, verdict.reason) : verdict;
     }

@@ -190,7 +190,9 @@ const noneOwed = { receivable: 0n, payable: 0n };
 const noneForeign = { ...noneOwed, receivableHome: 0n, payableHome: 0n };
 const byCurrency = (totals: Map<string, ForeignTotals>) => [...totals.values()].sort((a, b) => a.currency.localeCompare(b.currency));
 
-export function totalsOf(items: Item[]): Totals {
+export type Summed = Pick<Item, 'kind' | 'currency'> & { lines: Pick<ItemLine, 'gross' | 'tax' | 'home'>[] };
+
+export function totalsOf(items: Summed[]): Totals {
   const owed = { ...noneOwed };
   let taxPending = 0n;
   const foreign = new Map<string, ForeignTotals>();

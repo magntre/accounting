@@ -5,7 +5,7 @@ import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { API } from '../services.ts';
 import { RunsStore } from './runs-state.ts';
-import { frequencyNames, money, standingOf } from './runs.ts';
+import { frequencyNames, money, reasonSaid, standingOf, type Runs } from './runs.ts';
 
 @Component({
   selector: 'app-runs',
@@ -30,7 +30,7 @@ import { frequencyNames, money, standingOf } from './runs.ts';
           <app-notice wrong>
             {{ now.problem }}
             @for (reason of now.reasons; track $index) {
-              <div>{{ reason }}</div>
+              <div>{{ said(reason, shown.people) }}</div>
             }
           </app-notice>
         }
@@ -92,7 +92,7 @@ import { frequencyNames, money, standingOf } from './runs.ts';
               Pay date
               <input name="payDate" type="date" />
             </label>
-            <label class="check"><input name="anniversary" type="checkbox" /> A regional anniversary day falls in the period</label>
+            <label class="check"><input name="anniversary" type="checkbox" /> A regional anniversary day falls in the period (such a period cannot be calculated here yet)</label>
             <p>
               <button class="go" type="submit" [disabled]="now.busy">Calculate</button>
               <button type="button" (click)="adding.set(false)">Cancel</button>
@@ -145,6 +145,10 @@ export class RunsComponent {
       anniversaryDayInPeriod: fields.has('anniversary'),
     });
     if (made) await this.#router.navigate(['/pay-run'], { queryParams: { id: made } });
+  }
+
+  protected said(reason: string, people: Runs['people']): string {
+    return reasonSaid(reason, people, this.#year);
   }
 
   protected day(date: string): string {

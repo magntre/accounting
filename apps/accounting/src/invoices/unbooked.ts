@@ -8,6 +8,9 @@ import { dayAfter } from '../dates.ts';
 import { keyOf } from './booking.ts';
 import { lockInvoice } from './lock.ts';
 
+export const leftOut = (tenant: string, sourceId: string) => `EXISTS (SELECT FROM documents x
+  WHERE x.tenant_id = ${tenant} AND x.source_id = ${sourceId} AND x.removed_at IS NOT NULL)`;
+
 export type Unbooked = { posting: string; date: string; reason: 'PERIOD_CLOSED' | 'LEDGER_REFUSED' };
 
 export async function unbookedSale(client: PoolClient, tenant: string, sourceId: string): Promise<Unbooked | undefined> {
@@ -15,8 +18,9 @@ export async function unbookedSale(client: PoolClient, tenant: string, sourceId:
     `SELECT id AS posting, coalesce(true_date, posting_date)::text AS date, refusal FROM postings p
      WHERE tenant_id = $1 AND external_id = $2 AND state = 'refused' AND NOT EXISTS (SELECT FROM postings q
        WHERE q.tenant_id = $1 AND q.external_id = $2 AND q.state <> 'refused')
+       AND NOT ${leftOut('$1', '$3')}
      ORDER BY created_at DESC, id DESC LIMIT 1`,
-    [tenant, keyOf('inv', sourceId)],
+    [tenant, keyOf('inv', sourceId), sourceId],
   );
   if (!rows[0]) return undefined;
   const { posting, date, refusal } = rows[0];
@@ -62,7 +66,7 @@ export async function holdUnbookedSales(database: Database, tenant: string): Pro
          AND (s.held_hash IS NULL OR EXISTS (SELECT FROM held_resolutions r WHERE r.tenant_id = s.tenant_id
            AND r.source_id = s.source_id AND r.content_sha256 = s.held_hash AND r.resolution = 'dismissed'))
        WHERE p.tenant_id = $1 AND p.state = 'refused' AND p.kind = 'invoice' AND NOT EXISTS (SELECT FROM postings q
-         WHERE q.tenant_id = p.tenant_id AND q.external_id = p.external_id AND q.state <> 'refused')`,
+         WHERE q.tenant_id = p.tenant_id AND q.external_id = p.external_id AND q.state <> 'refused') AND NOT ${leftOut('s.tenant_id', 's.source_id')}`,
       [tenant],
     );
     return rows;

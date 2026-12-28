@@ -11,15 +11,15 @@ const states = (entry: OpeningEntry | null) => firstSteps([account], entry, 1, r
 
 test('new books have every step to do', () => {
   const steps = firstSteps([fromSetup], null, 0, { registered: false, declined: false });
-  assert.deepEqual(steps.map((step) => step.state), ['To do', 'To do', 'To do', 'To do']);
+  assert.deepEqual(steps.map((step) => step.state), ['To do', 'To do', 'To do', 'If it applies', 'To do']);
   assert.equal(firstSteps([account, account, fromSetup], null, 0, null)[0]?.state, 'Done: 3 accounts');
 });
 
 test('opening balances are done only once booked and not reversed', () => {
-  assert.deepEqual(states(opening('booked')), ['Done: 1 account', 'Done: registered', 'Done', 'Done: 1 account']);
-  assert.deepEqual(states(opening('booked', true)), ['Done: 1 account', 'Done: registered', 'To do', 'Done: 1 account']);
-  assert.deepEqual(states(opening('pending')), ['Done: 1 account', 'Done: registered', 'Not yet sent', 'Done: 1 account']);
-  assert.deepEqual(states(opening('refused')), ['Done: 1 account', 'Done: registered', 'Refused by the books', 'Done: 1 account']);
+  assert.deepEqual(states(opening('booked')), ['Done: 1 account', 'Done: registered', 'Done', 'If it applies', 'Done: 1 account']);
+  assert.deepEqual(states(opening('booked', true)), ['Done: 1 account', 'Done: registered', 'To do', 'If it applies', 'Done: 1 account']);
+  assert.deepEqual(states(opening('pending')), ['Done: 1 account', 'Done: registered', 'Not yet sent', 'If it applies', 'Done: 1 account']);
+  assert.deepEqual(states(opening('refused')), ['Done: 1 account', 'Done: registered', 'Refused by the books', 'If it applies', 'Done: 1 account']);
 });
 
 test('the steps stay until every one is done, and are not shown before they are read', () => {
@@ -28,7 +28,7 @@ test('the steps stay until every one is done, and are not shown before they are 
 });
 
 test('bank accounts that could not be read are not called to do or done', () => {
-  const step = firstSteps([], null, null, null)[3]!;
+  const step = firstSteps([], null, null, null)[4]!;
   assert.deepEqual([step.state, step.done], ['Not read', false]);
 });
 

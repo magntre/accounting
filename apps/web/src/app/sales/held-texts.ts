@@ -31,6 +31,23 @@ const reasons: Record<string, string> = {
 
 export const reasonWords = (reason: string): string => (Object.hasOwn(reasons, reason) ? reasons[reason]! : `The books do not take it. Tell the person who runs the server this code: ${reason}.`);
 
+type Reasoned = { readonly reason: string; readonly booked: boolean; readonly dismissable: boolean };
+
+const paymentIsLate = ({ reason, booked, dismissable }: Reasoned) => reason === 'PERIOD_CLOSED' && booked && dismissable;
+
+export function heldWords(first: Reasoned, ...rest: readonly Reasoned[]): string {
+  const all = [first, ...rest];
+  if (!all.some(paymentIsLate)) return reasonWords(first.reason);
+  return all.every(paymentIsLate) ? 'Its payment is dated in a closed period.' : 'The invoice or its payment is dated in a closed period.';
+}
+
+export const lateEntryWords = (invoice: Reasoned, day: string) => `${paymentIsLate(invoice) ? 'The payment' : 'It'} is booked on ${day}, the first open day, and keeps its own date for GST.`;
+
+export const dismissedWords = ({ number, booked }: { readonly number: string; readonly booked: boolean }) => {
+  if (booked) return `The change to ${number || 'the invoice'} is dismissed. The invoice stays in the books as it was.`;
+  return `${number ? `Invoice ${number}` : 'The invoice'} is dismissed. It is not booked.`;
+};
+
 export const dismissWords = 'Dismissing it books nothing: what is already in your books stays as it is. If it was never booked, it is left out of them, and no later copy of it is booked by itself.';
 
 export const alikeWords = (numbers: readonly string[], own: string) =>
@@ -98,7 +115,7 @@ export function decideProblem(error: ApiError, number: string): string {
   if (item) return `It was not booked: open invoice ${number} has this number ${item.value}. Ask the person who runs the server to correct it, then press again.`;
   if (error.details.some(({ code }) => code === 'note')) return 'A note is 1 to 500 characters on one line.';
   const role = error.details.find(({ code }) => code === 'no_role');
-  if (error.details.some(({ code }) => code === 'not_booked')) return 'It was not dismissed. The ledger refused its entry, so it has to be booked: press Try to book it once the cause is put right.';
+  if (error.details.some(({ code }) => code === 'not_booked')) return 'It was not dismissed. The ledger refused its entry: press Try to book it once the cause is put right, or leave it out of the books if nothing is recorded on it.';
   if (role) return `It was not booked: ${booksNeed(role.value)}, then try again.`;
   if (error.details.some(({ code }) => code === 'gst_before_books')) {
     return 'It was not booked: its GST would belong to a period before these books, as the GST basis for its date is not the payments basis.';
@@ -113,3 +130,5 @@ export function listProblem(error: ApiError): string {
   if (error.status === 0) return 'The app is not answering. Check your connection.';
   return 'The held invoices could not be read.';
 }
+
+export const leaveOutWords = ' Or leave it out of the books: nothing is booked or owed, and no later copy of it is booked by itself.';

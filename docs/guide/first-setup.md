@@ -91,6 +91,6 @@ the server.
 
 Say there, too, which account in your chart holds GST.
 
-If invoices or bills are still unpaid on your opening date, give that person the
-list once you have entered the opening balances. They load it, so that a bank
-line can later pay them.
+If invoices or bills are still unpaid on your opening date, [enter
+them](opening-balances.md#invoices-and-bills-not-paid-at-the-start) once you have
+entered the opening balances, so that a bank line can later pay them.

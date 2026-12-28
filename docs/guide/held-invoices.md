@@ -15,7 +15,8 @@ When another system sends a sales invoice that the books cannot take, it is
      already in your books stays as it is. A changed copy of an invoice that was
      never booked is not booked by itself: it is held again and says that you
      left it out before. Book it only if this sale is not in your books yet, for
-     example from a bank line.
+     example from a bank line. Where the invoice is already booked, dismissing
+     leaves out the change and the invoice stays in your books as it was.
 
 An invoice in US dollars or euro is held while there is no exchange rate for the
 day it was billed or paid, or for one of the few days before it. Once you have added the rate
@@ -32,8 +33,17 @@ above it is kept for each.
 
 An invoice whose entry the ledger refused is held as well. It is not booked yet
 and its payments wait with it; the **Refused bookings** page says why. Once that
-is put right, press **Try to book it**. It cannot be dismissed: the books have
-taken it, so it has to be booked.
+is put right, press **Try to book it**. It cannot be dismissed, as its sale was
+already taken in: either book it, or leave it out of the books as below.
+
+If it should never be in your books, and no payment, credit note or refund is
+recorded on it, press **Leave it out of the books** and say why. Nothing is
+booked and nothing is owed on it. It is no longer counted or listed as refused,
+and its page says who left it out and why. If the system that made it sends a
+changed copy, or one with a payment, that copy is held for you to decide; press
+**Try to book it** on it to take the sale, as first sent, into your books after
+all. A change to the sale itself then stays held, as for any booked invoice. A
+copy that only says the unpaid sale was cancelled needs nothing from you.
 
 If a held invoice is itself wrong, correct it in the system that made it. The
 corrected copy is taken in when that system sends it, without pressing anything,

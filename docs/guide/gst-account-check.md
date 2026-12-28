@@ -41,8 +41,8 @@ If your books hold GST back until an invoice or bill is paid, the page compares
 what is held with the GST on the unpaid ones, and lists those invoices and
 bills with the GST of each. A minus amount is GST still to come back to you: on
 a bill, to claim once it is paid; on an invoice, for a credit note not yet
-refunded or set off. Select one to open it; **Show more** adds further ones, and
-printing includes them all. A foreign invoice or bill paid at another exchange rate can leave a
+refunded or set off. Select one to open it; **Show more** adds further ones,
+beside a line saying how many are shown, and printing includes them all. A foreign invoice or bill paid at another exchange rate can leave a
 difference, and can stay on the list with the small amount that is left. At most
 10,000 are listed, the oldest first. The figure above the list counts them all.
 

@@ -21,7 +21,7 @@ import { leaveKinds } from '../../src/leave-days/rules.ts';
 import { approveLeave, enterLeave, listLeave } from '../../src/leave-days/store.ts';
 import { loadMigrations } from '../../src/database/migrations.ts';
 import { exportedTables, leftOutTables } from '../../src/export/export.ts';
-import { sendJournals } from '../../src/journal/send.ts';
+import { sendAgain, sendJournals } from '../../src/journal/send.ts';
 import { keepMissingJournals } from '../../src/journal/store.ts';
 import type { Answer, Posting } from '../../src/journal/posting.ts';
 import { entries } from './export-zip.ts';
@@ -799,6 +799,15 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   for (const hidden of ['pay_run_pays', 'pay_runs', 'pay_run_approvals', 'employees', 'employments', 'terms', 'hours', 'leave', 'users']) {
     await assert.rejects(all(sender, tenant, `SELECT * FROM ${hidden}`), /permission denied/, hidden);
   }
+  const answers = () => all(sender, tenant, 'SELECT number FROM pay_run_posting_answers ORDER BY number');
+  const answersBefore = await answers();
+  const booked = posted.at(-1)!;
+  assert.deepEqual((await sendAgain(sender, tenant, '2000-01-01', answering('BOOKED'))).map(({ run }) => run), [corrected]);
+  assert.deepEqual(posted.at(-1), booked);
+  assert.deepEqual(await sendAgain(sender, tenant, '2100-01-01', answering('BOOKED')), []);
+  assert.deepEqual(await sendAgain(sender, randomUUID(), '2000-01-01', answering('BOOKED')), []);
+  assert.deepEqual(await answers(), answersBefore);
+  await assert.rejects(sendAgain(sender, tenant, '2000-01-01', () => Promise.reject(new Error('no answer'))), /no answer/);
   await sender.close();
   const told: string[] = [];
   assert.deepEqual(await sendJournals(server, tenant, answering('BOOKED'), ({ run }) => told.push(run)), []);
@@ -1020,6 +1029,14 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   const busy = await calculated({ from: parseDate('2027-03-08'), to: parseDate('2027-03-14'), payDate: parseDate('2027-03-15') });
   const [{ gross }] = await all(server, tenant, `SELECT pay->'gross'->'minor'->>'$bigint' AS gross FROM pay_run_pays WHERE run_id = $1`, [busy]);
   assert.equal(gross, '28500');
+  await all(
+    server,
+    tenant,
+    `INSERT INTO pay_run_posting_answers (tenant_id, run_id, state, reason, answered_at)
+     VALUES ('${tenant}', '${corrected}', 'BOOKED', '', '2050-01-09 11:30:00+00')`,
+  );
+  assert.equal((await sendAgain(server, tenant, '2050-01-10', answering('BOOKED'))).length, 1, 'already the 10th in New Zealand');
+  assert.deepEqual(await sendAgain(server, tenant, '2050-01-11', answering('BOOKED')), []);
 });
 
 async function readable(tenant: string, name: string): Promise<string[][]> {

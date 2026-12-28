@@ -9,9 +9,10 @@ import type { Amounts } from '../invoices/booking.ts';
 import { contactFromName, unnamed } from '../invoices/contacts.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { registration, settingsOn } from '../tax/settings.ts';
-import { record } from '../users/events.ts';
+import { record, type Actor } from '../users/events.ts';
 import { creditedOn, creditsOf } from './credited.ts';
-import { judgeItems, openingTotals, openItemsFile, totalsOf, type Account, type Item, type Totals } from './items.ts';
+import { atTheStart } from './opening-gst.ts';
+import { judgeItems, openingTotals, openItemsFile, totalsOf, type Account, type Item, type Summed, type Totals } from './items.ts';
 import { inCurrency, itemRows, type ItemsMapping } from './own-items.ts';
 
 export type Planned = {
@@ -25,7 +26,7 @@ export type Planned = {
   unused?: string[];
   left?: number[];
 };
-export type By = { by: string; now: Date };
+export type By = { by: Actor; now: Date };
 export type Listed = { id: string; kind: string; number: string; party: string; date: string; dueDate: string | null; gross: string; credited: string; paid: string; unbooked: string; currency: string };
 
 const contentOf = (date: string, lines: (string | null)[][]) =>
@@ -62,6 +63,23 @@ async function storedContent(client: PoolClient, tenant: string, { kind, number,
   );
   if (!rows.length) return undefined;
   return { content: contentOf(rows[0].date, rows.map(({ fields }) => fields)), dueDate: rows[0].dueDate };
+}
+
+async function savedAtTheStart(client: PoolClient, tenant: string, date: string, home: string): Promise<Summed[]> {
+  const { rows } = await client.query<{ kind: Item['kind']; currency: string; gross: string; tax: string; homeGross: string; homeTax: string }>(
+    `SELECT d.kind, d.currency, sum(l.gross)::text AS gross, sum(l.tax)::text AS tax,
+       sum(coalesce(l.home_gross, l.gross))::text AS "homeGross", sum(coalesce(l.home_tax, l.tax))::text AS "homeTax"
+     FROM documents d
+     JOIN document_lines l ON l.tenant_id = d.tenant_id AND l.document_id = d.id
+     WHERE d.tenant_id = $1 AND d.kind IN ('invoice', 'bill') AND d.document_date <= $2 AND d.removed_at IS NULL AND ${atTheStart}
+     GROUP BY d.kind, d.currency`,
+    [tenant, date],
+  );
+  return rows.map(({ kind, currency, gross, tax, homeGross, homeTax }) => {
+    const atHome = { net: BigInt(homeGross) - BigInt(homeTax), tax: BigInt(homeTax), gross: BigInt(homeGross) };
+    const line = { gross: BigInt(gross), tax: BigInt(tax) };
+    return currency === home ? { kind, lines: [line] } : { kind, currency, lines: [{ ...line, home: atHome }] };
+  });
 }
 
 async function plan(client: PoolClient, tenant: string, file: Read, own: boolean): Promise<Planned | Refused> {
@@ -110,7 +128,8 @@ async function plan(client: PoolClient, tenant: string, file: Read, own: boolean
   const known = items.length - added.length;
   const { unused, left } = file;
   const contacts = await unnamed(client, tenant, added.map(({ party }) => party));
-  return { currency, registration: found.id, added, known, contacts, totals: totalsOf(items), opening: opening.balances, unused, left };
+  const totals = totalsOf([...(await savedAtTheStart(client, tenant, opening.date, currency)), ...added]);
+  return { currency, registration: found.id, added, known, contacts, totals, opening: opening.balances, unused, left };
 }
 
 const fileOf = (bytes: Uint8Array, mapping?: ItemsMapping): Read | Refused =>
@@ -182,7 +201,7 @@ export async function saveItems(database: Database, tenant: string, bytes: Uint8
       const contact = await contactFromName(client, tenant, item.party, now);
       await insertDocument(client, tenant, randomUUID(), { ...item, contact }, planned);
     }
-    await record(client, { tenant, at: now, by: { operator: by }, action: 'items_imported' });
+    await record(client, { tenant, at: now, by, action: 'items_imported' });
     return planned;
   });
 }
@@ -239,6 +258,6 @@ export async function removeItem(database: Database, tenant: string, id: string,
       [tenant, id, now],
     );
     if (!rowCount) return unknown;
-    await record(client, { tenant, at: now, by: { operator: by }, action: 'item_removed', subject: id });
+    await record(client, { tenant, at: now, by, action: 'item_removed', subject: id });
   });
 }

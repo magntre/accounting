@@ -2,12 +2,13 @@ import { isDeepStrictEqual } from 'node:util';
 import type { PoolClient } from 'pg';
 import type { Database } from '../../../../libs/database/src/database.ts';
 import { locked } from '../days/store.ts';
-import { dueRuns, refusedRuns, type Due, type Run } from './plan.ts';
+import { againSince, dueRuns, inTurn, refusedRuns, type Due, type Run } from './plan.ts';
 import { postingOf, type Answer, type Posting } from './posting.ts';
 
 export type Post = (posting: Posting) => Promise<Answer>;
 
 export type Sent = { readonly run: string; readonly payDate: string; readonly answer: Answer };
+export type SentAgain = Sent & { booked: boolean };
 
 async function storedRuns(client: PoolClient, tenant: string, only?: string): Promise<Run[]> {
   const { rows } = await client.query<{
@@ -19,23 +20,26 @@ async function storedRuns(client: PoolClient, tenant: string, only?: string): Pr
     reason: string | null;
     bookedDate: string | null;
     reversalDate: string | null;
+    answeredOn: string | null;
   }>(
     `SELECT r.id, r.replaces, a.run_id IS NOT NULL AS approved, p.posting, n.state, n.reason,
-       n.booked_date::text AS "bookedDate", n.reversal_date::text AS "reversalDate"
+       n.booked_date::text AS "bookedDate", n.reversal_date::text AS "reversalDate",
+       (n.answered_at AT TIME ZONE 'Pacific/Auckland')::date::text AS "answeredOn"
      FROM pay_runs r
      LEFT JOIN pay_run_approvals a ON a.tenant_id = r.tenant_id AND a.run_id = r.id
      LEFT JOIN pay_run_postings p ON p.tenant_id = r.tenant_id AND p.run_id = r.id
-     LEFT JOIN LATERAL (SELECT state, reason, booked_date, reversal_date FROM pay_run_posting_answers
+     LEFT JOIN LATERAL (SELECT state, reason, booked_date, reversal_date, answered_at FROM pay_run_posting_answers
        WHERE tenant_id = r.tenant_id AND run_id = r.id ORDER BY number DESC LIMIT 1) n ON true
      WHERE r.tenant_id = $1 AND ($2::uuid IS NULL OR r.id = $2)
      ORDER BY r.pay_date, r.calculated_at`,
     [tenant, only ?? null],
   );
-  return rows.map(({ id, replaces, approved, posting, state, reason, bookedDate, reversalDate }) => ({
+  return rows.map(({ id, replaces, approved, posting, state, reason, bookedDate, reversalDate, answeredOn }) => ({
     id,
     approved,
     ...(replaces && { replaces }),
     ...(posting && { posting }),
+    ...(answeredOn && { answeredOn }),
     ...(state && {
       answer: { state, reason: reason!, ...(bookedDate && { bookedDate }), ...(reversalDate && { reversalDate }) },
     }),
@@ -98,5 +102,16 @@ export async function sendJournals(database: Database, tenant: string, post: Pos
     tell(one);
     sent.push(one);
   }
+  return sent;
+}
+
+export async function sendAgain(database: Database, tenant: string, since: string, post: Post, tell: (sent: SentAgain) => void = () => {}): Promise<SentAgain[]> {
+  const stored = await database.withTenant(tenant, (client) => storedRuns(client, tenant));
+  const sent: SentAgain[] = [];
+  await inTurn(againSince(stored, since), post, ({ posting: { id, pay_date }, booked }, answer) => {
+    const one = { run: id, payDate: pay_date, answer, booked };
+    tell(one);
+    sent.push(one);
+  });
   return sent;
 }

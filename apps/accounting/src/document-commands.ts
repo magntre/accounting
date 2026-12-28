@@ -18,7 +18,7 @@ function describe({ added, known, contacts, totals, opening, currency }: Planned
     ['tax pending', 'taxPending'],
   ] as const) {
     const [total, balance] = [totals[key], opening[key]];
-    say(`${name}: file ${money(total)}, opening balances ${money(balance)}, difference ${money(total - balance)}`);
+    say(`${name}: with this file ${money(total)}, opening balances ${money(balance)}, difference ${money(total - balance)}`);
   }
   describeForeign({ totals, opening, currency }, say);
   if (totals.taxPending !== opening.taxPending) {
@@ -37,7 +37,7 @@ function describeForeign({ totals, opening, currency: home }: Pick<Planned, 'tot
         `${formatAmount(total[side], currency)} ${currency} carried at ${formatAmount(total[`${side}Home`], home)} ${home}`;
       const difference = formatAmount(file![side] - books![side], currency);
       const carried = formatAmount(file![`${side}Home`] - books![`${side}Home`], home);
-      say(`${side}: file ${figures(file!)}, opening balances ${figures(books!)}, difference ${difference} ${currency}, ${carried} ${home}`);
+      say(`${side}: with this file ${figures(file!)}, opening balances ${figures(books!)}, difference ${difference} ${currency}, ${carried} ${home}`);
     }
   }
 }
@@ -52,7 +52,7 @@ const importItems: Command = {
     if (mapping && 'refused' in mapping) return refuse(mapping, output);
     const bytes = await host.input(openItemsFile.maxBytes);
     const planned = book
-      ? await saveItems(database, tenant!, bytes, { by: by ?? 'operator', now: new Date(), mapping })
+      ? await saveItems(database, tenant!, bytes, { by: { operator: by ?? 'operator' }, now: new Date(), mapping })
       : await planItems(database, tenant!, bytes, mapping);
     if ('refused' in planned) return refuse(planned, output);
     sayUnread(planned, output);
@@ -120,7 +120,7 @@ const remove: Command = {
   required: ['tenant', 'document'],
   writes: true,
   act: async ({ database }, { tenant, document, by }, output) => {
-    const problem = await removeItem(database, tenant!, document!, { by: by ?? 'operator', now: new Date() });
+    const problem = await removeItem(database, tenant!, document!, { by: { operator: by ?? 'operator' }, now: new Date() });
     if (problem) return refuse(problem, output);
     output.say('the open item is removed');
     return exit.done;

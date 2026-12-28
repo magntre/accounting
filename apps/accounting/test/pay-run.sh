@@ -117,6 +117,7 @@ pay_account tax_payable 800
 pay_account employer_contribution_tax_payable 801
 pay_account retirement_payable 802
 pay_account net_pay_payable 804
+compose exec -T postgres pg_dump -U postgres -Fc -f /tmp/before-pay-runs accounting
 compose up --detach accounting-feed
 
 expect payroll 0 'the employer is set up' setup --time-zone Pacific/Auckland < /dev/null
@@ -160,6 +161,20 @@ expect sender 0 "run $run paid 2027-03-10: BOOKED" send < /dev/null
 lines_are "$run" '400 debit 120000\n410 debit 4200\n800 credit 23139\n801 credit 735\n802 credit 7665\n803 credit 8832\n804 credit 83829'
 balances_are '400 120000\n410 4200\n800 -23139\n801 -735\n802 -7665\n803 -8832\n804 -83829'
 
+compose stop accounting-feed
+compose exec -T postgres pg_restore -U postgres --clean --if-exists -d accounting /tmp/before-pay-runs
+compose up --detach accounting-feed
+pay_account student_loan_payable 803
+expect sender 2 "run $run paid 2027-03-10: SAVED" again --since 2000-01-01 < /dev/null
+expect accounting 0 "acc:pay-run/$run 2027-03-10 booked" outbox deliver < /dev/null
+for _ in 1 2; do
+  expect sender 0 "run $run paid 2027-03-10: BOOKED" again --since 2000-01-01 < /dev/null
+done
+lines_are "$run" '400 debit 120000\n410 debit 4200\n800 credit 23139\n801 credit 735\n802 credit 7665\n803 credit 8832\n804 credit 83829'
+balances_are '400 120000\n410 4200\n800 -23139\n801 -735\n802 -7665\n803 -8832\n804 -83829'
+[ "$(query ledger 'SELECT count(*) FROM entries')" = 1 ] || fail 'the restored books were booked twice in the ledger'
+echo 'ok: after accounting was restored the run was sent again and the ledger still holds it once'
+
 driver worked 600 2027-03-05
 replacement=$(driver pay 2027-03-01 2027-03-07 2027-03-10 "$run")
 compose stop accounting-feed
@@ -181,6 +196,19 @@ balances_are '400 114000\n410 3990\n800 -21234\n801 -682\n802 -7298\n803 -8112\n
 [ "$(query ledger 'SELECT count(*) FROM entries')" = 3 ] || fail 'not the run, its reversal and the replacement'
 expect sender 0 'nothing is due' send < /dev/null
 
+compose stop accounting-feed
+compose exec -T postgres pg_restore -U postgres --clean --if-exists -d accounting /tmp/before-pay-runs
+compose up --detach accounting-feed
+pay_account student_loan_payable 803
+expect sender 2 "run $replacement paid 2027-03-10: NOT_SAVED REPLACED_NOT_BOOKED" again --since 2000-01-01 < /dev/null
+expect accounting 0 "acc:pay-run/$run 2027-03-10 booked" outbox deliver < /dev/null
+expect sender 2 "run $replacement paid 2027-03-10: SAVED" again --since 2000-01-01 < /dev/null
+expect accounting 0 "acc:pay-run/$replacement 2027-03-10 booked" outbox deliver < /dev/null
+expect sender 0 "run $replacement paid 2027-03-10: BOOKED" again --since 2000-01-01 < /dev/null
+balances_are '400 114000\n410 3990\n800 -21234\n801 -682\n802 -7298\n803 -8112\n804 -80664'
+[ "$(query ledger 'SELECT count(*) FROM entries')" = 3 ] || fail 'the restored books were booked twice in the ledger'
+echo 'ok: a restored run and its correction were sent again in turn and the ledger holds each once'
+
 accounting users add --by test --provider google --name Owner < /dev/null > /dev/null || fail 'accounting users add'
 query accounting "INSERT INTO book_closes (tenant_id, seq, to_date, user_id) SELECT tenant_id, 1, '2027-03-10', id FROM users"
 driver worked 800 2027-03-05
@@ -199,4 +227,25 @@ expect sender 0 "run $closed paid 2027-03-10: SAVED" send < /dev/null
 expect accounting 1 "acc:pay-run/$closed 2027-03-10 refused PERIOD_LOCKED" outbox deliver < /dev/null
 expect sender 2 "run $closed paid 2027-03-10: REFUSED PERIOD_LOCKED" send < /dev/null
 balances_are '400 120000\n410 4200\n800 -23139\n801 -735\n802 -7665\n803 -8832\n804 -83829'
+
+entries=$(query ledger 'SELECT count(*) FROM entries')
+compose stop accounting-feed
+compose exec -T postgres pg_restore -U postgres --clean --if-exists -d accounting /tmp/before-pay-runs
+compose up --detach accounting-feed
+pay_account student_loan_payable 803
+expect sender 2 "run $later paid 2027-03-17: NOT_SAVED REPLACED_NOT_BOOKED" again --since 2000-01-01 < /dev/null
+expect accounting 0 "acc:pay-run/$run 2027-03-10 booked" outbox deliver < /dev/null
+expect sender 2 "run $replacement paid 2027-03-10: SAVED" again --since 2000-01-01 < /dev/null
+expect accounting 0 "acc:pay-run/$replacement 2027-03-10 booked" outbox deliver < /dev/null
+expect sender 2 "run $later paid 2027-03-17: SAVED" again --since 2000-01-01 < /dev/null
+accounting users add --by test --provider google --name Owner < /dev/null > /dev/null || fail 'accounting users add'
+query accounting "INSERT INTO book_closes (tenant_id, seq, to_date, user_id) SELECT tenant_id, 1, '2027-03-10', id FROM users"
+expect accounting 1 "acc:pay-run/$replacement/void 2027-03-10 refused PERIOD_LOCKED" outbox deliver < /dev/null
+expect accounting 0 "acc:pay-run/$replacement/void 2027-03-11 booked" outbox deliver < /dev/null
+expect sender 2 "run $later paid 2027-03-17: SAVED" again --since 2000-01-01 < /dev/null
+expect accounting 0 "acc:pay-run/$later 2027-03-17 booked" outbox deliver < /dev/null
+expect sender 0 "run $later paid 2027-03-17: BOOKED, what it replaces was reversed on 2027-03-11" again --since 2000-01-01 < /dev/null
+balances_are '400 120000\n410 4200\n800 -23139\n801 -735\n802 -7665\n803 -8832\n804 -83829'
+[ "$(query ledger 'SELECT count(*) FROM entries')" = "$entries" ] || fail 'books restored across a closing were booked twice'
+echo 'ok: restored across a closing, every run was sent again and the ledger gained no entry'
 echo 'ok: the pay run end-to-end test passed'

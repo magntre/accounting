@@ -3,13 +3,14 @@ import {
   routes,
   type HeldDismissed,
   type HeldInvoices,
+  type HeldLeftOut,
   type HeldReleased,
   type HeldRequest,
 } from '../../../../libs/api/src/routes.ts';
 import { Database, isTenant as isUuid } from '../database/database.ts';
 import { dayAfter } from '../dates.ts';
 import type { RateSettings } from '../fx/settings.ts';
-import { dismissHeld, listHeld, releaseHeld } from '../invoices/held.ts';
+import { dismissHeld, leaveOutHeld, listHeld, releaseHeld } from '../invoices/held.ts';
 import { bookLeftOut } from '../invoices/left-out.ts';
 import type { Reads } from '../reports/trial-balance.ts';
 import { decimalsOf } from '../money.ts';
@@ -119,5 +120,16 @@ export class HeldController {
     const result = await dismissHeld(this.#database, tenant, invoice, content, note, { by: user, now: new Date() });
     if (result !== true) throw rejected(result);
     return { dismissed: true };
+  }
+
+  @Post(routes.heldLeaveOut)
+  @HttpCode(200)
+  @Needs(dismissHeldInvoice)
+  async leaveOut(@Req() request: SignedInRequest, @Body() body: unknown): Promise<HeldLeftOut> {
+    const { tenant, user } = request.session!;
+    const { invoice, content, note } = requested(body);
+    const result = await leaveOutHeld(this.#database, tenant, invoice, content, note, { by: user, now: new Date() });
+    if (result !== true) throw rejected(result);
+    return { leftOut: true };
   }
 }

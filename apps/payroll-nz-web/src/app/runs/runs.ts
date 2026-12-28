@@ -1,5 +1,5 @@
 import type { runPage, runsPage } from '../../../../payroll-nz/src/views/pay-runs.ts';
-import { formatFigure } from '../../../../../libs/web/src/format.ts';
+import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
 import { showHours, type Wire } from '../days.ts';
 
 export type Runs = Wire<ReturnType<typeof runsPage>>;
@@ -51,6 +51,16 @@ export const belowMinimum = ({ amount, minimum }: Run['pays'][number]['notices']
 
 export const paidWithoutOvertime = (dates: readonly string[]) =>
   `Paid without overtime: ${dates.join(', ')}. Overtime was worked in the four weeks before. If they would have worked overtime then, give the hours under “Would the day have been worked?” and calculate the run again.`;
+
+export function reasonSaid(reason: string, people: Runs['people'], year: number): string {
+  const [, code, role, rest] = /^(.+?) as (.+?): (.*)$/.exec(reason) ?? [];
+  const text = (rest ?? reason).replace(/\d{4}-\d{2}-\d{2}/g, (date) => formatDay(date, year));
+  const sentence = /[.?!]$/.test(text) ? text : `${text}.`;
+  const who = code && `${people.find(({ employee }) => employee === code)?.name ?? code} (${role})`;
+  if (who && /^(has|had|is|takes|changes|was) /.test(sentence)) return `${who} ${sentence}`;
+  const capital = sentence.charAt(0).toUpperCase() + sentence.slice(1);
+  return who ? `${who}: ${capital}` : capital;
+}
 
 const refusals: Readonly<Record<string, string>> = {
   not_worked_out: 'This run cannot be worked out yet.',

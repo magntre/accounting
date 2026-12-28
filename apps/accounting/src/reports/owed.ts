@@ -22,6 +22,7 @@ export type Stored = {
   total: string;
   paid: string;
   notBooked: string;
+  leftOut?: boolean;
 };
 
 export type Control = ChartAccount & { role: string | null };
@@ -141,14 +142,14 @@ const sums = `sum(amount) FILTER (WHERE booked) AS amount, sum(amount) FILTER (W
   bool_or(NOT booked AND NOT refused) AS waiting`;
 
 const listed = `d.id, d.kind, d.number, d.party, d.document_date::text AS date, coalesce(s.due_date, d.due_date)::text AS "dueDate",
-    d.currency`;
+    d.currency, d.removed_at IS NOT NULL AS "leftOut"`;
 
 const sentBy = `LEFT JOIN sent_invoices s ON s.tenant_id = d.tenant_id AND s.source_id = d.source_id`;
 
 const standing = (documents: string) => `SELECT ${listed}, d.source_id IS NOT NULL AS sent, coalesce(line.total, 0)::text AS total,
     credit.total::text AS credited,
     coalesce(paid.amount, 0)::text AS paid, coalesce(paid.unbooked, 0)::text AS "notBooked",
-    line.total IS NOT NULL AND (line.total - credit.total <> coalesce(paid.amount, 0) OR paid.waiting IS TRUE) AS open
+    d.removed_at IS NULL AND line.total IS NOT NULL AND (line.total - credit.total <> coalesce(paid.amount, 0) OR paid.waiting IS TRUE) AS open
   FROM (${documents}) d
   ${sentBy}
   CROSS JOIN LATERAL (SELECT sum(l.gross) AS total FROM document_lines l
@@ -170,7 +171,9 @@ export const openOn = `${everyOpenOn}
 
 const held = 'SELECT * FROM documents WHERE tenant_id = $1 AND removed_at IS NULL AND document_date <= $2';
 
-export const openPage = standing(`${held} AND kind = $3
+const listable = 'SELECT * FROM documents WHERE tenant_id = $1 AND (removed_at IS NULL OR source_id IS NOT NULL) AND document_date <= $2';
+
+export const openPage = standing(`${listable} AND kind = $3
       AND (document_date, id) < (coalesce($4::date, 'infinity'), coalesce($5::uuid, 'ffffffff-ffff-ffff-ffff-ffffffffffff'))
       AND ($7::text IS NULL OR strpos(${sameName('number')}, lower($7)) > 0
         OR strpos(${sameName('party')}, lower($7)) > 0

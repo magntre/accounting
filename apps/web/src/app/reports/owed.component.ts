@@ -2,7 +2,8 @@ import { Component, computed, inject, input, type OnChanges } from '@angular/cor
 import { Router, RouterLink } from '@angular/router';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { API, SESSION } from '../services.ts';
-import { ages, owedView } from './owed-view.ts';
+import { owedView } from './owed-view.ts';
+import { OwedTableComponent } from './owed-table.component.ts';
 import { ReportStore } from './report-state.ts';
 import { dayAsked, reportProblem, today, worthRetrying } from './report-texts.ts';
 import { owed, owedExport } from './reports-api.ts';
@@ -11,7 +12,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 
 @Component({
   selector: 'app-owed',
-  imports: [RouterLink, BusinessNameComponent, NoticeComponent, PageComponent],
+  imports: [RouterLink, BusinessNameComponent, NoticeComponent, PageComponent, OwedTableComponent],
   template: `
     @let now = store.state();
     <app-page heading="Owed by age">
@@ -59,66 +60,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
               @if (table.unbooked) {
                 <app-notice wrong>{{ table.unbooked }}</app-notice>
               }
-              @if (table.totals) {
-                <table class="rows" role="table">
-                  <caption class="muted">{{ table.caption }}</caption>
-                  <thead>
-                    <tr role="row">
-                      <th scope="col" role="columnheader" class="details">Name and document</th>
-                      @for (age of ages; track age.key) {
-                        <th scope="col" role="columnheader" class="amount age">{{ age.label }}</th>
-                      }
-                      <th scope="col" role="columnheader" class="amount">Owing</th>
-                    </tr>
-                  </thead>
-                  @for (contact of table.contacts; track contact.name) {
-                    <tbody>
-                      <tr role="row" class="contact">
-                        <th scope="rowgroup" role="rowheader" class="details">{{ contact.name }}</th>
-                        @for (amount of contact.ages; track $index) {
-                          <td role="cell" class="amount age">{{ amount }}</td>
-                        }
-                        <td role="cell" class="amount">{{ contact.owing }}</td>
-                      </tr>
-                      @for (document of contact.documents; track document.id) {
-                        <tr role="row">
-                          <td role="cell" class="details">
-                            {{ document.number }}
-                            <span class="muted">{{ document.when }}</span>
-                            @if (document.part) {
-                              <span class="muted">{{ document.part }}</span>
-                            }
-                            @if (document.unbooked) {
-                              <span class="wrong">{{ document.unbooked }}</span>
-                            }
-                          </td>
-                          @for (amount of document.ages; track $index) {
-                            <td role="cell" class="amount age">{{ amount }}</td>
-                          }
-                          <td role="cell" class="amount">{{ document.owing }}</td>
-                        </tr>
-                      }
-                    </tbody>
-                  }
-                  <tfoot>
-                    <tr role="row">
-                      <th scope="row" role="rowheader" class="details">Total</th>
-                      @for (amount of table.totals.ages; track $index) {
-                        <td role="cell" class="amount age">{{ amount }}</td>
-                      }
-                      <td role="cell" class="amount">{{ table.totals.owing }}</td>
-                    </tr>
-                  </tfoot>
-                </table>
-                <dl class="by-age">
-                  @for (age of ages; track age.key) {
-                    @if (table.totals.ages[$index]) {
-                      <dt>{{ age.label }}</dt>
-                      <dd class="amount">{{ table.totals.ages[$index] }}</dd>
-                    }
-                  }
-                </dl>
-              }
+              <app-owed-table [table]="table" />
               @if (table.matches) {
                 <p class="muted">{{ table.matches }}</p>
               }
@@ -153,7 +95,6 @@ export class OwedComponent implements OnChanges {
     const now = this.store.state();
     return now.kind === 'ready' ? owedView(now.report) : undefined;
   });
-  protected readonly ages = ages;
   protected readonly problem = reportProblem;
   protected readonly worthRetrying = worthRetrying;
   protected readonly file = owedExport;

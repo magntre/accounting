@@ -20,6 +20,7 @@ export const routes = {
   accountsImport: 'api/accounts/import',
   opening: 'api/opening',
   openingGst: 'api/opening/gst',
+  openingItems: 'api/opening/items',
   taxRegistration: 'api/tax/registration',
   taxNotRegistered: 'api/tax/not-registered',
   taxRegistrationTakeBack: 'api/tax/registration/take-back',
@@ -102,6 +103,7 @@ export const routes = {
   heldInvoices: 'api/invoices/held',
   heldRelease: 'api/invoices/held/release',
   heldDismiss: 'api/invoices/held/dismiss',
+  heldLeaveOut: 'api/invoices/held/leave-out',
   rates: 'api/rates',
   ratesImport: 'api/rates/import',
   journals: 'api/journals',
@@ -182,6 +184,7 @@ export const shownPermissions = [
   'accounts.roles.update',
   'opening.read',
   'opening.book',
+  'opening.items.add',
   'rates.read',
   'rates.import',
   'journals.read',
@@ -277,6 +280,16 @@ export type OpeningGstView =
   | { date: string; from: string; to: string; carried: Money; held: Money; difference: Money; closed?: string };
 
 export type Opening = { opening: OpeningEntry | null; sends: boolean; gst?: OpeningGstView | null };
+
+export type ItemSide = {
+  side: 'receivable' | 'payable';
+  file: Money;
+  opening: Money;
+  difference: Money;
+  atHome?: { file: Money; opening: Money; difference: Money };
+};
+
+export type OpeningItems = { added: number; known: number; contacts: number; sides: ItemSide[]; gstDiffers: boolean; gstToMove: boolean };
 
 export type WaitingPostings = { count: number; minutes: number };
 
@@ -794,8 +807,10 @@ export type HeldInvoice = {
   reason: string;
   alike: string[];
   dismissable: boolean;
+  booked: boolean;
   leftBefore: string[];
   leavesOut: number;
+  leavable: boolean;
 };
 
 export type LeftInvoice = Pick<HeldInvoice, 'number' | 'customer' | 'date' | 'total' | 'decimals'>;
@@ -813,6 +828,7 @@ export type HeldRequest = { invoice: string; content: string; note: string; book
 export type HeldReleased = { outcome: 'released' | 'matched' | 'held' | 'stale'; reason: string | null; customer?: string };
 
 export type HeldDismissed = { dismissed: true };
+export type HeldLeftOut = { leftOut: true };
 
 export type TaxPeriod = { start: string; end: string; due: string };
 
@@ -985,6 +1001,7 @@ export type DocumentRow = {
   credited: Money;
   owing: Money;
   notBooked: Money;
+  leftOut?: true;
 };
 
 export const documentShows = ['open', 'paid', 'all'] as const;
@@ -1159,6 +1176,7 @@ export type DocumentDetail = DocumentRow & {
   setOffs?: { bill: string; number: string; date: string; owed: Money }[];
   booking: { state: 'booked' | 'pending' | 'refused' | 'none'; refusal: string | null };
   bookedOn?: string;
+  leftOutBy?: { at: string; name: string; note: string };
   taxInvoice?: { heldOn: string | null };
   paymentsLeftOut?: { payment: string; amount: Money; date: string; by: string; at: string; note: string }[];
   voided: { at: string; reason: string; booking: DocumentDetail['booking'] } | null;

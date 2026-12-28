@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { countries } from '../countries/countries.ts';
 import { readCsv } from '../csv.ts';
@@ -271,4 +272,17 @@ test('each opening entry pairs its own foreign amounts with its own home values'
   assert.deepEqual(openingTotals(lines, 'NZD').foreign, [
     { currency: 'USD', receivable: 10000n, payable: 0n, receivableHome: 17000n, payableHome: 0n },
   ]);
+});
+
+test('the templates the page offers are files the server takes', () => {
+  const page = readFileSync(new URL('../../../web/src/app/books/unpaid.component.ts', import.meta.url), 'utf8');
+  const offered = (name: string) => decodeURIComponent(new RegExp(`download="${name}"\\s+href="data:text/csv,([^"]+)"`).exec(page)![1]!).trim();
+  assert.equal(offered('unpaid.csv'), openItemsFile.header.join());
+  const [header, example] = offered('unpaid-usd.csv').split('\n');
+  assert.equal(header, [...openItemsFile.header, ...openItemsFile.optional].join());
+  const file = readCsv(Buffer.from(`${header}\n${example}`), openItemsFile);
+  assert.ok('rows' in file);
+  const items = judgeItems(file.rows, context);
+  assert.ok(!('refused' in items), JSON.stringify(items, (_, value) => (typeof value === 'bigint' ? String(value) : value)));
+  assert.deepEqual(totalsOf(items).foreign, [{ currency: 'USD', receivable: 100000n, payable: 0n, receivableHome: 165000n, payableHome: 0n }]);
 });

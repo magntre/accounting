@@ -1,4 +1,4 @@
-import type { Sent } from './send.ts';
+import type { Sent, SentAgain } from './send.ts';
 
 export function reportLine({ run, payDate, answer: { state, reason, bookedDate, reversalDate } }: Sent): string {
   const line = [
@@ -10,3 +10,6 @@ export function reportLine({ run, payDate, answer: { state, reason, bookedDate, 
 }
 
 export const needsAPerson = ({ answer: { state } }: Sent): boolean => state !== 'SAVED' && state !== 'BOOKED';
+
+export const stillToBook = (sent: readonly SentAgain[]): boolean =>
+  sent.some(({ booked, answer: { state } }) => booked && state !== 'BOOKED');
