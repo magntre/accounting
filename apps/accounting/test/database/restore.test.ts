@@ -201,7 +201,7 @@ test('restored books hold what the export holds, under the new tenant and ledger
   await connected('postgres', into, (client) => client.query("SELECT setval(pg_get_serial_sequence('events', 'seq'), 6, false)"));
   assert.equal((await rowsOf(archive, 'document_voids')).length, 1);
   const done = await restore(archive, restored, ledger);
-  assert.deepEqual(done, { withoutSignIn: [{ id: bea, name: 'Bea' }], someoneCanSignIn: true });
+  assert.deepEqual(done, { withoutSignIn: [{ id: bea, name: 'Bea', addAgain: true }], someoneCanSignIn: true });
   const again = await exported(target, restored);
   const newIds: Record<string, string> = {
     [original]: restored,
@@ -242,7 +242,10 @@ test('a sign-in already linked on this server is restored unlinked, and the othe
   await restore(archive, randomUUID(), ledger);
   const done = await restore(archive, beside, ledger);
   assert.ok('withoutSignIn' in done, JSON.stringify(done));
-  assert.deepEqual([done.withoutSignIn.map(({ name }) => name), done.someoneCanSignIn], [['Ann', 'Bea'], false]);
+  assert.deepEqual(
+    [done.withoutSignIn.map(({ name, addAgain }) => [name, addAgain]), done.someoneCanSignIn],
+    [[['Ann', undefined], ['Bea', true]], false],
+  );
   const linked = await connected('postgres', into, (client) => client.query('SELECT tenant_id FROM identities WHERE unlinked_at IS NULL'));
   assert.equal(linked.rowCount, 1);
   assert.notEqual(linked.rows[0].tenant_id, beside);
