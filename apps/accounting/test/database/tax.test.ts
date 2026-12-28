@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 import pg from 'pg';
+import type { TaxRegistrationState } from '../../../../libs/api/src/routes.ts';
+import type { Refused } from '../../src/refusal.ts';
+import { declineTax, setTax, taxAnswer } from '../../src/tax/settings.ts';
 import { listAccounts } from '../../src/books/views.ts';
 import { exit, run, type Host } from '../../src/commands.ts';
 import { Database } from '../../src/database/database.ts';
@@ -203,4 +206,23 @@ test('the balance months that tax settings held become the balance dates of the 
     assert.deepEqual(rows, [{ starts_on: '2024-04-01', month: 9 }]);
   }, old);
   await connected('postgres', (client) => client.query(`DROP DATABASE ${old}`), 'postgres');
+});
+
+test('not being registered is recorded once, stays in its tenant, and a registration overrides it', async () => {
+  const user = randomUUID();
+  const tenant = theirs;
+  await inTenant(`INSERT INTO users (tenant_id, id, name) VALUES ('${tenant}', '${user}', 'Sam')`, tenant);
+  const decline = () => declineTax(server, tenant, { user, now: new Date() });
+  assert.equal(await decline(), true);
+  assert.equal(await decline(), false);
+  assert.equal(((await taxAnswer(server, tenant)) as TaxRegistrationState).declined, true);
+  assert.equal(((await taxAnswer(server, mine)) as TaxRegistrationState).declined, false);
+  assert.equal((await inTenant("SELECT FROM events WHERE action = 'tax_declined'", tenant)).length, 1);
+  await assert.rejects(inTenant('DELETE FROM tax_declined', tenant), /permission denied/);
+  assert.equal((await command('tax set --from 2024-04-01 --basis payments --filing-months 2 --cycle-end 3', tenant))[0], exit.done);
+  assert.equal(((await taxAnswer(server, tenant)) as TaxRegistrationState).declined, false);
+  assert.equal(((await decline()) as Refused).refused[0]!.code, 'registered');
+  const later = { from: '2030-04-01', basis: 'payments', filingMonths: '6', cycleEndMonth: '3' };
+  const again = await setTax(server, tenant, later, { by: { user }, now: new Date(), onlyFirst: true });
+  assert.equal((again as Refused).refused[0]!.code, 'registered');
 });

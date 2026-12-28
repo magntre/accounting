@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
+import type { TaxRegistrationState } from '../../../../libs/api/src/routes.ts';
 import { balanceDates } from '../books/balance-dates.ts';
 import { lockPostings } from '../books/opening-balances.ts';
 import { countries } from '../countries/countries.ts';
@@ -9,12 +10,13 @@ import type { Database } from '../database/database.ts';
 import { isDate } from '../dates.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { monthOn, type BalanceMonth } from '../reports/years.ts';
-import { record } from '../users/events.ts';
+import { record, type Actor } from '../users/events.ts';
 
 export type Dated = TaxSettings & { startsOn: Day };
 export type Registration = { id?: string; country: Country; history: Dated[]; balances: BalanceMonth[] };
 export type Given = { from: string; basis: string; filingMonths: string; cycleEndMonth: string };
 export type By = { by: string; now: Date };
+export type Setting = { by: string | Actor; now: Date; onlyFirst?: boolean };
 
 export async function registration(client: PoolClient, tenant: string): Promise<Registration | Refused> {
   const books = await client.query<{ country: string }>('SELECT country FROM books WHERE tenant_id = $1', [tenant]);
@@ -81,7 +83,7 @@ const addUnpaidAccount = (client: PoolClient, tenant: string) =>
     [tenant, randomUUID()],
   );
 
-export async function setTax(database: Database, tenant: string, given: Given, { by, now }: By): Promise<boolean | Refused> {
+export async function setTax(database: Database, tenant: string, given: Given, { by, now, onlyFirst }: Setting): Promise<boolean | Refused> {
   const read = parsed(given);
   if ('refused' in read) return read;
   return database.withTenant(tenant, async (client) => {
@@ -89,6 +91,7 @@ export async function setTax(database: Database, tenant: string, given: Given, {
     const found = await registration(client, tenant);
     if ('refused' in found) return found;
     if (found.history.some((dated) => same(read, dated))) return false;
+    if (onlyFirst && found.history.length) return refused({ code: 'registered', message: 'the business is registered for tax' });
     const balanceMonth = monthOn(read.startsOn, found.balances);
     if (!balanceMonth) {
       return refused({ code: 'no_balance_date', message: 'the books have no balance date: set it with books balance-date' });
@@ -118,7 +121,39 @@ export async function setTax(database: Database, tenant: string, given: Given, {
          rounding) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
       [tenant, id, next.startsOn, next.basis, next.filingMonths, next.cycleEndMonth, next.rounding],
     );
-    await record(client, { tenant, at: now, by: { operator: by }, action: 'tax_set', subject: id });
+    await record(client, { tenant, at: now, by: typeof by === 'string' ? { operator: by } : by, action: 'tax_set', subject: id });
     return true;
+  });
+}
+
+export async function taxAnswer(database: Database, tenant: string): Promise<TaxRegistrationState | Refused> {
+  return database.withTenant(tenant, async (client) => {
+    const found = await registration(client, tenant);
+    if ('refused' in found) return found;
+    const declined = await client.query('SELECT FROM tax_declined WHERE tenant_id = $1', [tenant]);
+    const unpaid = await client.query<{ code: string; name: string }>(
+      "SELECT code, name FROM accounts WHERE tenant_id = $1 AND role = 'tax_pending'",
+      [tenant],
+    );
+    return {
+      history: found.history.map(({ startsOn, basis, filingMonths, cycleEndMonth }) => ({ from: startsOn, basis, filingMonths, cycleEndMonth })),
+      declined: !found.history.length && !!declined.rowCount,
+      unpaidAccount: unpaid.rows[0] ?? null,
+    };
+  });
+}
+
+export async function declineTax(database: Database, tenant: string, { user, now }: { user: string; now: Date }): Promise<boolean | Refused> {
+  return database.withTenant(tenant, async (client) => {
+    await lockPostings(client, tenant);
+    const found = await registration(client, tenant);
+    if ('refused' in found) return found;
+    if (found.history.length) return refused({ code: 'registered', message: 'the business is registered for tax' });
+    const { rowCount } = await client.query(
+      'INSERT INTO tax_declined (tenant_id, declined_at, declined_by) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING',
+      [tenant, now, user],
+    );
+    if (rowCount) await record(client, { tenant, at: now, by: { user }, action: 'tax_declined' });
+    return !!rowCount;
   });
 }

@@ -19,6 +19,7 @@ const api = (answer: (path: string, init: RequestInit) => Response | Promise<Res
 test('the form becomes an account, leaving out what was left empty', () => {
   assert.deepEqual(accountOf(fields()), { code: '1000', label: 'Everyday', mapping });
   assert.deepEqual(accountOf(fields({ kind: 'term', firstDate: '2025-04-01' })), { code: '1000', label: 'Everyday', mapping, firstDate: '2025-04-01', kind: 'term' });
+  assert.deepEqual(accountOf(fields().set('currency', 'USD')), { code: '1000', label: 'Everyday', mapping, currency: 'USD' });
 });
 
 test('what is missing from the form is said before anything is sent', () => {

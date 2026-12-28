@@ -16,7 +16,7 @@ const refusals: Record<string, string> = {
   rounding: 'Box 15 differs from the GST of the lines by more than a cent a line. Add a note to accept it.',
   filed_on: 'The date Inland Revenue got it must be after the period ends and not after today.',
   no_books: 'The books are not set up yet.',
-  'not-registered': 'The business is not registered for GST. Whoever runs the server records the registration.',
+  'not-registered': 'The business is not registered for GST. Record the registration under Settings, GST.',
   'not-built': 'This return cannot be recorded here yet: something in the GST registration, or the currency, is not built.',
   'unknown-tax-code': 'An entry has a tax code this return does not know.',
   period: 'The GST periods have changed. Show the period again.',
