@@ -66,7 +66,7 @@ import { ages, owedVisible, type OwedTable } from './owed-view.ts';
         }
       </dl>
       @if (visible().more) {
-        <p class="no-print"><button type="button" (click)="list.more()">Show more</button></p>
+        <p class="no-print"><button type="button" (click)="list.more()">Show more</button> <span class="muted">{{ visible().more }}</span></p>
       }
     }
   `,

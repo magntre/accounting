@@ -1,5 +1,6 @@
-import { Component, input } from '@angular/core';
+import { Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { shownNote } from '../list-page.ts';
 import { pagedList } from '../paged-list.ts';
 import type { Entry } from './return-view.ts';
 
@@ -37,7 +38,12 @@ import type { Entry } from './return-view.ts';
       </tbody>
     </table>
     @if (entries().length > list.shown()) {
-      <p class="no-print"><button type="button" (click)="list.more()">Show more entries</button></p>
+      <p class="no-print">
+        <button type="button" (click)="list.more()">Show more entries</button>
+        @if (counts()) {
+          <span class="muted">{{ note() }}</span>
+        }
+      </p>
     }
   `,
   styleUrl: '../reports/reports.css',
@@ -64,4 +70,6 @@ export class ReturnEntriesComponent {
   protected readonly list = pagedList();
   readonly entries = input.required<readonly Entry[]>();
   readonly whole = input(false);
+  readonly counts = input('');
+  protected readonly note = computed(() => shownNote(this.list.shown(), this.entries().length, this.counts()));
 }

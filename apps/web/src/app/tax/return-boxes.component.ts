@@ -23,7 +23,7 @@ import { counted, type Box } from './return-view.ts';
           @if (box.working) {
             <p class="muted">{{ box.working }}</p>
           } @else if (box.entries?.length && part.open) {
-            <app-return-entries [entries]="box.entries!" [whole]="printing()" />
+            <app-return-entries [entries]="box.entries!" [whole]="printing()" counts="The box's figure counts them all." />
           } @else if (!box.entries?.length) {
             <p class="muted">No entries in this box.</p>
           }

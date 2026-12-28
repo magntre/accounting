@@ -32,11 +32,11 @@ test('a long list shows 200 documents at a time, and all of them in print', () =
     const visible = owedVisible(contacts, shown, printing);
     return [visible.contacts.map((contact) => [contact.name, contact.documents.length]), visible.more];
   };
-  assert.deepEqual(seen(listPage, false), [[['A', 150], ['B', 50]], true]);
-  assert.deepEqual(seen(listPage * 2, false), [[['A', 150], ['B', 150], ['C', 1]], false]);
-  assert.deepEqual(seen(listPage, true), [[['A', 150], ['B', 150], ['C', 1]], true]);
-  assert.equal(owedVisible([contacts[0]!, { name: 'B', documents: rows(50) }], listPage, false).more, false);
-  assert.deepEqual(owedVisible(contacts.slice(0, 1), 150, false), { contacts: contacts.slice(0, 1), more: false });
+  assert.deepEqual(seen(listPage, false), [[['A', 150], ['B', 50]], '200 of 301 shown. The totals count them all.']);
+  assert.deepEqual(seen(listPage * 2, false), [[['A', 150], ['B', 150], ['C', 1]], '']);
+  assert.deepEqual(seen(listPage, true), [[['A', 150], ['B', 150], ['C', 1]], '200 of 301 shown. The totals count them all.']);
+  assert.equal(owedVisible([contacts[0]!, { name: 'B', documents: rows(50) }], listPage, false).more, '');
+  assert.deepEqual(owedVisible(contacts.slice(0, 1), 150, false), { contacts: contacts.slice(0, 1), more: '' });
 });
 
 test('each contact is summed by age, and each document says how late it is', () => {

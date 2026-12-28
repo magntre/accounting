@@ -31,7 +31,7 @@ import { unpaidVisible, type UnpaidRow } from './account-view.ts';
       </tbody>
     </table>
     @if (visible().more) {
-      <p class="no-print"><button type="button" (click)="list.more()">Show more</button></p>
+      <p class="no-print"><button type="button" (click)="list.more()">Show more</button> <span class="muted">{{ visible().more }}</span></p>
     }
   `,
   styleUrls: ['../reports/reports.css', './account.css'],

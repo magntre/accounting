@@ -1,6 +1,7 @@
 import type { AgeKey, Money, Owed, OwedSide } from '../../../../../libs/api/src/routes.ts';
 import { formatDay, numbered } from '../../../../../libs/web/src/format.ts';
 import { closedNote, figure, standing, unsettledNotes } from './report-texts.ts';
+import { shownNote } from '../list-page.ts';
 
 export const ages: readonly { readonly key: AgeKey; readonly label: string; readonly late: string }[] = [
   { key: 'notDue', label: 'Not yet due', late: 'not yet due' },
@@ -77,7 +78,8 @@ export function owedVisible<Contact extends { documents: readonly unknown[] }>(c
     room -= documents.length;
     return [{ ...contact, documents }];
   });
-  return { contacts: visible, more: contacts.reduce((count, contact) => count + contact.documents.length, 0) > shown };
+  const all = contacts.reduce((count, contact) => count + contact.documents.length, 0);
+  return { contacts: visible, more: all > shown ? shownNote(shown, all, 'The totals count them all.') : '' };
 }
 
 function sideView(side: OwedSide, kind: keyof typeof words) {

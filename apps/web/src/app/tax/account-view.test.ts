@@ -112,10 +112,11 @@ test('the unpaid list shows 200 at a time, and all of it in print', () => {
     const visible = unpaidVisible(of, shown, printing);
     return [visible.rows.length, visible.more];
   };
-  assert.deepEqual(seen(listPage, false), [200, true]);
-  assert.deepEqual(seen(listPage, true), [201, true]);
-  assert.deepEqual(seen(listPage * 2, false), [201, false]);
-  assert.deepEqual(seen(listPage, false, rows.slice(1)), [200, false]);
+  const note = '200 of 201 shown. The figure above counts them all.';
+  assert.deepEqual(seen(listPage, false), [200, note]);
+  assert.deepEqual(seen(listPage, true), [201, note]);
+  assert.deepEqual(seen(listPage * 2, false), [201, '']);
+  assert.deepEqual(seen(listPage, false, rows.slice(1)), [200, '']);
 });
 
 test('books without a GST account, or with too much in it, are told what to do', () => {
