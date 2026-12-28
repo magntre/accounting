@@ -10,6 +10,8 @@ import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import { expectedHere, leftOutTables, snapshot } from '../../src/reports/everything.ts';
 import { ledgerJournal, type Journal } from '../../src/reports/journal-walk.ts';
+import { ledgerKey } from '../../src/books/setup.ts';
+import { accountKey } from '../../src/outbox/store.ts';
 import { bookAgain } from '../../src/restore/book.ts';
 import { runRestore } from '../../src/restore/command.ts';
 import { restoreBooks } from '../../src/restore/restore.ts';
@@ -356,7 +358,7 @@ test('a restore books the entries again and finds the trial balances of the expo
       { id: kept!, key: `acc:${kept}`, date: '2026-04-01', reverses: null, lines: lines(false) },
     ],
     conflicted: [],
-    pending: 0,
+    waiting: [],
   });
   await source.withTenant(tenant!, async (client) => {
     for (const [id, entry] of booked.entries) {
@@ -374,6 +376,22 @@ test('a restore books the entries again and finds the trial balances of the expo
   assert.equal(done.code, 0, done.said);
   assert.match(done.said, /1 postings were still pending/);
   assert.match(done.said, /the trial balances are those of the export/);
+
+  const late = randomUUID();
+  const ahead = memoryLedger();
+  const aheadBooks = await ahead.createLedger(late, ledgerKey);
+  const there = await Promise.all(
+    [cash, income].map((id) => ahead.createAccount(late, aheadBooks, accountKey(id!), 'BALANCE_RULE_NONE')),
+  );
+  await ahead.appendEntry(late, aheadBooks, {
+    external_id: `acc:${waiting}`,
+    posting_date: '2026-04-01',
+    lines: old.entriesOf(oldBooks)[0]!.lines.map((line) => ({ ...line, account_id: there[held.indexOf(line.account_id)]! })),
+  });
+  const already = await restoredBy(clean, late, ahead);
+  assert.equal(already.code, 0, already.said);
+  assert.match(already.said, /already holds 1 of the pending postings/);
+  assert.equal(ahead.entriesOf(aheadBooks).length, 4);
 
   const other = { external_id: `acc:${clash}`, posting_date: '2026-04-02', lines: old.entriesOf(oldBooks)[0]!.lines };
   const otherId = await old.appendEntry(tenant!, oldBooks, other);

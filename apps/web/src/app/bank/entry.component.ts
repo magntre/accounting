@@ -6,13 +6,18 @@ import { movedDay, movedWords } from '../moved-words.ts';
 import { API } from '../services.ts';
 import { BookingComponent } from './booking.component.ts';
 import type { AppliedRate } from '../../../../../libs/api/src/routes.ts';
-import type { CodingPlan } from './coding-api.ts';
-import { claimedQuestion, currencyName, differenceText, exchangeText, againText, filledText, offerText, paidAbroadText, settledText } from './coding-texts.ts';
-import { EntryStore, firstAsked, offered, payeeName, type Line, type Typed } from './entry-state.ts';
-import { billedNote, documentsOf, fitting, found, namesOf, options, payWords, type Option } from './find.ts';
+import type { CodingChoices, CodingPlan } from './coding-api.ts';
+import { claimedQuestion, currencyName, differenceText, exchangeText, againText, codedSideText, filledText, offerText, paidAbroadText, settledText, transferPlanText, waitingSideText } from './coding-texts.ts';
+import { EntryStore, firstAsked, offered, payeeName, transferHints, type Line, type Typed, takesShare } from './entry-state.ts';
+import { billedNote, documentsOf, fitting, found, namesOf, options, payWords, transferOptions, type Option } from './find.ts';
 import { comesBack, foreignDecimals, homePayout, paidOutChange, typedAmount, type Entered } from './parts-draft.ts';
 import { RateLinkComponent } from '../rates/rate-link.component.ts';
 import { ChartLinkComponent } from '../chart-link.component.ts';
+import { AddTransfersComponent } from '../books/add-transfers.component.ts';
+import { pointsToExchange, pointsToTransfers } from '../missing-role-texts.ts';
+import { AddExchangeComponent } from '../books/add-exchange.component.ts';
+
+type Transfers = NonNullable<CodingChoices['transfers']>;
 
 let entries = 0;
 
@@ -20,7 +25,7 @@ const firstFields = { pays: '.pays input', tax: '.tax', match: '.match', go: 'bu
 
 @Component({
   selector: 'app-entry',
-  imports: [RouterLink, BookingComponent, NoticeComponent, RateLinkComponent, ChartLinkComponent],
+  imports: [RouterLink, BookingComponent, NoticeComponent, RateLinkComponent, ChartLinkComponent, AddExchangeComponent, AddTransfersComponent],
   template: `
     @let now = store.state();
     @switch (now.kind) {
@@ -59,13 +64,25 @@ const firstFields = { pays: '.pays input', tax: '.tax', match: '.match', go: 'bu
               <p><button type="button" [disabled]="now.busy" (click)="clear(account)">Use {{ account.label }}</button></p>
             }
           }
+          @if (now.choices.transfers; as transfers) {
+            @let hinted = hints(now.parts);
+            @for (side of hinted.waiting; track side.line) {
+              <app-notice>
+                <span>{{ waitingWords(transfers, side) }}</span>
+                <button type="button" [disabled]="now.busy" (click)="move(side)">Use this transfer</button>
+              </app-notice>
+            }
+            @for (side of hinted.coded; track side.line) {
+              <app-notice>{{ codedWords(transfers, side) }}</app-notice>
+            }
+          }
           <datalist [id]="listId">
             @for (each of choice.options; track each.label) {
               <option [value]="each.label"></option>
             }
           </datalist>
           @for (part of now.parts; track $index; let index = $index) {
-            <fieldset [disabled]="now.busy">
+            <fieldset [disabled]="now.busy" [class.noted]="shareNote(now.parts, 0)">
               @if (now.parts.length > 1) {
                 <legend>Part {{ index + 1 }}</legend>
               }
@@ -108,7 +125,7 @@ const firstFields = { pays: '.pays input', tax: '.tax', match: '.match', go: 'bu
                   </label>
                 }
               }
-              @let coded = now.choices.registered && !isPaying(part.pays) && (!paid || part.fee.trim());
+              @let coded = now.choices.registered && !isPaying(part.pays) && !moves(part.pays) && (!paid || part.fee.trim());
               @if (coded) {
                 <label>
                   {{ paid ? 'GST code of the fee' : 'GST code' }}
@@ -151,10 +168,20 @@ const firstFields = { pays: '.pays input', tax: '.tax', match: '.match', go: 'bu
                 }
               }
               @let currency = abroad(part.pays);
-              <label class="sum">
-                {{ paid ? 'Amount that arrived' : amountLabel(part.amount, now.parts.length, currency) }}
-                <input #amount inputmode="decimal" autocomplete="off" [value]="part.amount" (input)="store.change(index, { amount: amount.value })" />
-              </label>
+              @let shareable = now.parts.length === 2 && index === 0 && takesShare(part);
+              @let note = shareNote(now.parts, index);
+              <div class="shared">
+                <label class="sum">
+                  {{ paid ? 'Amount that arrived' : shareable ? shareLabel : amountLabel(part.amount, now.parts.length, currency) }}
+                  <input #amount inputmode="decimal" autocomplete="off" [attr.aria-describedby]="note ? listId + '-share-' + index : null" [value]="part.amount" (input)="store.change(index, { amount: amount.value })" (change)="shareable && store.share()" />
+                </label>
+                @if (shareable) {
+                  <button type="button" aria-label="Use as a share of the line" title="Use as a share of the line" (click)="store.share(true)">%</button>
+                }
+                @if (note) {
+                  <span class="muted hung" [id]="listId + '-share-' + index">{{ note }}</span>
+                }
+              </div>
               @if (currency) {
                 <label class="sum">
                   Pays in {{ currency }}, {{ open(part.pays) }} open
@@ -189,6 +216,12 @@ const firstFields = { pays: '.pays input', tax: '.tax', match: '.match', go: 'bu
               }
               <app-chart-link [said]="now.problems" />
             </app-notice>
+            @if (needsTransfers(now.problems)) {
+              <app-add-transfers (added)="go()" />
+            }
+            @if (needsExchange(now.problems)) {
+              <app-add-exchange />
+            }
           }
           @if (now.unrated; as missing) {
             <app-rate-link [currencies]="missing" [date]="line().date" />
@@ -205,10 +238,13 @@ const firstFields = { pays: '.pays input', tax: '.tax', match: '.match', go: 'bu
             @if (plan.rate; as rate) {
               <p class="muted">{{ rateText(rate, plan) }}</p>
             }
+            @if (plan.transfer; as transfer) {
+              <p class="muted">{{ transferWords(transfer) }}</p>
+            }
             @if (plan.contact; as contact) {
               <p class="muted">{{ payeeLabel() }} {{ contact.name }}{{ contact.id === null ? ', who is added to contacts' : '' }}.</p>
             }
-            @for (each of plan.tax; track $index) {
+            @for (each of plan.transfer ? [] : plan.tax; track $index) {
               <p class="muted">{{ label(each.code) }}: {{ money(each.tax.amount) }} tax on {{ money(each.net.amount) }}</p>
             }
             @for (each of plan.paid; track $index) {
@@ -292,6 +328,30 @@ const firstFields = { pays: '.pays input', tax: '.tax', match: '.match', go: 'bu
       width: 10rem;
       text-align: right;
     }
+    .shared {
+      position: relative;
+      display: flex;
+      align-items: end;
+      gap: var(--s1);
+      max-width: 100%;
+    }
+    .noted > .shared,
+    .noted > .shared ~ button {
+      margin-bottom: 1.5rem;
+    }
+    @media (min-width: 40rem) {
+      .noted > :not(legend) {
+        margin-bottom: 1.5rem;
+      }
+    }
+    .hung {
+      position: absolute;
+      top: 100%;
+      left: 0;
+      width: 10rem;
+      text-align: right;
+      font-size: var(--label);
+    }
     .actions {
       display: flex;
       flex-wrap: wrap;
@@ -316,6 +376,8 @@ export class EntryComponent implements OnInit {
     return { fits, options: options(now.choices, fits, this.line()), names: namesOf(now.choices) };
   });
   protected readonly payWords = payWords;
+  protected readonly needsTransfers = pointsToTransfers;
+  protected readonly needsExchange = pointsToExchange;
   protected readonly movedWords = movedWords;
   protected readonly movedDay = movedDay;
   readonly #api = inject(API);
@@ -404,6 +466,18 @@ export class EntryComponent implements OnInit {
     return document ? formatFigure(document.outstanding.amount, foreignDecimals) : '';
   }
 
+  protected readonly takesShare = takesShare;
+
+  protected readonly shareLabel = 'Amount, or a share such as 70%';
+
+  protected shareNote(parts: readonly Entered[], index: number): string {
+    const [first, rest] = parts;
+    if (parts.length !== 2 || !first?.share) return '';
+    const { amount } = this.line();
+    if (index === 0) return `${first.share} of ${this.money(String(amount < 0n ? -amount : amount))}`;
+    return rest!.typed ? '' : 'The rest';
+  }
+
   protected amountLabel(amount: string, parts: number, currency: string | undefined): string {
     const words = currency ? `Amount in ${this.line().currency}` : 'Amount';
     return parts > 1 || amount.startsWith('-') ? `${words}, minus goes the other way` : words;
@@ -442,6 +516,35 @@ export class EntryComponent implements OnInit {
     const { label, pays } = this.choices().options.find(({ pays }) => 'document' in pays && pays.document === id)!;
     this.store.change(0, { find: label, pays });
     this.#focus('button[type="submit"]');
+  }
+
+  protected moves(pays: Entered['pays']): boolean {
+    return pays !== undefined && 'transfer' in pays;
+  }
+
+  protected hints(parts: readonly Entered[]) {
+    const now = this.store.state();
+    return now.kind === 'ready' ? transferHints(now.choices, this.line(), parts) : { waiting: [], coded: [] };
+  }
+
+  protected move({ account, line }: { readonly account: string; readonly line: string }): void {
+    const now = this.store.state();
+    if (now.kind !== 'ready') return;
+    const { label } = transferOptions(now.choices, this.line().amount).find(({ code }) => code === account)!;
+    this.store.change(0, { find: label, pays: { transfer: account, other: line } });
+    this.#focus('button[type="submit"]');
+  }
+
+  protected waitingWords(transfers: Transfers, side: Transfers['waiting'][number]): string {
+    return waitingSideText(transfers, side, this.line().amount, new Date().getFullYear());
+  }
+
+  protected codedWords(transfers: Transfers, side: Transfers['coded'][number]): string {
+    return codedSideText(transfers, side, new Date().getFullYear());
+  }
+
+  protected transferWords(transfer: NonNullable<CodingPlan['transfer']>): string {
+    return transferPlanText(transfer, new Date().getFullYear());
   }
 
   protected billed(parts: readonly Entered[]) {

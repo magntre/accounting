@@ -45,10 +45,12 @@ export function read<Key extends string>(given: unknown, shape: Record<Key, (val
   return found;
 }
 
-export function readLines(given: unknown): BillDraftLine[] | undefined {
+const billLine = (given: unknown): BillDraftLine | undefined => read(given, lineShapes);
+
+export function readLines(given: unknown, readLine = billLine): BillDraftLine[] | undefined {
   const lines = (given as { lines?: unknown } | null | undefined)?.lines ?? [];
   if (!Array.isArray(lines) || lines.length > most) return undefined;
-  const found = lines.map((line) => read(line, lineShapes));
+  const found = lines.map(readLine);
   return found.every((line) => line !== undefined) ? found : undefined;
 }
 

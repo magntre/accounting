@@ -64,7 +64,7 @@ export function worthRetrying(error: ApiError): boolean {
   return error.status !== 403 && error.code !== 'reports_not_set_up' && !error.details.some(({ code }) => hopeless.includes(code));
 }
 
-export function unsettledNotes({ count, postings }: Unsettled, where = 'these figures'): { refused: string; waiting: string } {
+export function unsettledNotes({ count, postings }: Unsettled, where = 'these figures', pointer = ' See Refused bookings, from Summary.'): { refused: string; waiting: string } {
   const inState = (wanted: string) => postings.filter(({ state }) => state === wanted).length;
   const refused = inState('refused');
   const differing = inState('conflicted');
@@ -75,7 +75,7 @@ export function unsettledNotes({ count, postings }: Unsettled, where = 'these fi
     const rest = count - refused - differing;
     const least = all ? '' : 'At least ';
     const faults = [
-      refused ? `${least}${bookings(refused)} refused by the ledger ${be(refused)} not in ${where}. See Refused bookings, from Summary.` : '',
+      refused ? `${least}${bookings(refused)} refused by the ledger ${be(refused)} not in ${where}.${pointer}` : '',
       differing ? `${least}${bookings(differing)} ${differing === 1 ? 'differs' : 'differ'} from what the ledger already holds. Check the books before entering ${differing === 1 ? 'it' : 'them'} again.` : '',
     ];
     return {
@@ -115,6 +115,7 @@ export function reportProblem(error: ApiError, chosen = true): string {
   if (error.status === 403) return 'You are not allowed to see this report.';
   if (error.code === 'reports_not_set_up') return 'Reports are not set up on this server.';
   if (error.status === 503) return 'The ledger did not answer in time. Try again.';
+  if (error.code === 'unreadable') return 'The file could not be read again. Choose it again, then compare.';
   if (error.status === 0) return 'The app is not answering. Check your connection.';
   return 'The report could not be loaded.';
 }

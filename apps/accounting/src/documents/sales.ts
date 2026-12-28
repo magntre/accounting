@@ -49,7 +49,7 @@ export function bookSale(id: string, fields: InvoiceDraftFields, reachable: bool
     const basics = judgeBasics(line, accounts, bad);
     if (!basics) continue;
     const taxed = judgeTax('sale', line, basics.amount, total, date, context, settings, bad);
-    if (taxed) lines.push({ ...taxed, account: basics.account.id, supplyInfo: null, description: line.description });
+    if (taxed) lines.push({ ...taxed, account: basics.account.id, supplyInfo: null, reason: taxed.code === null ? undefined : line.taxReason, description: line.description });
   }
   if (total <= 0n) problems.push({ code: 'total', column: 'lines', message: 'an invoice totals more than zero' });
   const shown = invoiceMustShow({ minor: total, currency: context.currency }, settings !== undefined);

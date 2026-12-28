@@ -70,3 +70,11 @@ export function draftView(draft: BillDraft, names: ReadonlyMap<string, string>, 
     ].flatMap(([label, value]) => (value ? [{ label: label!, value }] : [])),
   };
 }
+
+export type Became = 'approved' | 'discarded' | null;
+
+export function goneDraft(became: Became) {
+  if (became === 'approved') return { title: 'Bill approved', said: 'This draft was approved.', approved: true };
+  if (became === 'discarded') return { title: 'Draft discarded', said: 'There is no draft here any more: it was discarded.', approved: false };
+  return { title: 'Draft bill', said: 'This is no longer a draft: it was approved or discarded.', approved: false };
+}

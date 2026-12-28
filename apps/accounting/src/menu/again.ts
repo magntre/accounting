@@ -1,13 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { bookJournal, type Journal } from '../books/journal.ts';
-import { bookingDay, type Late } from '../books/first-open-day.ts';
+import { bookingDay, dayToName, type Late } from '../books/first-open-day.ts';
 import type { Database } from '../database/database.ts';
 import { NoRoleAccount, payAgain, post, stillOwed } from '../invoices/record.ts';
 import type { EntryLine } from '../invoices/booking.ts';
 import { addCredit, type Credited } from '../documents/credits.ts';
 import { typedInvoice } from '../documents/unheld.ts';
 import { lockPostings } from '../books/opening-balances.ts';
+import { insertReversal } from '../books/reversal.ts';
+import { chainOf, payRunKey, payRunPrefix, reversalTarget } from '../pay-runs/chain.ts';
 import { formatAmount } from '../money.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { bookedAgain, notListed, replace } from './dealt.ts';
@@ -92,27 +94,51 @@ export async function bookCreditAgain(
   return typeof done === 'string' ? 'booked' : settled(database, tenant, posting, done);
 }
 
+async function ownDay(client: PoolClient, tenant: string, posting: string) {
+  const { rows } = await client.query<{ date: string; run?: undefined }>(
+    'SELECT coalesce(true_date, posting_date)::text AS date FROM postings WHERE tenant_id = $1 AND id = $2',
+    [tenant, posting],
+  );
+  return rows.at(0);
+}
+
+async function payRunOf(client: PoolClient, tenant: string, posting: string) {
+  const { rows } = await client.query<{ run: string; date: string }>(
+    `SELECT r.id AS run, r.pay_date::text AS date FROM postings p
+     JOIN pay_runs r ON r.tenant_id = p.tenant_id AND r.id = substr(p.external_id, $3)
+     WHERE p.tenant_id = $1 AND p.id = $2`,
+    [tenant, posting, payRunPrefix.length + 1],
+  );
+  return rows.at(0);
+}
+
+async function reversedFirst(client: PoolClient, tenant: string, run: string, lockedThrough?: string): Promise<string | null> {
+  const [, ...replaced] = await chainOf(client, tenant, run);
+  const target = reversalTarget(replaced);
+  if (typeof target !== 'object') return null;
+  const date = dayToName(target.posting.date, { lockedThrough }) ?? target.posting.date;
+  return (await insertReversal(client, tenant, { id: target.posting.id, key: payRunKey(target.id), date })).id;
+}
+
 async function copyAgain(
   database: Database,
-  kind: 'bill' | 'return',
+  kind: 'bill' | 'return' | 'pay_run',
   { tenant, posting, user, now, late }: Asked,
 ): Promise<'booked' | Refused> {
   return database.withTenant(tenant, async (client) => {
     await lockPostings(client, tenant);
     if (await bookedAgain(client, tenant, posting)) return 'booked';
     if (!(await isOffered(client, tenant, posting, kind))) return notListed();
-    const { rows } = await client.query<{ date: string }>(
-      'SELECT coalesce(true_date, posting_date)::text AS date FROM postings WHERE tenant_id = $1 AND id = $2 AND kind = $3',
-      [tenant, posting, kind],
-    );
-    if (!rows[0]) return notListed();
-    const booking = bookingDay(rows[0]!.date, late);
+    const source = kind === 'pay_run' ? await payRunOf(client, tenant, posting) : await ownDay(client, tenant, posting);
+    if (!source) return notListed();
+    const booking = bookingDay(source.date, late);
     if ('refused' in booking) return booking;
+    const reversal = source.run ? await reversedFirst(client, tenant, source.run, late.lockedThrough) : null;
     const again = randomUUID();
     await client.query(
-      `INSERT INTO postings (tenant_id, id, kind, external_id, posting_date, true_date)
-       SELECT tenant_id, $3, kind, external_id, $4, $5 FROM postings WHERE tenant_id = $1 AND id = $2`,
-      [tenant, posting, again, booking.date, booking.trueDate ?? null],
+      `INSERT INTO postings (tenant_id, id, kind, external_id, posting_date, true_date, after_posting_id)
+       SELECT tenant_id, $3, kind, external_id, $4, $5, coalesce($6, after_posting_id) FROM postings WHERE tenant_id = $1 AND id = $2`,
+      [tenant, posting, again, booking.date, booking.trueDate ?? null, reversal],
     );
     await client.query(
       `INSERT INTO posting_lines (tenant_id, posting_id, position, account_id, side, amount, currency)
@@ -128,6 +154,8 @@ async function copyAgain(
 export const bookBillAgain = (database: Database, asked: Asked) => copyAgain(database, 'bill', asked);
 
 export const bookRoundingAgain = (database: Database, asked: Asked) => copyAgain(database, 'return', asked);
+
+export const bookPayRunAgain = (database: Database, asked: Asked) => copyAgain(database, 'pay_run', asked);
 
 export async function bookPaymentAgain(
   database: Database,
@@ -197,10 +225,10 @@ export async function markDealt(
       [tenant, posting, note],
     );
     if (rowCount) return 'dealt';
-    if (!(await isOffered(client, tenant, posting))) {
+    if (!(await isOffered(client, tenant, posting)) && !(await isOffered(client, tenant, posting, 'recorded'))) {
       if (await bookedAgain(client, tenant, posting)) return notListed();
-      if (!(await refusedSale(client, tenant, posting)) && !(await isOffered(client, tenant, posting, 'bill')) && !(await isOffered(client, tenant, posting, 'return'))) return notListed();
-      return refused({ code: 'book_again', message: 'a typed invoice, a bill or a rounding cannot be marked as dealt with: book it again' });
+      if (!(await refusedSale(client, tenant, posting)) && !(await isOffered(client, tenant, posting, 'bill')) && !(await isOffered(client, tenant, posting, 'return')) && !(await isOffered(client, tenant, posting, 'pay_run'))) return notListed();
+      return refused({ code: 'book_again', message: 'a typed invoice, a bill, a pay run or a rounding cannot be marked as dealt with: book it again' });
     }
     if (await stillOwed(client, tenant, posting)) {
       return refused({ code: 'still_owed', message: 'the invoice still owes this payment, so it cannot be marked as dealt with: try to book it' });

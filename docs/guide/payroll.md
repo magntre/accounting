@@ -64,6 +64,14 @@ cycle for one period, from hours that are approved.
 3. Another owner presses **Approve this run**. If you are the only owner, you
    approve it yourself.
 
+An approved run has **Paid on** and **Filed with Inland Revenue on**. Enter the
+day you paid the people, and the day you filed the pay day, and press
+**Record**. Neither pays or files anything. **Take back** takes back a date
+recorded by mistake; the record of it is kept.
+
+Beside accounting, an approved run can wait there before it is in the books. Its
+page then says so, and accounting's **Summary** says if somebody must act.
+
 **Overtime** hours are paid at the overtime rate of the person's terms. Terms
 without one make the run refuse overtime, and **Hours** tells an owner so as
 soon as such overtime is entered. Paid leave and public holidays not worked are
@@ -179,14 +187,31 @@ To work out the change, open the run.
 - **An approved run.** Press **Calculate a correction**, then **Make the
   correction**. The correction is made beside the approved run, which stays in
   force, on the payslips and in the books, until the correction is approved. The
-  correction shows for each person what differs.
+  correction shows for each person what differs. Someone the approved run paid
+  who has no hours or leave left in the period is in it with a pay of nothing.
   **Throw this correction away** removes it and leaves the approved run as it was.
 
+If an earlier run of the same pay is marked paid, the correction says so. If one
+is marked filed, the correction says to
+[amend that filing in myIR](https://www.ird.govt.nz/employing-staff/payday-filing/filing-employment-information-electronically/amend-an-employment-information-return),
+with each person’s new figures rather than the differences. It stops saying so
+once the correction has its own date.
+
 **Still to pay** is what to pay a person on top of what the approved run gave
-them. **Paid too much** is shown only. It is not taken off a later pay. Agree
-with the person how it is paid back. Until it is paid back, or you have agreed
-with the person that it will be, it still counts as pay for tax. If this pay has
-been paid, approve the correction only once one of the two is so.
+them. **Paid too much** is never taken off a later pay. Before you approve, the
+page asks what has happened to that money, for each person it applies to:
+
+| Answer | What the correction then shows as their pay |
+|---|---|
+| **Not paid out yet** | The lower figures |
+| **Paid back** | The lower figures |
+| **Has agreed to pay it back** | The lower figures. Agree with the person how |
+| **Neither** | The pay as it was, with the hours and leave as corrected |
+
+With **Neither** the money still counts as pay for tax, so PAYE, KiwiSaver and
+the books stay as they were paid. The run and the payslip say how much more was
+paid than worked out. It counts in full until all of it is paid back. Averages
+for holiday and leave pay use the worked-out figure, not the paid one.
 
 **Print payslips** prints one payslip to a page, or saves them as a PDF from the
 print window. Hand them out yourself: nothing is sent by email.

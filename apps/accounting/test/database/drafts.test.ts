@@ -574,7 +574,7 @@ test('a bill in dollars keeps its rate and the home value of its lines and tax',
   };
   assert.deepEqual(await code(), ['no_role']);
   const unready = await planApproval(server, mine, { id, revision: 1, supplyInfo: 'held' }, context);
-  assert.deepEqual('refused' in unready && unready.refused.map((refusal) => refusal.code), ['no_role']);
+  assert.deepEqual('refused' in unready && unready.refused.map((refusal) => 'value' in refusal && refusal.value), ['fx_clearing fx_result']);
   await server.withTenant(mine, async (client) => {
       await client.query(`INSERT INTO accounts (tenant_id, id, code, name, type, role)
         VALUES ($1, gen_random_uuid(), '830', 'FX clearing', 'liability', 'fx_clearing')`, [mine]);
@@ -831,7 +831,7 @@ test('a bill paid with other money is settled with its tax and history, listed w
   await server.withTenant(mine, (client) =>
     client.query(`UPDATE postings SET state = 'refused', refusal = 'UNBALANCED' WHERE id = (SELECT posting_id FROM bank_matches WHERE id = $1)`, [second]));
   const listed = (await server.withTenant(mine, (client) => listRefused(client, mine))).bookings.find(({ what }) => what.startsWith('Payment of bill o2'));
-  assert.deepEqual([listed?.what, listed?.action], ['Payment of bill o2, Own Pocket', 'Record the payment on the bill again.']);
+  assert.deepEqual([listed?.what, listed?.action], ['Payment of bill o2, Own Pocket', 'Record the payment on the bill again if it is still missing. Then mark this line as dealt with.']);
   const dropped = (await documentDetail(server, mine, 'bill', other, () => true))!;
   assert.deepEqual([dropped.owing.amount, dropped.payments], ['11500', []]);
   const again = { ...asked, amount: '11500' };
@@ -1524,7 +1524,7 @@ test('a credit set off against another bill pays it in payable, claims its tax o
     `UPDATE postings SET state = 'refused', refusal = 'UNBALANCED' WHERE state = 'pending' AND kind = 'set_off'`));
   const { bookings } = await server.withTenant(mine, (client) => listRefused(client, mine));
   assert.equal(bookings.find(({ what }) => what.startsWith('Set-off on bill s2, '))?.action,
-    'Set the credit off against the bill again.');
+    'Set the credit off against the bill again if it is still missing. Then mark this line as dealt with.');
   const replan = await planSetOff(server, mine, bill, { ...asked, id: randomUUID() }, who);
   assert.ok(replan && 'entry' in replan);
   assert.deepEqual(replan.tax.map(({ gross, tax }) => [gross.amount, tax.amount]), [['23000', '3000']]);

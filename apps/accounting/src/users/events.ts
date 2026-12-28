@@ -16,6 +16,8 @@ export const actions = [
   'role_set',
   'account_stopped',
   'account_used_again',
+  'account_added',
+  'account_changed',
   'feed_bound',
   'feed_unbound',
   'bank_account_added',
@@ -38,6 +40,7 @@ export const actions = [
   'gateway_set',
   'exported',
   'payroll_account_set',
+  'invoice_settings_set',
   'history_imported',
   'history_withdrawn',
   'authenticator_code_issued',
@@ -76,6 +79,10 @@ export const actions = [
   'tax_declined',
   'tax_registration_taken_back',
   'tax_elsewhere_taken_back',
+  'year_end_line_added',
+  'year_end_line_removed',
+  'year_end_marked_final',
+  'year_end_final_taken_back',
 ] as const;
 export type Action = SignInAction | AuthenticatorAction | (typeof actions)[number];
 

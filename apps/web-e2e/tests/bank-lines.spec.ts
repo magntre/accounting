@@ -28,8 +28,17 @@ test('a line is coded by keyboard, and what was started is marked', async ({ pag
   await expect(page.getByRole('table', { name: 'What will be booked' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Split' }).press('Enter');
   await expect(pays.first()).toBeFocused();
+  const first = page.getByLabel('Amount, or a share such as 70%');
+  const whole = await first.inputValue();
+  await first.fill('50');
+  await first.press('Tab');
+  await expect(page.getByRole('button', { name: 'Use as a share of the line' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(first).toHaveValue('1207.50');
+  await expect(page.getByText('The rest')).toBeVisible();
   await page.getByRole('button', { name: 'Remove part 2' }).click();
   await expect(pays).toHaveCount(1);
+  await page.getByLabel('Amount').fill(whole);
   await pays.clear();
   const chooser = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: 'Attach a file' }).click();
@@ -44,6 +53,7 @@ test('a line is coded by keyboard, and what was started is marked', async ({ pag
   await page.getByLabel('Received from').fill('Kowhai Cafe');
   await page.getByLabel('GST code').press('Enter');
   await expect(page.getByRole('table', { name: 'What will be booked' })).toContainText('2,100.00');
+  await expect(page.getByText('tax on')).toContainText('315.00 tax on');
   await expect(page.getByRole('button', { name: 'Book', exact: true })).toBeFocused();
   const booked = page.waitForRequest('**/api/bank/lines/b/coding');
   await page.keyboard.press('Enter');
@@ -301,4 +311,29 @@ test('a gateway payout of US dollars into the NZ dollar account is planned with 
   const planned = page.waitForRequest('**/api/bank/lines/b/coding/plan');
   await page.getByRole('button', { name: 'Show what will be booked' }).click();
   expect((await planned).postDataJSON().parts).toEqual([{ account: '620', amount: '2415.00', currency: 'USD', taken: '1500.00', fee: '45.00', feeAccount: '404', tax: 'exempt' }]);
+});
+
+test('a transfer is previewed with no GST line', async ({ page }) => {
+  await standIn(page);
+  const money = { amount: '241500', currency: 'NZD' };
+  const choices = { registered: true, taxCodes: [{ code: 'outside', label: 'Outside GST', direction: 'both', reasons: [], supplyInfo: false }], accounts: [], documents: [], last: null };
+  const transfers = { accounts: [{ code: '1010', name: 'Savings account', currency: 'NZD' }], waiting: [], coded: [] };
+  const entry = [
+    { code: '1000', name: 'Everyday account', side: 'debit', amount: money },
+    { code: '1010', name: 'Savings account', side: 'credit', amount: money },
+  ];
+  const tax = [{ row: 1, code: 'outside', net: money, tax: { ...money, amount: '0' }, gross: money }];
+  await page.route('**/api/bank/lines/b/choices', (route) => route.fulfill({ json: { ...choices, transfers } }));
+  await page.route('**/api/bank/lines/b/coding/plan', (route) =>
+    route.fulfill({ json: { plan: 'seen', date: '2026-03-12', amount: money, rate: null, entry, tax, transfer: { code: '1010', name: 'Savings account' }, paid: [], contact: null, note: null, warnings: [], hints: [] } }),
+  );
+  await page.goto('/bank/lines');
+  await page.locator('tbody tr.line').first().focus();
+  await page.keyboard.press('Enter');
+  const pays = page.getByLabel('Account, invoice or bill');
+  await pays.fill('From my other account: 1010 Savings account');
+  await pays.press('Tab');
+  await page.getByRole('button', { name: 'Show what will be booked' }).click();
+  await expect(page.getByRole('table', { name: 'What will be booked' })).toBeVisible();
+  await expect(page.getByText('tax on')).toHaveCount(0);
 });

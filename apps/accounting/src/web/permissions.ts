@@ -49,6 +49,8 @@ export const exportGeneralLedger = 'reports.general_ledger.export';
 export const readSales = 'sales.read';
 export const writeSalesDrafts = 'sales.drafts.write';
 export const approveSalesDrafts = 'sales.drafts.approve';
+export const readInvoiceSettings = 'sales.invoices.settings.read';
+export const changeInvoiceSettings = 'sales.invoices.settings.update';
 export const readPurchases = 'purchases.read';
 export const writeDrafts = 'purchases.drafts.write';
 export const approveDrafts = 'purchases.drafts.approve';
@@ -73,6 +75,8 @@ export const readBalanceSheet = 'reports.balance_sheet.read';
 export const exportBalanceSheet = 'reports.balance_sheet.export';
 export const readYearEnd = 'reports.year_end.read';
 export const exportYearEnd = 'reports.year_end.export';
+export const changeYearEnd = 'reports.year_end.update';
+export const finaliseYearEnd = 'reports.year_end.finalise';
 export const readFxPosition = 'reports.fx_position.read';
 export const exportFxPosition = 'reports.fx_position.export';
 export const readHeld = 'invoices.held.read';
@@ -90,6 +94,7 @@ export const fileTaxReturns = 'tax.returns.file';
 export const readPayrollAccounts = 'payroll.accounts.read';
 export const changePayrollAccounts = 'payroll.accounts.update';
 export const readPayrollRuns = 'payroll.runs.read';
+export const bookPayRuns = 'payroll.runs.book';
 export const readCloses = 'books.closes.read';
 export const closeTheBooks = 'books.close';
 export const markRefusedDealt = 'postings.refused.dealt';
@@ -153,6 +158,8 @@ const owner = [
   exportGeneralLedger,
   readSales,
   writeSalesDrafts,
+  readInvoiceSettings,
+  changeInvoiceSettings,
   approveSalesDrafts,
   readPurchases,
   writeDrafts,
@@ -178,6 +185,8 @@ const owner = [
   exportBalanceSheet,
   readYearEnd,
   exportYearEnd,
+  changeYearEnd,
+  finaliseYearEnd,
   readFxPosition,
   exportFxPosition,
   readHeld,
@@ -195,6 +204,7 @@ const owner = [
   readPayrollAccounts,
   changePayrollAccounts,
   readPayrollRuns,
+  bookPayRuns,
   readPostedJournals,
   bookJournals,
   undoJournals,

@@ -25,10 +25,22 @@ export function signedAmount(text: string, currency: string): bigint | undefined
   return amount === undefined || sign !== '-' ? amount : -amount;
 }
 
+const months = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+
+const dayFirst = (day: string, month: number, year: string) => `${year}-${String(month).padStart(2, '0')}-${day.padStart(2, '0')}`;
+
+function namedMonth(written: string): string | undefined {
+  const [, day, , word = '', year] = /^(\d{1,2})([ -])([a-z]+)\2(\d{4})$/i.exec(written) ?? [];
+  const given = word.toLowerCase();
+  const month = 1 + months.findIndex((name) => given === name || given === name.slice(0, 3) || (given === 'sept' && name === 'september'));
+  return month ? dayFirst(day, month, year) : undefined;
+}
+
 export function lineDate(text: string, format: Mapping['date']['format']): string | undefined {
   const written = text.trim();
   const parts = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(written);
-  const date = format === 'YYYY-MM-DD' ? written : parts && `${parts[3]}-${parts[2].padStart(2, '0')}-${parts[1].padStart(2, '0')}`;
+  const numeric = format === 'YYYY-MM-DD' ? written : parts && dayFirst(parts[1], Number(parts[2]), parts[3]);
+  const date = namedMonth(written) ?? numeric;
   return date && isDate(date) ? date : undefined;
 }
 

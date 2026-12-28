@@ -1,10 +1,10 @@
-import { afterNextRender, Component, computed, ElementRef, inject, Injector } from '@angular/core';
+import { afterNextRender, Component, computed, ElementRef, inject, Injector, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ApiError } from '../api.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { API, SESSION } from '../services.ts';
 import { AccountsStore } from './accounts-state.ts';
-import { accountOf, accountRows, freeAccounts, mappingOf, saveProblem } from './accounts-texts.ts';
+import { accountOf, accountRows, freeAccounts, giveFirstDay, mappingOf, saveProblem } from './accounts-texts.ts';
 import { MappingFieldsComponent } from './mapping-fields.component.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 
@@ -23,7 +23,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
         }
         @if (step.kind === 'failed') {
           <app-notice wrong>
-            {{ saveProblem(step.error, step.doing) }}
+            {{ saveProblem(step.error, step.doing, step.undated) }}
             @if (step.error.requestId) {
               Reference: {{ step.error.requestId }}
             }
@@ -96,20 +96,22 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
               @case ('add') {
                 <form novalidate (submit)="sendAccount($event)">
                   <h2 tabindex="-1">Add a bank account</h2>
-                  <p class="muted">If the general line for its type was chosen for the account on Report lines, that choice is taken off, so it counts as bank money.</p>
                   <h3>The account</h3>
                   <div class="pair">
                     <div class="cell">
                       @if (now.chart; as chart) {
                         <label>
                           Account in the chart
-                          <select name="code">
+                          <select name="code" #code (change)="picked.set(code.value)">
                             <option value="">Choose one</option>
                             @for (account of free(); track account.code) {
                               <option [value]="account.code">{{ account.code }} {{ account.name }}</option>
                             }
                           </select>
                         </label>
+                        @if (store.general().includes(picked())) {
+                          <p class="muted">The general line for its type was chosen for this account on Report lines. That choice is taken off, so it counts as bank money.</p>
+                        }
                         @if (!free().length) {
                           <p>Every account that could be one is taken. <a routerLink="/settings/chart">Add to the chart of accounts</a></p>
                         }
@@ -143,7 +145,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
                         First day of its lines
                         <input name="firstDate" type="date" />
                       </label>
-                      <p class="muted">Leave it empty to start the day after the opening balances.</p>
+                      <p class="muted">{{ now.noStart ? giveFirstDay : 'Leave it empty to start the day after the opening balances.' }}</p>
                     </div>
                   </div>
                   <h3>Columns of the bank’s file</h3>
@@ -232,11 +234,13 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 export class BankAccountsComponent {
   protected readonly store = new AccountsStore(inject(API));
   protected readonly saveProblem = saveProblem;
+  protected readonly giveFirstDay = giveFirstDay;
   readonly #session = inject(SESSION);
   readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly #injector = inject(Injector);
 
   readonly #year = new Date().getFullYear();
+  protected readonly picked = signal('');
 
   protected readonly unread = computed(() => {
     const now = this.store.list();
@@ -267,7 +271,8 @@ export class BankAccountsComponent {
   }
 
   protected add(): void {
-    this.store.open();
+    this.picked.set('');
+    void this.store.open();
     this.#focusForm();
   }
 

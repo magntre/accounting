@@ -7,17 +7,19 @@ import { invoiceDraftPage, oneInvoiceDraft } from './invoice-drafts-api.ts';
 import { warned } from './approve-texts.ts';
 import { InvoiceApproveStore } from './invoice-approve-state.ts';
 import { dueFrom, InvoiceFormStore, invoiceFields, invoiceProblem, type InvoiceText } from './invoice-form-state.ts';
-import { forSales, needsReason } from './repeat-draft.ts';
+import { textOf } from './bill-draft.ts';
+import { changedLine, forSales, needsReason } from './repeat-draft.ts';
+import type { InvoiceDraftFields } from '../../../../../libs/api/src/routes.ts';
 
 const line = { key: 1, description: 'Painting', account: '4000', taxCode: 'standard_sale', amount: '115.00', tax: null };
 const typed: InvoiceText = { customer: ' Harbour Cafe ', date: '2026-12-20', dueDate: '2027-01-03', reference: '', note: '', lines: [line] };
 
 test('an invoice falls due 14 days after its date, over a month and a year', () => {
-  assert.deepEqual(['2026-12-20', '2028-02-20', '2026-07-01', ''].map(dueFrom), ['2027-01-03', '2028-03-05', '2026-07-15', '']);
+  assert.deepEqual(['2026-12-20', '2028-02-20', '2026-07-01', ''].map((date) => dueFrom(date, 14)), ['2027-01-03', '2028-03-05', '2026-07-15', '']);
 });
 
 test('what was typed is sent as a sales draft, and refused in the words of an invoice', () => {
-  assert.deepEqual(invoiceFields(typed, 'NZD', 2, true), {
+  assert.deepEqual(invoiceFields(typed, 'NZD', 2, true, ''), {
     customer: 'Harbour Cafe',
     date: '2026-12-20',
     dueDate: '2027-01-03',
@@ -26,9 +28,13 @@ test('what was typed is sent as a sales draft, and refused in the words of an in
     note: null,
     lines: [{ description: 'Painting', account: '4000', amount: '11500', taxCode: 'standard_sale', tax: null }],
   });
-  assert.equal(invoiceFields({ ...typed, dueDate: '2026-12-19' }, 'NZD', 2, true), 'The due date is before the invoice date.');
+  assert.equal(invoiceFields({ ...typed, dueDate: '2026-12-19' }, 'NZD', 2, true, ''), 'The due date is before the invoice date.');
   const nothing = { ...typed, customer: '', date: '', lines: [{ ...line, description: '', account: '', taxCode: '', amount: '' }] };
-  assert.equal(invoiceFields(nothing, 'NZD', 2, true), 'Write something on the invoice first.');
+  assert.equal(invoiceFields(nothing, 'NZD', 2, true, ''), 'Write something on the invoice first.');
+  const asOpened = { ...nothing, date: '2026-12-20', dueDate: '2027-01-03', lines: [{ ...nothing.lines[0]!, account: '4000' }] };
+  assert.equal(invoiceFields(asOpened, 'NZD', 2, true, '4000'), 'Write something on the invoice first.');
+  assert.equal(invoiceFields({ ...asOpened, note: ' ', reference: ' ' }, 'NZD', 2, true, '4000'), 'Write something on the invoice first.');
+  for (const one of [{ customer: 'Harbour Cafe' }, { note: 'Thank you' }, { reference: 'PO 7' }, { lines: [{ ...asOpened.lines[0]!, amount: '10' }] }]) assert.equal(typeof invoiceFields({ ...asOpened, ...one }, 'NZD', 2, true, '4000'), 'object');
   assert.equal(invoiceProblem({ status: 403 } as Parameters<typeof invoiceProblem>[0]), 'You are not allowed to write invoices.');
 });
 
@@ -48,10 +54,12 @@ const offered = { registered: true, accounts: [{ code: '4000', role: null }, { c
 
 type Sent = { path: string; body: Record<string, unknown> };
 
+const settings = { addressLines: [], email: '', phone: '', website: '', prefix: 'INV-', dueDays: 14 };
+
 const server = (posted: (sent: Sent) => [number, unknown], stored = () => saved) => {
   const sent: Sent[] = [];
   const api = new Api(async (path, init) => {
-    let [status, body]: [number, unknown] = [200, String(path).includes('choices') ? offered : stored()];
+    let [status, body]: [number, unknown] = [200, String(path).includes('choices') ? offered : String(path).includes('invoice-settings') ? settings : stored()];
     if (init?.method === 'POST') {
       sent.push({ path: String(path), body: JSON.parse(String(init.body)) });
       [status, body] = posted(sent.at(-1)!);
@@ -103,6 +111,21 @@ test('an invoice offers what is sold, to those who may write one', () => {
   assert.deepEqual([mayDraftInvoices(['sales.drafts.write']), mayDraftInvoices(['purchases.drafts.write']), mayDraftInvoices(undefined)], [true, false, false]);
 });
 
+test('the due date of a saved draft follows its date while it is the usual one', async () => {
+  const store = await opened(server(() => [200, saved]).api);
+  await store.date('2026-12-21');
+  assert.equal(store.text().dueDate, '2027-01-04');
+});
+
+test('a new invoice is due the usual days after its date', async () => {
+  const api = { get: async (path: string) => (path.includes('choices') ? offered : { ...settings, dueDays: 30 }) } as unknown as Api;
+  const store = new InvoiceFormStore(api);
+  await store.load(books);
+  assert.equal(store.text().dueDate, '2027-01-27');
+  await store.date('2027-02-01');
+  assert.equal(store.text().dueDate, '2027-03-03');
+});
+
 test('the due date follows the invoice date until it is written by hand', async () => {
   const store = new InvoiceFormStore(server(() => [200, saved]).api);
   await store.load(books);
@@ -114,7 +137,7 @@ test('the due date follows the invoice date until it is written by hand', async 
 });
 
 test('books without GST send no code, and a draft discarded meanwhile is said', async () => {
-  const unregistered = invoiceFields(typed, 'NZD', 2, false) as { lines: { taxCode: string | null }[] };
+  const unregistered = invoiceFields(typed, 'NZD', 2, false, '') as { lines: { taxCode: string | null }[] };
   assert.equal(unregistered.lines[0]!.taxCode, null);
   const { api } = server(() => [404, {}]);
   const store = await opened(api);
@@ -223,7 +246,7 @@ test('a refused approval is said in the words of an invoice', async () => {
   assert.equal(await store.approve(), undefined);
   assert.deepEqual(store.refusal()?.said, [
     'A tax invoice this large shows the customer\u2019s address or email. Add one to the customer under Contacts.',
-    'Line 2 has a GST code that needs a reason, which cannot be given yet.',
+    'Line 2 is zero-rated and does not say why. Choose the reason on the line.',
     'Only an invoice in the currency of your books can be approved.',
   ]);
   assert.equal(store.sending(), false);
@@ -236,4 +259,75 @@ test('a code that needs a reason is told apart at the line', () => {
     { code: 'zero_sale', label: 'Zero-rated', direction: 'sale' as const, supplyInfo: false, reasons: [{ code: 'export', label: 'Exported' }] },
   ];
   assert.deepEqual(['', 'standard_sale', 'zero_sale'].map((code) => needsReason(codes, code)), [false, false, true]);
+});
+
+test('the reason for zero rating is sent with its line and dropped when the code changes', () => {
+  const zero = changedLine(changedLine(line, { taxCode: 'zero_sale' }), { taxReason: 'exported_goods' });
+  const sent = invoiceFields({ ...typed, lines: [zero] }, 'NZD', 2, true, '') as InvoiceDraftFields;
+  assert.equal(sent.lines[0]!.taxReason, 'exported_goods');
+  assert.equal(changedLine(zero, { amount: '2.00' }).taxReason, 'exported_goods');
+  const other = changedLine(zero, { taxCode: 'standard_sale' });
+  assert.equal(other.taxReason, '');
+  assert.ok(!('taxReason' in (invoiceFields({ ...typed, lines: [other] }, 'NZD', 2, true, '') as InvoiceDraftFields).lines[0]!));
+  assert.equal(textOf({ ...saved, supplier: null, number: null, lines: [...sent.lines] }, 'NZD', 2).lines[0]!.taxReason, 'exported_goods');
+});
+
+test('a new line starts with the sales account, and a line with only that is not sent', async () => {
+  const sales = { ...offered, accounts: [{ code: '4100', role: null }, { code: '4000', role: 'sales' }] };
+  const sent: Sent[] = [];
+  const api = new Api(async (path, init) => {
+    if (init?.method === 'POST') sent.push({ path: String(path), body: JSON.parse(String(init.body)) });
+    return new Response(JSON.stringify(String(path).includes('choices') ? sales : String(path).includes('invoice-settings') ? settings : saved), { headers: { 'content-type': 'application/json' } });
+  });
+  const store = new InvoiceFormStore(api);
+  await store.load(books);
+  const second = store.addLine();
+  assert.deepEqual(store.text().lines.map((each) => each.account), ['4000', '4000']);
+  assert.equal(store.changed(), true);
+  store.line(second, { account: '4100' });
+  store.line(1, { amount: '115' });
+  store.addLine();
+  await store.save();
+  const lines = sent[0]!.body['lines'] as { account: string | null; amount: string | null }[];
+  assert.deepEqual(lines.map((each) => [each.account, each.amount]), [['4000', '11500'], ['4100', null]]);
+});
+
+test('an invoice nobody has written on is unchanged, though its line has an account', async () => {
+  const sales = { ...offered, accounts: [{ code: '4000', role: 'sales' }] };
+  const sent: unknown[] = [];
+  const store = new InvoiceFormStore(new Api(async (path, init) => {
+    if (init?.method === 'POST') sent.push(JSON.parse(String(init.body)).lines);
+    return new Response(JSON.stringify(String(path).includes('invoice-settings') ? settings : sales), { headers: { 'content-type': 'application/json' } });
+  }));
+  await store.load(books);
+  assert.equal(store.changed(), false);
+  assert.equal(store.text().lines[0]!.account, '4000');
+  assert.equal(await store.save(), null);
+  assert.deepEqual(sent, []);
+  store.change({ note: 'Thank you' });
+  await store.save();
+  assert.deepEqual(sent, [[]]);
+});
+
+test('whoever may not read the settings still gets the form, with the due date left to them', async () => {
+  const store = new InvoiceFormStore(new Api(async (path) => {
+    const refused = String(path).includes('invoice-settings');
+    return new Response(JSON.stringify(refused ? { error: { code: 'forbidden', requestId: 'r' } } : offered), { status: refused ? 403 : 200, headers: { 'content-type': 'application/json' } });
+  }));
+  await store.load(books);
+  assert.deepEqual([store.text().date, store.text().dueDate], ['2026-12-28', '']);
+  await store.date('2026-12-30');
+  assert.equal(store.text().dueDate, '');
+  store.change({ dueDate: '2027-01-15' });
+  await store.date('2026-12-31');
+  assert.equal(store.text().dueDate, '2027-01-15');
+});
+
+test('any other failure to read the settings offers to try again instead of leaving the date empty', async () => {
+  const store = new InvoiceFormStore(new Api(async (path) => {
+    const failing = String(path).includes('invoice-settings');
+    return new Response(JSON.stringify(failing ? { error: { code: 'internal', requestId: 'r' } } : offered), { status: failing ? 500 : 200, headers: { 'content-type': 'application/json' } });
+  }));
+  await store.load(books);
+  assert.equal(store.opened().kind, 'failed');
 });

@@ -4,7 +4,7 @@ import { Api } from '../api.ts';
 import { RunsStore, RunStore, type PayState } from './runs-state.ts';
 
 const list = { mayRun: true, runs: [], next: null };
-const one = { run: { id: 'r', frequency: 'weekly', from: '2027-03-01', payDate: '2027-03-10' }, pays: [], withoutHours: [], employerName: null };
+const one = { overpaid: [], run: { id: 'r', frequency: 'weekly', from: '2027-03-01', payDate: '2027-03-10' }, pays: [], withoutHours: [], employerName: null };
 const typed = { frequency: 'weekly', from: '2027-03-01', payDate: '2027-03-10', anniversaryDayInPeriod: false };
 
 function answering(view: object, refusal?: string) {
@@ -59,8 +59,16 @@ test('a run is approved and calculated again by its id', async () => {
   await store.load('r');
   await store.approve();
   assert.equal(await store.calculateAgain(), 'made');
-  assert.deepEqual(sent, [['/api/pay-runs/approvals', { id: 'r' }], ['/api/pay-runs', { ...typed, replaces: 'r' }]]);
+  assert.deepEqual(sent, [['/api/pay-runs/approvals', { id: 'r', overpaid: [] }], ['/api/pay-runs', { ...typed, replaces: 'r' }]]);
   assert.equal(read[0], '/api/pay-run?id=r');
+});
+
+test('what was answered for each person paid too much goes with the approval, and nothing for the rest', async () => {
+  const { api, sent } = answering({ ...one, overpaid: [{ employmentId: 'a' }, { employmentId: 'b' }] });
+  const store = new RunStore(api);
+  await store.load('r');
+  await store.approve({ b: 'paid-back', gone: 'agreed' });
+  assert.deepEqual(sent, [['/api/pay-runs/approvals', { id: 'r', overpaid: [{ employment: 'b', answer: 'paid-back' }] }]]);
 });
 
 test('a correction is thrown away by its id and not read again, and a refusal says why', async () => {
@@ -73,6 +81,18 @@ test('a correction is thrown away by its id and not read again, and a refusal sa
   await kept.load('r');
   assert.equal(await kept.throwAway(), false);
   assert.match(problem(kept.state())!, /thrown away/);
+});
+
+test('a date is recorded on a run, and taken back', async () => {
+  const marked = answering(one);
+  const store = new RunStore(marked.api);
+  await store.load('r');
+  await store.mark('paid', '2027-03-10');
+  await store.mark('paid', null);
+  assert.deepEqual(marked.sent, [
+    ['/api/pay-runs/marks', { id: 'r', kind: 'paid', on: '2027-03-10' }],
+    ['/api/pay-runs/marks', { id: 'r', kind: 'paid', on: null }],
+  ]);
 });
 
 test('a refused approval says why', async () => {

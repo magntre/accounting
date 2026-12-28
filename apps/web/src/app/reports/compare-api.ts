@@ -1,7 +1,7 @@
-import { routes, type Comparison, type CompareMatching, type CompareSetup, type GstComparison, type GstPeriods, type TaxPeriod, type TaxReturnItem } from '../../../../../libs/api/src/routes.ts';
+import { routes, type CompareEntries, type CompareEntryColumns, type Comparison, type CompareMatching, type CompareSetup, type GstComparison, type GstPeriods, type TaxPeriod, type TaxReturnItem } from '../../../../../libs/api/src/routes.ts';
 import { badAnswer, type Api } from '../../../../../libs/web/src/api.ts';
 
-export type { Comparison, CompareMatching, CompareSetup, GstComparison, TaxPeriod };
+export type { CompareEntries, CompareEntryColumns, Comparison, CompareMatching, CompareSetup, GstComparison, TaxPeriod };
 
 const amounts = /^-?\d{1,30}$/;
 const isAmount = (value: unknown) => typeof value === 'string' && amounts.test(value);
@@ -32,6 +32,24 @@ export async function runComparison(api: Api & { postCsv(path: string, file: Blo
   const body = (await api.postCsv(`/${routes.compare}?${new URLSearchParams({ date })}`, file)) as Partial<Comparison> | undefined;
   if (!body || !isComparison(body, date)) throw badAnswer();
   return body as Comparison;
+}
+
+const isSide = (side: { day?: unknown; amount?: unknown } | undefined) => !side || (typeof side.day === 'string' && isAmount(side.amount));
+const entryKinds: readonly CompareEntries['accounts'][number]['items'][number]['kind'][] = ['other_day', 'other_account', 'other_amount', 'not_here', 'not_there'];
+const isEntry = (item: CompareEntries['accounts'][number]['items'][number]) => entryKinds.includes(item?.kind) && isSide(item.theirs) && isSide(item.ours) && (!item.ours || Array.isArray(item.ours.documents));
+
+export async function runEntries(api: Api & { postCsv(path: string, file: Blob): Promise<unknown> }, date: string, codes: readonly string[], file: Blob): Promise<CompareEntries> {
+  const body = (await api.postCsv(`/${routes.compareEntries}?${new URLSearchParams({ date, codes: codes.join(',') })}`, file)) as Partial<CompareEntries> | undefined;
+  const good =
+    body &&
+    body.to === date &&
+    [0, 1, 2, 3, 4].includes(body.decimals as number) &&
+    Array.isArray(body.unmatched) &&
+    Array.isArray(body.foreign) &&
+    Array.isArray(body.accounts) &&
+    body.accounts.every((account) => typeof account?.code === 'string' && isAmount(account.explained) && Array.isArray(account.items) && account.items.every(isEntry));
+  if (!good) throw badAnswer();
+  return body as CompareEntries;
 }
 
 const isPeriod = (period: Partial<TaxPeriod> | undefined): period is TaxPeriod => typeof period?.start === 'string' && typeof period.end === 'string';

@@ -20,7 +20,8 @@ The commands they use are in the [operator guide](../operator/commands.md).
 After signing in, open **Overview**, then **Summary**. Until set-up is complete it
 lists your first steps at the top and shows which are done:
 
-1. [Import a chart of accounts](chart-of-accounts.md).
+1. [Set up your chart of accounts](chart-of-accounts.md): start with the
+   ready-made one, or import yours.
 2. [Say whether you are registered for GST](#gst-registration).
 3. [Enter opening balances](opening-balances.md).
 4. Add a bank account, under **Bank**, then **Bank accounts**.
@@ -41,11 +42,21 @@ Below it the Summary has these parts, side by side on a wide window:
   journal is booked again only while journals are unlocked. An invoice you typed
   and approved has **Book it again** only: it keeps its number, and nothing is
   owed on it until it is in your books.
+  A line named **GST return** and its period is the rounding entry of a return
+  you recorded: it has **Book it again**.
   A refused bill has **Book it again** there and on the bill's own page. If it
   should not be in your books, void it, and its line goes.
+  A refused **Paid another way**, refund, set-off, amount added to your opening
+  balances or move of GST has **Mark as dealt with** only. Record it again if it
+  is still missing, then mark the line and write where it is now. It stays listed
+  until you do: a later one is not taken to replace it.
   A refused payment from the system that sends your invoices has
   **Try to book it** once its invoice is in your books. It is refused when the
   invoice no longer owes that much, and only then has **Mark as dealt with**.
+  A pay run whose day was closed when it reached your books has **Book it
+  again**: the pay was made, so it is booked on the first open day, its pay date
+  kept with it. It has no **Mark as dealt with**: a later correction from your
+  payroll system would book it a second time beside what you entered.
   The GST return row opens the period it names, and the held bank lines row opens
   the list at the newest held line.
 - **In the bank** gives each bank account's balance in your books and, where a

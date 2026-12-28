@@ -8,7 +8,7 @@ import { RateLinkComponent } from '../rates/rate-link.component.ts';
 import { API } from '../services.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { refusedBookings, type RefusedBooking } from './figures-api.ts';
-import { RefusedStore } from './refused-state.ts';
+import { firstJournal, RefusedStore } from './refused-state.ts';
 
 @Component({
   selector: 'app-refused-bookings',
@@ -32,9 +32,7 @@ import { RefusedStore } from './refused-state.ts';
           @if (found.total > found.bookings.length) {
             <p>Showing the oldest {{ found.bookings.length }} of {{ found.total }}.</p>
           }
-          @if (hasJournal(found.bookings)) {
-            <app-unlock />
-          }
+          @let first = firstJournal(found.bookings);
           <ul>
             @for (booking of found.bookings; track booking.key) {
               <li>
@@ -44,7 +42,13 @@ import { RefusedStore } from './refused-state.ts';
                 @if (booking.bill) {
                   <p><a [routerLink]="['/purchases/bills', booking.bill]">Open the bill</a></p>
                 }
-                @if (booking.step) {
+                @if (booking.payRun) {
+                  <p><a [routerLink]="['/purchases/pay-runs', booking.payRun]">Open the pay run</a></p>
+                }
+                @if (booking.posting === first) {
+                  <app-unlock />
+                }
+                @if (booking.step || booking.canDeal) {
                   @let line = store.state().line?.posting === booking.posting ? store.state().line : null;
                   @let waiting = store.state().busy || (booking.step === 'journal' && !unlock()?.unlocked());
                   @if (line?.problem) {
@@ -66,9 +70,11 @@ import { RefusedStore } from './refused-state.ts';
                     </form>
                   } @else {
                     <p class="steps">
-                      <button type="button" class="go" [disabled]="waiting" (click)="store.again(booking, line?.moved)">
-                        {{ line?.moved ? 'Book it on ' + movedTo(line!.moved!) : booking.step === 'payment' ? 'Try to book it' : 'Book it again' }}
-                      </button>
+                      @if (booking.step) {
+                        <button type="button" [disabled]="waiting" (click)="store.again(booking, line?.moved)">
+                          {{ line?.moved ? 'Book it on ' + movedTo(line!.moved!) : booking.step === 'payment' ? 'Try to book it' : 'Book it again' }}
+                        </button>
+                      }
                       @if (booking.canDeal) {
                         <button type="button" (click)="noting.set(booking.posting)">Mark as dealt with</button>
                       }
@@ -111,6 +117,9 @@ import { RefusedStore } from './refused-state.ts';
       display: block;
       margin-top: var(--s3);
     }
+    li app-unlock {
+      padding-top: var(--s3);
+    }
     li .steps {
       display: flex;
       flex-wrap: wrap;
@@ -127,9 +136,7 @@ export class RefusedBookingsComponent {
   protected readonly noting = signal('');
   protected readonly movedTo = movedDay;
 
-  protected hasJournal(bookings: readonly RefusedBooking[]): boolean {
-    return bookings.some(({ step }) => step === 'journal');
-  }
+  protected readonly firstJournal = firstJournal;
 
   protected async dealt(event: Event, booking: RefusedBooking, note: string): Promise<void> {
     event.preventDefault();

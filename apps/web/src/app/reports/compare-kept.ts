@@ -1,9 +1,10 @@
 import type { FileRow } from '../bank/file-columns.ts';
+import type { EntryDraft } from './compare-entries.ts';
 import type { Draft } from './compare-matching.ts';
 
 export type Chosen = { readonly file: File; readonly text: string; readonly rows: readonly FileRow[] };
 
-export type Kept = { readonly chosen: Chosen; readonly draft: Draft; readonly date: string };
+export type Kept = { readonly chosen: Chosen; readonly draft: Draft; readonly date: string; readonly month?: { readonly chosen: Chosen; readonly draft: EntryDraft } };
 
 const kept = new WeakMap<object, Kept>();
 

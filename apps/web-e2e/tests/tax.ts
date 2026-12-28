@@ -35,6 +35,7 @@ const preview: TaxReturnPreview = {
   uncodedLines: 2,
   warnings: [],
   unsettled: { count: 0, postings: [] },
+  holding: [],
 };
 
 export async function standInTax(page: Page): Promise<void> {

@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { PoolClient } from 'pg';
-import type { InvoiceDraft, InvoiceDraftFields, InvoiceDraftList } from '../../../../libs/api/src/routes.ts';
+import type { InvoiceDraft, InvoiceDraftFields, InvoiceDraftLine, InvoiceDraftList } from '../../../../libs/api/src/routes.ts';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
 import { record, type Action } from '../users/events.ts';
 import { lineShapes, read, readLines, shapes, type Context, type Saved } from './drafts.ts';
@@ -9,10 +9,17 @@ const most = 100;
 
 const { supplier: customer, date, dueDate, currency, reference, note } = shapes;
 const header = { customer, date, dueDate, currency, reference, note };
+const reasons = { taxReason: lineShapes.taxCode };
+
+function invoiceLine(given: unknown): InvoiceDraftLine | undefined {
+  const line = read(given, lineShapes);
+  const why = line && read(given, reasons);
+  return line && why ? { ...line, ...(why.taxReason !== null && { taxReason: why.taxReason }) } : undefined;
+}
 
 export function readInvoiceFields(given: unknown): InvoiceDraftFields | undefined {
   const found = read(given, header);
-  const lines = readLines(given);
+  const lines = readLines(given, invoiceLine);
   return found && lines ? { ...found, lines } : undefined;
 }
 
@@ -30,7 +37,7 @@ const values = ({ customer, date, dueDate, currency, reference, note, lines }: I
 
 const fieldsOf = ({ id, revision, ...fields }: InvoiceDraft): InvoiceDraftFields => ({
   ...fields,
-  lines: fields.lines.map((line) => read(line, lineShapes)!),
+  lines: fields.lines.map((line) => invoiceLine(line)!),
 });
 
 async function open(client: PoolClient, tenant: string, id: string, lock = ''): Promise<InvoiceDraft | undefined> {

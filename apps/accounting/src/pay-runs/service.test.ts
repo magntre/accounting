@@ -105,7 +105,7 @@ test('the answer says how far the booking of a saved run is', () => {
   assert.deepEqual(of(booking('refused', 'UNKNOWN_ACCOUNT')), saved);
   assert.deepEqual(of(booking('booked')), { state: 'BOOKED', reason: '', bookedDate: '2026-07-15' });
   const locked = booking('refused', 'PERIOD_LOCKED through 2026-07-31');
-  assert.deepEqual(of(locked), { state: 'REFUSED', reason: 'PERIOD_LOCKED' });
+  assert.deepEqual(of(locked), saved);
   assert.deepEqual(of(null, { superseded: true }), { state: 'REFUSED', reason: 'REPLACED' });
   assert.deepEqual(of(booking('booked'), { superseded: true }), { state: 'BOOKED', reason: '', bookedDate: '2026-07-15' });
 });

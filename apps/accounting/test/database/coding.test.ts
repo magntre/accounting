@@ -1142,6 +1142,21 @@ test('a bill is likely coded already when parts of a line add up to it, and neve
   assert.deepEqual(await inTenant(`SELECT id FROM documents WHERE id = '${draft}'`), []);
   assert.equal((await command(`bank undo --line ${lines[0][0]} --book --by someone`))[0], exit.done);
   assert.deepEqual(await server.withTenant(mine, (client) => likelyTwice(client, mine, bill)), []);
+  const [before, next] = [randomUUID(), randomUUID()];
+  for (const [id, month] of [[before, 'SEP'], [next, 'OCT']] as const) {
+    await inTenant(`INSERT INTO bank_lines (tenant_id, id, bank_account_id, upload_id)
+      SELECT tenant_id, '${id}', bank_account_id, upload_id FROM bank_lines WHERE id = '${line}'`);
+    await inTenant(`INSERT INTO bank_line_versions (tenant_id, line_id, bank_account_id, number, line_date, amount, currency,
+        description) SELECT tenant_id, '${id}', bank_account_id, 1, '2026-09-01', -11500, currency, 'COAST POWER ${month}'
+        FROM bank_line_versions WHERE line_id = '${line}' ORDER BY number DESC LIMIT 1`);
+  }
+  await inTenant(`INSERT INTO accounts (tenant_id, id, code, name, type) VALUES ('${mine}', '${randomUUID()}', '880', 'x', 'equity')`);
+  assert.ok('id' in (await saveCoding(server, mine, before, [split[0]!, { account: '880', amount: '-15.00', tax: 'zero_purchase' }], who)));
+  const offered = await codingChoices(server, mine, next);
+  assert.deepEqual(offered && 'accounts' in offered && offered.split?.parts, [
+    { account: '400', amount: '10000', tax: 'standard_purchase' },
+    { account: '880', amount: '1500', tax: 'zero_purchase' },
+  ]);
 });
 
 const assistantTokens = () => assistantStore(server, () => who.now, gate(1, 1, 1000));

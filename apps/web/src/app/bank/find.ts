@@ -39,6 +39,14 @@ export function fitting({ documents, foreignDocuments = [] }: CodingChoices, lin
 
 const accountOption = ({ code, name }: CodingChoices['accounts'][number]): Option => ({ label: `${code} ${name}`, words: `${code} ${name}`, code, pays: { account: code } });
 
+export function transferOptions({ transfers }: CodingChoices, line: bigint): Option[] {
+  const way = line < 0n ? 'To' : 'From';
+  return (transfers?.accounts ?? []).map(({ code, name }) => {
+    const label = `${way} my other account: ${code} ${name}`;
+    return { label, words: label, code, pays: { transfer: code } };
+  });
+}
+
 export function options(choices: CodingChoices, fits: readonly Document[], { amount: line, decimals }: { readonly amount: bigint; readonly decimals: number }, thisYear?: number): Option[] {
   const foreign = new Set(choices.foreignDocuments);
   const documents = [...fits, ...documentsOf(choices).filter((each) => !fits.includes(each))];
@@ -53,6 +61,7 @@ export function options(choices: CodingChoices, fits: readonly Document[], { amo
         pays: abroad ? { document: each.id, currency } : { document: each.id },
       };
     }),
+    ...transferOptions(choices, line),
     ...choices.accounts.map(accountOption),
   ];
 }

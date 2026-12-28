@@ -280,7 +280,7 @@ export async function insertOpening(
   added = false,
 ): Promise<string> {
   const earlier = await client.query<{ last: number }>(
-    `SELECT coalesce(max(substring(external_id from '[0-9]+$')::int), 0) AS last FROM postings WHERE tenant_id = $1 AND kind = 'opening' AND state <> 'refused'
+    `SELECT coalesce(max(substring(external_id from '[0-9]+$')::int), 0) AS last FROM postings WHERE tenant_id = $1 AND kind = 'opening' AND (state <> 'refused' OR $3)
        AND starts_with(external_id, $2) = $3`,
     [tenant, addedPrefix, added],
   );

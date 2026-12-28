@@ -14,6 +14,7 @@ const words: Record<CompareCause['what'], (of: string) => string> = {
 };
 
 const perhapsMissing = (of: string) => `${of} may not be in the other system`;
+const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 const size = (amount: string) => amount.replace('-', '');
 
@@ -90,7 +91,7 @@ export function comparisonView(answer: Comparison, accounts: readonly { code: st
     waiting: answer.waiting ? `Bookings not in the ledger yet, and not counted: ${answer.waiting}` : '',
     monthColumn: answer.monthColumn,
     causes: answer.causes.map((cause) => ({
-      text: (cause.perhaps ? perhapsMissing : words[cause.what])(dated(cause.found.map(({ of }) => of).filter(Boolean).join(' or '))),
+      text: sentence((cause.perhaps ? perhapsMissing : words[cause.what])(dated(cause.found.map(({ of }) => of).filter(Boolean).join(' or ')))),
       links: opened(cause.found),
       on: [
         ...cause.on.map(on),

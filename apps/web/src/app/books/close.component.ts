@@ -133,7 +133,7 @@ import { changeWords, closedWords, closingWords, count, day, reopeningWords } fr
           <section aria-labelledby="history">
             <h2 id="history">History</h2>
             @if (now.history.length) {
-              <table>
+              <table class="rows fit">
                 <thead>
                   <tr><th scope="col">When</th><th scope="col">Who</th><th scope="col">What</th></tr>
                 </thead>
@@ -201,11 +201,6 @@ import { changeWords, closedWords, closingWords, count, day, reopeningWords } fr
     .num {
       margin-inline-start: var(--s3);
       white-space: nowrap;
-    }
-    th,
-    td {
-      text-align: start;
-      padding-inline-end: var(--s4);
     }
   `,
 })

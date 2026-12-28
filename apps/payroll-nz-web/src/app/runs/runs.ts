@@ -1,4 +1,4 @@
-import type { runPage, runsPage } from '../../../../payroll-nz/src/views/pay-runs.ts';
+import type { MarkKind, runPage, runsPage } from '../../../../payroll-nz/src/views/pay-runs.ts';
 import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
 import { showHours, type Wire } from '../days.ts';
 
@@ -62,14 +62,32 @@ export function changeSaid({ minor }: { minor: string }): string {
   return minor.startsWith('-') ? `−${money({ minor: minor.slice(1) })}` : `+${money({ minor })}`;
 }
 
-export function settlingSaid(name: string, { minor }: { minor: string }, draft: boolean): string | null {
+export type OverpaymentAnswer = NonNullable<Run['overpaid'][number]['answer']>;
+
+export const answersToGive = (name: string): readonly { readonly answer: OverpaymentAnswer; readonly label: string }[] => [
+  { answer: 'not-paid', label: 'Not paid out yet' },
+  { answer: 'paid-back', label: 'Paid back' },
+  { answer: 'agreed', label: `${name} has agreed to pay it back` },
+  { answer: 'neither', label: 'Neither' },
+];
+
+export function settlingSaid(name: string, { minor }: { minor: string }, draft: boolean, answer: OverpaymentAnswer | null = null): string | null {
   if (minor === '0') return null;
   if (!minor.startsWith('-')) return `Still to pay: ${money({ minor })}.`;
-  const back = `Paid too much: ${money({ minor: minor.slice(1) })}. This is not taken off a later pay. Agree with ${name} how it is paid back.`;
-  return draft
-    ? `${back} Until it is paid back, or you have agreed with ${name} that it will be, it still counts as pay for tax. If this pay has been paid, approve the correction only once one of the two is so.`
-    : back;
+  const over = `Paid too much: ${money({ minor: minor.slice(1) })}.`;
+  if (answer === 'not-paid') return `${over} It had not been paid out, so the lower pay stands.`;
+  if (answer === 'paid-back') return `${over} It has been paid back.`;
+  const back = `${over} This is not taken off a later pay.`;
+  if (answer === 'agreed') return `${back} ${name} has agreed to pay it back.`;
+  const how = `${back} Agree with ${name} how it is paid back.`;
+  return draft ? `${how} Until it is paid back, or you have agreed with ${name} that it will be, it still counts as pay for tax.` : how;
 }
+
+export const keptSaid = ({ minor }: { minor: string }) =>
+  `Paid ${money({ minor })} more than worked out. It still counts as pay for tax.`;
+
+export const keptOnSlip = ({ minor }: { minor: string }) =>
+  `After deductions ${money({ minor })} more reached your account than was worked out. It still counts as pay for tax.`;
 
 export function changedSaid(changed: Summary['changed']): string {
   const altered = changed.filter(({ added }) => !added).map(({ name, role, what }) => `${what.join(' and ')} of ${name} (${role})`);
@@ -103,6 +121,9 @@ const refusals: Readonly<Record<string, string>> = {
   not_current: 'This run has been replaced, or a correction of it is waiting. Look again.',
   other_period: 'A run is replaced by one for the same pay cycle and period.',
   would_drop: 'Someone the old run pays is not in the new one, and a run cannot take a pay back yet. The old run stands.',
+  not_approved: 'Only an approved run can be marked. Look again.',
+  future_date: 'Choose today or an earlier day.',
+  unanswered: 'Say for each person paid too much what has happened to the money.',
   not_waiting: 'This run no longer waits for approval. Look again.',
   not_a_draft: 'Only a correction that is not approved can be thrown away. Look again.',
   changed: 'The records have changed since this was calculated. Calculate it again.',
@@ -120,4 +141,26 @@ export function payProblem({ code, details, requestId }: Failure): Problem {
   const reasons = details.flatMap(({ value }) => (value === undefined ? [] : [value]));
   if (Object.hasOwn(refusals, reason)) return { problem: refusals[reason]!, reasons };
   return { problem: requestId ? `That did not work. Try again. Reference: ${requestId}` : 'That did not work. Try again.', reasons };
+}
+
+export type { MarkKind };
+
+export const marksOn = ({ marks }: Pick<Run, 'marks'>) => [
+  { kind: 'paid' as const, label: 'Paid on', on: marks.paidOn },
+  { kind: 'filed' as const, label: 'Filed with Inland Revenue on', on: marks.filedOn },
+];
+
+type Told = Pick<Run, 'marks' | 'earlier'> & { readonly run: Pick<Summary, 'approvedBy' | 'payDate'> };
+
+export function paidSaid({ marks, earlier }: Told, day: (date: string) => string): string | null {
+  if (marks.paidOn !== null) return null;
+  if (!earlier.paid) return 'If that run has been paid, pay only what is still to pay.';
+  if (earlier.paid.direct) return `That run was paid on ${day(earlier.paid.on)}. Pay only what is still to pay.`;
+  return `An earlier run of this pay was paid on ${day(earlier.paid.on)}, and the run this one corrects is not marked paid. Check what each person has had before you pay any difference.`;
+}
+
+export function filedSaid({ marks, earlier, run }: Told, day: (date: string) => string): string | null {
+  if (marks.filedOn !== null || !earlier.filed) return null;
+  const approve = run.approvedBy === null ? 'After you approve this correction, amend' : 'Amend';
+  return `This pay day was filed with Inland Revenue on ${day(earlier.filed.on)}. ${approve} that filing in myIR: open the return for pay date ${day(run.payDate)} in your payroll account, and give each person who differs the figures on their payslip below, not the differences. Then record on this correction the day you did it.`;
 }

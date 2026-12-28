@@ -55,7 +55,8 @@ earlier years' profit. When that is all of a cause's amount there, the cause
 says "as earlier years' profit" after it.
 
 One is named only when it brings every account it touches closer to agreeing.
-They are likely causes, not findings: the old system's entries are not read.
+They are likely causes, not findings: they are found without the old system's
+entries.
 On the page each cause links to the draft, invoice, bill, journal or bank line
 it names, and so does an open invoice or bill named under what is left over. One
 that had money paid on it after the day says when.
@@ -91,6 +92,38 @@ A foreign account may differ only because the two systems used another rate.
 
 Bookings that have not reached the ledger yet are not counted, and the answer
 says how many there are.
+
+## The entries behind a difference
+
+When accounts are left over, use Find the entries behind the differences, lower
+on the same page: choose the file, check the columns and choose Find the
+entries. In the old system, save the entries of that month on all
+accounts (often called the general ledger or account transactions) as a CSV file
+of at most 2 MB, with the date, account code, debit and credit or one signed
+amount, and if it offers them the description and the invoice or bill number.
+
+Choose the accrual (invoice) basis, even if you pay GST on the payments basis.
+These books record a sale, a purchase and what is owed on the day of the invoice
+or bill. A report on the payments or cash basis dates them by the payment and
+leaves out what is unpaid, so nearly everything would look different.
+
+The page guesses the columns and says in one line what it read; choose Change to
+pick others. What you choose is remembered. Dates are read as 29/12/2026,
+2026-12-29 or 29 Dec 2026.
+
+After putting something right here, press Compare: both files stay chosen until
+you reload the app or sign out. A file that was saved over since must be chosen
+again, and the page says so.
+
+For each account left over, the page first says how much of its difference the
+entries explain. What is left can come from before this month: compare the month
+before. Then come the entries that did not pair: here only, in the old system
+only, on another account, with another amount or on another day, each with what
+to do. Ours link to the invoice or bill, or else to the account's lines. An
+account lists 50; put those right and compare again to see the rest.
+
+A day on which one line on one side equals several on the other is counted as
+the same, and the page says how many such days there were.
 
 ## The GST return
 

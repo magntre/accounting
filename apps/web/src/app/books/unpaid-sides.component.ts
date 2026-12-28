@@ -18,7 +18,7 @@ import { sideRows } from './unpaid-texts.ts';
       <tbody>
         @for (row of sideRows({ sides: sides() }, decimals()); track row.name) {
           <tr>
-            <th scope="row">{{ row.name }}</th>
+            <th scope="row" class="holds-names">{{ row.name }}</th>
             <td class="money">{{ row.file }}</td>
             <td class="money">{{ row.opening }}</td>
             <td class="money">{{ row.difference }}</td>

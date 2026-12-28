@@ -47,10 +47,12 @@ test('money the books refused leaves the invoice or the bill open to be paid aga
     { kind: 'own', of: 0, day: 0, amount: all },
     { kind: 'takeback', of: 0 },
     { kind: 'takeback', of: 0 },
+    { kind: 'again', of: 0, dealt: true },
+    { kind: 'again', of: 0, dealt: true },
   ], done);
   assert.deepEqual(
-    ['refund saved', 'refund refused', 'refund taken back', 'own saved', 'own refused', 'own taken back'].map((what) => done.get(what)),
-    [2, 1, 1, 2, 1, 1],
+    ['refund saved', 'refund refused', 'refund taken back', 'refund dealt with', 'own saved', 'own refused', 'own taken back', 'own dealt with'].map((what) => done.get(what)),
+    [2, 1, 1, 1, 2, 1, 1, 1],
   );
 });
 

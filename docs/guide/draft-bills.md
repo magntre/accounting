@@ -96,9 +96,9 @@ What you write is kept with the draft.
 
 It is approved the same way. The books keep it in NZ dollars, at the exchange
 rate of the bill date, or of the latest of a few days before it when that date
-has none. [Add the rate](exchange-rates.md) if it is missing. Before the first bill,
-ask the person who runs the server to set the account this needs ([operator
-guide](../operator/bank-accounts-and-coding.md#exchange-rates)). A bill in another
+has none. [Add the rate](exchange-rates.md) if it is missing. The first time, the
+books may need [accounts for other
+currencies](coding-bank-lines.md#money-in-another-currency). A bill in another
 foreign currency cannot be booked.
 
 Pay it from a line of a [bank account in its
@@ -108,7 +108,9 @@ currency](coding-bank-lines.md#a-line-of-a-us-dollar-or-euro-account), or of you
 If the books are closed on the bill's date, the page says so before anything is
 booked, and the button reads **Approve, booked on** the first open day. The bill
 keeps its date; only the entry in the books is made on that day, and the bill's
-page shows it as **Booked on**. See [a date the
+page shows it as **Booked on**. When the GST return for the bill's date is
+recorded as filed, the page also says that it does not change: the bill's GST
+counts when the bill is paid. See [a date the
 books are closed for](journals.md#a-date-the-books-are-closed-for).
 
 ## Discarding a draft
@@ -184,9 +186,10 @@ A bill that should not have been approved is voided. It is not removed.
 2. Under **Why is it void?**, write the reason. It is kept with the bill.
 3. Choose **Void this bill**.
 
-The bill is then no longer owed. It leaves **Open** and **Paid** and shows as
+The bill is then no longer owed. It leaves **Open** and **Settled** and shows as
 **Void** under **All**, with its reason on its page. Its reversal is booked on
-the bill's date. It cannot be undone: if the bill was right after all,
+the bill's date, or, for a bill that was booked on a later day because the books
+were closed, on that day, which the page names. It cannot be undone: if the bill was right after all,
 have it entered and approve it again. You only see the button if your role lets
 you void bills.
 

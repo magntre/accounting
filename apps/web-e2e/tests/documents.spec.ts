@@ -50,12 +50,12 @@ test('an invoice opens from its row by keyboard, to its lines and payments', asy
   await page.clock.setFixedTime(new Date('2026-08-10T02:00:00Z'));
   await page.goto('/sales/invoices');
 
-  await page.getByRole('link', { name: 'Paid' }).press('Enter');
-  await expect(page.getByText('No paid invoices.')).toBeVisible();
+  await page.getByRole('link', { name: 'Settled' }).press('Enter');
+  await expect(page.getByText('No settled invoices.')).toBeVisible();
   await page.getByRole('searchbox', { name: 'Number or customer' }).fill('1042');
   await page.getByRole('searchbox').press('Enter');
   await expect(page).toHaveURL('/sales/invoices?show=paid&search=1042');
-  await expect(page.getByText('No paid invoice with that in its number or customer name.')).toBeVisible();
+  await expect(page.getByText('No settled invoice with that in its number or customer name.')).toBeVisible();
   await page.getByRole('link', { name: 'Open' }).press('Enter');
   await expect(page).toHaveURL('/sales/invoices?search=1042');
   await expect(page.getByText('No open invoice with that in its number or customer name.')).toBeVisible();
@@ -772,6 +772,7 @@ test('a draft invoice is written and discarded by keyboard, after being asked', 
   await page.route(/\/api\/journals\/choices/, (route) =>
     route.fulfill({ json: { ...journalChoices, accounts: [{ code: '4100', name: 'Sales', type: 'income', role: 'sales' }], taxCodes: [{ code: 'standard_sale', label: 'GST on income', direction: 'sale', reasons: [], supplyInfo: false }] } }),
   );
+  await page.route('**/api/sales/invoice-settings', (route) => route.fulfill({ json: { addressLines: [], email: '', phone: '', website: '', prefix: 'INV-', dueDays: 14 } }));
   await page.route(/\/api\/contacts/, (route) => route.fulfill({ json: { contacts: [], next: null } }));
   await page.route('**/api/sales/drafts', (route) => {
     if (route.request().method() !== 'POST') return route.fulfill({ json: { drafts: saved, next: null } });
@@ -803,4 +804,25 @@ test('a draft invoice is written and discarded by keyboard, after being asked', 
   await page.getByRole('button', { name: 'Discard it' }).press('Enter');
   await expect(page.getByText('No draft invoices.')).toBeVisible();
   await expect(page).toHaveURL('/sales/invoices?show=drafts');
+});
+
+test('the invoice settings ask before they are left with something not saved', async ({ page }) => {
+  await draftBill(page);
+  await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, permissions: ['sales.invoices.settings.read', 'sales.invoices.settings.update'], currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
+  await page.route('**/api/sales/invoice-settings', (route) => route.fulfill({ json: { addressLines: [], email: '', phone: '', website: '', prefix: 'INV-', dueDays: 14 } }));
+  await page.route('**/api/sales/invoices', (route) => route.fulfill({ json: { documents: [], next: null } }));
+  await page.goto('/settings/invoices');
+  const phone = page.getByLabel('Phone');
+  await phone.fill('00 000 0000');
+  expect(await page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true })))).toBe(true);
+
+  const asked = dismissedDialog(page);
+  await page.getByRole('link', { name: 'Sales', exact: true }).press('Enter');
+  await expect.poll(asked).toBe('What you typed is not saved. Go on without it?');
+  await expect(page).toHaveURL('/settings/invoices');
+  await expect(phone).toHaveValue('00 000 0000');
+
+  page.once('dialog', (dialog) => void dialog.accept());
+  await page.getByRole('link', { name: 'Sales', exact: true }).press('Enter');
+  await expect(page).toHaveURL('/sales/invoices');
 });

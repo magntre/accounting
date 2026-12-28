@@ -1,7 +1,7 @@
 import type { Entry, Week } from './hours/hours.ts';
 import type { Entry as Leave, Period } from './leave/leave.ts';
 import type { Answer, Asked, Found } from './working-day/working-day.ts';
-import type { Calculation, Run, Runs } from './runs/runs.ts';
+import type { Calculation, MarkKind, OverpaymentAnswer, Run, Runs } from './runs/runs.ts';
 import type { SessionView } from '../../../payroll-nz/src/views/session.ts';
 import { badAnswer, Api as BrowserApi } from '../../../../libs/web/src/api.ts';
 import { signInRoutes } from '../../../../libs/web/src/routes.ts';
@@ -77,8 +77,12 @@ export class Api extends BrowserApi {
     return body.id;
   }
 
-  async approveRun(id: string): Promise<void> {
-    await this.post('/api/pay-runs/approvals', { id });
+  async approveRun(id: string, overpaid: readonly { employment: string; answer: OverpaymentAnswer }[]): Promise<void> {
+    await this.post('/api/pay-runs/approvals', { id, overpaid });
+  }
+
+  async markRun(id: string, kind: MarkKind, on: string | null): Promise<void> {
+    await this.post('/api/pay-runs/marks', { id, kind, on });
   }
 
   async throwAwayRun(id: string): Promise<void> {

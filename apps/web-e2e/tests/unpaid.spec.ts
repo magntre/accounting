@@ -60,6 +60,8 @@ test('one typed by hand is checked, saved and the form cleared, and typed text i
   });
 
   await page.goto('/settings/unpaid');
+  await page.getByRole('button', { name: 'Check file' }).click();
+  await expect(page.getByText('Choose a file first.')).toBeVisible();
   await page.getByRole('button', { name: 'Type one by hand' }).press('Enter');
   await expect(page.getByRole('heading', { name: 'Type one' })).toBeFocused();
   const form = page.getByRole('form', { name: 'Type one' });

@@ -1,14 +1,16 @@
-import { afterNextRender, Component, ElementRef, inject, Injector, input, signal } from '@angular/core';
+import { afterNextRender, Component, ElementRef, inject, Injector, input, output, signal } from '@angular/core';
 import type { AccountRole } from '../../../../../libs/api/src/account-roles.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { API } from '../services.ts';
 import type { Account, RoleChoice } from './books-api.ts';
 import { RolesStore } from './roles-state.ts';
-import { eligible, forGood, forGoodWords, missingRole, roleLabel, saveProblem } from './roles-texts.ts';
+import { AddExchangeComponent } from './add-exchange.component.ts';
+import { AddTransfersComponent } from './add-transfers.component.ts';
+import { eligible, firstMissingExchange, forGood, forGoodWords, missingRole, roleLabel, saveProblem } from './roles-texts.ts';
 
 @Component({
   selector: 'app-chart-roles',
-  imports: [NoticeComponent],
+  imports: [AddExchangeComponent, AddTransfersComponent, NoticeComponent],
   template: `
     @let now = store.roles();
     @let step = store.saving();
@@ -38,6 +40,12 @@ import { eligible, forGood, forGoodWords, missingRole, roleLabel, saveProblem } 
             </select>
           </label>
           <button #saveButton type="submit" [attr.aria-label]="'Save ' + label(each.role)" [disabled]="step.kind === 'saving' && step.role !== each.role">Save</button>
+          @if (each.role === 'transfers' && each.code === null) {
+            <app-add-transfers (added)="reload()" />
+          }
+          @if (each.role === missingExchange(now.roles)) {
+            <app-add-exchange (added)="reload()" />
+          }
           @if (asking(); as asked) {
             @if (asked.role === each.role) {
               <app-notice>{{ warning(asked.code, accounts()) }}</app-notice>
@@ -94,17 +102,25 @@ export class ChartRolesComponent {
   readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly #injector = inject(Injector);
   readonly accounts = input.required<readonly Account[]>();
+  readonly added = output();
   protected readonly store = new RolesStore(inject(API));
   protected readonly picked = signal<Partial<Record<AccountRole, string>>>({});
   protected readonly label = roleLabel;
   protected readonly options = eligible;
   protected readonly problem = saveProblem;
   protected readonly missing = missingRole;
+  protected readonly missingExchange = firstMissingExchange;
   protected readonly warning = forGoodWords;
   protected readonly opened = signal<boolean | undefined>(undefined);
   protected readonly asking = signal<{ role: AccountRole; code: string } | undefined>(undefined);
 
   constructor() {
+    void this.store.load();
+  }
+
+  protected reload(): void {
+    this.opened.set(true);
+    this.added.emit();
     void this.store.load();
   }
 

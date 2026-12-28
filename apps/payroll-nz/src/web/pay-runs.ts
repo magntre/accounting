@@ -5,6 +5,8 @@ import type { Session } from '../../../../libs/signin/src/sessions.ts';
 import { ApiError } from '../../../../libs/signin/src/web/errors.ts';
 import type { Role } from '../access/permissions.ts';
 import { periodEnd } from '../runs/assemble.ts';
+import { markKinds, markRun, type Mark } from '../runs/marks.ts';
+import { isAnswer, type Answered } from '../runs/overpaid.ts';
 import { listRuns, readRun } from '../runs/read.ts';
 import { approveRun, calculateRun, throwAwayCorrection, type Calculation } from '../runs/store.ts';
 import { runPage, runsPage } from '../views/pay-runs.ts';
@@ -24,6 +26,23 @@ export function calculationAsked(body: unknown): Calculation {
     anniversaryDayInPeriod: flag(asked['anniversaryDayInPeriod']),
     ...(asked['replaces'] !== undefined && { replaces: id(asked['replaces']) }),
   };
+}
+
+export function answersAsked(overpaid: unknown): readonly Answered[] {
+  if (overpaid === undefined) return [];
+  if (!Array.isArray(overpaid)) throw new ApiError('bad_request');
+  return overpaid.map((one) => {
+    const { employment, answer } = fields(one);
+    if (!isAnswer(answer)) throw new ApiError('bad_request');
+    return { employmentId: id(employment), answer };
+  });
+}
+
+export function markAsked(body: unknown): Mark {
+  const { id: run, kind, on } = fields(body);
+  const known = markKinds.find((one) => one === kind);
+  if (!known) throw new ApiError('bad_request');
+  return { runId: id(run), kind: known, on: on === null ? null : date(on) };
 }
 
 export function worked<Result>(result: Result | Refused): Result {
@@ -63,7 +82,16 @@ export function payRunRoutes(database: Database): Record<string, Route> {
     'POST /api/pay-runs/approvals': {
       needs: 'pay.approve',
       act: async (request, response, session) => {
-        worked(await approveRun(database, session, id(fields(request.body)['id'])));
+        const body = fields(request.body);
+        worked(await approveRun(database, session, id(body['id']), answersAsked(body['overpaid'])));
+        response.statusCode = 204;
+        response.end();
+      },
+    },
+    'POST /api/pay-runs/marks': {
+      needs: 'pay.run',
+      act: async (request, response, session) => {
+        worked(await markRun(database, session, markAsked(request.body)));
         response.statusCode = 204;
         response.end();
       },

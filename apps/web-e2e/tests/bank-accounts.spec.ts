@@ -6,6 +6,9 @@ test.use({ baseURL: 'https://accounting:8443' });
 test('the first bank account is added from the chart', async ({ page }) => {
   await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
   await standInBooks(page);
+  const general = [{ code: '1000', name: 'Everyday account', type: 'asset', line: 'other_assets', chosen: true, general: true, given: false, suggested: null }];
+  await page.route('**/api/reports/lines', (route) => route.fulfill({ json: { lines: [], banked: false, accounts: general } }));
+  await page.route('**/api/opening', (route) => route.fulfill({ json: { opening: null, sends: false } }));
   const added: object[] = [];
   await page.route('**/api/bank/balances', (route) => route.fulfill({ json: { date: '2026-03-13', balances: [] } }));
   await page.route('**/api/bank/accounts', (route) => {
@@ -18,6 +21,13 @@ test('the first bank account is added from the chart', async ({ page }) => {
   });
   await page.goto('/bank/accounts');
   await page.getByRole('button', { name: 'Add a bank account' }).click();
+  await expect(page.getByText('Give the first day of its lines: these books have no opening balances yet to take it from.')).toBeVisible();
+  const taken = page.getByText('That choice is taken off');
+  await expect(taken).toBeHidden();
+  await page.getByLabel('Account in the chart').selectOption('1000');
+  await expect(taken).toBeVisible();
+  await page.getByLabel('Account in the chart').selectOption('2200');
+  await expect(taken).toBeHidden();
   await page.getByLabel('Account in the chart').selectOption('1000');
   await page.getByLabel('Name').fill('Everyday');
   const csv = 'Account,Everyday\n\nDate,Payee,Memo,Amount\n2026-03-12,Kowhai Cafe,INV-0042,2415.00\n';

@@ -16,6 +16,7 @@ export type Past = {
     readonly periodTo: CalendarDate;
     readonly paidOn: CalendarDate;
     readonly grossCents: bigint;
+    readonly taxedOrdinaryCents?: bigint;
     readonly extraCents: bigint;
     readonly recordIds: readonly string[];
     readonly leaveDays: readonly CalendarDate[];

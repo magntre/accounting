@@ -120,6 +120,12 @@ export function offersInvoice(actions: DocumentDetail['actions'], items: readonl
   return actions.includes('supply_information') && (!items.length || items.some(({ due }) => due));
 }
 
+function settledWords({ paid, credited, total }: DocumentDetail, full: (value: DocumentDetail['total']) => string): string {
+  if (BigInt(credited.amount) === 0n) return `Paid in full, ${full(total)}.`;
+  if (BigInt(paid.amount) === 0n) return `Credited in full, ${full(total)}.`;
+  return `Nothing left to pay: ${full(paid)} paid, ${full(credited)} credited.`;
+}
+
 export function documentView(document: DocumentDetail, kind: Kind, books: Books & { readonly timeZone: string }) {
   const side = sides[kind];
   const row = documentLine(document, kind, books);
@@ -144,7 +150,7 @@ export function documentView(document: DocumentDetail, kind: Kind, books: Books 
       ? `${full(document.owing)} ${side.say}, of ${figure(document.total)}.`
       : owing < 0n
         ? `${overLabel} ${full(over)} on this ${pageWords[kind].one.toLowerCase()} of ${figure(document.total)}.`
-        : `Paid in full, ${full(document.total)}.`;
+        : settledWords(document, full);
   const { contact } = document;
   return {
     title: [pageWords[kind].one, document.number, document.party].filter(Boolean).join(' '),
@@ -156,6 +162,7 @@ export function documentView(document: DocumentDetail, kind: Kind, books: Books 
     sold: side.sold,
     currency: document.currency,
     day: day(document.date),
+    bookedOn: document.bookedOn ? day(document.bookedOn) : '',
     lines: document.lines.map((line) => {
       const account = `${line.account.code} ${line.account.name}`;
       const count = line.quantity !== null && line.unitPrice !== null ? `${line.quantity} × ${figure(line.unitPrice)}` : '';
@@ -171,6 +178,8 @@ export function documentView(document: DocumentDetail, kind: Kind, books: Books 
     net: figure(document.net),
     tax: figure(document.tax),
     total: figure(document.total),
+    totalName: document.currency === books.currency ? `Total ${document.currency}` : 'Total',
+    namedTotal: money(document.total, document.decimals, ''),
     payments: paymentLines(document, kind, books).map((payment, at) => {
       const { bankLine, booked, refusal, writeOffs } = document.payments[at]!;
       return { ...payment, bankLine: bankLine && { id: bankLine.id, account: bankLine.account, label: `Bank line of ${day(bankLine.date)}` }, refusal: booked === 'not_booked' ? whyNot(refusal) : '', tax: taxItems(writeOffs, books.currency, day) };

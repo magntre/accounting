@@ -3,8 +3,8 @@ import { test } from 'node:test';
 import type { YearEnd } from '../../../../../libs/api/src/routes.ts';
 import { Api, ApiError } from '../api.ts';
 import { listedAt } from '../menu.ts';
-import { yearEndExport, yearEndReport } from './reports-api.ts';
-import { yearEndProblem, yearEndView } from './year-end-view.ts';
+import { markYearEndFinal, takeBackYearEndFinal, yearEndExport, yearEndReport, yearEndVersionExport } from './reports-api.ts';
+import { typedLine, typedProblem, yearEndProblem, yearEndView } from './year-end-view.ts';
 
 const money = (amount: string, currency = 'NZD') => ({ amount, currency });
 const report: YearEnd = {
@@ -18,6 +18,8 @@ const report: YearEnd = {
     { box: '26', name: 'Exceptional items', amount: null, accounts: [] },
     { box: '55', name: 'Disposals of fixed assets', amount: null, accounts: [] },
   ],
+  typed: [],
+  exceptional: { box: '26', accounts: [] },
   checks: [{ key: 'profit', difference: money('0') }, { key: 'balance', difference: money('0') }],
   look: [],
   foreign: [],
@@ -37,6 +39,31 @@ test('a box the books cannot fill is named at the top and never shown as zero', 
   assert.match(view.title, /^The year from 1 Apr 2025 to 31 Mar 2026\. /);
   assert.deepEqual(view.warnings, []);
   assert.match(view.notes.join(' '), /Checked/);
+});
+
+test('typed lines are listed by box with their account, and one for a box the books fill is said not to count', () => {
+  const view = yearEndView({
+    ...report,
+    boxes: [...report.boxes.slice(0, 1), { box: '26', name: 'Exceptional items', amount: money('50000'), accounts: [], typed: true }],
+    typed: [
+      { id: 'a', box: '26', label: 'Sale of a round', amount: money('50000'), account: { code: '4000', name: 'Sales' } },
+      { id: 'b', box: '57', label: 'Taken home', amount: money('100') },
+    ],
+    exceptional: { box: '26', accounts: [{ code: '4000', name: 'Sales', box: '2', amount: money('1184500') }] },
+  }, '2026-12-28');
+  assert.deepEqual(view.typed.boxes, [{ box: '26', name: '26 Exceptional items' }]);
+  assert.deepEqual(view.typed.lines.map(({ account, counted }) => [account, counted]), [['4000 Sales', true], ['', false]]);
+  assert.deepEqual(view.typed.exceptional, { box: '26', accounts: [{ code: '4000', name: '4000 Sales, 11,845.00 in box 2' }] });
+  assert.deepEqual(view.boxes.map(({ typed }) => typed), [false, true]);
+});
+
+test('a typed amount is sent in the smallest unit, and what cannot be is said before sending', () => {
+  const line = { id: 'a', to: '2026-03-31', box: '28', label: ' Half ', amount: '-1,234.5' };
+  assert.deepEqual(typedLine(line, 2), { id: 'a', to: '2026-03-31', box: '28', label: 'Half', amount: '-123450' });
+  assert.equal(typedLine({ ...line, amount: '1.234' }, 2), 'Write the amount as a number with at most 2 decimals.');
+  assert.equal(typedLine({ ...line, amount: '1.5' }, 0), 'Write the amount as a number with no decimals.');
+  assert.equal(typedLine({ ...line, label: '  ' }, 2), 'Say what it is, in at most 100 characters.');
+  assert.equal(typedProblem(new ApiError(422, 'refused', '', [{ code: 'negative' }])), 'This box takes no amount below zero.');
 });
 
 test('a check that does not agree is a warning with its difference, and is not called checked', () => {
@@ -75,13 +102,13 @@ test('what to look at names its account and keeps the reason a value is missing'
 test('books that start inside the year say from which day, and what to do about the time before', () => {
   const view = yearEndView({ ...report, look: [{ key: 'opened_in_year', account: null, day: '2026-08-01' }] }, '2026-12-28');
   assert.equal(view.look[0]!.text,
-    'These books start on 1 Aug 2026. Income and expenses before that are not here: add them from your old records. Additions, dividends and drawings are not filled.');
+    'These books start on 1 Aug 2026. Income and expenses before that are not here: add them from your old records. Additions, dividends and drawings are not filled from them: type them.');
 });
 
 test('books whose opening balances hold income and expenses are told not to add them again', () => {
   const view = yearEndView({ ...report, look: [{ key: 'opened_with_figures', account: null, day: '2026-08-01' }] }, '2026-12-28');
   assert.equal(view.look[0]!.text,
-    'These books start on 1 Aug 2026. The opening balances hold income and expenses from before that: do not add those again, only check that they are complete. Additions, dividends and drawings are not filled.');
+    'These books start on 1 Aug 2026. The opening balances hold income and expenses from before that: do not add those again, only check that they are complete. Additions, dividends and drawings are not filled from them: type them.');
 });
 
 test('accounts without a report line are counted in a notice, which is gone when there are none', () => {
@@ -117,13 +144,32 @@ const answering = (body: unknown, asked: string[] = []) =>
     return new Response(JSON.stringify(body), { status: 200 });
   });
 
+test('the empty boxes say which can be typed below', () => {
+  const typed = { ...report, boxes: report.boxes.map((box) => (box.amount === null ? { ...box, typed: true } : box)) };
+  assert.match(yearEndView(typed, '2026-12-29').empty, /Work them out yourself and type them below\.$/);
+});
+
+test('a kept version is asked for by its id, and marking and taking back send what the server reads', async () => {
+  assert.equal(yearEndVersionExport('2026-03-31', 'a b'), '/api/reports/year-end/export?to=2026-03-31&version=a%20b');
+  const sent: unknown[] = [];
+  const api = { post: async (path: string, body: unknown) => (sent.push([path, body]), {}) } as unknown as Api;
+  await takeBackYearEndFinal(api, 'v1').catch(() => {});
+  await markYearEndFinal(api, { id: 'v2', to: '2026-03-31' }).catch(() => {});
+  assert.deepEqual(sent, [
+    ['/api/reports/year-end/versions/take-back', { id: 'v1' }],
+    ['/api/reports/year-end/versions', { id: 'v2', to: '2026-03-31' }],
+  ]);
+});
+
 test('with no day chosen none is sent, and an answer for another day is not shown', async () => {
   const asked: string[] = [];
-  assert.equal((await yearEndReport(answering(report, asked), '')).to, '2026-03-31');
-  await yearEndReport(answering(report, asked), '2026-03-31');
+  const page = { ...report, kept: { versions: [], final: null, changed: [], holding: [] } };
+  await assert.rejects(yearEndReport(answering(report), ''), ApiError);
+  assert.equal((await yearEndReport(answering(page, asked), '')).to, '2026-03-31');
+  await yearEndReport(answering(page, asked), '2026-03-31');
   assert.deepEqual(asked, ['/api/reports/year-end', '/api/reports/year-end?to=2026-03-31']);
-  await assert.rejects(yearEndReport(answering(report), '2025-03-31'), ApiError);
-  await assert.rejects(yearEndReport(answering({ ...report, boxes: [{ box: '2', name: 'Sales', accounts: [] }] }), ''), ApiError);
+  await assert.rejects(yearEndReport(answering(page), '2025-03-31'), ApiError);
+  await assert.rejects(yearEndReport(answering({ ...page, boxes: [{ box: '2', name: 'Sales', accounts: [] }] }), ''), ApiError);
   assert.equal(yearEndExport('2026-03-31'), '/api/reports/year-end/export?to=2026-03-31');
 });
 

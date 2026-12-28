@@ -17,6 +17,7 @@ export const loadOrder = [
   'bill_repeats',
   'bill_drafts',
   'invoice_drafts',
+  'invoice_settings',
   'deliveries',
   'documents',
   'files',
@@ -64,6 +65,10 @@ export const loadOrder = [
   'file_links',
   'bank_matches',
   'bank_transfers',
+  'year_end_lines',
+  'year_end_removals',
+  'year_end_versions',
+  'year_end_take_backs',
   'coding_supply_information',
   'allocations',
   'tax_rows',
@@ -92,7 +97,7 @@ export type ToBook = {
   history: BalanceMonth[];
   entries: Booked[];
   conflicted: { key: string; date: string }[];
-  pending: number;
+  waiting: Booked[];
 };
 
 type Row = Record<string, Value | Buffer>;
@@ -184,21 +189,25 @@ async function guard(client: ClientBase, on: boolean): Promise<void> {
 }
 
 async function toBook(client: ClientBase, tenant: string): Promise<ToBook> {
-  const all = async <Found extends object>(text: string) => (await client.query<Found>(text, [tenant])).rows;
+  const all = async <Found extends object>(text: string, ...values: string[]) =>
+    (await client.query<Found>(text, [tenant, ...values])).rows;
   const [books] = await all<{ timeZone: string }>('SELECT time_zone AS "timeZone" FROM books WHERE tenant_id = $1');
-  const entries = await all<Booked>(
-    `SELECT p.id, p.external_id AS key, p.posting_date::text AS date, p.reverses_posting_id AS reverses,
-       json_agg(json_build_object('account', l.account_id, 'side', l.side, 'amount', l.amount::text,
-         'currency', l.currency) ORDER BY l.position) AS lines
-     FROM postings p JOIN posting_lines l ON l.tenant_id = p.tenant_id AND l.posting_id = p.id
-     WHERE p.tenant_id = $1 AND p.state = 'booked'
-     GROUP BY p.tenant_id, p.id ORDER BY p.created_at, p.after_posting_id IS NOT NULL, p.id`,
-  );
+  const postings = (state: 'booked' | 'pending') =>
+    all<Booked>(
+      `SELECT p.id, p.external_id AS key, p.posting_date::text AS date, p.reverses_posting_id AS reverses,
+         json_agg(json_build_object('account', l.account_id, 'side', l.side, 'amount', l.amount::text,
+           'currency', l.currency) ORDER BY l.position) AS lines
+       FROM postings p JOIN posting_lines l ON l.tenant_id = p.tenant_id AND l.posting_id = p.id
+       WHERE p.tenant_id = $1 AND p.state = $2
+       GROUP BY p.tenant_id, p.id ORDER BY p.created_at, p.after_posting_id IS NOT NULL, p.id`,
+      state,
+    );
+  const entries = await postings('booked');
+  const waiting = await postings('pending');
   const chart = await all<{ id: string; code: string; name: string; opened: boolean }>(
     'SELECT id, code, name, ledger_account_id IS NOT NULL AS opened FROM accounts WHERE tenant_id = $1 ORDER BY code',
   );
-  const used = new Set(entries.flatMap(({ lines }) => lines.map(({ account }) => account)));
-  const [waiting] = await all<{ count: number }>("SELECT count(*)::int AS count FROM postings WHERE tenant_id = $1 AND state = 'pending'");
+  const used = new Set([...entries, ...waiting].flatMap(({ lines }) => lines.map(({ account }) => account)));
   return {
     books,
     accounts: chart.filter(({ id, opened }) => opened || used.has(id)).map(({ id }) => id),
@@ -208,7 +217,7 @@ async function toBook(client: ClientBase, tenant: string): Promise<ToBook> {
     conflicted: await all(
       "SELECT external_id AS key, posting_date::text AS date FROM postings WHERE tenant_id = $1 AND state = 'conflicted' ORDER BY posting_date, external_id",
     ),
-    pending: waiting!.count,
+    waiting,
   };
 }
 

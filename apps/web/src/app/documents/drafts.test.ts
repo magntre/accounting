@@ -4,8 +4,8 @@ import { Api, ApiError } from '../api.ts';
 import type { ErrorDetail } from '../../../../../libs/web/src/errors.ts';
 import { ApproveStore } from './approve-state.ts';
 import { notApproved, rateToAdd, taxed, warned } from './approve-texts.ts';
-import { draftRow, draftView, mayApprove, mayDiscard } from './draft-view.ts';
-import { approveDraft, approving, discardDraft, oneDraft, type BillDraft } from './drafts-api.ts';
+import { draftRow, draftView, goneDraft, mayApprove, mayDiscard } from './draft-view.ts';
+import { approveDraft, approving, becameOfDraft, discardDraft, oneDraft, type BillDraft } from './drafts-api.ts';
 import { DraftsStore, type Drafts } from './drafts-state.ts';
 
 type Ready = Extract<Drafts, { kind: 'ready' }>;
@@ -306,4 +306,18 @@ test('a lock that changed since the preview is said, and the preview is made aga
   assert.equal(await store.approve(lookedAt, '1 Jul', false), 'here');
   assert.deepEqual(store.moved(), { bookedOn: '2026-08-01' });
   assert.match(store.refusal()!.said[0]!, /now closed/);
+});
+
+test('a draft that is gone says what became of it', async () => {
+  const none = { amount: '0', currency: 'NZD' };
+  const money = { total: none, paid: none, credited: none, owing: none, notBooked: none, net: none, tax: none };
+  const found = { id: 'gone', number: 'HS-1', party: 'Harbour Supplies', date: '2026-07-01', dueDate: null, sent: false, currency: 'NZD', decimals: 2, ...money, contact: null, lines: [], payments: [], credits: [], history: [], actions: [], voided: null, booking: { state: 'booked' } };
+  const bill = { get: async (path: string) => (assert.equal(path, '/api/purchases/bills/gone'), found) } as unknown as Api;
+  assert.equal(await becameOfDraft(bill, 'gone'), 'approved');
+  const answering = (error: ApiError) => ({ get: async () => Promise.reject(error) }) as unknown as Api;
+  assert.equal(await becameOfDraft(answering(new ApiError(404, 'not_found', '')), 'gone'), 'discarded');
+  assert.equal(await becameOfDraft(answering(new ApiError(0, 'unanswered', '')), 'gone'), null);
+  assert.deepEqual([goneDraft('approved').title, goneDraft('approved').approved], ['Bill approved', true]);
+  assert.deepEqual([goneDraft('discarded').title, goneDraft('discarded').approved], ['Draft discarded', false]);
+  assert.equal(goneDraft(null).said, 'This is no longer a draft: it was approved or discarded.');
 });

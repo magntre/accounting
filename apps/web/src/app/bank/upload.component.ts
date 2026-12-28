@@ -1,4 +1,4 @@
-import { afterNextRender, Component, computed, ElementRef, inject, Injector } from '@angular/core';
+import { afterNextRender, Component, computed, ElementRef, inject, Injector, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { formatAmount, formatDay } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
@@ -44,9 +44,12 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
               </label>
               <label>
                 Bank file (CSV)
-                <input #chosen type="file" accept=".csv,text/csv" [disabled]="busy" (change)="store.forget()" />
+                <input #chosen type="file" accept=".csv,text/csv" [disabled]="busy" (change)="noFile.set(false); store.forget()" />
               </label>
               <p class="muted">The export as the bank gives it. Checking takes nothing in.</p>
+              @if (noFile()) {
+                <app-notice wrong>Choose a file first.</app-notice>
+              }
               <button type="submit" [disabled]="busy">Check file</button>
             </form>
             <div class="outcome" tabindex="-1">
@@ -168,6 +171,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 })
 export class BankUploadComponent {
   protected readonly store = new UploadStore(inject(API));
+  protected readonly noFile = signal(false);
   protected readonly problem = problem;
   protected readonly rowProblem = rowProblem;
   protected readonly takeLabel = takeLabel;
@@ -205,6 +209,7 @@ export class BankUploadComponent {
   protected async check(event: Event, chosen: HTMLInputElement): Promise<void> {
     event.preventDefault();
     const file = chosen.files?.[0];
+    this.noFile.set(!file);
     if (!file) return chosen.focus();
     await this.store.check(file);
     this.#showOutcome();

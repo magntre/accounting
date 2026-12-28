@@ -18,8 +18,11 @@ the top of **Lines to code** leads there.
    is booked until you press **Book**. Otherwise, when an earlier line differs
    only in month names and in pieces with digits, and at least two other words
    are left, a button such as **Code it as on 3 Oct: Coast Power OCT, 520 Power**
-   fills in the form from it, if that line went to one account. It does not
-   answer whether you hold the tax invoice.
+   fills in the form from it, if that line went to one account. If it was split
+   in two, the button names both accounts with their shares, such as **70% 520
+   Power, 30% 880 Drawings**, and fills in both parts with the same shares of
+   this line. The button does not answer whether you hold the tax invoice. A
+   line that paid an invoice or bill, or was in another currency, is not offered.
 3. In **Account, invoice or bill**, type an account's code or name, such as `500` or
    `Rent`, and pick it. When one open invoice or bill fits the line, a button
    such as **Match this bill** or **Match this invoice** picks it for you. The
@@ -76,8 +79,13 @@ account the refund came out of.
 | Zero-rated sale | A sale with GST at zero, such as exported goods. Choose the **Reason** |
 | Zero-rated purchase | A purchase with GST at zero |
 | Exempt | Something GST does not apply to, such as interest |
-| Outside GST | Money that is not a sale or a purchase, such as your own money put in |
+| Outside GST | Money that is not a sale or a purchase, such as your own money put in, and a purchase from overseas with no GST charged, such as an app |
 | GST on imported goods | GST paid at the border |
+
+A purchase from overseas is still an expense on the account you choose, though
+it is **Outside GST**. These books do not add GST to a service from overseas:
+[GST return](gst-return.md) says when you have to add it yourself. **GST on
+imported goods** is only for goods that Customs charged GST on.
 
 Which code is right for a payment is a tax question. The software does not
 decide it for you; see [Inland Revenue](https://www.ird.govt.nz/gst) or ask your
@@ -113,7 +121,17 @@ Press **Split** to divide a line into parts. Give each part its account, tax
 code and amount. Type each amount without a minus sign, whether the money came
 in or went out. Use a minus only for a part that goes the other way, such as a
 refund taken off a bill. The parts must add up to the line. The last part holds
-what is left of it until you type a figure in that part.
+what is left of it until you type a figure in that part. If the other parts come
+to more than the line, the last part shows 0.00 and the page says by how much; a
+minus figure is only ever one you type.
+
+With two parts you can type a share in the first one instead, such as **70%**
+for the business use of a phone, or type **70** and press the **%** button beside
+it, as a phone's number pad has no % key. A share is more than 0% and less than
+100%. The amount is filled in from it, rounded to the cent, and the second part
+takes the rest. Only the amounts are kept. A part
+that pays an invoice or bill in another currency, or takes from a gateway money
+it paid out in another currency, has amounts only.
 
 ## A refund for something from before your opening date
 
@@ -141,6 +159,40 @@ Open the line, open **Leave this line out instead**, write why and press **Leave
 out**. To undo that, untick **Only lines still to code**, open the line and press
 **Put it back**.
 
+## Money in another currency
+
+The first time, the books need two accounts: one for money moving between
+currencies and one for exchange gains and losses. Press **Add the accounts for
+other currencies** where the page asks for them, when coding a bank line or
+approving a bill or an invoice, or under Settings, Chart of accounts, in
+**Accounts the books need**. Then carry on where you were.
+
+## Money between your own accounts
+
+Money moved from one of your bank accounts to another, such as paying the
+credit card from the everyday account, is not an expense and not income. In
+**Account, invoice or bill** choose **To my other account** (for money in,
+**From my other account**). There is no GST code to choose. Code each side from
+its own account: nothing is booked twice.
+
+The first time, the books need an account to hold the money while it is on the
+way. Press **Add the account “Money moving between your accounts”** where the
+page asks for it, or under Settings, Chart of accounts, in **Accounts the books
+need**.
+
+When one side is coded, the line in the other account says **This looks like the
+other side of the transfer**. Press **Use this transfer**, then book it as usual.
+Where a line of the other account was coded to something else, the page says so;
+if that was this transfer, take that coding back and code it again as a
+transfer.
+
+A transfer with only one side coded for more than five days is listed above the
+lines, under **Money on the way between your accounts**, with what to do about
+it. Until both sides are coded, the balance sheet shows the money on the way.
+
+Both accounts have to be in New Zealand dollars. Between accounts in different
+currencies, it is a [conversion](exchange-rates.md).
+
 ## A line that may be a repeat
 
 This happens only with lines from a bank feed, not from files. A line **Held as a possible duplicate** is not counted until you decide. Open it
@@ -166,9 +218,8 @@ go if that earlier payment is taken back or is not booked after all. They show
 from the next time the list is loaded, and can show on a New Zealand dollar line
 too, where its coding takes money from such an account.
 
-[Add the rates](exchange-rates.md) you need. Before the first line, ask the
-person who runs the server to set the two accounts this needs ([operator
-guide](../operator/bank-accounts-and-coding.md#lines-in-a-foreign-currency)).
+[Add the rates](exchange-rates.md) you need. The books also need
+[two accounts for other currencies](#money-in-another-currency).
 
 **Show what will be booked** names the currency of each row and gives the
 exchange rate used. The rows for the bank account are in its currency; the rows

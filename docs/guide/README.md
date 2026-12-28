@@ -39,6 +39,7 @@ If a word is new to you, see [Words used here](words.md).
 - [Payroll accounts](payroll-accounts.md)
 - [Draft bills](draft-bills.md)
 - [Draft invoices](draft-invoices.md)
+- [Your invoices](your-invoices.md)
 - [Exchange rates](exchange-rates.md)
 - [Contacts](contacts.md)
 

@@ -3,7 +3,7 @@ import { codeToTell } from '../../../../../libs/api/src/refusals.ts';
 import type { ApiError } from '../api.ts';
 import type { AppliedRate } from '../../../../../libs/api/src/routes.ts';
 import { formatDay, formatFigure, numbered } from '../../../../../libs/web/src/format.ts';
-import type { CodingChoices } from './coding-api.ts';
+import type { CodingChoices, CodingPlan } from './coding-api.ts';
 import { foreignDecimals, type Entered, type Unfinished } from './parts-draft.ts';
 import { booksNeed, openingGstWords } from '../missing-role-texts.ts';
 
@@ -17,6 +17,8 @@ export const againText = (from: { readonly date: string; readonly text: string }
 
 export const offerText = (from: { readonly date: string; readonly text: string; readonly account: string }, thisYear: number) =>
   `Code it as on ${formatDay(from.date, thisYear)}: ${from.text}, ${from.account}`;
+
+export const shareRefused = 'A share is more than 0% and less than 100%.';
 
 export const claimedQuestion = 'Did you claim the GST on this purchase?';
 
@@ -90,6 +92,10 @@ const faults: Record<string, string> = {
   reason: 'a reason is 1 to 200 characters',
   not_coded: 'this line is no longer coded this way',
   'not-built': 'this cannot be done yet',
+  same_account: 'this line is of that account. Choose your other account',
+  other_currency: 'the two accounts have different currencies. Record this as a conversion instead',
+  no_other_side: 'that line is no longer waiting as the other side. Choose again',
+  which_side: 'more than one transfer could be the other side of this one. Say which above',
   coding_pending: 'the coding is not booked yet. Take it back once it is',
   not_booked: 'the ledger holds a different booking, so there is nothing to take back here. Tell the person who runs the server',
   written_off: 'GST of this coding is written off. Undo the write-off on the bill first',
@@ -102,6 +108,38 @@ const faults: Record<string, string> = {
   assistant_not_allowed: 'this assistant is no longer allowed. Reject this, or code the line yourself',
   books_moved: 'the books have changed since this was prepared. Reject it, or ask the assistant to prepare it again',
 };
+
+const transferFaults: Record<string, string> = {
+  bad_parts: 'money moved between your own accounts is the whole line, in one part',
+  'not-built': 'money between two accounts in the same foreign currency cannot be recorded as a transfer yet',
+};
+
+export function partWords(choices: CodingChoices, parts: readonly Entered[]): Words {
+  const outside = outsideOnly(choices, parts);
+  const moves = parts.some(({ pays }) => pays && 'transfer' in pays);
+  const ours = (code: string) => moves && Object.hasOwn(transferFaults, code) && (code === 'bad_parts') === parts.length > 1;
+  return (code, row) => (ours(code) ? transferFaults[code] : outside(code, row));
+}
+
+type Transfers = NonNullable<CodingChoices['transfers']>;
+
+const accountName = ({ accounts }: Transfers, code: string) => accounts.find((each) => each.code === code)?.name ?? code;
+
+export function waitingSideText(transfers: Transfers, { account, date }: Transfers['waiting'][number], line: bigint, thisYear: number): string {
+  const way = line < 0n ? 'to' : 'from';
+  return `This looks like the other side of the transfer of ${formatDay(date, thisYear)} ${way} ${accountName(transfers, account)}.`;
+}
+
+export function codedSideText(transfers: Transfers, { account, date, coded }: Transfers['coded'][number], thisYear: number): string {
+  const where = `on ${formatDay(date, thisYear)} in ${accountName(transfers, account)}`;
+  return `A line of the same amount ${where} is coded to ${coded.code} ${coded.name}. If that was this transfer, code it again as one.`;
+}
+
+export function transferPlanText({ code, name, otherSide }: NonNullable<CodingPlan['transfer']>, thisYear: number): string {
+  const account = `${code} ${name}`;
+  if (otherSide === undefined) return `No line in ${account} is coded as the other side of this transfer yet.`;
+  return `This is the other side of the transfer of ${formatDay(otherSide, thisYear)} in ${account}.`;
+}
 
 type Paid = { readonly kind: string; readonly number: string; readonly name?: string };
 
@@ -165,7 +203,7 @@ function listed(error: ApiError, words: Words = () => undefined, split = true): 
 
 export function codingProblems(error: ApiError, saving: boolean, words?: Words, split?: boolean): string[] {
   const faulted = listed(error, words, split);
-  if (faulted.length) return faulted;
+  if (faulted.length) return [...new Set(faulted)];
   if (error.status === 403) return ['You are not allowed to code bank lines.'];
   if (saving && error.retryable) return ['It is not known whether the line was booked. Press Book again: a line is never booked twice.'];
   if (error.status === 0) return ['The app is not answering. Check your connection.'];

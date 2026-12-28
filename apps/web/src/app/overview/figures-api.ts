@@ -24,6 +24,7 @@ const stepRoutes: Record<RefusedStep, string> = {
   payment: routes.refusedPayment,
   bill: routes.refusedBill,
   rounding: routes.refusedRounding,
+  pay_run: routes.refusedPayRun,
 };
 
 const onLine = (route: string, posting: string) => `/${route.replace(':posting', encodeURIComponent(posting))}`;

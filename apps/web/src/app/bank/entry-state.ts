@@ -1,10 +1,10 @@
 import { signal } from '@angular/core';
 import { ApiError, type Api } from '../api.ts';
 import { codingChoices, codingPlan, saveCoding, type Annotation, type CodingChoices, type CodingPlan } from './coding-api.ts';
-import { codingProblems, outsideOnly, unfinishedText } from './coding-texts.ts';
+import { codingProblems, partWords, shareRefused, unfinishedText } from './coding-texts.ts';
 import { documentsOf, options, fitting } from './find.ts';
 import { unrated } from '../rates/rates-texts.ts';
-import { entered, lastUsed, foreignDecimals, restInLast, sent, split, typedFields, wireAmount, type Entered } from './parts-draft.ts';
+import { homePayout, entered, lastUsed, foreignDecimals, restInLast, sent, sameShare, sharedAmount, split, typedFields, wireAmount, type Entered } from './parts-draft.ts';
 
 export type EntryState =
   | { readonly kind: 'loading' }
@@ -47,6 +47,9 @@ function gatewaysHolding({ accounts }: CodingChoices, amount: bigint): ReadonlyS
 
 const paidTo = (pays: Entered['pays']) => (pays && 'account' in pays ? pays.account : undefined);
 
+export const takesShare = ({ pays, payout }: Entered) =>
+  !(pays && 'document' in pays && pays.currency) && (!payout || payout === homePayout);
+
 function started(choices: CodingChoices, line: Line): Entered {
   const empty = entered(line.amount < 0n ? -line.amount : line.amount, line.decimals);
   if (!choices.again || fitting(choices, line).length) return empty;
@@ -63,12 +66,37 @@ function asCoded(choices: CodingChoices, line: Line, part: Entered, earlier: Non
   return { ...part, find: account.label, pays: account.pays, tax, reason, supplyInfo: '', again: from, filled: code && from };
 }
 
+function splitAsBefore(choices: CodingChoices, line: Line, part: Entered, { date, text, parts }: NonNullable<CodingChoices['split']>) {
+  const [first, second, more] = parts;
+  if (!first || !second || more) return undefined;
+  const earlier = BigInt(first.amount);
+  const { share, rest, exact, of } = sameShare(earlier, earlier + BigInt(second.amount));
+  const amount = of(line.amount);
+  if (typeof amount !== 'bigint') return undefined;
+  const one = asCoded(choices, line, { ...part, amount: wireAmount(amount, line.decimals), typed: true, share: exact ? share : undefined }, { ...first, date, text });
+  const two = asCoded(choices, line, entered(0n, line.decimals), { ...second, date, text });
+  return one && two && { date, text, account: `${share} ${one.find}, ${rest} ${two.find}`, filled: [one, { ...two, again: undefined, filled: undefined }] };
+}
+
 export function offered(choices: CodingChoices, line: Line, parts: readonly Entered[]) {
-  const { alike } = choices;
+  const { alike, split } = choices;
   const [part] = parts;
-  if (!alike || parts.length !== 1 || !part || part.find || fitting(choices, line).length) return undefined;
+  if (parts.length !== 1 || !part || part.find || fitting(choices, line).length || choices.transfers?.waiting.length) return undefined;
+  if (!alike) return split && splitAsBefore(choices, line, part, split);
   const filled = asCoded(choices, line, part, alike);
-  return filled && { ...alike, account: filled.find, filled };
+  return filled && { ...alike, account: filled.find, filled: [filled] };
+}
+
+export function transferHints(choices: CodingChoices, line: Line, parts: readonly Entered[]) {
+  const { transfers } = choices;
+  const [part] = parts;
+  const fits = fitting(choices, line).length === 1;
+  const pays = part?.pays;
+  const moving = pays && 'transfer' in pays ? pays : undefined;
+  if (!transfers || parts.length !== 1 || !part || (fits && !moving)) return { waiting: [], coded: [] };
+  const used = moving?.other;
+  const offeredElsewhere = fits || transfers.waiting.length > 0 || part.again !== undefined || offered(choices, line, parts) !== undefined;
+  return { waiting: transfers.waiting.filter((side) => side.line !== used), coded: offeredElsewhere ? [] : transfers.coded };
 }
 
 export function firstAsked(state: EntryState): 'pays' | 'tax' | 'go' {
@@ -90,6 +118,7 @@ function annotation(payee: string, note: string): Annotation {
 
 export function payeeName({ payee, parts, choices }: Pick<Extract<EntryState, { kind: 'ready' }>, 'payee' | 'parts' | 'choices'>): string {
   if (payee !== undefined) return payee;
+  if (parts.some(({ pays }) => pays && 'transfer' in pays)) return '';
   const paid = parts.flatMap(({ pays }) => (pays && 'document' in pays ? [documentsOf(choices).find(({ id }) => id === pays.document)?.party ?? ''] : []));
   if (!paid.length) return choices.last?.contact?.name ?? '';
   return new Set(paid).size === 1 ? paid[0]! : '';
@@ -147,15 +176,29 @@ export class EntryStore {
         if (at !== index) return part;
         const another = 'pays' in patch && documentIn(patch.pays) !== documentIn(part.pays);
         const moved = 'pays' in patch && paidTo(patch.pays) !== paidTo(part.pays);
-        return { ...part, ...(another && { settles: this.#whole(patch.pays) }), ...(moved && { payout: '', taken: '', fee: '', feeAccount: '' }), ...('pays' in patch && { again: undefined }), ...('tax' in patch && { filled: undefined }), ...(typedFields.some((field) => field in patch) && { typed: true }), ...this.#filled(part, patch.pays), ...patch };
+        return { ...part, ...(another && { settles: this.#whole(patch.pays) }), ...(moved && { payout: '', taken: '', fee: '', feeAccount: '' }), ...('pays' in patch && { again: undefined }), ...('amount' in patch && { share: undefined }), ...('tax' in patch && { filled: undefined }), ...(typedFields.some((field) => field in patch) && { typed: true }), ...this.#filled(part, patch.pays), ...patch };
       }),
     );
+  }
+
+  share(marked = false): void {
+    const now = this.#state();
+    if (now.kind !== 'ready' || now.busy) return;
+    const [first, rest, more] = now.parts;
+    if (!first || !rest || more || !takesShare(first)) return;
+    if (marked && first.share) return;
+    const typed = first.amount.trim();
+    const text = marked && !typed.endsWith('%') ? `${typed}%` : typed;
+    const amount = sharedAmount(this.#line.amount, text);
+    if (amount === undefined && !marked) return;
+    if (amount === undefined || amount === 'refused') this.#state.set({ ...now, ...cleared, plan: undefined, problems: [shareRefused] });
+    else this.#edit(() => [{ ...first, amount: wireAmount(amount, this.#line.decimals), typed: true, share: text }, { ...rest, typed: false }]);
   }
 
   repeat(): void {
     const now = this.#state();
     const earlier = now.kind === 'ready' ? offered(now.choices, this.#line, now.parts) : undefined;
-    if (earlier) this.#edit(() => [earlier.filled]);
+    if (earlier) this.#edit(() => earlier.filled);
   }
 
   describe(about: { readonly payee?: string; readonly note?: string }): void {
@@ -177,7 +220,8 @@ export class EntryStore {
     const { id, amount, decimals } = this.#line;
     const parts = sent(amount, now.parts, decimals, now.choices.registered, gatewaysHolding(now.choices, amount));
     if (!Array.isArray(parts)) {
-      this.#state.set({ ...now, ...cleared, problems: [unfinishedText(parts, decimals, now.parts.length > 1)] });
+      const over = now.parts.length === 2 && sharedAmount(amount, now.parts[0]!.amount) === 'refused';
+      this.#state.set({ ...now, ...cleared, problems: [over ? shareRefused : unfinishedText(parts, decimals, now.parts.length > 1)] });
       return 'stays';
     }
     const about = annotation(payeeName(now), now.note);
@@ -202,7 +246,7 @@ export class EntryStore {
         return 'stays';
       }
       const choices = await codingChoices(this.#api, id).catch((again: unknown) => (failure(again), now.choices));
-      const problems = codingProblems(found, false, outsideOnly(choices, now.parts), now.parts.length > 1);
+      const problems = codingProblems(found, false, partWords(choices, now.parts), now.parts.length > 1);
       this.#state.set({ ...now, choices, parts: relabelled(choices, now.parts, this.#line), plan: undefined, problems, unrated: unrated(found.details), busy: false });
     }
     return 'stays';

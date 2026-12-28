@@ -6,6 +6,8 @@ import { bookAgain, markDealt, type RefusedBooking } from './figures-api.ts';
 
 export type RefusedLine = { posting: string; moved?: string; problem?: string; rate?: true };
 
+export const firstJournal = (bookings: readonly RefusedBooking[]): string | undefined => bookings.find(({ step }) => step === 'journal')?.posting;
+
 type State = { busy: boolean; notice: string; line: RefusedLine | null };
 
 const unknown = 'It is not known whether that was done. Press the same button again: it is never booked twice.';

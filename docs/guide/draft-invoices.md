@@ -12,13 +12,17 @@ one the books could not take, see [Held invoices](held-invoices.md).
 
 1. Choose **Sales**, then **Invoices**, then **New invoice**.
 2. Write the customer. As you write, the names you know are offered.
-3. Check the dates. The invoice date is today and the due date 14 days after it.
-   You can change both.
-4. For each line write what you sold, choose the account (the income accounts
-   come first) and, if the books have GST, the GST code. Write the amount in your
-   books' currency, GST included if there is any. **Add a line** for more than
-   one.
-5. Choose **Save draft**.
+3. Check the dates. The invoice date is today and the due date 14 days after it,
+   or as many as you set in [Your invoices](your-invoices.md). You can change
+   both.
+4. A **Reference**, such as the customer's order number, is for the customer:
+   it is to be printed on the invoice. A **Note** is for you only and is never
+   printed.
+5. For each line write what you sold and check the account: a new line starts
+   with your sales account, and the income accounts come first. If the books
+   have GST, choose the GST code. Write the amount in your books' currency, GST
+   included if there is any. **Add a line** for more than one.
+6. Choose **Save draft**.
 
 You only see **New invoice** if your role lets you write invoices.
 
@@ -35,14 +39,20 @@ brought back.
    customer owes, the sales and the GST), the date and the customer. A customer
    you have not used before is added to your contacts.
 3. Choose **Approve**. When the books are closed on the invoice's date, the
-   button also names the day it is booked on instead.
+   button also names the day it is booked on instead. When the GST return for
+   the invoice's date is recorded as filed, the page says that it does not
+   change: the invoice's GST counts when your customer pays.
 
 The invoice is then owed to you and in your reports. Its GST goes into the
-return for the period in which your customer pays. If the books refuse its
+return for the period in which your customer pays. When the money arrives, the
+[bank line pays it](paying-invoices-and-bills.md), in full or in part, and a
+[credit note](credit-notes.md) takes back what you no longer charge. If the books refuse its
 entry, the invoice's page says so. It cannot be changed. If something is
 missing, the page says what, and **Change it** takes you back to the draft. A
-zero-rated line cannot be approved yet, and the form says so at its GST code.
-You only see **Approve…** if your role lets you approve invoices.
+zero-rated line also says why, under **Why it is zero-rated**: exported goods,
+a service to a non-resident, the sale of a going concern, or land. It cannot be
+approved without. You only see **Approve…** if your role lets you approve
+invoices.
 
 ## Voiding an approved invoice
 
@@ -53,7 +63,7 @@ An approved invoice can be voided while nothing is paid on it. It is not removed
 2. Under **Why is it void?**, write the reason. It is kept with the invoice.
 3. Choose **Void this invoice**.
 
-The invoice is then no longer owed to you. It leaves **Open** and **Paid** and
+The invoice is then no longer owed to you. It leaves **Open** and **Settled** and
 shows as **Void** under **All**, so its number is accounted for. Its reversal
 is booked on the invoice's date, or on the first open day, which the
 button then names, when the books are closed on that date. Its number is not used again. It cannot

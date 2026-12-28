@@ -5,7 +5,7 @@ import pg from 'pg';
 import { codingChoices } from '../../src/bank/choices.ts';
 import { saveCoding } from '../../src/bank/coding.ts';
 import type { Part } from '../../src/bank/parts.ts';
-import { submitUndo } from '../../src/bank/submit-coding.ts';
+import { shownPlan, submitUndo } from '../../src/bank/submit-coding.ts';
 import { waitingTransfers } from '../../src/bank/transfers.ts';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
@@ -92,8 +92,8 @@ after(async () => {
 test('two sides of a transfer are linked, a refused one leaves the other waiting, and the list says what is missing', async () => {
   const out = await arrived(everyday, '2025-05-01', -5000);
   const first = await coded(out, { account: '120', amount: '-50.00' });
-  assert.deepEqual((await oneSided()).map(({ amount, from, to, missing }) => [amount, from.code, to.code, missing]), [
-    [{ amount: '5000', currency: 'NZD' }, '100', '120', { kind: 'not_taken_in' }],
+  assert.deepEqual((await oneSided()).map(({ amount, from, to, other, missing }) => [amount, from.code, to.code, other.code, missing]), [
+    [{ amount: '5000', currency: 'NZD' }, '100', '120', '120', { kind: 'not_taken_in' }],
   ]);
   const later = await arrived(card, '2025-05-20', 1);
   assert.equal((await oneSided())[0]!.missing.kind, 'not_found');
@@ -104,6 +104,10 @@ test('two sides of a transfer are linked, a refused one leaves the other waiting
   assert.deepEqual((await oneSided())[0]!.missing, { kind: 'uncoded', line: into, date: '2025-05-03' });
   assert.deepEqual((await suggested(into)).waiting, [{ line: out, account: '100', date: '2025-05-01' }]);
 
+  const shown = await shownPlan(server, { tenant: mine, line: into, parts: [{ account: '100', amount: '50.00' }], maxAgeDays: who.maxAgeDays });
+  assert.ok(!('refused' in shown), JSON.stringify(shown));
+  assert.equal(shown.transfer?.otherSide, '2025-05-01');
+  assert.equal(shown.transfer?.code, '100');
   const second = await coded(into, { account: '100', amount: '50.00' });
   assert.deepEqual(await answers(), [{ posting_id: second, answers_posting_id: first }]);
   assert.deepEqual(await oneSided(), []);
@@ -146,6 +150,9 @@ test('of several waiting sides one is named, and a line coded to an expense is p
 
   const spent = await arrived(everyday, '2025-03-01', -900);
   await coded(spent, { account: '400', amount: '-9.00' });
+  const split = await arrived(everyday, '2025-03-01', -900);
+  const half = (amount: string) => ({ account: '400', amount });
+  assert.ok('id' in (await saveCoding(server, mine, split, [half('-4.00'), half('-5.00')], who)));
   const paid = await arrived(card, '2025-03-02', 900);
   assert.deepEqual((await suggested(paid)).coded, [{ line: spent, account: '100', date: '2025-03-01', coded: { code: '400', name: 'x' } }]);
 });

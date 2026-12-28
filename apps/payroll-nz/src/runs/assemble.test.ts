@@ -619,3 +619,11 @@ test('six months completed only on the switch date leave no sick leave to bring 
   assert.ok('pays' in run(change, {}, { switchesOn: day('2027-03-01') }));
   assert.match(refusal({ ...change, starts: day('2026-08-28') }, {}, { switchesOn: day('2027-03-01') }), /earned no sick leave/);
 });
+
+test('someone the corrected run paid, with nothing left in the period, is in the correction with a pay of nothing', () => {
+  const corrected = assembleRun(week, { today: day('2027-03-08'), switchesOn: day('2027-03-01'), employments: [{ ...cook, hours: [] }, { ...cook, id: 'other', hours: [] }] }, [cook.id]);
+  assert.ok(!('refused' in corrected));
+  const { employmentId, pay, hoursIds } = corrected.pays[0]!;
+  assert.deepEqual([employmentId, pay.lines, pay.gross.minor, pay.paye.minor, pay.net.minor, hoursIds], [cook.id, [], 0n, 0n, 0n, []]);
+  assert.deepEqual([corrected.pays.length, corrected.withoutHours], [1, ['other']]);
+});

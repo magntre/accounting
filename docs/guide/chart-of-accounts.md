@@ -2,8 +2,25 @@
 
 The **chart of accounts** is the list of headings your money is sorted under,
 such as your bank account, sales and rent. Each account has a code, a name and a
-type. You bring the list in as a CSV file, a plain table that a spreadsheet can
+type. New books can start with a ready-made chart. You can also add accounts one
+at a time, or bring a list in as a CSV file, a plain table that a spreadsheet can
 save.
+
+## Start with a ready-made chart
+
+For a small business in New Zealand whose books have no accounts yet.
+
+1. Open **Settings**, then **Chart of accounts**.
+2. Under **Start with a ready-made chart**, press **Self-employed** or
+   **Company**. The accounts are listed. Nothing is added yet.
+3. Press **Add these accounts** above the list. The button says how many there
+   are.
+4. [Add your bank account](bank-accounts.md), and choose **Business bank
+   account** for it.
+
+The accounts come with their report lines, and those the books use for GST and
+for money owed to and by you are already chosen. You can rename any of them and
+add your own.
 
 ## Make the file
 
@@ -73,8 +90,23 @@ stays.
 ## Changing it later
 
 Import a file again. A new code is added, and a code you already have takes the
-new name. Accounts that are not in the file stay. The type of an account cannot
-change.
+new name. Accounts that are not in the file stay. A file cannot change
+the type of an account.
+
+## Add one account
+
+1. On **Settings**, **Chart of accounts**, press **Add an account**.
+2. Give the name, the type and a code no other account has.
+3. Look at **Report line**. A line is proposed where the name points to one.
+4. Press **Add account**.
+
+## Rename an account
+
+1. Press **Rename** beside the account.
+2. Change the name and press **Save**.
+
+The type can be changed in the same place while the account is not used and
+nothing is booked on it. A new type drops the report line you chose for it.
 
 ## Stop using an account
 
@@ -96,10 +128,14 @@ credit note entered before, if the books refused it and you book it again.
 
 The page says why an account stays in use. Change that first:
 
-- it has a role, or it is a bank account;
-- money from a payment gateway, or a pay run, is booked to it;
+- the books need it for something, such as sales or GST. While nothing is
+  booked to it, you can choose another account under **Accounts the books need**;
+- it is a bank account, or money from a payment gateway is booked to it;
+- pay runs book to it: choose another account on **Settings**, **Payroll
+  accounts**;
 - a repeating bill names it;
-- a bill or an invoice not yet approved names it.
+- a bill or an invoice not yet approved names it;
+- a typed [year-end line](reports.md) names it: remove the line.
 
 **Use again** takes an account back. Importing a chart does not: the page says
 how many accounts in the file are not in use.

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { memoryLedger } from '../../test/memory-ledger.ts';
 import { bookAgain } from './book.ts';
-import { differing } from './compare.ts';
+import { differing, withoutWaiting } from './compare.ts';
 import type { Booked, ToBook } from './load.ts';
 
 const clock = { wait: async () => {}, random: () => 0 };
@@ -22,7 +22,7 @@ const plan = (entries: Booked[]): ToBook => ({
   history: [],
   entries,
   conflicted: [],
-  pending: 0,
+  waiting: [],
 });
 
 test('a reversal is booked after what it reverses and names the new entry', async () => {
@@ -51,4 +51,31 @@ test('each balance that is not the same is named, one side or both', () => {
     'd, account 2, NZD: credit 5.00 in the export, nothing in the ledger now',
     'd, account 3, NZD: nothing in the export, credit 5.00 in the ledger now',
   ]);
+});
+
+test('a pending posting the ledger already holds is left out only when it says the same', () => {
+  const accounts = new Map([['bank', 'L1'], ['sales', 'L2']]);
+  const line = (key: string, account: string, side: 'SIDE_DEBIT' | 'SIDE_CREDIT', amount: string, date = '2027-04-01') =>
+    ({ entry_id: key, entry_external_id: key, posting_date: date, side, amount, currency: 'NZD', account_id: account });
+  const both = (key: string, amount: string, date?: string) =>
+    [line(key, 'L1', 'SIDE_DEBIT', amount, date), line(key, 'L2', 'SIDE_CREDIT', amount, date)];
+  const unlike = ['other', 'moved', 'swapped', 'account', 'currency', 'half', 'more'];
+  const waiting = ['same', ...unlike, 'absent'].map((id) => ({ ...posting(id), key: id }));
+  const [{ lines: [{ amount }] }] = waiting as [Booked];
+  const changed = (key: string, change: object) => both(key, amount).map((held, at) => (at ? held : { ...held, ...change }));
+  const held = [
+    ...both('booked', '7'),
+    ...both('same', amount).toReversed(),
+    ...both('other', `${amount}0`),
+    ...both('moved', amount, '2027-04-02'),
+    ...both('swapped', amount).map((held) => ({ ...held, side: held.side === 'SIDE_DEBIT' ? 'SIDE_CREDIT' : 'SIDE_DEBIT' }) as const),
+    ...changed('account', { account_id: 'L3' }),
+    ...changed('currency', { currency: 'AUD' }),
+    ...both('half', amount).slice(1),
+    ...both('more', amount),
+    line('more', 'L1', 'SIDE_DEBIT', amount),
+  ];
+  const rest = withoutWaiting(held, waiting, accounts);
+  assert.equal(rest.held, 1);
+  assert.deepEqual([...new Set(rest.lines.map(({ entry_external_id }) => entry_external_id))], ['booked', ...unlike]);
 });

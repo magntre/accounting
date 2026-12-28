@@ -10,7 +10,7 @@ export const pageWords = {
 
 export const creditOwed = { sales: 'You owe the customer', purchases: 'Supplier owes you' };
 
-export const showWords: Record<DocumentShow, string> = { open: 'Open', paid: 'Paid', all: 'All' };
+export const showWords: Record<DocumentShow, string> = { open: 'Open', paid: 'Settled', all: 'All' };
 
 export function askedFor(show: unknown, search: unknown): Asked {
   const [first] = [search].flat();
@@ -19,7 +19,7 @@ export function askedFor(show: unknown, search: unknown): Asked {
 
 export function emptyList(kind: Kind, { show, search }: Asked, more: boolean): string {
   const { one, many, party } = pageWords[kind];
-  const which = show === 'all' ? '' : `${show} `;
+  const which = show === 'all' ? '' : `${showWords[show].toLowerCase()} `;
   if (search) return `No ${which}${one.toLowerCase()} ${more ? 'found yet ' : ''}with that in its number or ${party.toLowerCase()} name.`;
   return `No ${which}${many}${more ? ' found yet. Show more looks further back' : ''}.`;
 }
@@ -33,6 +33,11 @@ export function money({ amount, currency }: Money, decimals: number | null, home
 }
 
 const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
+
+function credited({ paid, credited }: DocumentRow): string {
+  if (BigInt(credited.amount) === 0n) return '';
+  return BigInt(paid.amount) === 0n ? 'Credited in full' : 'Paid and credited';
+}
 
 export function documentLine(row: DocumentRow, kind: Kind, { currency, today }: Books) {
   const day = (date: string) => formatDay(date, Number(today.slice(0, 4)));
@@ -52,7 +57,7 @@ export function documentLine(row: DocumentRow, kind: Kind, { currency, today }: 
     dueDay,
     overdue,
     late: late > 0,
-    over: row.isVoid ? 'Void' : row.leftOut ? 'Left out of the books' : row.voidRefused ? 'Void was refused' : row.unheld ? 'Not in the books' : owing < 0n ? (BigInt(row.credited.amount) > 0n ? creditOwed[kind] : 'Overpaid') : '',
+    over: row.isVoid ? 'Void' : row.leftOut ? 'Left out of the books' : row.voidRefused ? 'Void was refused' : row.unheld ? 'Not in the books' : owing < 0n ? (BigInt(row.credited.amount) > 0n ? creditOwed[kind] : 'Overpaid') : owing === 0n ? credited(row) : '',
     notBooked: BigInt(row.notBooked.amount) === 0n ? '' : `${money(row.notBooked, row.decimals, currency)} of payments is not in the books.`,
     total: money(row.total, row.decimals, currency),
     owing: money(row.owing, row.decimals, currency),

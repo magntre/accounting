@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { agreed, plainWords, proposed, shape, taxByAccount } from './choices.ts';
+import { agreed, plainWords, proposed, shape, splitInTwo, taxByAccount } from './choices.ts';
 
 const account = (code: string, role: string | null = null) => ({ code, role });
 const row = (code: string, reason: string | null = null) => ({ code, reason });
@@ -77,4 +77,25 @@ test('last time is offered only when the two newest codings agree', () => {
   for (const two of [[rent], [rent, { ...rent, account: '401' }], [rent, { account: '400' }], [{ ...rent, reason: 'x' }, rent], [{}, {}], [rent, {}]]) {
     assert.equal(agreed(two), undefined, JSON.stringify(two));
   }
+});
+
+test('a line split in two accounts is read back with what each part took of it, and nothing else is', () => {
+  const booked = (code: string, amount: string, role: string | null = null) => ({ code, amount, role });
+  const row = (code: string, net: string, gross: string) => ({ code, reason: null, net, gross });
+  const entry = [booked('400', '14700'), booked('820', '2205', 'tax'), booked('880', '7245')];
+  const rows = [row('standard_purchase', '-14700', '-16905'), row('outside', '-7245', '-7245')];
+  assert.deepEqual(splitInTwo('-24150', entry, rows), [
+    { account: '400', amount: '16905', tax: 'standard_purchase' },
+    { account: '880', amount: '7245', tax: 'outside' },
+  ]);
+  assert.deepEqual(splitInTwo('-24150', [booked('400', '16905'), booked('880', '7245')], []), [{ account: '400', amount: '16905' }, { account: '880', amount: '7245' }]);
+  assert.equal(splitInTwo('-9660', [booked('400', '16905'), booked('880', '7245')], []), undefined);
+  assert.equal(splitInTwo('-24150', entry, rows.slice(1)), undefined);
+  assert.equal(splitInTwo('-24150', [...entry, booked('400', '1')], rows), undefined);
+  assert.equal(splitInTwo('-24150', [booked('400', '16905'), booked('880', '7245', 'transfers')], []), undefined);
+  assert.equal(splitInTwo('-24150', [booked('400', '16905'), booked('880', '7245', 'fx_result')], []), undefined);
+  assert.equal(splitInTwo('-24150', [booked('400', '30000'), booked('880', '5850')], []), undefined);
+  assert.equal(splitInTwo('-24150', entry, [row('standard_purchase', '-14600', '-16905'), rows[1]!]), undefined);
+  assert.equal(splitInTwo('-24150', entry, rows, true), undefined);
+  assert.deepEqual(splitInTwo('24150', entry, [{ ...rows[0]!, reason: 'export' }, rows[1]!])?.map(({ amount, reason }) => [amount, reason]), [['16905', 'export'], ['7245', undefined]]);
 });

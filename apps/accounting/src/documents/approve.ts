@@ -2,7 +2,7 @@ import type { PoolClient } from 'pg';
 import type { BillApprovalRefusal, BillApproved, BillDraft, BillPlan } from '../../../../libs/api/src/routes.ts';
 import { accountsOf } from '../bank/coding.ts';
 import { bookingDay, dayToName, type Late } from '../books/first-open-day.ts';
-import { movedPlan } from '../books/late.ts';
+import { documentMoved } from '../books/late.ts';
 import type { SupplyInfo } from '../bank/parts.ts';
 import { lockPostings, openingDate } from '../books/opening-balances.ts';
 import type { Send } from '../books/submit-opening.ts';
@@ -34,13 +34,15 @@ type Held = BillDraft & { approved: boolean; contactId: string | null };
 
 type Sound = { bill: Bill; registration: string | undefined; accounts: Accounts; known: string | null; likely: Refusal[] };
 
-type Converting = { currency: string | null; date: string | null; home: string; clearing: string | undefined; maxAgeDays: number };
+type Converting = { currency: string | null; date: string | null; home: string; accounts: Accounts; maxAgeDays: number };
 
-async function foreignOn(client: PoolClient, tenant: string, { currency, date, home, clearing, maxAgeDays }: Converting) {
+async function foreignOn(client: PoolClient, tenant: string, { currency, date, home, accounts, maxAgeDays }: Converting) {
   if (!date || !currency || currency === home || !foreignCurrencies.includes(currency)) return undefined;
   const rate = await rateOn(client, tenant, currency, date, maxAgeDays);
   if ('refused' in rate) return undefined;
-  if (!clearing) return refused<BillApprovalRefusal>(noRole('fx_clearing'));
+  const holding = (role: string) => accounts.find((account) => account.role === role)?.id;
+  const clearing = holding('fx_clearing');
+  if (!clearing) return refused<BillApprovalRefusal>(noRole(...missingRoles(holding, 'fx_clearing', 'fx_result')));
   const foreign: ForeignBill = { currency, rate, clearing, toHome: (minor) => toHome({ minor, currency }, rate, home)?.minor };
   return foreign;
 }
@@ -77,8 +79,7 @@ async function judged(client: PoolClient, tenant: string, draft: BillDraft, supp
   const { context, registration, accounts } = books;
   const fields = fieldsOf(draft);
   const home = context.currency;
-  const clearing = accounts.find(({ role }) => role === 'fx_clearing')?.id;
-  const foreign = await foreignOn(client, tenant, { currency: fields.currency, date: fields.date, home, clearing, maxAgeDays });
+  const foreign = await foreignOn(client, tenant, { currency: fields.currency, date: fields.date, home, accounts, maxAgeDays });
   if (foreign && 'refused' in foreign) return foreign;
   const bill = bookBill(draft.id, fields, supplyInfo, { ...context, foreign });
   return 'refused' in bill ? bill : { bill, registration, accounts };
@@ -173,7 +174,7 @@ export async function planApproval(
   const { plan, result } = found;
   const bookedOn = dayToName(plan.date, { lockedThrough });
   if (!bookedOn) return plan;
-  return { ...plan, moved: await movedPlan(database, tenant, { date: bookedOn, trueDate: plan.date }, result, undefined) };
+  return { ...plan, moved: await documentMoved(database, tenant, { date: bookedOn, trueDate: plan.date }, result, plan.tax) };
 }
 
 export async function approveDraft(

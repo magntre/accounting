@@ -6,16 +6,19 @@ tenant that holds nothing: install with `./deploy/setup`, but never run
 `books setup` for that tenant first. Why it
 works this way is [ADR 0019](../adr/0019-restoring-books.md). The end-to-end
 test runs it against a real core and ledger. Tried on commit `c628faf2`, 2026-12-28:
-an export of invented books restored into a new installation.
+an export of invented books restored into a new installation. Waiting entries,
+and a changed provider address, were tried with invented books on 2026-12-29.
 
 ## Before you start
 
 - The release must be the one that wrote the export: the database has to be at
   the `migration` its `manifest.json` names. Install that release and run
   `migrate`, restore, then update.
-- The ledger must not hold other entries of this tenant under the same keys, as
-  it does after the books were emptied and the ledger was not. Restore into a
-  new tenant, or into a ledger that holds nothing of this one.
+- Restore into a new tenant, into a ledger that holds nothing of this one, or
+  into the ledger the books came from when nothing was booked after the export.
+  Entries booked after the export are not in the restored books and show as
+  trial balance differences. The restore stops if the ledger holds other
+  content under the key of a booked posting.
 - Restore when nobody is booking. Until it ends, bookings of other books on the
   same server can be refused for a moment, to be tried again.
 
@@ -55,7 +58,8 @@ finish says why, keeps nothing in the database and ends with 1 or 2.
 
 - Each posting that was `conflicted` is named and not booked again: the ledger
   held another entry under its key. Its trial balances can differ for that.
-- Postings that were `pending` stay so, and `outbox deliver` books them.
+- Postings that were `pending` stay so: see
+  [waiting entries](#entries-that-were-still-waiting).
 - A difference in a trial balance is named by date, account code and currency.
   The books are restored all the same, and the command ends with 1.
 - An export made with `--without-ledger` has no trial balances to compare.
@@ -70,3 +74,40 @@ finish says why, keeps nothing in the database and ends with 1 or 2.
   nobody can sign in.
 
 The restore is noted in the events as `restored`, by the name in `--by`.
+
+## Entries that were still waiting
+
+An export can be taken while entries still wait for the ledger, as after a
+crash. They are restored as waiting, and `accounting-outbox` books them once it
+runs, or `books outbox deliver --tenant <tenant>` does. Enter nothing again: an
+entry the ledger already holds is not booked twice, and a sender that sends the
+same invoice or pay run again is answered as before. Until the ledger holds
+them, the reports do not count them. A refused entry stays refused and listed.
+
+If the ledger already holds some of them, the restore says how many and leaves
+them out of the trial balance comparison, provided the ledger's lines are the
+same. A difference it still names is not explained by a waiting entry. If the
+ledger holds other content under a waiting entry's key, delivery marks that
+entry `conflicted`.
+
+## If the sign-in provider or its address changed
+
+A sign-in is the provider's issuer address and the account there. If either
+differs, a user who is listed as `linked` is refused with `not_linked`, and the
+restore cannot tell. Some providers also give each application its own account
+ids, so a new client registration can do the same.
+
+If only the address or the client registration changed, keep the provider's
+short name, such as `google`, change its [settings](sign-in-and-users.md) and
+give a new code to each user that `books users list` shows as `linked`. `unlink`
+also signs the user out and ends what else is
+[listed there](sign-in-and-users.md):
+
+```sh
+books users unlink --tenant "$tenant" --user <user id>
+books users code --tenant "$tenant" --user <user id>
+```
+
+The user types the code with their next sign-in. A code is for the short name
+the user signed in with before. If you renamed the provider, `unlink` and
+`disable` each user instead, then `add` them again with the new name.

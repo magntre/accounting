@@ -1,6 +1,6 @@
 # 0013. The payroll journal
 
-Status: accepted, 2026-12-26
+Status: accepted, 2026-12-26, amended 2026-12-29
 
 ## Context
 
@@ -33,13 +33,15 @@ replaced and which days a correction is booked on when a period was locked.
   replaced one was sent and is not answered, its replacement is saved and queued
   only when the answer is known.
 - A posting the ledger refuses as locked stays on record, and the ledger leaves
-  its key unused. A run that replaces nothing is then refused for good and nothing
-  more is queued for it. A correction or reversal that the contract does not refuse
-  is not answered as refused: a new posting with the same key is queued on the
-  first open day, the day after the one the ledger names.
+  its key unused. A run that replaces nothing waits for a person, who books it on
+  the first open day, its pay date kept as the true date; the pay was made, so it
+  is never refused for good and cannot be marked as dealt with. Only a correction
+  or reversal of what is booked is queued on that day by itself.
 - Before the reversal of a correction is sent, the locked day is read from the
-  ledger. A correction dated in the lock, of a run dated outside it, is refused and
-  nothing is reversed.
+  ledger. A correction dated in the lock, of a run not booked or dated outside it,
+  is kept for a person, and booking it queues the reversal first.
+- A correction of a run that waits settles that run as replaced: only the
+  correction is offered for booking.
 - A posting refused for another reason stays on record as not posted, as in ADR
   0009, and what was to follow it is not sent.
 - A command lists the runs that are held or not booked yet.

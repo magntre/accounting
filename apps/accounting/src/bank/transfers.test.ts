@@ -38,7 +38,7 @@ test('one side that fits is answered, several are asked about, and a named one i
 });
 
 test('a side without its other one says what is missing', () => {
-  const line = { line: 'l9', account: 'card', date: '2025-05-02', amount: '5000', coded: false, code: null, name: null, type: null };
+  const line = { line: 'l9', account: 'card', date: '2025-05-02', amount: '5000', coded: false, code: null, name: null, type: null, spread: null };
   const reaches = (upTo: string) => [{ account: 'card', upTo }];
   assert.deepEqual(missing(side(), [line], []), { kind: 'uncoded', line: 'l9', date: '2025-05-02' });
   const coded = { ...line, coded: true, code: '400', name: 'Travel', type: 'expense' };

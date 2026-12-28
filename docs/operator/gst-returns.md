@@ -63,7 +63,8 @@ difference in the return and lists the posting as booked later.
 It answers `refused`, status 400, with the code `no_preview` (preview again),
 `period_open` (wait until the period has ended), `filed`, `earlier_period`
 (record the earlier period first), `incomplete` (mark it as filed elsewhere),
-`unsettled` (send it again once the ledger has booked the postings), `rounding`
+`unsettled` (send it again once the ledger has booked the postings; one it
+refused is not booked by waiting, see the preview's `holding`), `rounding`
 (send a `note`), `filed_on` or `no_role` (give the roles). If an answer is lost,
 sending the request again is safe: a period is recorded once. A `filed` answer
 then means the period is recorded, not that your request is what recorded it:
@@ -178,7 +179,8 @@ Inland Revenue.
 
 It takes the tax of booked postings only; `unsettled` lists those that are not
 booked and `uncodedLines` counts the bank lines up to the end of the period that
-are not coded. A purchase with no supply information held is listed in
+are not coded. `holding` names ten of those `unsettled` counts, the earliest by
+posting date, each with `what`, `date` and `state`: `pending`, `refused` or `conflicted`. A purchase with no supply information held is listed in
 `unclaimed` and is in no box; for a bill, see
 `open-items supply-info`, to take the recording back while no return holds its
 tax, `POST /api/bills/{id}/supply-info/withdraw`, and for a purchase coded from a bank line,

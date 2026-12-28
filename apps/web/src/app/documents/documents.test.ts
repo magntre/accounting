@@ -71,6 +71,23 @@ test('a left out invoice says that nothing is owed on it, and who left it out', 
   assert.equal(shown.leftOut, 'Left out on 5 Jul by Sam Example: sold in error');
 });
 
+test('a document with nothing owing says whether it was paid, credited or both', () => {
+  const settled = (paid: string, credited: string) => {
+    const each = { paid: money(paid), credited: money(credited), owing: money('0') };
+    return [documentView({ ...detail, ...each }, 'sales', books).owed, documentLine(row('b', each), 'sales', books).over];
+  };
+  assert.deepEqual(settled('23000', '0'), ['Paid in full, 230.00 NZD.', '']);
+  assert.deepEqual(settled('0', '23000'), ['Credited in full, 230.00 NZD.', 'Credited in full']);
+  assert.deepEqual(settled('4000', '19000'), ['Nothing left to pay: 40.00 NZD paid, 190.00 NZD credited.', 'Paid and credited']);
+});
+
+test('a total names its currency once', () => {
+  const home = documentView(detail, 'sales', books);
+  assert.deepEqual([home.totalName, home.total, home.namedTotal], ['Total NZD', '230.00', '230.00 NZD']);
+  const foreign = documentView({ ...detail, currency: 'USD', total: money('23000', 'USD') }, 'sales', books);
+  assert.deepEqual([foreign.totalName, foreign.total, foreign.namedTotal], ['Total', '230.00 USD', '230.00 USD']);
+});
+
 test('a document page says what is still owed, in the words of its side', () => {
   const shown = documentView(detail, 'sales', books);
   assert.equal(shown.title, 'Invoice A Harbour Cafe');
@@ -237,7 +254,7 @@ test('what the address asks for is read with care', () => {
 test('an empty list says what was looked for', () => {
   assert.equal(emptyList('sales', { show: 'open', search: '' }, false), 'No open invoices.');
   assert.equal(emptyList('purchases', { show: 'all', search: '' }, true), 'No bills found yet. Show more looks further back.');
-  assert.equal(emptyList('sales', { show: 'paid', search: 'x' }, false), 'No paid invoice with that in its number or customer name.');
+  assert.equal(emptyList('sales', { show: 'paid', search: 'x' }, false), 'No settled invoice with that in its number or customer name.');
   assert.equal(emptyList('purchases', { show: 'all', search: 'x' }, true), 'No bill found yet with that in its number or supplier name.');
 });
 
@@ -384,6 +401,8 @@ test('a bill booked later than its date says on which day', () => {
   const booked = (more: object) => documentView({ ...detail, ...more }, 'purchases', books).about.find(({ label }) => label === 'Booked on')?.value;
   assert.equal(booked({}), undefined);
   assert.match(booked({ bookedOn: '2026-09-01' })!, /^1 Sep.*, the first open day$/);
+  assert.match(documentView({ ...detail, bookedOn: '2026-09-01' }, 'purchases', books).bookedOn, /^1 Sep/);
+  assert.equal(documentView(detail, 'purchases', books).bookedOn, '');
 });
 
 test('a bill says whether its tax invoice is held, and since when if that was recorded later', () => {
@@ -419,6 +438,10 @@ test('voiding a typed invoice speaks of the invoice and points to a credit note'
   assert.equal(
     voidMeans('sales', 'booked', '115.00 NZD', '1 Aug'),
     'Voiding takes this invoice off what you are owed and reverses it in the books: 115.00 NZD, dated 1 Aug, with its GST. It cannot be undone. If your customer already has this invoice, write a credit note instead.',
+  );
+  assert.equal(
+    voidMeans('purchases', 'booked', '23.00 NZD', '25 Oct', '26 Oct'),
+    'Voiding takes this bill off what you owe and reverses it in the books: 23.00 NZD, booked on 26 Oct, with its GST. It cannot be undone.',
   );
   assert.equal(voidMeans('sales', 'unbooked', '', ''), 'The ledger did not take this invoice, so there is nothing to reverse. Voiding takes it off what you are owed. It cannot be undone.');
   assert.equal(voidMeans('purchases', 'booked', '23.00 NZD', '2 Aug'), 'Voiding takes this bill off what you owe and reverses it in the books: 23.00 NZD, dated 2 Aug, with its GST. It cannot be undone.');

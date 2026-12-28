@@ -12,7 +12,7 @@ const lines = [
   { key: 'bank', name: 'Cash and deposits', type: 'asset', box: '31' },
 ];
 
-const account = (code: string, more: object = {}) => ({ code, name: code, type: 'expense', line: 'other_expenses', chosen: false, given: false, suggested: null, ...more });
+const account = (code: string, more: object = {}) => ({ code, name: code, type: 'expense', line: 'other_expenses', chosen: false, general: false, given: false, suggested: null, ...more });
 
 function books(refuse: Record<string, number> = {}, unread = false, unanswered = '') {
   const accounts = [account('100', { type: 'asset', line: 'bank', given: true }), account('400', { chosen: true }), account('500'), account('600')];

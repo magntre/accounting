@@ -19,6 +19,10 @@ export const routes = {
   assistantConnection: 'api/assistants/connections/:id',
   accounts: 'api/accounts',
   accountsImport: 'api/accounts/import',
+  accountsAdd: 'api/accounts/add',
+  accountsChange: 'api/accounts/change',
+  accountsOffer: 'api/accounts/offer',
+  accountsStarter: 'api/accounts/starter',
   accountsUse: 'api/accounts/use',
   opening: 'api/opening',
   openingGst: 'api/opening/gst',
@@ -37,6 +41,7 @@ export const routes = {
   refusedInvoice: 'api/postings/refused/:posting/invoice',
   refusedBill: 'api/postings/refused/:posting/bill',
   refusedRounding: 'api/postings/refused/:posting/rounding',
+  refusedPayRun: 'api/postings/refused/:posting/pay-run',
   refusedDealt: 'api/postings/refused/:posting/dealt',
   menuFigures: 'api/menu/figures',
   summaryLayout: 'api/summary/layout',
@@ -71,6 +76,7 @@ export const routes = {
   accountLines: 'api/reports/account-lines',
   accountLinesExport: 'api/reports/account-lines/export',
   generalLedgerExport: 'api/reports/general-ledger/export',
+  salesInvoiceSettings: 'api/sales/invoice-settings',
   salesDrafts: 'api/sales/drafts',
   salesDraft: 'api/sales/drafts/:id',
   salesDraftDiscard: 'api/sales/drafts/:id/discard',
@@ -116,6 +122,7 @@ export const routes = {
   compare: 'api/reports/compare',
   compareMatching: 'api/reports/compare/matching',
   compareGstReturn: 'api/reports/compare/gst-return',
+  compareEntries: 'api/reports/compare/entries',
   reportLines: 'api/reports/lines',
   profitAndLoss: 'api/reports/profit-and-loss',
   profitAndLossExport: 'api/reports/profit-and-loss/export',
@@ -123,6 +130,10 @@ export const routes = {
   balanceSheetExport: 'api/reports/balance-sheet/export',
   yearEnd: 'api/reports/year-end',
   yearEndExport: 'api/reports/year-end/export',
+  yearEndLines: 'api/reports/year-end/lines',
+  yearEndLineRemovals: 'api/reports/year-end/lines/remove',
+  yearEndVersions: 'api/reports/year-end/versions',
+  yearEndTakeBacks: 'api/reports/year-end/versions/take-back',
   fxPosition: 'api/fx/position',
   fxPositionExport: 'api/fx/position/export',
   heldInvoices: 'api/invoices/held',
@@ -153,6 +164,8 @@ export const routes = {
   accountRoles: 'api/accounts/roles',
   payrollAccounts: 'api/payroll/accounts',
   payrollUnbooked: 'api/payroll/runs/unbooked',
+  payrollRuns: 'api/payroll/runs',
+  payrollRun: 'api/payroll/runs/:id',
 } as const;
 
 export const shownPermissions = [
@@ -174,6 +187,8 @@ export const shownPermissions = [
   'sales.read',
   'sales.drafts.write',
   'sales.drafts.approve',
+  'sales.invoices.settings.read',
+  'sales.invoices.settings.update',
   'sales.invoices.void',
   'reports.lines.read',
   'reports.lines.update',
@@ -199,6 +214,8 @@ export const shownPermissions = [
   'reports.balance_sheet.read',
   'reports.year_end.read',
   'reports.year_end.export',
+  'reports.year_end.update',
+  'reports.year_end.finalise',
   'reports.balance_sheet.export',
   'reports.fx_position.read',
   'reports.fx_position.export',
@@ -296,6 +313,11 @@ export type Balance = Money & { decimals: number };
 export type AccountUsed = { changed: boolean; balances: Balance[] };
 
 export type Imported = { added: number; renamed: number; unchanged: number; stopped?: number };
+export type AccountOffer = { lines: { key: string; name: string }[]; usual: string; suggested: string | null };
+export type AccountAdded = { code: string; name: string; type: string };
+export type AccountChanged = { changed: boolean };
+export type StarterKind = 'sole' | 'company';
+export type StarterAdded = { accounts: { code: string; name: string; type: string }[] };
 
 export type Money = { amount: string; currency: string };
 
@@ -508,6 +530,7 @@ export type CodingPlan = {
   tax: { row: number; code: string; net: Money; tax: Money; gross: Money; claimed?: boolean }[];
   paid: { row: number; kind: 'invoice' | 'bill'; number: string; amount: Money; tax: Money; exchange?: Money }[];
   exchange?: Money;
+  transfer?: { code: string; name: string; otherSide?: string };
   contact: { id: string | null; name: string } | null;
   note: string | null;
   warnings: string[];
@@ -518,6 +541,8 @@ export type CodingPlan = {
 export type LastTax = { tax: string; reason?: string; date: string; text: string };
 
 export type CodedEarlier = { account: string; tax?: string; reason?: string; date: string; text: string };
+
+export type CodedSplit = { date: string; text: string; parts: { account: string; tax?: string; reason?: string; amount: string }[] };
 
 export type CodingChoices = {
   registered: boolean;
@@ -534,6 +559,7 @@ export type CodingChoices = {
   billed?: { id: string; number: string; party: string; total: Money; account?: string; usedBefore?: true; refundedFrom?: string }[];
   again?: CodedEarlier;
   alike?: CodedEarlier;
+  split?: CodedSplit;
   transfers?: TransferSuggestions;
   last: { account?: string; tax?: string; reason?: string; contact: { id: string; name: string } | null } | null;
 };
@@ -550,6 +576,7 @@ export type WaitingTransfer = {
   amount: Money;
   from: { code: string; name: string };
   to: { code: string; name: string };
+  other: { code: string; name: string };
   missing:
     | { kind: 'uncoded'; line: string; date: string }
     | { kind: 'coded'; line: string; date: string; coded: { code: string; name: string } }
@@ -708,7 +735,7 @@ export type TaxAccountCheck = {
 export type ReportLineAccounts = {
   lines: { key: string; name: string; type: string; box: string | null }[];
   banked: boolean;
-  accounts: { code: string; name: string; type: string; line: string; chosen: boolean; given: boolean; suggested: string | null }[];
+  accounts: { code: string; name: string; type: string; line: string; chosen: boolean; general: boolean; given: boolean; suggested: string | null }[];
 };
 
 export type ReportLineChoice = { code: string; line: string | null };
@@ -785,10 +812,15 @@ export type YearEndBox = {
   name: string;
   amount: Money | null;
   accounts: { code: string; name: string; amount: Money }[];
+  typed?: boolean;
 };
 
+export type YearEndLine = { id: string; box: string; label: string; amount: Money; account?: { code: string; name: string } };
+
+export type NewYearEndLine = { id: string; to: string; box: string; label: string; amount: string; account?: string };
+
 export type YearEndLook = {
-  key: 'no_report_line' | 'general_line' | 'netted' | 'credited' | 'earlier_reversed' | 'other_currency' | 'opened_in_year' | 'opened_with_figures' | 'imported_year' | 'not_depreciated' | 'no_closing_value' | 'closing_value_later';
+  key: 'no_report_line' | 'general_line' | 'netted' | 'credited' | 'earlier_reversed' | 'other_currency' | 'opened_in_year' | 'opened_with_figures' | 'imported_year' | 'not_depreciated' | 'exceptional' | 'no_closing_value' | 'closing_value_later';
   account: { code: string; name: string } | null;
   day?: string;
   why?: string;
@@ -802,6 +834,8 @@ export type YearEnd = {
   currency: string;
   decimals: number | null;
   boxes: YearEndBox[];
+  typed: YearEndLine[];
+  exceptional: { box: string; accounts: { code: string; name: string; box: string; amount: Money }[] };
   checks: { key: 'profit' | 'balance'; difference: Money }[];
   look: YearEndLook[];
   foreign: FxPositionRow[] | null;
@@ -812,6 +846,22 @@ export type YearEnd = {
   unsettled: Unsettled;
   closedThrough: string | null;
 };
+
+export type YearEndVersion = { id: string; at: string; by: string; note: string | null; takenBack: { at: string; by: string } | null };
+
+export type NewYearEndVersion = { id: string; to: string; note?: string };
+
+export type YearEndFigureChange = { then: Money | null; now: Money | null };
+
+export type YearEndChange = YearEndFigureChange & {
+  box: string;
+  name: string;
+  accounts: (YearEndFigureChange & { code: string; name: string })[];
+};
+
+export type YearEndKept = { versions: YearEndVersion[]; final: string | null; changed: YearEndChange[]; holding: Holding[] };
+
+export type YearEndPage = YearEnd & { kept: YearEndKept };
 
 export type ContactRow = { id: string; name: string; email: string; fromSender: boolean };
 
@@ -1033,6 +1083,8 @@ export type TaxElsewhereRequest = { through: string };
 
 export type TaxElsewhereTakeBackRequest = { from: string };
 
+export type Holding = { what: string; date: string; state: Unsettled['postings'][number]['state'] };
+
 export type TaxReturnPreview = {
   id: string;
   late: { period: TaxPeriod; items: TaxLateItem[] }[];
@@ -1049,6 +1101,7 @@ export type TaxReturnPreview = {
   uncodedLines: number;
   warnings: { code: string; message: string }[];
   unsettled: Unsettled;
+  holding: Holding[];
 };
 
 export type AccountRoles = { roles: { role: AccountRole; code: string | null }[]; used: string[] };
@@ -1113,7 +1166,7 @@ export type JournalList = { journals: JournalEntry[]; next: string | null };
 export type Moved = {
   bookedOn: string;
   years?: { counts: string; not: string };
-  gst?: { periodEnd: string; filed: boolean };
+  gst?: { periodEnd: string; filed: boolean; whenPaid?: true };
 };
 export type JournalPlan = { date: string; tax: { row: number; code: string; tax: Money }[]; moved?: Moved };
 export type JournalUndoPlan = { moved?: Moved };
@@ -1187,6 +1240,8 @@ export type BillDraft = BillDraftRequest & { revision: number };
 
 export type BillDraftDetail = BillDraft & { repeated: boolean };
 
+export type InvoiceDraftLine = BillDraftLine & { taxReason?: string };
+
 export type InvoiceDraftFields = {
   customer: string | null;
   date: string | null;
@@ -1194,7 +1249,7 @@ export type InvoiceDraftFields = {
   currency: string | null;
   reference: string | null;
   note: string | null;
-  lines: BillDraftLine[];
+  lines: InvoiceDraftLine[];
 };
 
 export type InvoiceDraftRequest = InvoiceDraftFields & { id: string };
@@ -1244,6 +1299,7 @@ export type BillPlan = {
 export const invoiceApprovalRefusals = [...billApprovalRefusals, 'customer', 'buyer_contact'] as const;
 export type InvoiceApprovalRefusal = (typeof invoiceApprovalRefusals)[number];
 export type InvoicePlan = Omit<BillPlan, 'rate'> & { number: string };
+export type InvoiceSettings = { addressLines: string[]; email: string; phone: string; website: string; prefix: string; dueDays: number };
 export type InvoiceApproved = { id: string; number: string };
 
 export type BillDraftListed = BillDraft & { file: string | null };
@@ -1365,12 +1421,29 @@ export type MenuFigures = {
   draftBills?: number;
   heldInvoices?: number;
   refusedBookings?: number;
-  payRuns?: { held: number; notBooked: number };
+  payRuns?: { held: number; notBooked: number; refused?: number };
   openingGst?: boolean;
   gstReturn?: (TaxPeriod & { days: number }) | null;
 };
 
-export type RefusedStep = 'journal' | 'invoice' | 'invoice_credit' | 'bill_credit' | 'payment' | 'bill' | 'rounding';
+export type PayRunState = 'booked' | 'reversed' | 'replaced' | 'cancels' | 'on_the_way' | 'refused' | 'conflicted' | 'held_account' | 'held_opening';
+
+export type PayRunRef = { id: string; payDate: string };
+
+export type PayRunSummary = PayRunRef & { state: PayRunState; cost: Money; decimals: number };
+
+export type PayRunList = { runs: PayRunSummary[]; total: number };
+
+export type PayRunDetail = PayRunSummary & {
+  bookedDate: string | null;
+  reversedDate: string | null;
+  lines: { role: PayrollRole; amount: Money; dueDate: string | null }[];
+  entry: { code: string | null; name: string; side: 'debit' | 'credit'; amount: Money }[] | null;
+  replaces: PayRunRef | null;
+  replacedBy: PayRunRef[];
+};
+
+export type RefusedStep = 'journal' | 'invoice' | 'invoice_credit' | 'bill_credit' | 'payment' | 'bill' | 'rounding' | 'pay_run';
 
 export type RefusedBooking = {
   posting: string;
@@ -1385,6 +1458,7 @@ export type RefusedBooking = {
   canDeal?: boolean;
   bill?: string;
   invoice?: string;
+  payRun?: string;
 };
 
 export type RefusedBookings = { total: number; bookings: RefusedBooking[] };
@@ -1435,6 +1509,37 @@ export type CompareMatching = {
   retained?: string;
   unrealised?: string;
   left?: string[];
+  entries?: CompareEntryColumns;
+};
+export type CompareEntryColumns = {
+  skip?: number;
+  account: string;
+  amount?: string;
+  debit?: string;
+  credit?: string;
+  date: { column: string; format: 'DD/MM/YYYY' | 'YYYY-MM-DD' };
+  description?: string[];
+  reference?: string;
+  total?: CompareMarker;
+  ignore?: CompareMarker[];
+};
+export type CompareEntry = { code: string; day: string; amount: string; description: string };
+export type CompareEntryItem = {
+  kind: 'other_day' | 'other_account' | 'other_amount' | 'not_here' | 'not_there';
+  theirs?: CompareEntry & { row: number; reference: string };
+  ours?: CompareEntry & { entryId: string; documents: { id: string; kind: 'invoice' | 'bill'; number: string }[] };
+};
+export type CompareEntries = {
+  from: string;
+  to: string;
+  currency: string;
+  decimals: number;
+  daysSummed: number;
+  waiting: number;
+  outside: number;
+  unmatched: { code: string; rows: number }[];
+  foreign: string[];
+  accounts: { code: string; explained: string; items: CompareEntryItem[] }[];
 };
 export type CompareSetup = { matching: CompareMatching | null; accounts: { code: string; name: string }[] };
 export type GstPeriods = { periods: TaxPeriod[] };

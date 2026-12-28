@@ -36,7 +36,7 @@ import { beforeSaving, gatewayProblem, inAccount } from './gateways-texts.ts';
                   <tr tabindex="-1" [attr.data-row]="each.gateway + ' ' + each.currency">
                     <td>{{ each.gateway }}</td>
                     <td>{{ each.currency }}</td>
-                    <td>{{ each.code }} {{ name(now.accounts, each.code) }}</td>
+                    <td class="holds-names">{{ each.code }} {{ name(now.accounts, each.code) }}</td>
                     <td class="amount">{{ inAccount(now.accounts, each.code) }}</td>
                   </tr>
                 }

@@ -1,8 +1,10 @@
-import type { BillDraft, BillDraftRequest, BillDraftDetail, BillDraftFields, BillDraftLine, BillDraftList, BillDraftListed, BillPlan, Money } from '../../../../../libs/api/src/routes.ts';
+import type { BillDraft, BillDraftRequest, BillDraftDetail, BillDraftFields, BillDraftLine, BillDraftList, BillDraftListed, BillPlan, InvoiceDraftLine, Money } from '../../../../../libs/api/src/routes.ts';
 import { routes } from '../../../../../libs/api/src/routes.ts';
 import { badAnswer } from '../../../../../libs/web/src/api.ts';
-import type { Api } from '../api.ts';
+import { ApiError, type Api } from '../api.ts';
 import { isMoved } from '../moved-words.ts';
+import { oneDocument } from './documents-api.ts';
+import type { Became } from './draft-view.ts';
 
 export type { BillDraft, BillDraftDetail, BillDraftList, BillDraftListed, BillPlan };
 
@@ -10,7 +12,7 @@ export const text = (value: unknown) => typeof value === 'string';
 export const optional = (value: unknown) => value === null || text(value);
 const minor = (value: unknown) => value === null || (typeof value === 'string' && /^-?\d{1,15}$/.test(value));
 
-const isLine = (line: Partial<BillDraftLine> | null) => [line?.description, line?.account, line?.taxCode].every(optional) && [line?.amount, line?.tax].every(minor);
+const isLine = (line: Partial<InvoiceDraftLine> | null) => [line?.description, line?.account, line?.taxCode, line?.taxReason ?? null].every(optional) && [line?.amount, line?.tax].every(minor);
 
 export const isSharedDraft = (draft: Partial<Omit<BillDraft, 'supplier' | 'number'>> | undefined, ...own: unknown[]) =>
   text(draft?.id) &&
@@ -50,6 +52,15 @@ export async function oneDraft(api: Api, id: string): Promise<BillDraftDetail> {
   const body = (await api.get(path(routes.purchaseDraft, id))) as Partial<BillDraftDetail> | undefined;
   if (!isDraft(body) || typeof body!.repeated !== 'boolean') throw badAnswer();
   return body as BillDraftDetail;
+}
+
+export async function becameOfDraft(api: Api, id: string): Promise<Became> {
+  try {
+    await oneDocument(api, 'purchases', id);
+    return 'approved';
+  } catch (error) {
+    return error instanceof ApiError && error.status === 404 ? 'discarded' : null;
+  }
 }
 
 export async function createDraft(api: Api, id: string, fields: BillDraftFields): Promise<void> {

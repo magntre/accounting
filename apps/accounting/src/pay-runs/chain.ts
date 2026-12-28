@@ -15,9 +15,6 @@ export type Link = {
 };
 export type Target = Link & { posting: NonNullable<Link['posting']> };
 
-export const locked = (booking: Booking | null | undefined) =>
-  booking?.state === 'refused' && booking.refusal?.startsWith('PERIOD_LOCKED') === true;
-
 export function reversalTarget(replaced: Link[]): Target | 'unanswered' | undefined {
   for (const link of replaced) {
     const { posting } = link;
@@ -30,11 +27,6 @@ const replacedBy = `WITH RECURSIVE chain AS (
   SELECT id AS root, id, replaces, 0 AS depth FROM pay_runs WHERE tenant_id = $1 AND id = ANY($2)
   UNION ALL SELECT c.root, r.id, r.replaces, c.depth + 1 FROM pay_runs r JOIN chain c ON r.id = c.replaces WHERE r.tenant_id = $1
 )`;
-
-const lockedRun = (run: string) => `(EXISTS (SELECT FROM ${postingsByKey('x', '$1', `'${payRunPrefix}' || ${run}.id`)}
-  WHERE x.state = 'refused' AND x.refusal LIKE 'PERIOD_LOCKED%')
-  AND NOT EXISTS (SELECT FROM ${postingsByKey('y', '$1', `'${payRunPrefix}' || ${run}.id`)}
-  WHERE y.state <> 'refused'))`;
 
 export async function chainsOf(client: PoolClient, tenant: string, ids: string[]): Promise<Map<string, Link[]>> {
   const { rows } = await client.query<Link & { root: string }>(
@@ -64,7 +56,7 @@ export async function chainOf(client: PoolClient, tenant: string, id: string): P
 
 export async function standingReplacements(client: PoolClient, tenant: string, ids: string[]): Promise<Set<string>> {
   const { rows } = await client.query<{ id: string }>(
-    `SELECT DISTINCT r.replaces AS id FROM pay_runs r WHERE r.tenant_id = $1 AND r.replaces = ANY($2) AND NOT ${lockedRun('r')}`,
+    `SELECT DISTINCT r.replaces AS id FROM pay_runs r WHERE r.tenant_id = $1 AND r.replaces = ANY($2)`,
     [tenant, ids],
   );
   return new Set(rows.map(({ id }) => id));

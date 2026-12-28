@@ -1,5 +1,5 @@
 import { nilCodes } from '../tax/nz-boxes.ts';
-import type { BillDraft, BillDraftFields, BillDraftLine } from '../../../../../libs/api/src/routes.ts';
+import type { BillDraft, BillDraftFields, BillDraftLine, InvoiceDraftLine } from '../../../../../libs/api/src/routes.ts';
 import { formatFigure } from '../../../../../libs/web/src/format.ts';
 import { typedAmount } from '../bank/parts-draft.ts';
 import { emptyLine, mostMinor, type Choices, type LineText } from './repeat-draft.ts';
@@ -21,7 +21,7 @@ export const emptyBill = (currency: string): BillText => ({ supplier: '', number
 
 export const currenciesFor = (home: string): readonly string[] => [home, ...['USD', 'EUR'].filter((currency) => currency !== home)];
 
-export function textOf(draft: BillDraft, home: string, decimals: number): BillText {
+export function textOf(draft: Omit<BillDraft, 'lines'> & { lines: readonly InvoiceDraftLine[] }, home: string, decimals: number): BillText {
   return {
     supplier: draft.supplier ?? '',
     number: draft.number ?? '',
@@ -36,6 +36,7 @@ export function textOf(draft: BillDraft, home: string, decimals: number): BillTe
           description: line.description ?? '',
           account: line.account ?? '',
           taxCode: line.taxCode ?? '',
+          ...(line.taxReason && { taxReason: line.taxReason }),
           amount: line.amount === null ? '' : formatFigure(line.amount, decimals),
           tax: line.tax,
         }))
@@ -98,6 +99,7 @@ export function billFields(text: BillText, decimals: number, registered: boolean
       account: line.account || null,
       amount: amount === null ? null : String(amount),
       taxCode: registered ? line.taxCode || null : null,
+      ...(registered && line.taxReason && { taxReason: line.taxReason }),
       tax: registered ? line.tax : null,
     });
   }

@@ -95,15 +95,18 @@ const badAmounts: Readonly<Record<string, string>> = {
 
 export const lineNumbers = ({ lines }: TypedItem): readonly number[] => (lines.length > 1 ? sent({ lines }).map((line) => lines.indexOf(line) + 1) : []);
 
-function typedRow(detail: ErrorDetail, numbers: readonly number[]): string {
+const dateWords = (column: string | undefined, date: string) =>
+  column === 'due_date' ? 'Give a due date that is not before the date, or leave it empty.' : date ? 'Give a date that is not after the opening date.' : 'Give the date.';
+
+function typedRow(detail: ErrorDetail, numbers: readonly number[], date: string): string {
   const { row, column, ...rest } = detail;
-  const own = detail.code === 'bad_amount' ? badAmounts[column ?? ''] : typedWords[detail.code];
+  const own = detail.code === 'bad_amount' ? badAmounts[column ?? ''] : detail.code === 'bad_date' ? dateWords(column, date) : typedWords[detail.code];
   const words = own ?? rowProblem({ ...rest, ...(column === 'date' || column === 'due_date' ? { column } : {}) });
   const line = column && lineColumns.includes(column) ? numbers[(row ?? 0) - 2] : undefined;
   return line === undefined ? words : `Line ${line}: ${words}`;
 }
 
-export const typedProblems = (details: readonly ErrorDetail[], numbers: readonly number[]) => [...new Set(details.map((detail) => typedRow(detail, numbers)))];
+export const typedProblems = (details: readonly ErrorDetail[], numbers: readonly number[], date: string) => [...new Set(details.map((detail) => typedRow(detail, numbers, date)))];
 
 export function typedProblem(step: 'check' | 'save', error: ApiError): string {
   if (error.details.some((detail) => detail.row !== undefined)) return `Nothing was ${step === 'save' ? 'saved' : 'checked'}. Correct it and check it again.`;

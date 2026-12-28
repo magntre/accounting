@@ -169,7 +169,7 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
   const bills: Bill[] = [];
   const byHand: { id: string; document: string; day: string; what: string; undo: typeof undoRefund; back: () => void }[] = [];
   const refundAttempts = new Map<string, number>();
-  const ownRefused = new Map<string, string>();
+  const byItsPage: { key: string; what: 'own' | 'refund' }[] = [];
   const actor = { operator: 'test' };
   let sequence = 0;
   const refusing = new Set<string>();
@@ -390,10 +390,9 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
     reach(`own ${expected}`);
     if (expected !== 'saved') return;
     const key = `acc:paid/${bill.id}/${++bill.ownAttempts}`;
-    ownRefused.delete(bill.id);
     if (step.refused) {
       refusing.add(key);
-      ownRefused.set(bill.id, key);
+      byItsPage.push({ key, what: 'own' });
       return reach('own refused');
     }
     bill.paid += amount;
@@ -427,11 +426,10 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
     if (expected !== 'saved') return;
     const attempt = (refundAttempts.get(document) ?? 0) + 1;
     refundAttempts.set(document, attempt);
-    ownRefused.delete(document);
     if (step.refused) {
       const key = `acc:refund/${document}/${attempt}`;
       refusing.add(key);
-      ownRefused.set(document, key);
+      byItsPage.push({ key, what: 'refund' });
       return reach('refund refused');
     }
     const home = partOf(invoice.received, amount, invoice.paid);
@@ -514,11 +512,19 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
       else assert.equal(typeof again === 'object' && again.refused[0]!.code, 'dealt_already', 'a line dealt with is not booked');
       return reach('settled twice');
     }
+    const refusedAt = async (key: string) => {
+      const [found] = await inTenant("SELECT id AS posting FROM postings WHERE external_id = $1 AND state = 'refused' ORDER BY created_at DESC, id DESC LIMIT 1", [key]);
+      return found.posting as string;
+    };
+    if (dealt && byItsPage.length) {
+      const [{ key, what }] = byItsPage.splice(of % byItsPage.length, 1) as [(typeof byItsPage)[number]];
+      assert.equal(await mark(await refusedAt(key)), 'dealt', `${what} marked as dealt with`);
+      return reach(`${what} dealt with`);
+    }
     if (!stopped.length) return;
     const at = of % stopped.length;
     const item = stopped[at]!;
-    const [found] = await inTenant("SELECT id AS posting FROM postings WHERE external_id = $1 AND state = 'refused' ORDER BY created_at DESC, id DESC LIMIT 1", [item.key]);
-    const posting = found.posting as string;
+    const posting = await refusedAt(item.key);
     if (dealt && item.what === 'payment' && !item.stops()) {
       const kept = await mark(posting);
       assert.equal(typeof kept === 'object' && kept.refused[0]!.code, 'still_owed', 'a payment still owed stays on the list');
@@ -776,7 +782,7 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
     ...invoices.filter(({ unbooked, late, out }) => unbooked && !late && !out).map(({ id }) => keyOf('inv', id)),
     ...bills.filter(({ unbooked }) => unbooked).map(({ id }) => billKey(id)),
     ...stopped.map(({ key }) => key),
-    ...ownRefused.values(),
+    ...byItsPage.map(({ key }) => key),
   ];
 
   const checkRefused = async () => {

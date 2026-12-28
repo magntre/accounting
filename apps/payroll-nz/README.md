@@ -332,7 +332,8 @@ under way, for up to `PAYROLL_NZ_WEB_REQUEST_SECONDS`, 30 unless set.
 | `GET api/pay-runs?before=` | 50 runs, newest period first, with how many each pays and its gross and net, and `next` |
 | `GET api/pay-run?id=` | the run, the employer’s name when it was calculated (`employerName`, or `null`), a payslip for each employment it pays and whom it leaves out |
 | `POST api/pay-runs` with `{"frequency","from","payDate","anniversaryDayInPeriod"}` | 201 `{"id"}` |
-| `POST api/pay-runs/approvals` with `{"id"}` | 204 |
+| `POST api/pay-runs/approvals` with `{"id"}`, and for a correction that pays someone less `"overpaid"` | 204 |
+| `POST api/pay-runs/marks` with `{"id","kind","on"}`: `kind` is `paid` or `filed`, and `"on": null` takes the date back. Sending the date that already stands adds nothing, otherwise the last one sent stands. A run that is not approved is refused as `not_approved`, a later day than today as `future_date` | 204 |
 | `POST api/pay-runs/discards` with `{"id"}` of a correction not yet approved | 204: the correction is removed |
 
 Without `day` it is today where the employer is. `before` takes the `next` of the
@@ -355,11 +356,21 @@ last day of a period follows from `frequency` and `from`.
 paid falls in the period, which a run does not work out yet and so refuses.
 `"replaces"` names the run a new one corrects. Naming an approved run makes a correction
 waiting beside it, and is refused as `not_current` while one is waiting already. To work a
-waiting correction out again, name the correction: the new one takes its place. A run that cannot be worked out is refused
+waiting correction out again, name the correction: the new one takes its place.
+Someone the corrected run paid who has no hours or leave left in the period is in
+the correction with a pay of nothing, and is named in `overpaid` like anyone
+paid too much. A correction with nothing to book is sent to accounting only where
+it replaces a run that stands there; otherwise it is never sent and gets no
+answer.
+`"overpaid"` holds `{"employment","answer"}` for each person whose gross and net
+pay the correction lowers, and nobody else: those are the entries of `overpaid`
+in `GET api/pay-run`, with `over`, the difference in net pay. `answer` is what
+has happened to the money: `not-paid`, `paid-back`, `agreed` (that it will be
+paid back) or `neither`. For `neither` the pay goes on counting as paid for tax. A run that cannot be worked out is refused
 as `not_worked_out`, with each reason in the `value` of its detail. A pay run
 is also refused as `already_paid`, `unknown_run`, `not_current`,
 `other_period` or `would_drop` when calculated, as `not_waiting`, `changed`
-or `own_entry` when approved, and as `not_a_draft` when thrown away. None of these calls changes anything when sent again:
+or `own_entry` when approved (`unanswered` where `overpaid` does not name exactly those people), and as `not_a_draft` when thrown away. None of these calls changes anything when sent again:
 `GET api/pay-runs` shows whether the first one took.
 
 The `agreement` of the `GET` has `id`, `agreedOn`, `recordedBy` and `recordedAt`, and `replaces` is its `id`. A `POST`
@@ -633,6 +644,15 @@ approved yet: that draft is removed when it is thrown away or calculated again.
   changed, it is calculated again.
 - Whoever calculated a run does not approve it while another linked user can.
 
+A person with `pay.run` marks an approved run paid or filed with Inland Revenue,
+on a date no later than today where the employer is. Every change is a new row of
+`pay_run_marks`, so a date taken back stays on record. `GET api/pay-run` gives
+the run’s own dates as `marks` and the nearest ones of the approved runs it
+replaces as `earlier`: for `paid` and `filed` each `{"on","direct"}`, or `null`
+where none of them has a date. `direct` says whether the date is of the run it
+corrects and not of an older one. The export of pays has both dates. Payroll only
+keeps the dates: paying and filing belong to the plugins of ADR 0012.
+
 ## The journal of a pay run
 
 `src/journal` hands the totals of each approved run to the accounting system as
@@ -684,6 +704,9 @@ The core has to allow payroll as a caller of the target `accounting` with the
 scope `accounting.payroll` for the tenant. An installation
 [beside accounting](../../deploy/payroll-nz/README.md#beside-accounting) runs
 `journal run` as the service `sender`.
+
+The page of a run says when accounting has answered it `SAVED` or `HELD`: it
+has the run and has not booked it yet.
 
 ## Comparing past pay runs
 

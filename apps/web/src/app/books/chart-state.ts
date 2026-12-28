@@ -39,6 +39,10 @@ export class ChartStore {
     await this.#read();
   }
 
+  refresh(): Promise<void> {
+    return this.#read();
+  }
+
   forget(): void {
     this.#turn++;
     this.#import.set({ kind: 'idle' });

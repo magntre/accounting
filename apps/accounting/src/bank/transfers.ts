@@ -1,5 +1,5 @@
 import type { PoolClient } from 'pg';
-import type { TransferSuggestions, WaitingTransfer } from '../../../../libs/api/src/routes.ts';
+import type { CodingPlan, TransferSuggestions, WaitingTransfer } from '../../../../libs/api/src/routes.ts';
 import { addDays, today } from '../dates.ts';
 import type { Database } from '../database/database.ts';
 import { noRole } from '../tax/missing-role.ts';
@@ -26,6 +26,7 @@ export type Transfer = {
   to: Account;
   other: string;
   answers?: string;
+  shown: NonNullable<CodingPlan['transfer']>;
 };
 
 export const fitting = (waiting: Waiting[], { account, other, date, amount }: Moving, named?: string) =>
@@ -129,6 +130,7 @@ export async function transferOf(
     to,
     other: other.id,
     ...(side && { answers: side.posting }),
+    shown: { code: other.code, name: other.name, ...(side && { otherSide: side.date }) },
   };
 }
 
@@ -141,6 +143,7 @@ type OtherLine = {
   code: string | null;
   name: string | null;
   type: string | null;
+  spread: number | null;
 };
 
 type Across = { accounts: string[]; amounts: string[]; from: string; to: string };
@@ -148,12 +151,12 @@ type Across = { accounts: string[]; amounts: string[]; from: string; to: string 
 async function linesAcross(client: PoolClient, tenant: string, { accounts, amounts, from, to }: Across): Promise<OtherLine[]> {
   const { rows } = await client.query<OtherLine>(
     `SELECT v.line_id AS line, v.bank_account_id AS account, v.line_date::text AS date, v.amount::text AS amount,
-       m.id IS NOT NULL AS coded, e.code, e.name, e.type
+       m.id IS NOT NULL AS coded, e.code, e.name, e.type, e.spread
      FROM bank_line_versions v
      JOIN bank_lines n ON n.tenant_id = v.tenant_id AND n.id = v.line_id AND n.excluded_reason IS NULL AND NOT n.held AND n.removed_at IS NULL AND n.gone_at IS NULL
      LEFT JOIN bank_matches m ON m.tenant_id = v.tenant_id AND m.line_id = v.line_id AND m.released_at IS NULL
      LEFT JOIN LATERAL (
-       SELECT a.code, a.name, a.type FROM posting_lines l
+       SELECT a.code, a.name, a.type, (count(*) OVER ())::int AS spread FROM posting_lines l
        JOIN accounts a ON a.tenant_id = l.tenant_id AND a.id = l.account_id
        JOIN bank_accounts b ON b.tenant_id = v.tenant_id AND b.id = v.bank_account_id AND b.account_id <> a.id
        WHERE l.tenant_id = m.tenant_id AND l.posting_id = m.posting_id
@@ -195,7 +198,7 @@ export async function suggestionsFor(
   });
   const coded = others.flatMap((other) =>
     near(across, other.id, BigInt(amount), date)
-      .filter((line) => line.line !== id && (line.type === 'expense' || line.type === 'equity'))
+      .filter((line) => line.line !== id && line.spread === 1 && (line.type === 'expense' || line.type === 'equity'))
       .map((line) => ({ line: line.line, account: other.code, date: line.date, coded: { code: line.code!, name: line.name! } })),
   );
   return { accounts, waiting, coded };
@@ -247,6 +250,7 @@ export async function waitingTransfers(database: Database, tenant: string, now: 
         amount: { amount: String(out ? -amount : amount), currency },
         from: shown(out ? side.account : side.other),
         to: shown(out ? side.other : side.account),
+        other: shown(side.other),
         missing: missing(side, lines, reach),
       };
     });

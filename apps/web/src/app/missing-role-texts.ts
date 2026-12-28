@@ -1,4 +1,4 @@
-import { accountsNeeded } from '../../../../libs/api/src/account-roles.ts';
+import { accountRoles, accountsNeeded } from '../../../../libs/api/src/account-roles.ts';
 
 const place = 'Settings, Chart of accounts';
 
@@ -13,6 +13,13 @@ const pointsTo = (where: string) => (said: string | readonly (string | null | un
   [said].flat().some((words) => words?.includes(where));
 
 export const pointsToChart = pointsTo(place);
+
+export const pointsToTransfers = pointsTo(accountRoles.transfers.account);
+
+const exchange = [accountRoles.fx_clearing.account, accountRoles.fx_result.account].map(pointsTo);
+
+export const pointsToExchange = (said: string | readonly (string | null | undefined)[] | null | undefined) =>
+  exchange.some((points) => points(said));
 
 const openingPlace = 'Settings, Opening balances';
 

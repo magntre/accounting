@@ -5,6 +5,7 @@ import type { Money } from '../../../../libs/payroll-nz/src/run/money.ts';
 import { dollars } from '../compare.ts';
 import { decimalOf } from '../records/cells.ts';
 import { replacedRun } from '../runs/standing.ts';
+import { asPaid, type Figures } from '../runs/overpaid.ts';
 import { readBack } from '../runs/stored.ts';
 
 const text = (value: Row[string] | undefined) => (value as string | null) ?? '';
@@ -93,6 +94,8 @@ export const plainFiles: PlainFile[] = [
       ...who,
       ['approved', 'yes or no.'],
       ['replaced', 'yes when a later calculation of the period took its place. An approved run keeps its place until a correction is approved.'],
+      ['paid on', 'The day the run was marked paid; empty when it is not marked.'],
+      ['filed with Inland Revenue on', 'The day its employment information was marked filed; empty when it is not marked.'],
       ['gross', 'Dollars, before deductions.'],
       ['PAYE', 'Income tax and earners’ levy.'],
       ['student loan', 'Student loan repayment.'],
@@ -106,12 +109,16 @@ export const plainFiles: PlainFile[] = [
     values: [],
     query: `SELECT r.pay_date::text AS date, r.period_from::text AS "from", r.period_to::text AS "to", e.code, e.name, m.role,
         CASE WHEN a.run_id IS NULL THEN 'no' ELSE 'yes' END AS approved,
-        CASE WHEN ${replacedRun('r')} THEN 'yes' ELSE 'no' END AS replaced, t.pay::text AS pay, array_to_string(t.alternative_dates, ' ') AS alternative
+        CASE WHEN ${replacedRun('r')} THEN 'yes' ELSE 'no' END AS replaced,
+        (SELECT k.on_date::text FROM pay_run_marks k WHERE k.tenant_id = r.tenant_id AND k.run_id = r.id AND k.kind = 'paid' ORDER BY k.number DESC LIMIT 1) AS "paidOn",
+        (SELECT k.on_date::text FROM pay_run_marks k WHERE k.tenant_id = r.tenant_id AND k.run_id = r.id AND k.kind = 'filed' ORDER BY k.number DESC LIMIT 1) AS "filedOn", t.pay::text AS pay, o.paid::text AS paid, array_to_string(t.alternative_dates, ' ') AS alternative
       FROM pay_run_pays t JOIN pay_runs r ON r.tenant_id = t.tenant_id AND r.id = t.run_id
-      LEFT JOIN pay_run_approvals a ON a.tenant_id = r.tenant_id AND a.run_id = r.id ${ofEmployment}
+      LEFT JOIN pay_run_approvals a ON a.tenant_id = r.tenant_id AND a.run_id = r.id
+      LEFT JOIN pay_run_overpayments o ON o.tenant_id = t.tenant_id AND o.run_id = t.run_id AND o.employment_id = t.employment_id ${ofEmployment}
       WHERE t.tenant_id = $1 ORDER BY r.pay_date, r.period_from, r.calculated_at, e.code, m.role, r.id, m.id`,
     row: (row) => {
-      const pay = readBack<CalculatedPay>(text(row['pay']));
+      const paid = row['paid'] ? readBack<Figures>(text(row['paid'])) : null;
+      const pay = asPaid(readBack<CalculatedPay>(text(row['pay'])), paid);
       const other = pay.deductions.reduce((total, { amount }) => total + amount.minor, 0n);
       return [
         text(row['date']),
@@ -120,6 +127,8 @@ export const plainFiles: PlainFile[] = [
         ...named(row),
         text(row['approved']),
         text(row['replaced']),
+        text(row['paidOn']),
+        text(row['filedOn']),
         amount(pay.gross),
         amount(pay.paye),
         amount(pay.studentLoan),

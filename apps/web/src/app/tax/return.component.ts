@@ -72,10 +72,20 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
               @if (shown(); as view) {
                 <p>{{ view.title }} {{ view.running }}</p>
                 @if (view.unsettled.refused) {
-                  <app-notice wrong>{{ view.unsettled.refused }}</app-notice>
+                  <app-notice wrong>{{ view.unsettled.refused }} <a routerLink="/overview/refused">Open Refused bookings</a></app-notice>
                 }
                 @if (view.unsettled.waiting) {
                   <p>{{ view.unsettled.waiting }}</p>
+                }
+                @if (view.holding.length) {
+                  <ul>
+                    @for (held of view.holding; track $index) {
+                      <li>{{ held }}</li>
+                    }
+                  </ul>
+                  @if (view.holdingMore) {
+                    <p class="muted">{{ view.holdingMore }}</p>
+                  }
                 }
                 @if (view.uncoded) {
                   <app-notice>{{ view.uncoded }} <a routerLink="/bank/lines">Code them</a></app-notice>
