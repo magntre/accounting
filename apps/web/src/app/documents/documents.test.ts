@@ -451,3 +451,13 @@ test('voiding a typed invoice speaks of the invoice and points to a credit note'
   assert.equal(said('invoice_paid'), 'A payment is recorded on this invoice: press Take back beside it first.');
   assert.equal(said('invoice_credited'), 'A credit note is recorded on this invoice: undo the credit note first.');
 });
+
+test('a payment the ledger refused without a reason to name does not say so twice', () => {
+  const said = (refusal: string) => {
+    const payments = [{ date: '2026-07-22', amount: money('11500'), from: 'bank' as const, booked: 'not_booked' as const, refusal, bankLine: null }];
+    return documentView({ ...detail, payments }, 'sales', books).payments[0]!.refusal;
+  };
+  assert.equal(said('INTERNAL'), 'Tell the person who runs the server this code: INTERNAL.');
+  assert.equal(said('NO_LINES'), `Why: it has no lines. ${askServer}`);
+  assert.equal(said(''), askServer);
+});

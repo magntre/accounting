@@ -77,11 +77,11 @@ import { beforeSaving, gatewayProblem, inAccount } from './gateways-texts.ts';
               @if (step.kind === 'failed') {
                 <app-notice wrong>{{ problem(step.error) }}</app-notice>
               }
-              @if (step.kind === 'saved') {
-                <p role="status">Saved.</p>
-              }
               <p class="actions">
                 <button #saveButton type="submit" class="go" [disabled]="step.kind === 'saving'">Save</button>
+                @if (step.kind === 'saved') {
+                  <span class="muted" role="status">Saved.</span>
+                }
               </p>
               @if (asking(); as asked) {
                 <app-notice>{{ asked.words }}</app-notice>
@@ -121,6 +121,7 @@ import { beforeSaving, gatewayProblem, inAccount } from './gateways-texts.ts';
     }
     .actions {
       display: flex;
+      align-items: center;
       gap: var(--s3);
     }
     th.amount {
