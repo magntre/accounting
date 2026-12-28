@@ -37,6 +37,7 @@ export function firstSteps(accounts: readonly Account[], opening: OpeningEntry |
       state: !current ? toDo : current.state === 'booked' ? 'Done' : stateWords(current),
       done: current?.state === 'booked',
     },
+    { path: '/settings/unpaid', label: 'Enter unpaid invoices and bills', state: 'If it applies', done: true },
     {
       path: '/bank/accounts',
       label: 'Add a bank account',

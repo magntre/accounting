@@ -83,6 +83,27 @@ saved and is sent by itself, which may take up to ten minutes. Press **Look
 again** until it says **Booked**. If it says **Refused by the books** or **Differs from the books**, or that the entry
 will never be sent, tell the person who runs the server.
 
+## Invoices and bills not paid at the start
+
+Enter the invoices you have sent and the bills you have received by your opening
+day that were not paid yet, so that a bank line can later pay them. A billing
+system that sends only paid invoices will not bring them by itself. Your opening
+balances already hold the amounts, so nothing is posted to the ledger. Enter them
+after the opening balances:
+
+1. Open **Settings**, then **Unpaid invoices and bills**.
+2. Make a CSV file with one row for each line of an invoice or bill. The page has
+   a template, and [the columns are described
+   here](../operator/open-items.md#the-file).
+3. Press **Check file**. Nothing is saved yet. The page says how many are new and
+   puts the file's totals beside your opening balances. A difference does not
+   stop you, but look for a missing or wrong row first.
+4. Press the **Save** button.
+
+If your old system names the columns differently, the person who runs the server
+can [bring the file in](../operator/open-items.md#your-own-column-names-for-open-items)
+instead.
+
 ## GST on invoices and bills not paid at the start
 
 This is for books that return GST when money is paid. The GST of an invoice or
@@ -90,9 +111,9 @@ bill that was unpaid on your opening day is then not owed or claimable yet, so i
 belongs on the account for GST on unpaid invoices and bills, not with the other
 GST. Your old books may have held it all in one account.
 
-The person who runs the server
-[brings in your unpaid invoices and bills](../operator/open-items.md). If their
-GST is not what your opening balances hold on that account, **What waits** in the
+[Enter your unpaid invoices and bills](#invoices-and-bills-not-paid-at-the-start)
+first. If the
+GST on them is not what your opening balances hold on that account, **What waits** in the
 **Summary** shows **GST on unpaid items not settled**,
 and **Opening balances** has a part called **GST on unpaid invoices and bills**.
 Until it is settled, those with GST cannot be paid or credited. An owner of the

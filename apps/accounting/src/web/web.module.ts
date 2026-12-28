@@ -26,6 +26,7 @@ import { BankController } from './bank.controller.ts';
 import { BankImportsController } from './bank-imports.controller.ts';
 import { ClosesController } from './closes.controller.ts';
 import { BooksController, sendPending, servedTenant } from './books.controller.ts';
+import { OpeningItemsController } from './opening-items.controller.ts';
 import { CodingController } from './coding.controller.ts';
 import { CompareController } from './compare.controller.ts';
 import { DocumentsController } from './documents.controller.ts';
@@ -149,6 +150,7 @@ export const controllers = [
   AuthenticatorController,
   AssistantsController,
   BooksController,
+  OpeningItemsController,
   ClosesController,
   BankController,
   BankAccountsController,

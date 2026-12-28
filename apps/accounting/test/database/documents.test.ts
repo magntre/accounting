@@ -15,6 +15,7 @@ import { menuFigures } from '../../src/menu/figures.ts';
 import { exit } from '../../src/command.ts';
 import { documentCommands } from '../../src/document-commands.ts';
 import { listItems, planItems, removeItem, saveItems } from '../../src/documents/open-items.ts';
+import { addItems } from '../../src/documents/add-items.ts';
 import { openingGstView, planOpeningGst, saveOpeningGst, unsettledItems } from '../../src/documents/opening-gst.ts';
 import { judgeItemsMapping, type ItemsMapping } from '../../src/documents/own-items.ts';
 import { fxPosition } from '../../src/reports/fx-position.ts';
@@ -25,7 +26,7 @@ import { setTax } from '../../src/tax/settings.ts';
 const name = `test_${randomUUID().replaceAll('-', '')}`;
 const at = (user: string, database = name) => ({ connectionString: `postgres://${user}@postgres:5432/${database}` });
 const [mine, theirs] = [randomUUID(), randomUUID()];
-const who = { by: 'tester', now: new Date() };
+const who = { by: { operator: 'tester' }, now: new Date() };
 const given = { from: '2024-04-01', basis: 'payments', filingMonths: '6', cycleEndMonth: '3' };
 const file = (gross: string) =>
   Buffer.from(`kind,number,party,date,account,code,gross,tax,supply_info\nbill,1,Someone,2025-03-01,400,standard_purchase,${gross},15.00,not_held`);
@@ -91,8 +92,17 @@ test('open items are stored once, with their tax and no posting, and are only ma
   assert.deepEqual([shown.added.length, shown.totals.payable, shown.opening.payable, shown.contacts], [1, 11500n, 10000n, 1]);
   assert.deepEqual(await listItems(server, mine), []);
 
-  const saved = await saveItems(server, mine, file('115.00'), who);
+  const user = randomUUID();
+  await inTenant(`INSERT INTO users (tenant_id, id, name) VALUES ('${mine}', '${user}', 'Sam')`);
+  const asked = { bytes: file('115.00'), user, now: new Date() };
+  const checked = await addItems(server, mine, { ...asked, dryRun: true });
+  assert.ok(!('refused' in checked));
+  assert.deepEqual([checked.added, checked.gstDiffers, checked.gstToMove], [1, true, false]);
+  assert.deepEqual(await listItems(server, mine), []);
+  const saved = await addItems(server, mine, { ...asked, dryRun: false });
   assert.ok(!('refused' in saved));
+  assert.deepEqual([saved.added, saved.gstToMove], [1, true]);
+  assert.deepEqual(await inTenant("SELECT user_id, operator FROM events WHERE action = 'items_imported'"), [{ user_id: user, operator: null }]);
   const again = await saveItems(server, mine, file('115.00'), who);
   assert.ok(!('refused' in again));
   assert.deepEqual([again.added.length, again.known, again.contacts], [0, 1, 0]);

@@ -523,7 +523,7 @@ test('a line that pays a bill stores what it paid and what fell due, until it is
   assert.equal(await paid(), '4600');
   assert.equal((await documentDetail(server, mine, 'bill', document, () => true))!.paid.amount, '4600');
   assert.deepEqual((await choices()).documents.map(({ outstanding }) => outstanding.amount), ['6900']);
-  const removal = await removeItem(server, mine, document, { by: 'tester', now: new Date() });
+  const removal = await removeItem(server, mine, document, { by: { operator: 'tester' }, now: new Date() });
   assert.equal(removal?.refused[0].code, 'item_paid');
   await assert.rejects(inTenant(`UPDATE documents SET removed_at = now() WHERE id = '${document}'`), /paid document/);
   assert.deepEqual(await fallen(), [{ tax: 600, count: 1 }]);
@@ -641,7 +641,7 @@ test('a line that pays a bill stores what it paid and what fell due, until it is
   assert.notEqual(secondPage.documents[0].id, firstPage.documents[0].id);
   assert.deepEqual(await documentList(server, theirs, 'bill'), { documents: [], next: null });
   assert.deepEqual(await fallen(), [{ tax: 1800, count: 4 }]);
-  assert.equal(await removeItem(server, mine, document, { by: 'tester', now: new Date() }), undefined);
+  assert.equal(await removeItem(server, mine, document, { by: { operator: 'tester' }, now: new Date() }), undefined);
   assert.equal(await paidBy('2025-05-01'), undefined);
   const gone = await saveCoding(server, mine, paying, [{ document, amount: '-46.00' }], who);
   assert.equal('refused' in gone && gone.refused[0].code, 'unknown_document');

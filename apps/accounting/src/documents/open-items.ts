@@ -9,7 +9,7 @@ import type { Amounts } from '../invoices/booking.ts';
 import { contactFromName, unnamed } from '../invoices/contacts.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { registration, settingsOn } from '../tax/settings.ts';
-import { record } from '../users/events.ts';
+import { record, type Actor } from '../users/events.ts';
 import { creditedOn, creditsOf } from './credited.ts';
 import { judgeItems, openingTotals, openItemsFile, totalsOf, type Account, type Item, type Totals } from './items.ts';
 import { inCurrency, itemRows, type ItemsMapping } from './own-items.ts';
@@ -25,7 +25,7 @@ export type Planned = {
   unused?: string[];
   left?: number[];
 };
-export type By = { by: string; now: Date };
+export type By = { by: Actor; now: Date };
 export type Listed = { id: string; kind: string; number: string; party: string; date: string; dueDate: string | null; gross: string; credited: string; paid: string; unbooked: string; currency: string };
 
 const contentOf = (date: string, lines: (string | null)[][]) =>
@@ -182,7 +182,7 @@ export async function saveItems(database: Database, tenant: string, bytes: Uint8
       const contact = await contactFromName(client, tenant, item.party, now);
       await insertDocument(client, tenant, randomUUID(), { ...item, contact }, planned);
     }
-    await record(client, { tenant, at: now, by: { operator: by }, action: 'items_imported' });
+    await record(client, { tenant, at: now, by, action: 'items_imported' });
     return planned;
   });
 }
@@ -239,6 +239,6 @@ export async function removeItem(database: Database, tenant: string, id: string,
       [tenant, id, now],
     );
     if (!rowCount) return unknown;
-    await record(client, { tenant, at: now, by: { operator: by }, action: 'item_removed', subject: id });
+    await record(client, { tenant, at: now, by, action: 'item_removed', subject: id });
   });
 }
