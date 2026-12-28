@@ -41,13 +41,13 @@ export function documentLine(row: DocumentRow, kind: Kind, { currency, today }: 
   const dueDay = row.dueDate === null ? 'No due date' : day(row.dueDate);
   const due = row.dueDate === null ? dueDay : `Due ${dueDay}`;
   const overdue = late ? `${late} ${late === 1 ? 'day' : 'days'} overdue` : '';
-  const number = row.number || `${pageWords[kind].one} with no number`;
+  const named = row.number || `${pageWords[kind].one} with no number`;
   return {
     id: row.id,
-    name: row.party || number,
-    number,
+    name: row.party || named,
+    number: row.number || 'No number',
     day: day(row.date),
-    dated: `${number}, dated ${day(row.date)}`,
+    dated: `${named}, dated ${day(row.date)}`,
     due: overdue ? `${due}, ${overdue}` : due,
     dueDay,
     overdue,

@@ -1,4 +1,4 @@
-import { formatFigure } from '../../../../../libs/web/src/format.ts';
+import { apart, calledBy, formatFigure } from '../../../../../libs/web/src/format.ts';
 import type { CodingChoices } from './coding-api.ts';
 import { foreignDecimals, type Entered } from './parts-draft.ts';
 
@@ -6,7 +6,14 @@ export type Option = { readonly label: string; readonly words: string; readonly 
 
 type Document = CodingChoices['documents'][number];
 
-export const named = (document: Document) => `${document.kind === 'bill' ? 'Bill' : 'Invoice'} ${document.number} ${document.party}`;
+const called = ({ kind, number, party, date }: Document, thisYear: number) =>
+  `${calledBy(kind === 'bill' ? 'Bill' : 'Invoice', number, date, thisYear)}${number ? '' : ','} ${party}`;
+
+export function namesOf(choices: CodingChoices, thisYear = new Date().getFullYear()): ReadonlyMap<string, string> {
+  const documents = [...documentsOf(choices)].sort((one, other) => one.id.localeCompare(other.id));
+  const names = apart(documents.map((each) => called(each, thisYear)));
+  return new Map(documents.map(({ id }, at) => [id, names[at]!]));
+}
 
 const refunds = (kind: Document['kind'], line: bigint) => (kind === 'invoice') === line < 0n;
 
@@ -29,16 +36,17 @@ export function fitting({ documents, foreignDocuments = [] }: CodingChoices, lin
   ];
 }
 
-export function options(choices: CodingChoices, fits: readonly Document[], { amount: line, decimals }: { readonly amount: bigint; readonly decimals: number }): Option[] {
+export function options(choices: CodingChoices, fits: readonly Document[], { amount: line, decimals }: { readonly amount: bigint; readonly decimals: number }, thisYear?: number): Option[] {
   const foreign = new Set(choices.foreignDocuments);
   const documents = [...fits, ...documentsOf(choices).filter((each) => !fits.includes(each))];
+  const names = namesOf(choices, thisYear);
   return [
     ...documents.map((each) => {
       const { amount, currency } = each.outstanding;
       const abroad = foreign.has(each);
       return {
-        label: `${named(each)}, ${formatFigure(amount, abroad ? foreignDecimals : decimals)}${abroad ? ` ${currency}` : ''} ${openWords(each.kind, line)}`,
-        words: named(each),
+        label: `${names.get(each.id)!}, ${formatFigure(amount, abroad ? foreignDecimals : decimals)}${abroad ? ` ${currency}` : ''} ${openWords(each.kind, line)}`,
+        words: names.get(each.id)!,
         pays: abroad ? { document: each.id, currency } : { document: each.id },
       };
     }),

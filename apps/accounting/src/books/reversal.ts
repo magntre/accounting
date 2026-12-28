@@ -218,7 +218,7 @@ async function refundedSince(client: PoolClient, tenant: string, { id }: Origina
     [tenant, id],
   );
   if (rows.length) {
-    return refused({ code: 'refunded', message: `money paid on ${rows[0].number} has been refunded since: undo the refund first` });
+    return refused({ code: 'refunded', message: `money paid on ${rows[0].number || 'a bill with no number'} has been refunded since: undo the refund first` });
   }
 }
 

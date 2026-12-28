@@ -1027,7 +1027,7 @@ export type BillRepeatList = { repeats: BillRepeat[] };
 export type BillApproved = { id: string };
 
 export const billApprovalRefusals = [
-  'supplier', 'number', 'date', 'before_opening', 'due_date', 'lines', 'total', 'bill_exists',
+  'supplier', 'date', 'before_opening', 'due_date', 'lines', 'total', 'bill_exists',
   'supply_info', 'account', 'amount', 'not-registered', 'tax_code', 'unknown-tax-code', 'tax-reason', 'tax_amount',
   'not-built', 'filing-months', 'month', 'no_chart', 'no_books', 'no_role', 'no_rate', 'too_large',
   'likely_coded', 'likely_bill', 'period_locked', 'book_on',
@@ -1041,7 +1041,7 @@ export type BillPlan = {
   contact: { id: string | null; name: string };
   entry: EntryLineView[];
   tax: { row: number; code: string; net: Money; tax: Money; gross: Money }[];
-  warnings: { code: string; value: string; message: string }[];
+  warnings: { code: string; value: string; message: string; on?: string }[];
   moved?: Moved;
 };
 
@@ -1076,7 +1076,7 @@ export type CreditPlan = {
   entries: { account: { code: string; name: string }; side: 'debit' | 'credit'; amount: Money }[];
   gross: Money;
   tax: Money;
-  warnings: { code: string; value: string; message: string }[];
+  warnings: { code: string; value: string; message: string; on?: string }[];
   moved?: Moved;
 };
 
@@ -1143,7 +1143,7 @@ export type DocumentDetail = DocumentRow & {
     writeOffs?: TaxWriteOffs;
   })[];
   credits: (DocumentCredit & { writeOffs?: TaxWriteOffs })[];
-  setOffs?: { bill: string; number: string; owed: Money }[];
+  setOffs?: { bill: string; number: string; date: string; owed: Money }[];
   booking: { state: 'booked' | 'pending' | 'refused' | 'none'; refusal: string | null };
   bookedOn?: string;
   taxInvoice?: { heldOn: string | null };

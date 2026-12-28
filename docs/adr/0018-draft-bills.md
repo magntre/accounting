@@ -1,12 +1,12 @@
 # 0018. Draft bills
 
-Status: accepted, 2026-12-26
+Status: accepted, 2026-12-26, amended 2026-12-28
 
 ## Context
 
 A bill is typed in, or starts from its paper, before anyone is sure of it. A
-document is never edited, needs a number, a supplier and a date, and counts in
-what is owed.
+document is never edited, needs a supplier and a date, and counts in what is
+owed.
 
 ## Decision
 
@@ -21,6 +21,9 @@ what is owed.
   file needs a draft.
 - Approving makes a document from the draft and posts it; the draft is then
   closed like a discarded one.
+- A bill may have no number, as a shop receipt often has none: it is kept with an
+  empty one, outside the rule that a supplier's number is used once, whether the
+  draft was typed in or sent by another system. An invoice needs a number.
 - A bill that looks like a cost already in the books is approved only with a
   note saying why it is not the same one. Without the note it is refused.
 

@@ -46,7 +46,7 @@ test('an unfinished bill is kept as it is, and says what approval needs', () => 
     note: null,
     lines: [{ description: null, account: null, amount: null, taxCode: 'outside', tax: null }],
   });
-  assert.deepEqual(stillNeeded(half, choices, 2), ['the supplier', 'the bill number', 'the bill date', 'an account and an amount on line 1']);
+  assert.deepEqual(stillNeeded(half, choices, 2), ['the supplier', 'the bill date', 'an account and an amount on line 1']);
   assert.deepEqual(stillNeeded(typed, choices, 2), []);
   assert.equal(billFields(emptyBill('NZD'), 2, true), 'Write something from the bill first.');
   assert.equal(billFields({ ...typed, dueDate: '2026-07-02' }, 2, true), 'The due date is before the bill date.');

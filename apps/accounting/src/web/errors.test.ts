@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { SignInError } from '../../../../libs/signin/src/flow.ts';
-import { codeFor, errorBody, errors } from './errors.ts';
+import { codeFor, errorBody, errors, rejected } from './errors.ts';
 
 test('a refusal of the sign-in library is answered with its own code', () => {
   for (const code of ['bad_request', 'provider_unavailable'] as const) {
@@ -20,4 +20,9 @@ test('an error keeps only its code, and only a passing one is retryable', () => 
     Object.entries(errors).filter(([, entry]) => entry.retryable).map(([code]) => code),
     ['too_many_requests', 'unavailable', 'busy', 'provider_unavailable'],
   );
+});
+
+test('the date of a matching bill with no number reaches the answer', () => {
+  const { details } = rejected({ refused: [{ code: 'likely_bill', message: 'm', value: 'b', on: '2026-07-02' }], more: 0 });
+  assert.equal(details![0]!.on, '2026-07-02');
 });

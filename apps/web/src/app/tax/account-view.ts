@@ -1,6 +1,6 @@
 import type { ApiError } from '../api.ts';
 import type { Money, TaxAccountCheck } from '../../../../../libs/api/src/routes.ts';
-import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
+import { formatDay, formatFigure, numbered } from '../../../../../libs/web/src/format.ts';
 import { twoDecimals } from '../documents/draft-view.ts';
 import { figure, reportProblem, unsettledNotes } from '../reports/report-texts.ts';
 import { booksNeedSentence } from '../missing-role-texts.ts';
@@ -60,7 +60,7 @@ function unpaid({ by, unlisted }: NonNullable<TaxAccountCheck['pending']>) {
     rows: by.map((row): UnpaidRow => ({
       key: row.id,
       link: [kinds[row.kind].page, row.id],
-      name: `${kinds[row.kind].said} ${row.number}`,
+      name: numbered(kinds[row.kind].said, row.number),
       party: row.party,
       date: day(row.date),
       amount: said(row.amount),

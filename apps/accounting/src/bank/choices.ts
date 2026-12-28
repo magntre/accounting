@@ -29,7 +29,7 @@ async function documentsFor(
        GROUP BY d.tenant_id, d.id) open
      WHERE CASE kind WHEN 'invoice' THEN outstanding ELSE -outstanding END * sign($3::bigint) > 0
        AND (NOT $5 OR outstanding > 0)
-     ORDER BY NOT $5 AND abs(outstanding) <> abs($3::bigint), date, party, number LIMIT $4`,
+     ORDER BY NOT $5 AND abs(outstanding) <> abs($3::bigint), date, party, number, id LIMIT $4`,
     [tenant, currency, String(amount), mostDocuments, abroad],
   );
   return rows.map(({ outstanding, currency, ...document }) => ({ ...document, outstanding: { amount: outstanding, currency } }));

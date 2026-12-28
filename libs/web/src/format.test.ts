@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { formatAmount, formatDay } from './format.ts';
+import { formatAmount, formatDay, numbered } from './format.ts';
 
 test('an amount is grouped, signed and exact however large', () => {
   assert.equal(formatAmount('1234567', 2), '+12,345.67');
@@ -14,4 +14,8 @@ test('an amount is grouped, signed and exact however large', () => {
 test('the year is shown only when it is not this one', () => {
   assert.equal(formatDay('2026-03-04', 2026), '4 Mar');
   assert.equal(formatDay('2025-12-31', 2026), '31 Dec 2025');
+});
+
+test('a document with no number says so where its number would be', () => {
+  assert.deepEqual([numbered('Bill', 'B-7'), numbered('Bill', '')], ['Bill B-7', 'Bill with no number']);
 });

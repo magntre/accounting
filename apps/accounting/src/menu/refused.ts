@@ -78,7 +78,7 @@ export function whatOf({ kind, reversal, line, journal, run, from, to, number, p
   const name = names[kind] ?? kind;
   const credit = `Credit note on ${ofBill ? 'bill' : 'invoice'}`;
   const about = { payment: 'Payment for invoice', credit, paid_other: 'Payment of bill', set_off: 'Set-off on bill', refund: 'Refund of invoice' }[kind] ?? name;
-  const invoice = number === null ? name : `${about} ${number}, ${party}`;
+  const invoice = number === null ? name : `${about} ${number || 'with no number'}, ${party}`;
   const what = line
     ? `${names.bank}: ${line}`
     : journal

@@ -57,15 +57,15 @@ async function supplierShared(client: PoolClient, tenant: string, bill: string, 
   return rows.at(0)?.same === true;
 }
 
-async function creditedBills(client: PoolClient, tenant: string, bill: string): Promise<string[]> {
-  const { rows } = await client.query<{ id: string }>(
-    `SELECT a.id FROM documents a JOIN documents b ON b.tenant_id = a.tenant_id AND b.id = $2
+async function creditedBills(client: PoolClient, tenant: string, bill: string) {
+  const { rows } = await client.query<{ id: string; date: string }>(
+    `SELECT a.id, a.document_date::text AS date FROM documents a JOIN documents b ON b.tenant_id = a.tenant_id AND b.id = $2
      WHERE a.tenant_id = $1 AND a.id <> b.id AND a.kind = 'bill' AND ${sameSupplier}
        AND EXISTS (SELECT FROM credit_notes n WHERE n.tenant_id = a.tenant_id AND n.document_id = a.id)
      ORDER BY a.number, a.id`,
     [tenant, bill],
   );
-  return rows.map(({ id }) => id);
+  return new Map(rows.map(({ id, date }) => [id, date]));
 }
 
 async function booksOf(client: PoolClient, tenant: string) {
@@ -179,15 +179,16 @@ const opened = (client: PoolClient, tenant: string, ids: string[]) =>
   openDocuments(client, tenant, ids.map((document) => ({ document, amount: '1' })));
 
 export async function billsToSetOff(client: PoolClient, tenant: string, bill: string, now: Date) {
-  const found: { bill: string; number: string; owed: bigint }[] = [];
+  const found: { bill: string; number: string; date: string; owed: bigint }[] = [];
   const [paying] = await opened(client, tenant, [bill]);
   if (!paying || owing(paying) <= 0n) return found;
-  const others = await creditedBills(client, tenant, bill);
-  if (!others.length) return found;
+  const dates = await creditedBills(client, tenant, bill);
+  if (!dates.size) return found;
   const { currency, zone } = await booksOf(client, tenant);
   const date = today(zone, now);
   const books = await bookedOn(client, tenant, date, currency);
   if ('refused' in books) return found;
+  const others = [...dates.keys()];
   const open = await opened(client, tenant, others);
   for (const other of others) {
     const credited = open.find(({ id }) => id === other);
@@ -196,7 +197,7 @@ export async function billsToSetOff(client: PoolClient, tenant: string, bill: st
     const amount = owed < owing(paying) ? owed : owing(paying);
     if (judgeSetOff(amount, paying, credited) || (await beforeCredit(client, tenant, other, date))) continue;
     if ('refused' in settlement(books, paying, credited, amount)) continue;
-    found.push({ bill: other, number: credited.number, owed });
+    found.push({ bill: other, number: credited.number, date: dates.get(other)!, owed });
   }
   return found;
 }
