@@ -105,6 +105,9 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
                           <span class="refused">Coding not booked: the ledger already holds a different booking</span>
                         }
                       }
+                      @if (codable(line) && open() !== line.id && typed.has(line.id)) {
+                        <span class="muted">Started, not booked</span>
+                      }
                       @if (line.held) {
                         <span class="muted">Held as a possible duplicate, not counted</span>
                       }
