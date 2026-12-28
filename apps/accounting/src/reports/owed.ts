@@ -8,7 +8,8 @@ import { refused, type Refused } from '../refusal.ts';
 import { billBookedAfter, bookedLater, lateRows, type LateRow } from './booked-later.ts';
 import { books } from './reports.ts';
 import { readRows, type ChartAccount, type Read, type Reads } from './trial-balance.ts';
-import { bookedAnew } from '../menu/dealt.ts';
+import { dealtWith } from '../menu/dealt.ts';
+import { inForce, notInBooks, voidRefused } from '../documents/unheld.ts';
 
 export const ages: readonly AgeKey[] = ['notDue', 'to30', 'to60', 'to90', 'over90'];
 
@@ -24,6 +25,9 @@ export type Stored = {
   paid: string;
   notBooked: string;
   leftOut?: boolean;
+  unheld?: boolean;
+  voidRefused?: boolean;
+  refusedTotal?: string | null;
 };
 
 export type Control = ChartAccount & { role: string | null };
@@ -46,13 +50,16 @@ const added = <Key>(sums: Map<Key, bigint>, key: Key, amount: bigint) => sums.se
 
 function side(kind: Kind, stored: Stored[], chart: Control[], read: Read, date: string, late: LateRow[]): OwedSide {
   const account = chart.find(({ role }) => role === roles[kind]);
-  const open = stored
+  const ofSide = stored
     .filter((document) => document.kind === kind)
     .sort((a, b) => compare(a.party, b.party) || compare(a.date, b.date) || compare(a.number, b.number));
+  const open = ofSide.filter(({ refusedTotal, total, paid, notBooked }) => !refusedTotal || [total, paid, notBooked].some((amount) => BigInt(amount) !== 0n));
+  const notInBooks = ofSide.flatMap(({ id, number, party, currency, refusedTotal }) =>
+    refusedTotal ? [{ id, number, party, decimals: decimalsOf(currency) ?? null, total: money(BigInt(refusedTotal), currency) }] : []);
   const sums = new Map<string, bigint>();
   const byAge = new Map<string, bigint>();
   const unbooked = new Map<string, bigint>();
-  const listed = open.map(({ id, number, party, date: dated, dueDate, currency, total, paid, notBooked }) => {
+  const listed = open.map(({ id, number, party, date: dated, dueDate, currency, total, paid, notBooked, voidRefused, unheld }) => {
     const owing = BigInt(total) - BigInt(paid);
     const age = ageOf(date, dueDate ?? dated);
     added(sums, currency, owing);
@@ -70,6 +77,8 @@ function side(kind: Kind, stored: Stored[], chart: Control[], read: Read, date: 
       paid: money(BigInt(paid), currency),
       owing: money(owing, currency),
       notBooked: money(BigInt(notBooked), currency),
+      ...(voidRefused && { voidRefused: true as const }),
+      ...(unheld && { unheld: true as const }),
     };
     return { party, document };
   });
@@ -84,6 +93,7 @@ function side(kind: Kind, stored: Stored[], chart: Control[], read: Read, date: 
   const later = bookedLater(late.filter(({ role }) => role === roles[kind]), kind === 'bill');
   return {
     ...(later && { bookedLater: later }),
+    ...(notInBooks.length && { notInBooks }),
     code: account?.code ?? null,
     contacts: [...contacts].map(([name, held]) => ({ name, documents: held.map(({ document }) => document) })),
     totals: [...sums.keys()].sort().map((currency) => ({
@@ -135,7 +145,7 @@ const payments = (only: (row: 'a' | 'i') => string) => `
     SELECT i.document_id, i.amount, p.state NOT IN ${unbookedStates}, NOT payment_not_refused(i) FROM invoice_payments i
       JOIN postings p ON p.tenant_id = i.tenant_id AND p.id = i.posting_id
       WHERE i.tenant_id = $1${only('i')} AND i.paid_on <= $2 AND NOT ${reversedBy('p')}
-        AND NOT ${bookedAnew('i')}`;
+        AND NOT ${dealtWith('i')}`;
 
 const creditedBy = `(SELECT coalesce(sum(c.gross), 0) FROM (${creditsOnceBooked}) c
   WHERE c.tenant_id = d.tenant_id AND c.document_id = d.id AND c.posting_date <= $2 AND NOT ${reversedBy('c', 'posting_id')})`;
@@ -144,16 +154,19 @@ const sums = `sum(amount) FILTER (WHERE booked) AS amount, sum(amount) FILTER (W
   bool_or(NOT booked AND NOT refused) AS waiting`;
 
 const listed = `d.id, d.kind, d.number, d.party, d.document_date::text AS date, coalesce(s.due_date, d.due_date)::text AS "dueDate",
-    d.currency, d.removed_at IS NOT NULL AS "leftOut"`;
+    d.currency, d.removed_at IS NOT NULL AND NOT void.refused AS "leftOut", void.refused AS "voidRefused", sale.unheld`;
 
 const sentBy = `LEFT JOIN sent_invoices s ON s.tenant_id = d.tenant_id AND s.source_id = d.source_id`;
 
 const standing = (documents: string) => `SELECT ${listed}, d.source_id IS NOT NULL AS sent, coalesce(line.total, 0)::text AS total,
     credit.total::text AS credited,
     coalesce(paid.amount, 0)::text AS paid, coalesce(paid.unbooked, 0)::text AS "notBooked",
-    d.removed_at IS NULL AND line.total IS NOT NULL AND (line.total - credit.total <> coalesce(paid.amount, 0) OR paid.waiting IS TRUE) AS open
+    (d.removed_at IS NULL OR void.refused) AND line.total IS NOT NULL
+      AND (sale.unheld OR line.total - credit.total <> coalesce(paid.amount, 0) OR paid.waiting IS TRUE) AS open
   FROM (${documents}) d
   ${sentBy}
+  CROSS JOIN LATERAL (SELECT ${voidRefused('d')} AS refused) void
+  CROSS JOIN LATERAL (SELECT ${notInBooks('d')} AS unheld) sale
   CROSS JOIN LATERAL (SELECT sum(l.gross) AS total FROM document_lines l
     WHERE l.tenant_id = d.tenant_id AND l.document_id = d.id) line
   CROSS JOIN LATERAL (SELECT ${creditedBy} AS total) credit
@@ -161,29 +174,36 @@ const standing = (documents: string) => `SELECT ${listed}, d.source_id IS NOT NU
     FROM (${payments((row) => ` AND ${row}.document_id = d.id`)}) own) paid
   ORDER BY d.document_date DESC, d.id DESC`;
 
-const unsettled = `SELECT * FROM documents WHERE tenant_id = $1 AND removed_at IS NULL AND document_date <= $2
-      AND (settled_on IS NULL OR settled_on > $2) AND NOT ${billBookedAfter('documents', '$2')}`;
+const unsettled = inForce(`document_date <= $2
+      AND (settled_on IS NULL OR settled_on > $2) AND NOT ${billBookedAfter('documents', '$2')}`);
 
-export const everyOpenOn = `SELECT id, kind, number, party, date, "dueDate", currency,
-    (total::numeric - credited::numeric)::text AS total, paid, "notBooked"
+const counted = `CASE WHEN unheld THEN 0 ELSE total::numeric END - credited::numeric`;
+
+const openRows = `SELECT id, kind, number, party, date, "dueDate", currency, credited, (${counted})::text AS total, paid, "notBooked", unheld,
+    CASE WHEN unheld THEN (total::numeric - credited::numeric)::text END AS "refusedTotal"
   FROM (${standing(unsettled)}) d WHERE open`;
 
-export const openOn = `${everyOpenOn}
+const owes = `(NOT unheld OR credited::numeric <> 0 OR paid::numeric <> 0 OR "notBooked"::numeric <> 0)`;
+
+export const everyOpenOn = `${openRows} AND ${owes}`;
+
+export const openOn = `${openRows}
   LIMIT ${mostDocuments + 1}`;
 
-const held = 'SELECT * FROM documents WHERE tenant_id = $1 AND removed_at IS NULL AND document_date <= $2';
+const held = (where: string) => inForce(`document_date <= $2 AND ${where}`);
 
-const listable = 'SELECT * FROM documents WHERE tenant_id = $1 AND (removed_at IS NULL OR source_id IS NOT NULL) AND document_date <= $2';
+const newest = 'ORDER BY document_date DESC, id DESC LIMIT $6';
 
-export const openPage = standing(`${listable} AND kind = $3
+const listable = inForce(`document_date <= $2 AND kind = $3
       AND (document_date, id) < (coalesce($4::date, 'infinity'), coalesce($5::uuid, 'ffffffff-ffff-ffff-ffff-ffffffffffff'))
       AND ($7::text IS NULL OR strpos(${sameName('number')}, lower($7)) > 0
         OR strpos(${sameName('party')}, lower($7)) > 0
         OR contact_id IN (SELECT c.id FROM contacts c
-          WHERE c.tenant_id = $1 AND strpos(${sameName('c.name')}, lower($7)) > 0))
-    ORDER BY document_date DESC, id DESC LIMIT $6`);
+          WHERE c.tenant_id = $1 AND strpos(${sameName('c.name')}, lower($7)) > 0))`, '(removed_at IS NULL OR source_id IS NOT NULL)', newest);
 
-export const openOfContact = `SELECT * FROM (${standing(`${held} AND contact_id = $3`)}) d
+export const openPage = standing(`SELECT * FROM (${listable}) listable ${newest}`);
+
+export const openOfContact = `SELECT * FROM (${standing(held('contact_id = $3'))}) d
   WHERE open ORDER BY date DESC, id DESC LIMIT $4`;
 
 export const openedOn = `SELECT p.posting_date::text AS date FROM postings p WHERE p.tenant_id = $1 AND p.kind = 'opening'

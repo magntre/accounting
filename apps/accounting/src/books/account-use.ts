@@ -37,7 +37,7 @@ const holders = `SELECT a.id, a.role, a.stopped_at IS NOT NULL AS stopped,
   (SELECT r.supplier FROM bill_repeats r WHERE r.tenant_id = $1 AND r.stopped_at IS NULL
      AND (r.last_date IS NULL OR r.next_from <= r.last_date) AND r.lines @> named.line LIMIT 1) AS repeating,
   EXISTS (SELECT FROM bill_drafts d WHERE d.tenant_id = $1 AND d.discarded_at IS NULL AND d.approved_at IS NULL AND d.lines @> named.line) AS "billDraft",
-  EXISTS (SELECT FROM invoice_drafts d WHERE d.tenant_id = $1 AND d.discarded_at IS NULL AND d.lines @> named.line) AS "invoiceDraft"
+  EXISTS (SELECT FROM invoice_drafts d WHERE d.tenant_id = $1 AND d.discarded_at IS NULL AND d.approved_at IS NULL AND d.lines @> named.line) AS "invoiceDraft"
   FROM accounts a, LATERAL (SELECT jsonb_build_array(jsonb_build_object('account', a.code)) AS line) named
   WHERE a.tenant_id = $1 AND a.code = $2`;
 

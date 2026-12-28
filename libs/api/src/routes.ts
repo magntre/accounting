@@ -1,3 +1,4 @@
+import type { AmountColumns } from './bank-text.ts';
 import type { AccountRole } from './account-roles.ts';
 import { signInRoutes } from '../../web/src/routes.ts';
 
@@ -32,6 +33,7 @@ export const routes = {
   refusedInvoiceCredit: 'api/postings/refused/:posting/invoice-credit',
   refusedBillCredit: 'api/postings/refused/:posting/bill-credit',
   refusedPayment: 'api/postings/refused/:posting/payment',
+  refusedInvoice: 'api/postings/refused/:posting/invoice',
   refusedDealt: 'api/postings/refused/:posting/dealt',
   menuFigures: 'api/menu/figures',
   summaryLayout: 'api/summary/layout',
@@ -68,6 +70,8 @@ export const routes = {
   salesDrafts: 'api/sales/drafts',
   salesDraft: 'api/sales/drafts/:id',
   salesDraftDiscard: 'api/sales/drafts/:id/discard',
+  salesDraftApprove: 'api/sales/drafts/:id/approve',
+  salesDraftApprovePlan: 'api/sales/drafts/:id/approve/plan',
   salesInvoices: 'api/sales/invoices',
   salesInvoice: 'api/sales/invoices/:id',
   salesInvoiceFiles: 'api/sales/invoices/:id/files',
@@ -164,6 +168,7 @@ export const shownPermissions = [
   'files.read',
   'sales.read',
   'sales.drafts.write',
+  'sales.drafts.approve',
   'reports.lines.read',
   'reports.lines.update',
   'invoices.held.read',
@@ -351,7 +356,7 @@ export type BankAccounts = { accounts: BankAccountView[] };
 export type BankMapping = {
   skip: number;
   date: { column: string; format: 'DD/MM/YYYY' | 'YYYY-MM-DD' };
-  amount: string;
+  amount: AmountColumns;
   description: string[];
 };
 
@@ -786,6 +791,8 @@ export type OwedDocument = {
   paid: Money;
   owing: Money;
   notBooked: Money;
+  voidRefused?: true;
+  unheld?: true;
 };
 
 export type OwedTotal = Record<AgeKey | 'owing' | 'notBooked', Money> & { currency: string; decimals: number | null };
@@ -798,6 +805,8 @@ export type OwedControl = {
   difference: Money;
 };
 
+export type OwedRefused = { id: string; number: string; party: string; decimals: number | null; total: Money };
+
 export type BookedLater = {
   entries: { date: string; bookedOn: string; kind: string; amount: Money }[];
   totals: Money[];
@@ -805,6 +814,7 @@ export type BookedLater = {
 
 export type OwedSide = {
   bookedLater?: BookedLater;
+  notInBooks?: OwedRefused[];
   code: string | null;
   contacts: { name: string; documents: OwedDocument[] }[];
   totals: OwedTotal[];
@@ -1090,6 +1100,8 @@ export type DocumentRow = {
   owing: Money;
   notBooked: Money;
   leftOut?: true;
+  unheld?: true;
+  voidRefused?: true;
 };
 
 export const documentShows = ['open', 'paid', 'all'] as const;
@@ -1177,6 +1189,11 @@ export type BillPlan = {
   moved?: Moved;
 };
 
+export const invoiceApprovalRefusals = [...billApprovalRefusals, 'customer', 'buyer_contact'] as const;
+export type InvoiceApprovalRefusal = (typeof invoiceApprovalRefusals)[number];
+export type InvoicePlan = Omit<BillPlan, 'rate'> & { number: string };
+export type InvoiceApproved = { id: string; number: string };
+
 export type BillDraftListed = BillDraft & { file: string | null };
 
 export type BillDraftList = { drafts: BillDraftListed[]; next: string | null };
@@ -1188,7 +1205,8 @@ export type DocumentPayment = {
   id?: string;
   setOff?: { bill: string; number: string | null };
   adjustedBy?: { id: string; number: string };
-  booked: 'booked' | 'pending' | 'not_booked' | 'reversed';
+  booked: 'booked' | 'pending' | 'not_booked' | 'reversed' | 'dealt';
+  note?: string;
   undoing?: true;
 };
 
@@ -1298,7 +1316,7 @@ export type MenuFigures = {
   gstReturn?: (TaxPeriod & { days: number }) | null;
 };
 
-export type RefusedStep = 'journal' | 'invoice_credit' | 'bill_credit' | 'payment';
+export type RefusedStep = 'journal' | 'invoice' | 'invoice_credit' | 'bill_credit' | 'payment';
 
 export type RefusedBooking = {
   posting: string;
@@ -1310,6 +1328,7 @@ export type RefusedBooking = {
   state: 'refused' | 'conflicted';
   reason: string;
   action: string;
+  canDeal?: boolean;
   bill?: string;
 };
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { comesBack, entered, mostParts, remaining, paidOutChange, sent, signedAs, split, typedAmount, wireAmount } from './parts-draft.ts';
+import { comesBack, entered, mostParts, remaining, paidOutChange, sent, signedAs, restInLast, split, typedAmount, wireAmount } from './parts-draft.ts';
 
 test('a typed amount is read with the decimals of the currency', () => {
   assert.equal(typedAmount(' 1,234.5 ', 2), 123450n);
@@ -42,8 +42,8 @@ test('a split starts with what is left of the line, up to the most the books tak
   const one = [entered(-10000n, 2)];
   assert.equal(one[0]!.amount, '-100.00');
   assert.equal(split(-10000n, [coded('25')], 2)[1]!.amount, '75.00');
-  assert.equal(split(-10000n, [coded('150')], 2)[1]!.amount, '-50.00');
-  assert.equal(split(10000n, [coded('150')], 2)[1]!.amount, '-50.00');
+  assert.equal(split(-10000n, [coded('150')], 2)[1]!.amount, '0.00');
+  assert.equal(split(10000n, [coded('150')], 2)[1]!.amount, '0.00');
   assert.equal(split(-10000n, [coded('x')], 2)[1]!.amount, '0.00');
   const full = Array.from({ length: mostParts }, () => coded('1'));
   assert.equal(split(-10000n, full, 2), full);
@@ -112,4 +112,25 @@ test('the tax code stays only while the payout stays in the home currency', () =
   assert.deepEqual(paidOutChange('', 'home'), { payout: 'home' });
   assert.deepEqual(paidOutChange('', 'USD'), { payout: 'USD', ...cleared });
   assert.deepEqual(paidOutChange('USD', 'home'), { payout: 'home', ...cleared });
+});
+
+test('the last part takes what is left until someone types in it', () => {
+  const part = (amount: string, typed?: boolean) => ({ ...entered(0n, 2), amount, ...(typed && { typed }) });
+  const rest = (parts: ReturnType<typeof part>[]) => restInLast(-13800n, parts, 2).map(({ amount }) => amount);
+  assert.deepEqual(rest([part('100', true), part('0.00')]), ['100', '38.00']);
+  assert.deepEqual(rest([part('150', true), part('0.00')]), ['150', '0.00']);
+  assert.deepEqual(rest([part('100', true), part('20', true)]), ['100', '20']);
+  assert.deepEqual(rest([part('', true), part('38.00')]), ['', '38.00']);
+  assert.deepEqual(rest([part('100', true)]), ['100']);
+  assert.deepEqual(rest([part('100')]), ['138.00']);
+});
+
+test('a minus part comes only from typing: parts over the line leave nothing in the last one', () => {
+  const part = (amount: string, typed?: boolean) => ({ ...entered(0n, 2), pays: { account: '400' }, amount, ...(typed && { typed }) });
+  for (const line of [-10000n, 10000n]) {
+    const parts = restInLast(line, [part('1000', true), part('0.00')], 2);
+    assert.equal(parts.at(-1)!.amount, '0.00');
+    assert.deepEqual(sent(line, parts, 2, true), { left: -90000n });
+    assert.equal(restInLast(line, [part('-20', true), part('0.00')], 2).at(-1)!.amount, '120.00');
+  }
 });

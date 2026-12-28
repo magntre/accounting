@@ -17,7 +17,7 @@ import { registration, settingsOn } from '../tax/settings.ts';
 import { record, type Actor } from '../users/events.ts';
 import type { Due, OpenDocument } from './allocation.ts';
 import { unsettledItems } from '../documents/opening-gst.ts';
-import { namesUnheldBill, notHeld } from '../documents/unheld.ts';
+import { notHeld, ownKey, unheldAmong } from '../documents/unheld.ts';
 import type { Annotation } from './annotation.ts';
 import { lockBankAccount } from './lines.ts';
 import { signedAmount } from './statement.ts';
@@ -101,8 +101,8 @@ type DocumentRow = Omit<OpenDocument, 'paid' | 'released' | 'lines'> &
     dueHomeTax: string;
   };
 
-export const payableFromBank = `d.removed_at IS NULL AND d.source_id IS NULL AND NOT EXISTS (SELECT FROM ${postingsByKey('u', 'd.tenant_id', `'acc:bill/' || d.id || '/1'`)}
-  WHERE u.state IN ('refused', 'conflicted'))
+export const payableFromBank = `d.removed_at IS NULL AND d.source_id IS NULL
+  AND (SELECT bool_and(u.state IN ('refused', 'conflicted')) FROM ${postingsByKey('u', 'd.tenant_id', ownKey('d'))}) IS NOT TRUE
   AND NOT EXISTS (SELECT FROM credit_notes n
     JOIN postings r ON r.tenant_id = n.tenant_id AND r.reverses_posting_id = n.posting_id AND r.state = 'pending'
     WHERE n.tenant_id = d.tenant_id AND n.document_id = d.id)`;
@@ -329,7 +329,8 @@ async function plan(client: PoolClient, tenant: string, id: string, parts: Part[
   const documents = await openDocuments(client, tenant, parts);
   const closed = parts.flatMap(({ document }) =>
     document === undefined || documents.some(({ id }) => id === document.toLowerCase()) ? [] : [document]).filter(isUuid);
-  if (closed.length && (await namesUnheldBill(client, tenant, closed))) return notHeld('bill');
+  const unheld = closed.length ? await unheldAmong(client, tenant, closed) : undefined;
+  if (unheld) return notHeld(unheld);
   const coding = judgeCoding(parts, {
     foreign,
     payouts,

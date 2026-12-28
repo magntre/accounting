@@ -1,6 +1,7 @@
 import { largestAmount, type ErrorDetail } from '../../../../../libs/api/src/errors.ts';
 import { formatFigure } from '../../../../../libs/web/src/format.ts';
 import type { ApiError } from '../api.ts';
+import { shownNote } from '../list-page.ts';
 import { booksNeedSentence } from '../missing-role-texts.ts';
 import type { OpeningItems } from './books-api.ts';
 import { describe, fileProblem, type Words } from './file-texts.ts';
@@ -88,3 +89,8 @@ export const removalProblem = (error: ApiError) =>
   error.details.length
     ? error.details.map((detail) => whyKept[detail.code] ?? rowProblem(detail)).join(' ')
     : fileProblem(error, true, { done: 'removed', unsure: 'We could not tell whether it was removed. Look at the list again.' });
+
+export function savedVisible<Item>(items: readonly Item[], totalled: boolean, shown: number, printing: boolean) {
+  const note = totalled ? shownNote(shown, items.length, 'The figures above count them all.') : `${shown} of ${items.length} shown.`;
+  return { items: printing ? items : items.slice(0, shown), more: items.length > shown ? note : '' };
+}

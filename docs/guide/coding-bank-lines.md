@@ -18,20 +18,21 @@ the top of **Lines to code** leads there.
    is booked until you press **Book**.
 3. In **Account, invoice or bill**, type an account's code or name, such as `500` or
    `Rent`, and pick it. When one open invoice or bill fits the line, a button
-   such as **Match this bill** or **Match this invoice** picks it for you.
+   such as **Match this bill** or **Match this invoice** picks it for you. The
+   line opens with that button ready for **Enter**.
 4. If you are registered for GST, choose the **GST code**. When you have coded
    a line to that account before, with money going the same way, the page fills
    in the GST code you used then and
    says on which line, so check it. It does not answer whether you hold the
-   tax invoice: that is about this purchase, and the page takes you to the
-   question.
+   tax invoice: that is about this purchase.
 5. If you want it kept with the line, type who was paid or who paid in **Paid
    to** or **Received from**, and a note. Both can be left empty. A name your
    contacts do not have is added to them when you book. The page fills in the
    name from the invoice or bill you pick, or else from an earlier line that
    reads the same, so check it. A name you type yourself stays.
 6. Press **Show what will be booked**. Read the two sides of the entry.
-7. Press **Book**.
+7. Press **Book**. The next line to code opens: the one below, or, when there is
+   none below, the nearest one above.
 
 What you type on a line is kept while you close it, open another line or read
 the list again. It is not saved: booking the line, or going to another page,
@@ -107,7 +108,8 @@ GST**.
 Press **Split** to divide a line into parts. Give each part its account, tax
 code and amount. Type each amount without a minus sign, whether the money came
 in or went out. Use a minus only for a part that goes the other way, such as a
-refund taken off a bill. The parts must add up to the line.
+refund taken off a bill. The parts must add up to the line. The last part holds
+what is left of it until you type a figure in that part.
 
 ## A refund for something from before your opening date
 

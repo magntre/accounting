@@ -86,7 +86,8 @@ The account moves under the closed heading **accounts not in use**, below the
 others. It is offered in no list, and takes no new entry from the screens, an
 assistant or a file. It stays in the reports and lists where it has figures, and
 what is already in the books stays as it is. A credit note, or an undo, of
-something booked to it is still booked to it.
+something booked to it is still booked to it, and so is an invoice or credit
+note approved before, if the books refused it and you book it again.
 
 The page says why an account stays in use. Change that first:
 

@@ -47,11 +47,23 @@ test('an answer that was lost is not told as refused', async () => {
 
 test('a refused payment is told in words why it was not booked', async () => {
   const payment = { posting: 'two', step: 'payment' } as RefusedBooking;
-  const { refused, sent } = store(refusal('owes_less'), refusal('not_bookable', 'UNKNOWN_GATEWAY'), done());
+  const { refused, sent, reads } = store(refusal('owes_less'), refusal('not_bookable', 'UNKNOWN_GATEWAY'), refusal('no_role', 'fx_result'), refusal('not_bookable', 'BAD_VALUE'), done());
   await refused.again(payment);
+  assert.equal(reads(), 1);
   assert.equal(sent[0]![0], '/api/postings/refused/two/payment');
   assert.match(refused.state().line!.problem!, /^The invoice no longer owes/);
   await refused.again(payment);
   assert.match(refused.state().line!.problem!, /^The gateway of this payment has no account/);
+  await refused.again(payment);
+  assert.match(refused.state().line!.problem!, /^The books need .*Chart of accounts\.$/);
+  await refused.again(payment);
+  assert.match(refused.state().line!.problem!, /this code: BAD_VALUE$/);
   assert.equal(await refused.again(payment), true);
+});
+
+test('a note refused because the invoice still owes the payment reads the list again', async () => {
+  const { refused, reads } = store(refusal('still_owed'));
+  assert.equal(await refused.dealt({ posting: 'two', step: 'payment' } as RefusedBooking, 'by hand'), false);
+  assert.match(refused.state().line!.problem!, /^The invoice still owes this payment/);
+  assert.equal(reads(), 1);
 });

@@ -35,7 +35,7 @@ const fieldsOf = ({ id, revision, ...fields }: InvoiceDraft): InvoiceDraftFields
 
 async function open(client: PoolClient, tenant: string, id: string, lock = ''): Promise<InvoiceDraft | undefined> {
   const { rows } = await client.query<InvoiceDraft>(
-    `SELECT ${columns} FROM invoice_drafts WHERE tenant_id = $1 AND id = $2 AND discarded_at IS NULL ${lock}`,
+    `SELECT ${columns} FROM invoice_drafts WHERE tenant_id = $1 AND id = $2 AND discarded_at IS NULL AND approved_at IS NULL ${lock}`,
     [tenant, id],
   );
   return rows[0];
@@ -92,7 +92,7 @@ export async function discardInvoiceDraft(database: Database, tenant: string, id
   if (!isUuid(id)) return false;
   return database.withTenant(tenant, async (client) => {
     const { rowCount } = await client.query(
-      'UPDATE invoice_drafts SET discarded_at = $3 WHERE tenant_id = $1 AND id = $2 AND discarded_at IS NULL',
+      'UPDATE invoice_drafts SET discarded_at = $3 WHERE tenant_id = $1 AND id = $2 AND discarded_at IS NULL AND approved_at IS NULL',
       [tenant, id, context.now],
     );
     if (rowCount) await noted(client, tenant, 'invoice_draft_discarded', id, context);
@@ -109,7 +109,7 @@ export async function listInvoiceDrafts(database: Database, tenant: string, afte
   const { rows } = await database.withTenant(tenant, (client) =>
     client.query<InvoiceDraft>(
       `SELECT ${columns} FROM invoice_drafts
-       WHERE tenant_id = $1 AND discarded_at IS NULL AND ($2::uuid IS NULL OR (created_at, id) <
+       WHERE tenant_id = $1 AND discarded_at IS NULL AND approved_at IS NULL AND ($2::uuid IS NULL OR (created_at, id) <
          (SELECT created_at, id FROM invoice_drafts WHERE tenant_id = $1 AND id = $2))
        ORDER BY created_at DESC, id DESC LIMIT $3`,
       [tenant, after ?? null, most + 1],

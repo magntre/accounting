@@ -32,6 +32,7 @@ export type Unbookable = { reason: BookReason | 'BAD_VALUE' };
 
 const total = (amounts: bigint[]) => amounts.reduce((sum, amount) => sum + amount, 0n);
 export const billKey = (id: string) => `acc:bill/${id}/1`;
+export const typedKey = (id: string) => `acc:inv/${id}/1`;
 export const keyOf = (kind: 'inv' | 'pay', sender: string) =>
   `acc:${kind}/${createHash('sha256').update(sender).digest('hex').slice(0, 32)}/1`;
 
@@ -98,13 +99,21 @@ function invoiceEntry(key: string, date: string, lines: BookedLine[], books: Boo
   const gross = total(lines.map((line) => line.gross));
   const home = total(lines.map((line) => line.home.gross));
   const tax = total(lines.map((line) => line.home.tax));
-  if (!foreign) return entry(key, date, [[receivable, home], [sales, tax - home], [taxPending, -tax]]);
+  if (!foreign) return saleEntry(key, date, { receivable, taxPending }, [[sales, home - tax]], tax);
   return entry(key, date, [
     [receivable, gross],
     [foreign.clearing, -gross],
     [foreign.clearing, home, books.currency],
     [sales, tax - home, books.currency],
     [taxPending, -tax, books.currency],
+  ]);
+}
+
+export function saleEntry(key: string, date: string, { receivable, taxPending }: Record<'receivable' | 'taxPending', string>, sold: [account: string, net: bigint][], tax: bigint): Entry {
+  return entry(key, date, [
+    [receivable, total(sold.map(([, net]) => net)) + tax],
+    ...sold.map(([account, net]): [string, bigint] => [account, -net]),
+    [taxPending, -tax],
   ]);
 }
 

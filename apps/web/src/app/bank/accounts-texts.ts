@@ -15,10 +15,14 @@ export function mappingOf(fields: Fields): BankMapping | string {
   const asInFile = Boolean(field(fields, 'picked'));
   const heading = (value: unknown) => (asInFile ? String(value ?? '') : String(value ?? '').trim());
   const column = heading(fields.get('date'));
-  const amount = heading(fields.get('amount'));
+  const two = field(fields, 'amounts') === 'two';
+  const amount = two ? { in: heading(fields.get('moneyIn')), out: heading(fields.get('moneyOut')) } : heading(fields.get('amount'));
   const description = String(fields.get('description') ?? '').split(/\r?\n/).map(heading).filter(Boolean);
   if (!Number.isInteger(skip) || skip < 0 || skip > 100) return 'The rows above the headings are a number from 0 to 100.';
-  if (!column || !amount) return 'Give the heading of the date column and of the amount column.';
+  if (typeof amount === 'string' ? !column || !amount : !column || !amount.in || !amount.out) {
+    return two ? 'Give the headings of the date, money in and money out columns.' : 'Give the heading of the date column and of the amount column.';
+  }
+  if (typeof amount !== 'string' && amount.in === amount.out) return 'Money in and money out are two different columns.';
   if (!description.length || description.length > 10) return 'Give 1 to 10 headings for the details, one on each line.';
   const format = field(fields, 'format') === 'YYYY-MM-DD' ? 'YYYY-MM-DD' : 'DD/MM/YYYY';
   return { skip, date: { column, format }, amount, description };

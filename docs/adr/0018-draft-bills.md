@@ -1,6 +1,6 @@
-# 0018. Draft bills
+# 0018. Drafts of bills and sales invoices
 
-Status: accepted, 2026-12-26, amended 2026-12-28
+Status: accepted, 2026-12-26, amended 2026-12-29
 
 ## Context
 
@@ -29,6 +29,15 @@ owed.
   history says who added it.
 - A bill that looks like a cost already in the books is approved only with a
   note saying why it is not the same one. Without the note it is refused.
+
+## Sales invoices
+
+A sales invoice typed here starts as a draft in the same way.
+
+- It is numbered when it is approved, in the transaction that books it, so a
+  refused approval leaves no gap. A number another invoice has or had is passed over.
+- A billing system never takes a typed invoice over, even when the customer,
+  number and amount are the same: its invoice with that number is held.
 
 ## Consequences
 

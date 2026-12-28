@@ -26,11 +26,11 @@ function database({ history = [march] as object[], opened = '', tenants = new Se
     [/^SELECT a\.id, a\.code/, documents.length ? chart.map((account) => (account.code === '090' ? { ...account, role: 'receivable' } : account)) : chart],
     [/^SELECT external_id/, []],
     [/FROM rates/, rates],
+    [/WHERE open\s+LIMIT/, documents],
     [/FROM bill_drafts/, []],
     [/^SELECT posting_date/, opened ? [{ date: opened }] : []],
     [/AS what/, seen],
     [/FROM sent_invoices/, []],
-    [/WHERE open\s+LIMIT/, documents],
     [/FROM documents d\s+CROSS JOIN LATERAL/, whole],
   ];
   const query = async (text: string, values: unknown[] = []) => {

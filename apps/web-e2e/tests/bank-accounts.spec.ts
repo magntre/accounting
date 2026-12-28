@@ -35,8 +35,14 @@ test('the first bank account is added from the chart', async ({ page }) => {
   await expect(chooser).toHaveValue(/bank\.csv$/);
   await page.getByRole('checkbox', { name: 'Memo' }).check();
   await page.getByRole('checkbox', { name: 'Payee' }).check();
+  await page.getByRole('radio', { name: 'Money in and money out in two columns' }).check();
+  await page.getByLabel('Money in column').selectOption('Amount');
+  await page.getByLabel('Money out column').selectOption('Memo');
+  await page.getByRole('radio', { name: 'In one column' }).check();
+  await expect(page.getByRole('table', { name: /How the first rows are read/ })).toContainText('+2415.00');
+  await page.getByRole('radio', { name: 'Money in and money out in two columns' }).check();
   await page.getByRole('button', { name: 'Add account' }).click();
   await expect(page.getByText('Added Everyday.')).toBeVisible();
   await expect(page.getByRole('cell', { name: /lines from 1 Apr/ })).toBeVisible();
-  expect(added).toEqual([{ code: '1000', label: 'Everyday', mapping: { skip: 2, date: { column: 'Date', format: 'YYYY-MM-DD' }, amount: 'Amount', description: ['Memo', 'Payee'] } }]);
+  expect(added).toEqual([{ code: '1000', label: 'Everyday', mapping: { skip: 2, date: { column: 'Date', format: 'YYYY-MM-DD' }, amount: { in: 'Amount', out: 'Memo' }, description: ['Memo', 'Payee'] } }]);
 });

@@ -225,7 +225,7 @@ const undated = 'no due date, so its age is counted from its date';
 export function owedCsv(report: Owed): string {
   const note = notes(report, report.date, report.oneMoment);
   const sides = [['owed to us', report.receivable], ['owed by us', report.payable]] as const;
-  const rows = sides.flatMap(([side, { contacts, totals, control, bookedLater }]) => [
+  const rows = sides.flatMap(([side, { contacts, totals, control, bookedLater, notInBooks = [] }]) => [
     ...contacts.flatMap(({ name, documents }) =>
       documents.map(({ number, date, dueDate, age, currency, owing, notBooked }) => [
         side,
@@ -240,6 +240,18 @@ export function owedCsv(report: Owed): string {
         [dueDate ? '' : undated, note].filter(Boolean).join('; '),
       ]),
     ),
+    ...notInBooks.map(({ number, party, total }) => [
+      side,
+      party,
+      number,
+      '',
+      '',
+      total.currency,
+      ...ages.map(() => ''),
+      '',
+      '',
+      `not in the books, so not counted: ${amountText(total)}`,
+    ]),
     ...totals.map((total) => [
       side,
       'Total',

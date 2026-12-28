@@ -113,7 +113,9 @@ same way as a file.
 
 Lower on the page, **Saved already** lists what was unpaid at the start, both what
 you have entered and what your billing system sent, and puts it beside your
-opening balances. If a row is wrong, press **Remove** on it, then enter it
+opening balances. It shows 200 invoices and bills at a time, with a button for
+more. The figures above the list count them all, and printing includes them all.
+If a row is wrong, press **Remove** on it, then enter it
 again, by hand or from a file. **Enter it again** fills the form with what was
 removed, so you only change what was wrong. One with a payment on it, with a
 credit note, or that your

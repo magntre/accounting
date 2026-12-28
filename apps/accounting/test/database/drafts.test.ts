@@ -31,7 +31,7 @@ import { planReversal, saveReversal } from '../../src/books/reversal.ts';
 import { listRefused } from '../../src/menu/refused.ts';
 import { lateRows } from '../../src/reports/booked-later.ts';
 import { heldAt } from '../../src/reports/fx-position.ts';
-import { everyOpenOn } from '../../src/reports/owed.ts';
+import { everyOpenOn, openOn } from '../../src/reports/owed.ts';
 import { unpaidTax, type UnpaidTax } from '../../src/tax/account-check.ts';
 import { removeItem } from '../../src/documents/open-items.ts';
 import { changeInvoiceDraft, createInvoiceDraft, discardInvoiceDraft, findInvoiceDraft, listInvoiceDrafts, readInvoiceFields } from '../../src/documents/invoice-drafts.ts';
@@ -473,8 +473,21 @@ test('a voided bill is reversed once, stays readable with the reason, and frees 
     { at: context.now.toISOString(), reason: 'wrong supplier', booking: { state: 'pending', refusal: null } }, '0', [],
   ]);
   assert.ok(!(await documentList(server, mine, 'bill', { show: 'all' })).documents.some((bill) => bill.id === id));
+  const listedOpen = async (bill: string) =>
+    (await documentList(server, mine, 'bill')).documents.filter((row) => row.id === bill).map((row) => [row.owing.amount, row.voidRefused, row.unheld]);
+  const owedRows = (bill: string) =>
+    server.withTenant(mine, async (client) =>
+      (await client.query<{ id: string; total: string }>(everyOpenOn, [mine, '2027-05-31'])).rows.filter((row) => row.id === bill).map((row) => row.total));
+  assert.deepEqual([await listedOpen(id), await owedRows(id)], [[], []]);
+  const revalued = () =>
+    server.withTenant(mine, async (client) =>
+      (await heldAt(client, mine, '2027-05-31', 'XXX')).reduce((sum, held) => sum + (held.kind === 'payable' ? held.balance : 0n), 0n));
+  const voiding = await revalued();
   await state('reversal', 'refused');
+  assert.equal(await revalued(), voiding + 2300n);
   assert.deepEqual((await detail(id)).actions, ['void']);
+  assert.deepEqual([(await detail(id)).owing.amount, (await detail(id)).voidRefused], ['2300', true]);
+  assert.deepEqual([await listedOpen(id), await owedRows(id)], [[['2300', true, undefined]], ['2300']]);
   const closedEarlier = await undo(id, mine, 'wrong supplier', undefined, '2027-04-10');
   assert.equal('refused' in closedEarlier && closedEarlier.refused[0]!.value, '2027-04-11');
   const unread = await voidBill(server, send, mine, { id, reason: 'wrong supplier', lockedThrough: '2027-04-10', ledgerUnread: true }, context);
@@ -489,6 +502,7 @@ test('a voided bill is reversed once, stays readable with the reason, and frees 
   await server.withTenant(mine, (client) =>
     client.query(`UPDATE postings SET state = 'refused', refusal = 'ALREADY_REVERSED' WHERE kind = 'reversal' AND state = 'pending'`));
   assert.deepEqual((await detail(id)).actions, []);
+  assert.deepEqual([(await detail(id)).owing.amount, await listedOpen(id), await owedRows(id)], ['0', [], []]);
   const settled = (await server.withTenant(mine, (client) => listRefused(client, mine))).bookings.find(({ bill }) => bill === id)!;
   assert.equal(settled.action, 'Ask your operator: nothing is booked for it.');
   assert.deepEqual(await undo(id), { id });
@@ -503,8 +517,15 @@ test('a voided bill is reversed once, stays readable with the reason, and frees 
   assert.deepEqual(await undo(shut, mine, 'wrong supplier', '2027-05-01', '2027-04-30'), { id: shut });
   assert.deepEqual((await reversals(shut)).map(({ date }) => date), ['2027-05-01']);
 
+  const without = await revalued();
   const untaken = await approved();
   await state('bill', 'refused');
+  assert.equal(await revalued(), without);
+  assert.deepEqual([(await detail(untaken)).owing.amount, (await detail(untaken)).unheld], ['0', true]);
+  assert.deepEqual([await listedOpen(untaken), await owedRows(untaken)], [[['0', undefined, true]], []]);
+  const shownOwed = await server.withTenant(mine, async (client) =>
+    (await client.query<{ id: string; total: string; refusedTotal: string | null }>(openOn, [mine, '2027-05-31'])).rows.find((row) => row.id === untaken)!);
+  assert.deepEqual([shownOwed.total, shownOwed.refusedTotal], ['0', '2300']);
   assert.deepEqual(await undo(untaken), { id: untaken });
   assert.deepEqual(await reversals(untaken), []);
   assert.equal((await detail(untaken)).voided!.booking.state, 'none');
@@ -1516,6 +1537,10 @@ test('a stopped account stays stopped over a chart import, leaves the report lin
   assert.deepEqual(await listed(), ['270']);
   const foreign = await stop(theirs, '270');
   assert.equal('refused' in foreign && foreign.refused[0].code, 'no_account');
+  const invoice = randomUUID();
+  await createInvoiceDraft(server, mine, invoice, readInvoiceFields({ lines: [{ account: '270', amount: '100' }] })!, context);
+  await server.withTenant(mine, (client) =>
+    client.query('UPDATE invoice_drafts SET approved_at = $2, sequence = 900 WHERE id = $1', [invoice, context.now]));
   assert.deepEqual(await stop(mine, '270'), { changed: true, balances: [] });
   assert.deepEqual(await stop(mine, '270'), { changed: false, balances: [] });
   assert.deepEqual(await bring(), { added: 0, renamed: 0, unchanged: 1, stopped: 1 });

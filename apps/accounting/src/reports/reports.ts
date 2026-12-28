@@ -67,12 +67,12 @@ const postedEntries = `SELECT p.entry_id AS "entryId", p.kind, m.line_id AS "ban
       WHERE a.tenant_id = m.tenant_id AND a.match_id = m.id),
       (SELECT json_agg(json_build_object('id', d.id, 'kind', d.kind, 'number', d.number, 'party', d.party))
        FROM credit_notes n JOIN documents d ON d.tenant_id = n.tenant_id AND d.id = n.document_id
-       WHERE n.tenant_id = p.tenant_id AND n.posting_id = coalesce(p.reverses_posting_id, p.id)), '[]') AS documents
-  FROM postings p
-  LEFT JOIN bank_matches m ON m.tenant_id = p.tenant_id AND m.posting_id = coalesce(p.reverses_posting_id, p.id) AND m.leg = 1
+       WHERE n.tenant_id = p.tenant_id AND n.posting_id = p.origin_id), '[]') AS documents
+  FROM (SELECT tenant_id, entry_id, kind, coalesce(reverses_posting_id, id) AS origin_id FROM postings
+    WHERE tenant_id = $1 AND state = 'booked' AND entry_id = ANY($2) OFFSET 0) p
+  LEFT JOIN LATERAL (SELECT * FROM bank_matches WHERE tenant_id = p.tenant_id AND posting_id = p.origin_id AND leg = 1 OFFSET 0) m ON true
   LEFT JOIN bank_line_versions v ON v.tenant_id = m.tenant_id AND v.line_id = m.line_id AND v.number = m.line_version
-  LEFT JOIN journals j ON j.tenant_id = p.tenant_id AND j.posting_id = coalesce(p.reverses_posting_id, p.id)
-  WHERE p.tenant_id = $1 AND p.state = 'booked' AND p.entry_id = ANY($2)`;
+  LEFT JOIN journals j ON j.tenant_id = p.tenant_id AND j.posting_id = p.origin_id`;
 
 export async function postedByEntry(database: Database, tenant: string, lines: { entry_id: string }[]) {
   const entries = [...new Set(lines.map(({ entry_id }) => entry_id))];
