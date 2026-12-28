@@ -48,7 +48,8 @@ export class CompareController {
     const found = await books<PlacedAccount>(this.#database, tenant, today('UTC', new Date()));
     if ('refused' in found) throw rejected(found);
     const accounts = found.chart.map(({ code, name }) => ({ code, name }));
-    return { matching: await savedMatching(this.#database, tenant), accounts };
+    const gst = found.chart.flatMap(({ code, role }) => (role === 'tax' || role === 'tax_pending' ? [code] : []));
+    return { matching: await savedMatching(this.#database, tenant), accounts, gst };
   }
 
   @Post(routes.compareMatching)

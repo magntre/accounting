@@ -90,6 +90,10 @@ says last that their file may hold one month instead of the year to date. Once
 you have found the entries, it says so only if they leave most differences
 unexplained too.
 
+These books hold GST in two accounts, one for GST on unpaid invoices and bills.
+When the old system has it in one, the page says so: Hold accounts as one fills
+in the two, and Compare shows them together.
+
 A foreign account may differ only because the two systems used another rate.
 
 Bookings that have not reached the ledger yet are not counted, and the answer

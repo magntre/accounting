@@ -12,7 +12,7 @@ import { CompareMatchingComponent } from './compare-matching.component.ts';
 import { changedSince, draftFor, matchingOf, ready, theirAccounts, unmatched, type Draft } from './compare-matching.ts';
 import { CompareStore } from './compare-state.ts';
 import { compareProblem } from './compare-texts.ts';
-import { comparisonView, monthGuess } from './compare-view.ts';
+import { comparisonView, gstApart, monthGuess } from './compare-view.ts';
 import { lastMonthEnd, reportProblem, today } from './report-texts.ts';
 import { unrated } from '../rates/rates-texts.ts';
 import { RateLinkComponent } from '../rates/rate-link.component.ts';
@@ -124,6 +124,12 @@ import { RateLinkComponent } from '../rates/rate-link.component.ts';
                       </li>
                     }
                   </ul>
+                }
+                @if (apart(); as two) {
+                  <app-notice>
+                    GST is held here in two accounts, {{ two[0]!.name }} and {{ two[1]!.name }}, and their file has it in one.
+                    <button type="button" (click)="holdAsOne(two)">Hold accounts as one</button>
+                  </app-notice>
                 }
                 @for (part of [{ heading: view.causes.length ? 'Left over' : 'Differences', lines: view.differences, note: '' }, { heading: 'Small differences', lines: view.small, note: 'Five cents or less each' + (view.smallSum && ', ' + view.smallSum + ' together') + '.' }]; track part.heading) {
                   @if (part.lines.length) {
@@ -247,6 +253,13 @@ export class CompareComponent {
     return step.kind === 'compared' && now.kind === 'ready' ? comparisonView(step.answer, now.setup.accounts) : undefined;
   });
 
+  protected readonly apart = computed(() => {
+    const step = this.store.run();
+    const now = this.store.setup();
+    if (step.kind !== 'compared' || now.kind !== 'ready') return undefined;
+    const names = new Map(now.setup.accounts.map(({ code, name }) => [code, `${code} ${name}`]));
+    return gstApart(step.answer, now.setup.gst)?.map((code) => ({ code, name: names.get(code)! }));
+  });
   protected readonly guessed = computed(() => {
     const step = this.store.run();
     const month = this.store.month();
@@ -307,6 +320,12 @@ export class CompareComponent {
     const notes = held && now.kind === 'ready' ? changedSince(held, at, this.theirs(), this.#codes(now.setup.accounts)) : [];
     this.notes.set(notes);
     this.folded.set(Boolean(held) && !notes.length && this.complete());
+  }
+
+  protected holdAsOne(two: readonly { code: string }[]): void {
+    const draft = this.draft()!;
+    this.change({ ...draft, together: [...draft.together, two.map(({ code }) => code)] });
+    this.unfold();
   }
 
   protected unfold(): void {

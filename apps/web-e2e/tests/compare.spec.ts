@@ -44,7 +44,7 @@ const answer = {
 
 test('a trial balance of the old system is compared and its causes lead to their pages', async ({ page }) => {
   await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, businessName: 'Kowhai Joinery', currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
-  await page.route('**/api/reports/compare', (route) => route.fulfill({ json: { matching: null, accounts } }));
+  await page.route('**/api/reports/compare', (route) => route.fulfill({ json: { matching: null, accounts, gst: [] } }));
   await page.route('**/api/reports/compare/matching', (route) => route.fulfill({ json: route.request().postDataJSON() }));
   let compared = 0;
   await page.route('**/api/reports/compare?*', (route) => route.fulfill({ json: compared++ ? corrected : answer }));
@@ -164,7 +164,7 @@ const gst = {
 
 test('the boxes of the old GST return are compared over a period that has ended', async ({ page }) => {
   await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, businessName: 'Kowhai Joinery', currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
-  await page.route('**/api/reports/compare', (route) => route.fulfill({ json: { matching: null, accounts } }));
+  await page.route('**/api/reports/compare', (route) => route.fulfill({ json: { matching: null, accounts, gst: [] } }));
   const asked: unknown[] = [];
   await page.route('**/api/reports/compare/gst-return', (route) => {
     if (route.request().method() === 'GET') return route.fulfill({ json: { periods: [period('2099-04-01', '2099-09-30', '2099-10-28'), ended] } });

@@ -79,6 +79,12 @@ export function monthGuess({ monthColumn, differences }: Comparison, found: Comp
   return left.length * 2 > differences.length;
 }
 
+export function gstApart({ differences, small }: Comparison, gst: readonly string[]): readonly string[] | undefined {
+  const lines = [...differences, ...small].filter(({ code }) => code !== null && gst.includes(code));
+  const theirs = lines.filter((line) => line.theirs !== '0');
+  return gst.length === 2 && lines.length === 2 && theirs.length === 1 ? gst : undefined;
+}
+
 export function comparisonView(answer: Comparison, accounts: readonly { code: string; name: string }[]) {
   const { decimals } = answer;
   const figure = (minor: bigint | string) => formatFigure(String(minor), decimals);

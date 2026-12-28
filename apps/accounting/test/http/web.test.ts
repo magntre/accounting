@@ -1100,14 +1100,14 @@ test('a comparison answers the matching and the accounts, and refuses what it ca
     query: async (text: string) => {
       if (text.startsWith('SELECT matching')) return { rows: [{ matching }] };
       if (text.startsWith('SELECT ledger_id')) return { rows: [{ ledgerId: 'ledger', currency: 'NZD' }] };
-      if (text.startsWith('SELECT a.id, a.code')) return { rows: [{ ...accounts[0], ledgerAccount: 'ledger-100' }] };
+      if (text.startsWith('SELECT a.id, a.code')) return { rows: [undefined, 'tax', 'tax_pending'].map((role, at) => ({ ...accounts[0], code: `10${at}`, role, ledgerAccount: `ledger-10${at}` })) };
       return client.query(text);
     },
   };
   const first = web;
   web = await start({ ...database, withTenant: async (_: string, work: (client: object) => unknown) => work(held) });
   try {
-    assert.deepEqual(JSON.parse((await send('GET', path, session('2'))).body), { matching, accounts: [{ code: '100', name: 'Bank' }] });
+    assert.deepEqual(JSON.parse((await send('GET', path, session('2'))).body), { matching, accounts: ['100', '101', '102'].map((code) => ({ code, name: 'Bank' })), gst: ['101', '102'] });
   } finally {
     await web.close();
   }

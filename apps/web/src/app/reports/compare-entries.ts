@@ -45,7 +45,19 @@ export function entryDraft(rows: readonly FileRow[], row: FileRow, held: Compare
   };
 }
 
-export const entriesReady = (draft: EntryDraft) => Boolean(draft.date && draft.account && (draft.sides ? draft.debit && draft.credit : draft.amount));
+export const stillToChoose = (draft: EntryDraft) =>
+  [
+    ['Date column', draft.date],
+    ['Account code column of the entries', draft.account],
+    ...(draft.sides
+      ? [
+          ['Debit column of the entries', draft.debit],
+          ['Credit column of the entries', draft.credit],
+        ]
+      : [['Amount column of the entries', draft.amount]]),
+  ].flatMap(([label, chosen]) => (chosen ? [] : [label]));
+
+export const entriesReady = (draft: EntryDraft) => !stillToChoose(draft).length;
 
 const written = { 'DD/MM/YYYY': /^\d{1,2}\/\d{1,2}\/\d{4}$/, 'YYYY-MM-DD': /^\d{4}-\d{2}-\d{2}$/ };
 

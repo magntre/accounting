@@ -4,7 +4,7 @@ import type { CompareLine } from '../../../../../libs/api/src/routes.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { fileRows, headingAt, headingRows, headings } from '../bank/file-columns.ts';
 import { entriesProblem, entriesView } from './compare-entries-view.ts';
-import { entriesFit, entriesReady, largestEntries, entryColumns, entryDraft, readAs, type EntryDraft } from './compare-entries.ts';
+import { entriesFit, entriesReady, largestEntries, entryColumns, entryDraft, readAs, stillToChoose, type EntryDraft } from './compare-entries.ts';
 import type { Chosen, Kept } from './compare-kept.ts';
 import type { CompareStore } from './compare-state.ts';
 
@@ -78,7 +78,10 @@ type Column = 'date' | 'account' | 'amount' | 'debit' | 'credit' | 'description'
         @if (noFile()) {
           <app-notice wrong>Choose a file first.</app-notice>
         }
-        <button type="submit" [disabled]="step.kind === 'comparing' || (chosen() && !complete())">Find the entries</button>
+        <button type="submit" [disabled]="step.kind === 'comparing' || (chosen() && !complete())" [attr.aria-describedby]="missing() ? 'entries-missing' : null">Find the entries</button>
+        @if (missing()) {
+          <p id="entries-missing" class="muted">To find the entries, choose: {{ missing() }}.</p>
+        }
       </fieldset>
     </form>
     @switch (step.kind) {
@@ -164,6 +167,10 @@ export class CompareEntriesComponent implements OnInit {
   protected readonly complete = computed(() => {
     const draft = this.draft();
     return Boolean(draft && entriesReady(draft));
+  });
+  protected readonly missing = computed(() => {
+    const draft = this.draft();
+    return this.chosen() && draft ? stillToChoose(draft).join(', ') : '';
   });
   protected readonly columns = computed((): { key: Column; label: string; none: string }[] => [
     { key: 'date', label: 'Date column', none: 'Choose one' },

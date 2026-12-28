@@ -9,7 +9,8 @@ import { lastMonthEnd } from './report-texts.ts';
 import type { GstComparison } from './compare-api.ts';
 import { CompareGstStore } from './compare-gst-state.ts';
 import { firstEnded, gstProblem, gstView, typedBoxes } from './compare-gst-view.ts';
-import { comparisonView, monthGuess } from './compare-view.ts';
+import { gstApart, comparisonView, monthGuess } from './compare-view.ts';
+import { stillToChoose } from './compare-entries.ts';
 import { keep, keptFor, type Kept } from './compare-kept.ts';
 import type { Comparison, CompareMatching } from './compare-api.ts';
 import type { CompareEntries } from '../../../../../libs/api/src/routes.ts';
@@ -286,4 +287,22 @@ test('a month column is guessed until the entries explain most differences', () 
   assert.equal(monthGuess(guess, entries(['0', '0'])), true);
   assert.equal(monthGuess(guess, entries(['-9500', '500'])), false);
   assert.equal(monthGuess(guess, entries(['-9500', '0'])), false);
+});
+
+test('GST held here in two accounts is offered as one when their file has it in one', () => {
+  const line = (code: string, theirs: string) => ({ code, name: code, theirs, ours: '100', explained: '0', foreign: false, open: [] });
+  const apart = (lines: ReturnType<typeof line>[], gst = ['820', '825']) => gstApart({ ...answer, differences: lines, small: [] }, gst);
+  assert.deepEqual(apart([line('820', '200'), line('825', '0')]), ['820', '825']);
+  assert.equal(apart([line('820', '200'), line('825', '50')]), undefined);
+  assert.equal(apart([line('820', '0'), line('825', '0')]), undefined);
+  assert.deepEqual(gstApart({ ...answer, differences: [line('820', '200')], small: [line('825', '0')] }, ['820', '825']), ['820', '825']);
+  assert.equal(apart([line('820', '200')]), undefined);
+  assert.equal(apart([line('820', '200'), line('825', '0')], ['820']), undefined);
+});
+
+test('the columns still to be chosen are named for either way of writing amounts', () => {
+  const draft = { sides: true, date: '', account: 'Code', debit: '', credit: 'Credit', amount: '' } as Parameters<typeof stillToChoose>[0];
+  assert.deepEqual(stillToChoose(draft), ['Date column', 'Debit column of the entries']);
+  assert.deepEqual(stillToChoose({ ...draft, sides: false }), ['Date column', 'Amount column of the entries']);
+  assert.deepEqual(stillToChoose({ ...draft, date: 'When', debit: 'Debit' }), []);
 });

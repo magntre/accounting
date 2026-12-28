@@ -1544,7 +1544,7 @@ export type CompareEntries = {
   foreign: string[];
   accounts: { code: string; explained: string; items: CompareEntryItem[] }[];
 };
-export type CompareSetup = { matching: CompareMatching | null; accounts: { code: string; name: string }[] };
+export type CompareSetup = { matching: CompareMatching | null; accounts: { code: string; name: string }[]; gst: string[] };
 export type GstPeriods = { periods: TaxPeriod[] };
 export type GstDifference = { box: string; theirs: string; ours: string; small: boolean };
 export type GstComparison = {
