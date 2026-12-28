@@ -1,5 +1,5 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Req, Res } from '@nestjs/common';
-import { routes, type CodingSupplyInfoHeld, type CodingSupplyInfoWithdrawn, type SupplyInfoHeld, type SupplyInfoWithdrawn, type TaxOutcomePlan, type TaxReturn, type TaxReturnPreview, type TaxReturns, type TaxReturnUntaken } from '../../../../libs/api/src/routes.ts';
+import { routes, type CodingSupplyInfoHeld, type CodingSupplyInfoWithdrawn, type SupplyInfoHeld, type SupplyInfoWithdrawn, type TaxOutcomePlan, type TaxRegistrationState, type TaxReturn, type TaxReturnPreview, type TaxReturns, type TaxReturnUntaken } from '../../../../libs/api/src/routes.ts';
 import { Database } from '../database/database.ts';
 import { roundingMoved } from '../books/late.ts';
 import type { Send } from '../books/submit-opening.ts';
@@ -10,12 +10,13 @@ import { fileReturn, taxReturns } from '../tax/filing.ts';
 import { taxReturnCsv } from '../tax/record-csv.ts';
 import { taxReturn } from '../tax/record.ts';
 import { taxReturnPreview } from '../tax/returns.ts';
+import { declineTax, setTax, taxAnswer } from '../tax/settings.ts';
 import { sendPending } from './books.controller.ts';
 import { requestedLate } from './late.ts';
 import { ledgerReads } from './reports.controller.ts';
 import { ApiError, rejected } from './errors.ts';
 import { Needs } from './needs.ts';
-import { allowed, exportTaxReturns, fileTaxReturns, readTaxReturns, recordSupply } from './permissions.ts';
+import { allowed, declineTaxRegistration, exportTaxReturns, fileTaxReturns, readTaxRegistration, readTaxReturns, recordSupply, recordTaxRegistration } from './permissions.ts';
 import { asCodingSupplyInfo, asCodingKey, wantingSupply, asFiling, asHeldOn, asReturnAsked, asReturnId, asAmendment, asDecision } from './report-queries.ts';
 import { download, type Response } from './response.ts';
 import type { SignedInRequest } from './session.controller.ts';
@@ -46,6 +47,37 @@ export class TaxController {
     if (!rounding) return {};
     const moved = await roundingMoved(this.#database, request.session!.tenant, end, await this.#late(request));
     return { ...(moved && { moved }) };
+  }
+
+  @Get(routes.taxRegistration)
+  @Needs(readTaxRegistration)
+  async registration(@Req() request: SignedInRequest): Promise<TaxRegistrationState> {
+    const done = await taxAnswer(this.#database, request.session!.tenant);
+    if ('refused' in done) throw rejected(done);
+    return done;
+  }
+
+  @Post(routes.taxRegistration)
+  @HttpCode(200)
+  @Needs(recordTaxRegistration)
+  async register(@Req() request: SignedInRequest, @Body() body: unknown): Promise<TaxRegistrationState> {
+    const { tenant, user } = request.session!;
+    const { from, filingMonths, cycleEndMonth } = (body ?? {}) as Record<string, unknown>;
+    if (typeof from !== 'string' || typeof filingMonths !== 'string' || typeof cycleEndMonth !== 'string') throw new ApiError('bad_request');
+    const given = { from, basis: 'payments', filingMonths, cycleEndMonth };
+    const done = await setTax(this.#database, tenant, given, { by: { user }, now: new Date(), onlyFirst: true });
+    if (typeof done !== 'boolean') throw rejected(done);
+    return this.registration(request);
+  }
+
+  @Post(routes.taxNotRegistered)
+  @HttpCode(200)
+  @Needs(declineTaxRegistration)
+  async decline(@Req() request: SignedInRequest): Promise<TaxRegistrationState> {
+    const { tenant, user } = request.session!;
+    const done = await declineTax(this.#database, tenant, { user, now: new Date() });
+    if (typeof done !== 'boolean') throw rejected(done);
+    return this.registration(request);
   }
 
   @Get(routes.taxReturns)

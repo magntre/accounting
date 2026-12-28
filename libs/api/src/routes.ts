@@ -20,6 +20,8 @@ export const routes = {
   accountsImport: 'api/accounts/import',
   opening: 'api/opening',
   openingGst: 'api/opening/gst',
+  taxRegistration: 'api/tax/registration',
+  taxNotRegistered: 'api/tax/not-registered',
   waitingPostings: 'api/postings/waiting',
   refusedPostings: 'api/postings/refused',
   menuFigures: 'api/menu/figures',
@@ -150,6 +152,8 @@ export const shownPermissions = [
   'bills.supply_info.record',
   'documents.files.add',
   'documents.files.remove',
+  'tax.registration.read',
+  'tax.registration.record', 'tax.registration.decline',
   'tax.returns.read',
   'tax.returns.export',
   'tax.returns.file',
@@ -1157,6 +1161,14 @@ export type RefusedBookings = { total: number; bookings: RefusedBooking[] };
 
 export type SummaryWidget = { id: string; column: 1 | 2; hidden: boolean };
 export type SummaryLayout = { widgets: SummaryWidget[] | null };
+
+export type TaxRegistrationRequest = { from: string; filingMonths: string; cycleEndMonth: string };
+
+export type TaxRegistrationState = {
+  history: { from: string; basis: string; filingMonths: number; cycleEndMonth: number }[];
+  declined: boolean;
+  unpaidAccount: { code: string; name: string } | null;
+};
 
 export type BooksCloses = {
   closedThrough: string | null;

@@ -28,6 +28,10 @@ basis and cancelling a registration are not built yet and are refused.
 `tax show` lists the settings, the period that holds today with its due date,
 and the tax codes.
 
+The owner can record the first registration on the GST page instead, on the
+payments basis, or record there that the business is not registered. Later
+changes of the setting stay with this command.
+
 Registering on the payments basis adds the account `GSTUNPAID`, "GST on unpaid
 invoices and bills", with the role `tax_pending`. Nothing is added where an account
 has that role already, or has that code: in the second case give the role yourself

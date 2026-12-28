@@ -6,6 +6,7 @@ import { bankAccounts } from '../bank/bank-api.ts';
 import { chart, failure, readOpening } from '../books/books-api.ts';
 import { API } from '../services.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
+import { taxRegistration } from '../tax/registration-api.ts';
 import { firstSteps, unfinished } from './first-steps.ts';
 import { saveSummaryLayout, summaryLayout } from './layout-api.ts';
 import { ArrangeComponent } from './widgets/arrange.component.ts';
@@ -120,8 +121,13 @@ export class SummaryComponent {
   protected readonly unfinished = unfinished;
   protected readonly steps = resource({
     loader: async () => {
-      const [accounts, { opening }, banks] = await Promise.all([chart(this.#api), readOpening(this.#api), bankAccounts(this.#api).then((held) => held.length, unread)]);
-      return firstSteps(accounts, opening, banks);
+      const [accounts, { opening }, banks, gst] = await Promise.all([
+        chart(this.#api),
+        readOpening(this.#api),
+        bankAccounts(this.#api).then((held) => held.length, unread),
+        taxRegistration(this.#api).then(({ history, declined }) => ({ registered: history.length > 0, declined }), unread),
+      ]);
+      return firstSteps(accounts, opening, banks, gst);
     },
   });
 

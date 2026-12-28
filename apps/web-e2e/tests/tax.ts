@@ -49,6 +49,7 @@ export async function standInTax(page: Page): Promise<void> {
   const { period, boxes: figures } = preview;
   let recorded: TaxReturns = { returns: [], next: period };
   await page.route('**/api/tax/returns/r', (route) => route.fulfill({ json: { ...recorded.returns[0], lines: [...preview.lines, ...Array.from({ length: 200 }, (_, at) => item(`m${at}`, '2026-02-20', 'standard_purchase', '115', '15', `Small purchase ${at}`))], late: [] } }));
+  await page.route('**/api/tax/registration', (route) => route.fulfill({ json: { history: [], declined: false, unpaidAccount: null } }));
   await page.route('**/api/tax/returns', (route) => {
     if (route.request().method() === 'POST') {
       const { filedOn, reference = null, note = null } = route.request().postDataJSON() as TaxReturnFiling;

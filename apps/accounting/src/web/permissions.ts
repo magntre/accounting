@@ -86,6 +86,10 @@ export const readPostedJournals = 'journals.read';
 export const bookJournals = 'journals.book';
 export const undoJournals = 'journals.undo';
 
+export const readTaxRegistration = 'tax.registration.read';
+export const recordTaxRegistration = 'tax.registration.record';
+export const declineTaxRegistration = 'tax.registration.decline';
+
 const owner = [
   useSession,
   readMenu,
@@ -105,6 +109,9 @@ const owner = [
   changeAccountRoles,
   readOpening,
   bookOpening,
+  readTaxRegistration,
+  recordTaxRegistration,
+  declineTaxRegistration,
   readPostings,
   readBank,
   addBankAccounts,

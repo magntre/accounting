@@ -67,6 +67,7 @@ for (const [name, path, heading, value] of [
   ['settings-chart', '/settings/chart', 'Chart of accounts', 'Everyday account'],
   ['account', '/account', 'Your account', 'Journals are'],
   ['settings-opening', '/settings/opening', 'Opening balances', 'Everyday account'],
+  ['settings-gst', '/settings/gst', 'GST', 'Say whether the business is registered for GST.'],
   ['settings-assistants', '/settings/assistants', 'Assistants', 'assistant.example'],
   ['assistant-allow', '/assistants/allow/abc', 'Allow an assistant?', 'Kitchen Table Assistant'],
   ['reports-trial-balance', '/reports/trial-balance', 'Trial balance', 'Everyday account'],

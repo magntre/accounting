@@ -122,6 +122,14 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
                       <input name="label" autocomplete="off" />
                     </label>
                     <label>
+                      Currency
+                      <select name="currency">
+                        <option value="">That of the books</option>
+                        <option value="EUR">EUR</option>
+                        <option value="USD">USD</option>
+                      </select>
+                    </label>
+                    <label>
                       Kind
                       <select name="kind">
                         <option value="">Everyday or card</option>
