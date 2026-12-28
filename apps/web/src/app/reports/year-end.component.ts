@@ -7,12 +7,14 @@ import { BusinessNameComponent } from './business-name.component.ts';
 import { ReportStore } from './report-state.ts';
 import { dayAsked, today, worthRetrying } from './report-texts.ts';
 import { yearEndExport, yearEndReport } from './reports-api.ts';
+import { YearEndFinalComponent } from './year-end-final.component.ts';
+import { keptView } from './year-end-kept-view.ts';
 import { YearEndTypedComponent } from './year-end-typed.component.ts';
 import { yearEndProblem, yearEndView } from './year-end-view.ts';
 
 @Component({
   selector: 'app-year-end',
-  imports: [BusinessNameComponent, NoticeComponent, PageComponent, RouterLink, YearEndTypedComponent],
+  imports: [BusinessNameComponent, NoticeComponent, PageComponent, RouterLink, YearEndFinalComponent, YearEndTypedComponent],
   template: `
     @let now = store.state();
     <app-page heading="Year-end figures">
@@ -113,6 +115,7 @@ import { yearEndProblem, yearEndView } from './year-end-view.ts';
             </tbody>
           </table>
           <app-year-end-typed [typed]="view.typed" (changed)="store.load(asked)" />
+          <app-year-end-final [kept]="view.kept" [linesOf]="view.linesOf" (changed)="store.load(asked)" />
           @if (view.foreign.length) {
             <h2>Other currencies at the end of the year</h2>
             <p>The boxes hold them as booked. The balance sheet shows them at the closing rate, so the two can differ: the difference stands there as Unrealised exchange difference.</p>
@@ -149,8 +152,11 @@ export class YearEndComponent implements OnChanges {
   protected readonly shown = computed(() => {
     const now = this.store.state();
     const session = this.#session.state();
-    const day = today(session.kind === 'signed-in' ? session.session.timeZone : 'UTC');
-    return now.kind === 'ready' ? { ...yearEndView(now.report, day), from: now.report.from, to: now.report.to } : undefined;
+    const zone = session.kind === 'signed-in' ? session.session.timeZone : 'UTC';
+    const day = today(zone);
+    if (now.kind !== 'ready') return undefined;
+    const { from, to } = now.report;
+    return { ...yearEndView(now.report, day), from, to, kept: keptView(now.report, zone, day), linesOf: (account: string) => this.linesOf(account, from, to) };
   });
   protected readonly open = signal<ReadonlySet<string>>(new Set());
   protected readonly problem = yearEndProblem;

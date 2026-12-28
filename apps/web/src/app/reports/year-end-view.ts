@@ -94,7 +94,7 @@ export function yearEndView(report: YearEnd, today: string) {
   return {
     title: `The year from ${day(report.from)} to ${day(report.to)}. ${standing(report, report.to, 'period')}`,
     form: `The boxes of the ${report.form.name}, ${report.form.edition} edition. Amounts in ${report.currency}${report.decimals === null ? ', in the smallest unit' : ''}.`,
-    empty: empty.length ? `Not filled from these books: ${empty.length === 1 ? 'box' : 'boxes'} ${listed(empty)}. Empty does not mean zero. Work ${empty.length === 1 ? 'it' : 'them'} out yourself.` : '',
+    empty: empty.length ? `Not filled from these books: ${empty.length === 1 ? 'box' : 'boxes'} ${listed(empty)}. Empty does not mean zero. Work ${empty.length === 1 ? 'it' : 'them'} out yourself${typedEnding(report)}` : '',
     unchosen: unchosenNote(report),
     warnings: [
       report.to >= today ? 'This year has not ended. These are the figures so far, not those of the whole year.' : '',
@@ -164,3 +164,11 @@ export function yearEndProblem(error: ApiError): string {
   if (error.details.some(({ code }) => code === 'no_balance_date')) return 'The books have no balance date yet, so the financial year is not known.';
   return reportProblem(error);
 }
+
+export const typedEnding = (report: Pick<YearEnd, 'boxes'>): string => {
+  const empty = report.boxes.filter(({ amount }) => amount === null);
+  const typable = empty.filter(({ typed }) => typed).length;
+  if (!typable) return '.';
+  if (typable < empty.length) return ', and type those you can below.';
+  return ` and type ${empty.length === 1 ? 'it' : 'them'} below.`;
+};

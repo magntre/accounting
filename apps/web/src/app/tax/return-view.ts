@@ -1,7 +1,7 @@
 import { formatDay, formatFigure, numbered } from '../../../../../libs/web/src/format.ts';
 import { reportProblem, unsettledNotes } from '../reports/report-texts.ts';
 import type { ApiError } from '../api.ts';
-import type { Money, TaxReturnItem, TaxReturnPreview, TaxReturnRecord } from '../../../../../libs/api/src/routes.ts';
+import type { Holding, Money, TaxReturnItem, TaxReturnPreview, TaxReturnRecord } from '../../../../../libs/api/src/routes.ts';
 import { boxes, codeLabels } from './nz-boxes.ts';
 
 export type Entry = { readonly id: string; readonly date: string; readonly what: string; readonly kind: string; readonly amount: string; readonly bill?: string; readonly line?: { readonly account: string; readonly line: string; readonly show: 'all' } };
@@ -43,6 +43,8 @@ const holds = {
   pending: 'on the way to the ledger, nothing to press',
 };
 
+export const holdingLines = (holding: Holding[]) => holding.map(({ what, date, state }) => `${what}, ${formatDay(date, 0)}: ${holds[state]}`);
+
 export function resultWords({ amount, currency }: Money, decimals: number): string {
   const toPay = BigInt(amount);
   if (toPay === 0n) return 'Nothing to pay.';
@@ -69,7 +71,7 @@ export function returnView(report: TaxReturnPreview, decimals: number, today: st
     rounding: rounding === 0n ? '' : `Box 15 differs from the GST of the lines by ${formatFigure(report.rounding.amount, decimals)}, from rounding.`,
     warnings: report.warnings.map(({ message }) => message),
     unsettled: unsettledNotes(report.unsettled, 'these figures', ''),
-    holding: report.holding.map(({ what, date, state }) => `${what}, ${formatDay(date, 0)}: ${holds[state]}`),
+    holding: holdingLines(report.holding),
     holdingMore: report.unsettled.count > report.holding.length ? `The first ${report.holding.length} of ${report.unsettled.count} are listed.` : '',
     heldBack:
       unclaimed.length === 0

@@ -1,7 +1,7 @@
 import { ApiError, type Api } from '../api.ts';
 import { ages } from './owed-view.ts';
 import { dayAsked } from './report-texts.ts';
-import { routes, type AccountBalance, type AccountLine, type AccountLinesPage, type BalanceSheet, type Converted, type Figure, type FxPosition, type FxPositionRow, type Money, type NewYearEndLine, type Owed, type OwedDocument, type OwedSide, type ProfitAndLoss, type StatementLine, type StatementSection, type TrialBalance, type TrialBalanceAccount, type TrialBalanceTotal, type Unconverted, type YearEnd, type YearEndBox } from '../../../../../libs/api/src/routes.ts';
+import { routes, type AccountBalance, type AccountLine, type AccountLinesPage, type BalanceSheet, type Converted, type Figure, type FxPosition, type FxPositionRow, type Money, type NewYearEndLine, type NewYearEndVersion, type Owed, type OwedDocument, type OwedSide, type ProfitAndLoss, type StatementLine, type StatementSection, type TrialBalance, type TrialBalanceAccount, type TrialBalanceTotal, type Unconverted, type YearEnd, type YearEndBox, type YearEndPage } from '../../../../../libs/api/src/routes.ts';
 
 const isMoney = (value: Money | undefined, currency: string) => typeof value?.amount === 'string' && /^-?\d{1,30}$/.test(value.amount) && value.currency === currency;
 
@@ -251,13 +251,23 @@ export async function removeYearEndLine(api: Api, id: string): Promise<void> {
   await api.post(`/${routes.yearEndLineRemovals}`, { id });
 }
 
+export async function markYearEndFinal(api: Api, version: NewYearEndVersion): Promise<void> {
+  await api.post(`/${routes.yearEndVersions}`, version);
+}
+
+export async function takeBackYearEndFinal(api: Api, id: string): Promise<void> {
+  await api.post(`/${routes.yearEndTakeBacks}`, { id });
+}
+
+export const yearEndVersionExport = (to: string, version: string) => `${yearEndExport(to)}&version=${encodeURIComponent(version)}`;
+
 export const yearEndExport = (to: string) => `/${routes.yearEndExport}?to=${encodeURIComponent(to)}`;
 
-export async function yearEndReport(api: Api, to: string): Promise<YearEnd> {
+export async function yearEndReport(api: Api, to: string): Promise<YearEndPage> {
   const query = to ? `?to=${encodeURIComponent(to)}` : '';
-  const body = (await api.get(`/${routes.yearEnd}${query}`)) as Partial<YearEnd> | undefined;
-  if (!body || !isYearEnd(body, to)) throw new ApiError(502, 'bad_answer', '');
-  return body as YearEnd;
+  const body = (await api.get(`/${routes.yearEnd}${query}`)) as Partial<YearEndPage> | undefined;
+  if (!body || !isYearEnd(body, to) || ![body.kept?.versions, body.kept?.changed, body.kept?.holding].every(Array.isArray)) throw new ApiError(502, 'bad_answer', '');
+  return body as YearEndPage;
 }
 
 const isPosition = (row: FxPositionRow, home: string) =>

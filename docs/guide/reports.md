@@ -106,6 +106,27 @@ some, the others on it are not named. Press **Accounts** beside a box for the
 accounts behind it, and an account's name for its entries. **Print** prints what
 is on the screen, and **Download CSV** has every box with its accounts.
 
+### Mark the year final
+
+When you have used a year's figures, for a return or for your accountant, you
+can keep them as they are. At the foot of the page, add a note if you want one,
+such as when you sent them, and press **Mark this year final**. Only an owner
+can do it.
+
+It does not close the books and nothing is locked: a booking in that year is
+still taken. The page then says whether any box has changed since, and for each
+that has, what it held then, what it holds now and which accounts moved.
+**Download CSV** beside a version gives the figures as they were.
+
+You cannot mark a year final before it has ended, while an account with figures
+has no report line, or while a booking up to the end of the year is not in the
+ledger. The page says which. If one of the checks does not agree, it says so
+beside the button and keeps that with the figures.
+
+Marking the year final again keeps a new version and the earlier ones stay. If
+you marked it by mistake, press **Take back**. The version stays in the list,
+and the latest one not taken back is the one compared with.
+
 ## The general ledger
 
 To take every entry of every account to your accountant, open **Profit and loss**, show
