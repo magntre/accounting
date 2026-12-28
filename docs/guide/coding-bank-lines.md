@@ -12,16 +12,17 @@ the top of **Lines to code** leads there.
 1. Open **Bank**, then **Lines to code**.
 2. Choose a line. When the last two lines on this bank account that read the
    same, dates and long numbers aside, were coded the same way, the account and
-   tax code are filled in already, as far as they can still be used, and the page
-   says from which line. Change what differs. A line that fits an open invoice or bill is left empty, so that you
-   pick the document. Nothing is booked until you press **Book**.
-3. In **Account or document**, type an account's code or name, such as `500` or
+   GST code are filled in already, as far as they can still be used, and the
+   page says from which line. Change what differs. A line that fits an open
+   invoice or bill is left empty, so that you pick the invoice or bill. Nothing
+   is booked until you press **Book**.
+3. In **Account, invoice or bill**, type an account's code or name, such as `500` or
    `Rent`, and pick it. When one open invoice or bill fits the line, a button
    such as **Match this bill** or **Match this invoice** picks it for you.
-4. If you are registered for GST, choose the **Tax code**. When you have coded
+4. If you are registered for GST, choose the **GST code**. When you have coded
    a line to that account before, with money going the same way, the page fills
-   in the tax code you used then
-   and says on which line, so check it. It does not answer whether you hold the
+   in the GST code you used then and
+   says on which line, so check it. It does not answer whether you hold the
    tax invoice: that is about this purchase, and the page takes you to the
    question.
 5. If you want it kept with the line, type who was paid or who paid in **Paid
@@ -47,15 +48,15 @@ says more about [a date the books are closed for](journals.md#a-date-the-books-a
 
 A bank line does not pay an invoice that a billing system sent here: it is paid
 through that system's clearing account. When the line or what you type under
-**Account or document** holds such an invoice's number, or the line is exactly
-its amount and no open document fits, the page says so. A line in EUR or USD only
+**Account, invoice or bill** holds such an invoice's number, or the line is exactly
+its amount and no invoice or bill fits, the page says so. A line in EUR or USD only
 names invoices in its own currency. On a line that is not
-split and pays no document, it offers that account with a button.
+split and pays no invoice or bill, it offers that account with a button.
 Coding the money there, not as a sale, keeps the sale from being counted twice.
 
-## Tax codes
+## GST codes
 
-| Tax code | For |
+| GST code | For |
 |---|---|
 | Sale with GST | What you sold and charged GST on |
 | Purchase with GST | What you bought that had GST in the price |
@@ -191,7 +192,7 @@ the currency, then give:
 - **Taken out of the gateway:** all the US dollars or euros the payout took, the
   fee included.
 - **Fee kept:** the fee in US dollars or euros, if the gateway kept one. Then
-  choose the account for the fee and its tax code.
+  choose the account for the fee and its GST code.
 
 **Show what will be booked** shows the fee in NZ dollars, at the rate the payout
 itself shows, and any exchange gain or loss against what the money in the gateway
@@ -207,7 +208,7 @@ A refund that came out of the same payout is handled by where its sale is:
   **Split** the payout. In the first part, give under **Amount that arrived** the
   line plus the refund in NZ dollars, and include what was refunded under **Taken
   out of the gateway**. The second part is the income account the sale went to,
-  with the tax code the sale had and the refund in NZ dollars as a minus amount.
+  with the GST code the sale had and the refund in NZ dollars as a minus amount.
   Work those out at the payout's own rate: the line, divided by the dollars or
   euros the gateway turned into it (what it took, less the fee and the refund),
   times the dollars or euros refunded.
@@ -217,7 +218,7 @@ Not built yet: sending NZ dollars into a US dollar or euro gateway account.
 ## An invoice or bill in US dollars or euros
 
 When your NZ dollar account paid it, or received its payment, choose it under
-**Account or document**: it is listed with what is open in its own currency.
+**Account, invoice or bill**: it is listed with what is open in its own currency.
 Then give two figures: the NZ dollars that left or reached your account, and in
 **Pays in USD** or **Pays in EUR** how much of the invoice or bill that paid.
 It starts as all that is open, so change it for a part payment.

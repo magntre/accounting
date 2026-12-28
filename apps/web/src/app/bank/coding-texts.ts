@@ -10,7 +10,7 @@ import { booksNeed, openingGstWords } from '../missing-role-texts.ts';
 type Words = (code: string, row?: number) => string | undefined;
 
 export const filledText = (from: { readonly date: string; readonly text: string }, thisYear: number) =>
-  `Tax code as last used with this account, on ${formatDay(from.date, thisYear)}${from.text && `: ${from.text}`}. Change it if this one differs.`;
+  `GST code as last used with this account, on ${formatDay(from.date, thisYear)}${from.text && `: ${from.text}`}. Change it if this one differs.`;
 
 export const againText = (from: { readonly date: string; readonly text: string }, thisYear: number) =>
   `Filled in as coded last time, on ${formatDay(from.date, thisYear)}${from.text && `: ${from.text}`}. Change what differs.`;
@@ -22,10 +22,10 @@ export const notTakenBack = (refusal: string | null) => refusal?.startsWith('ALR
   : [`It could not be taken back: ${refusalWords(refusal ?? '')}. The line is still coded.`, codeToTell(refusal)].filter(Boolean).join(' ');
 
 const missing = {
-  pays: 'choose an account or a document',
+  pays: 'choose an account, an invoice or a bill',
   amount: 'enter an amount',
-  settles: 'enter how much of the document this pays, in its own currency',
-  tax: 'choose a tax code',
+  settles: 'enter how much of the invoice or bill this pays, in its own currency',
+  tax: 'choose a GST code',
   payout: 'choose what the gateway paid out',
   taken: 'enter how much was taken out of the gateway',
   fee: 'enter the fee as an amount, or leave it empty',
@@ -63,16 +63,16 @@ const faults: Record<string, string> = {
   no_contact: 'there is no such contact',
   unknown_account: 'no account has this code',
   account: 'this account cannot be used here. Choose another',
-  unknown_document: 'this document is no longer open',
-  twice: 'the same document is in two parts',
+  unknown_document: 'this invoice or bill is no longer open',
+  twice: 'the same invoice or bill is in two parts',
   bad_amount: 'enter an amount such as 1234.50, not zero, with no more decimals than the currency has',
   outstanding: 'this is more than is still owed on the invoice or bill, or the wrong way round. Change the amount',
-  paid_already: 'this document is paid already',
+  paid_already: 'this invoice or bill is paid already',
   opening_gst: openingGstWords,
   sum: 'the parts do not add up to the line',
-  'tax-reason': 'choose the reason that goes with this tax code',
+  'tax-reason': 'choose the reason that goes with this GST code',
   supply_info: 'for a purchase with tax, say whether the tax invoice is held, or on money coming back whether you claimed its GST',
-  'not-registered': 'no tax code applies on this date',
+  'not-registered': 'no GST code applies on this date',
   no_rate: noRate(),
   unsettled: 'money that came into this account has not reached the books yet. Ask the person who runs the server',
   overdrawn: 'the account does not hold this much. Code the money that came into it first',
@@ -146,7 +146,7 @@ export function outsideOnly({ registered, accounts, taxCodes }: CodingChoices, p
     if (code !== 'account' || !registered || !pays || !('account' in pays) || part.tax === 'outside') return undefined;
     const role = accounts.find((account) => account.code === pays.account)?.role;
     const outside = taxCodes.find((each) => each.code === 'outside');
-    return role && outside && coded.has(role) ? `this account takes only the tax code ${outside.label}` : undefined;
+    return role && outside && coded.has(role) ? `this account takes only the GST code ${outside.label}` : undefined;
   };
 }
 

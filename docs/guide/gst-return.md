@@ -70,7 +70,7 @@ A purchase whose **Tax invoice** you did not mark as held is left out, and liste
 below the boxes. For a bill, you can
 [record the tax invoice later](paying-invoices-and-bills.md#a-tax-invoice-that-arrives-later),
 and for a purchase coded from a bank line,
-[on the line](coding-bank-lines.md#tax-codes). For a bill you will never have it for, you can
+[on the line](coding-bank-lines.md#gst-codes). For a bill you will never have it for, you can
 [write off the GST](paying-invoices-and-bills.md#gst-you-will-not-claim).
 
 Also look below the boxes, where entries that are in no box are listed.

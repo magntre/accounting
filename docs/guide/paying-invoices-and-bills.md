@@ -1,16 +1,16 @@
 # Paying invoices and bills from a bank line
 
 When money arrives for an invoice, or you pay a bill, the bank line pays that
-document instead of going straight to an income or expense account.
+invoice or bill instead of going straight to an income or expense account.
 
 1. Open **Bank**, then **Lines to code**, and choose the line.
-2. If one open document fits the amount, the page says so.
-3. In **Account or document**, type the document's number and pick it. You can
-   type the customer's or supplier's name instead if only one of their documents
-   is open.
+2. If one invoice or bill fits the amount, the page says so.
+3. In **Account, invoice or bill**, type its number and pick it. You can
+   type the customer's or supplier's name instead if only one of their invoices
+   or bills is open.
 4. Press **Show what will be booked**, then **Book**.
 
-One payment for several documents is [split](coding-bank-lines.md) into one part
+One payment for several invoices or bills is [split](coding-bank-lines.md) into one part
 for each. A part payment is fine: if the bank line is less than what is owing,
 code it as it is and the rest stays owing. If it is more, split it.
 
