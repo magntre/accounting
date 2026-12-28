@@ -48,7 +48,7 @@ import { firstJournal, RefusedStore } from './refused-state.ts';
                 @if (booking.posting === first) {
                   <app-unlock />
                 }
-                @if (booking.step) {
+                @if (booking.step || booking.canDeal) {
                   @let line = store.state().line?.posting === booking.posting ? store.state().line : null;
                   @let waiting = store.state().busy || (booking.step === 'journal' && !unlock()?.unlocked());
                   @if (line?.problem) {
@@ -70,9 +70,11 @@ import { firstJournal, RefusedStore } from './refused-state.ts';
                     </form>
                   } @else {
                     <p class="steps">
-                      <button type="button" [disabled]="waiting" (click)="store.again(booking, line?.moved)">
-                        {{ line?.moved ? 'Book it on ' + movedTo(line!.moved!) : booking.step === 'payment' ? 'Try to book it' : 'Book it again' }}
-                      </button>
+                      @if (booking.step) {
+                        <button type="button" [disabled]="waiting" (click)="store.again(booking, line?.moved)">
+                          {{ line?.moved ? 'Book it on ' + movedTo(line!.moved!) : booking.step === 'payment' ? 'Try to book it' : 'Book it again' }}
+                        </button>
+                      }
                       @if (booking.canDeal) {
                         <button type="button" (click)="noting.set(booking.posting)">Mark as dealt with</button>
                       }
