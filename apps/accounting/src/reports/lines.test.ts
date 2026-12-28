@@ -17,6 +17,10 @@ test('an account with no line is counted in the usual one, and its name may sugg
   assert.deepEqual(found('Interest', 'expense'), ['other_expenses', false, false, 'interest_expense']);
   assert.deepEqual(found('Shareholder salaries', 'expense'), ['other_expenses', false, false, 'associated_remuneration']);
   assert.deepEqual(found('Sundries', 'expense'), ['other_expenses', false, false, null]);
+  assert.deepEqual(found('Everyday cheque', 'asset'), ['other_current_assets', false, false, 'bank']);
+  assert.deepEqual(found('Savings', 'asset'), ['other_current_assets', false, false, 'bank']);
+  assert.deepEqual(found('Term deposit savings', 'asset'), ['other_current_assets', false, false, 'term_deposits']);
+  assert.deepEqual(found('Bank fees', 'expense'), ['other_expenses', false, false, null]);
 });
 
 test('a chosen line and one that comes from what the account is are not suggested over', () => {

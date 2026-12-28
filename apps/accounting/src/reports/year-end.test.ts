@@ -364,6 +364,15 @@ test('an account with an amount and no report line chosen is listed, one placed 
   assert.deepEqual(unplaced(reportLines, chart, emptied).map(({ account: held }) => held!.code), ['300', '400']);
 });
 
+test('a bank account left on the general line of its type is listed, a specific choice is not', () => {
+  const chosen = (reportLine: string) => [{ ...account('100', 'asset', 'bank'), bank: true, role: null, reportLine }];
+  const listed = (reportLine: string) => unplaced(reportLines, chosen(reportLine), pack(net({ '100': 5_000n })).boxes).map(({ key }) => key);
+  assert.deepEqual(listed('other_current_assets'), ['general_line']);
+  assert.deepEqual(listed('term_deposits'), []);
+  const plain = [{ ...account('100', 'asset', 'bank'), bank: false, role: null, reportLine: 'other_current_assets' }];
+  assert.deepEqual(unplaced(reportLines, plain, pack(net({ '100': 5_000n })).boxes), []);
+});
+
 function books(history: object[]) {
   const query = async (text: string) => ({
     rows: /^SELECT country/.test(text) ? [{ country: 'NZ' }] : /^SELECT starts_on/.test(text) ? history : [],

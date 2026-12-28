@@ -4,6 +4,7 @@ import { accountRoles, type AccountRole } from '../../../../libs/api/src/account
 import type { AccountType } from '../countries/report.ts';
 import type { Database } from '../database/database.ts';
 import { refused, type Refused } from '../refusal.ts';
+import { leaveToUse } from '../reports/lines.ts';
 import { record, type Actor } from '../users/events.ts';
 
 const types: Record<string, readonly AccountType[]> = {
@@ -63,6 +64,7 @@ export async function giveRole(client: PoolClient, tenant: string, { code, role 
   }
   await client.query('UPDATE accounts SET role = $3 WHERE tenant_id = $1 AND id = $2', [tenant, account!.id, role]);
   await record(client, { ...event, subject: account!.id, reason: role });
+  await leaveToUse(client, tenant, account!.id, { by, now });
   return true;
 }
 

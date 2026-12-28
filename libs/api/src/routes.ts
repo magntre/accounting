@@ -673,6 +673,7 @@ export type TaxAccountCheck = {
 
 export type ReportLineAccounts = {
   lines: { key: string; name: string; type: string; box: string | null }[];
+  banked: boolean;
   accounts: { code: string; name: string; type: string; line: string; chosen: boolean; given: boolean; suggested: string | null }[];
 };
 
@@ -753,7 +754,7 @@ export type YearEndBox = {
 };
 
 export type YearEndLook = {
-  key: 'no_report_line' | 'netted' | 'credited' | 'earlier_reversed' | 'other_currency' | 'opened_in_year' | 'imported_year' | 'no_closing_value';
+  key: 'no_report_line' | 'general_line' | 'netted' | 'credited' | 'earlier_reversed' | 'other_currency' | 'opened_in_year' | 'imported_year' | 'no_closing_value';
   account: { code: string; name: string } | null;
   why?: string;
 };

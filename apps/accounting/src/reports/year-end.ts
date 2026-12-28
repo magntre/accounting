@@ -1,3 +1,4 @@
+import { general } from './lines.ts';
 import type { BalanceSheet, ProfitAndLoss, StatementSection, Unconverted, YearEnd, YearEndBox, YearEndLook } from '../../../../libs/api/src/routes.ts';
 import type { AccountType, ReportLines, YearEndForm } from '../countries/report.ts';
 import type { Database } from '../database/database.ts';
@@ -45,13 +46,13 @@ const nothingMoved = { boxes: new Map<string, Pick<YearEndBox, 'amount' | 'accou
 
 export function unplaced(reportLines: ReportLines, chart: Chart, boxes: YearEndBox[]): YearEndLook[] {
   const used = new Set(boxes.flatMap(({ accounts }) => accounts.flatMap(({ code, amount }) => (amount.amount === '0' ? [] : [code]))));
-  return chart
-    .filter(({ code, type, role, bank, reportLine }) => {
-      const held = bank ? 'bank' : role;
-      const given = reportLine ?? (held ? reportLines.roleDefaults[held]?.[type as AccountType] : undefined);
-      return !given && used.has(code);
-    })
-    .map(({ code, name }) => ({ key: 'no_report_line', account: { code, name } }));
+  return chart.flatMap((account): YearEndLook[] => {
+    const { code, name, type, role, bank, reportLine } = account;
+    const held = bank ? 'bank' : role;
+    const given = reportLine ?? (held ? reportLines.roleDefaults[held]?.[type as AccountType] : undefined);
+    const key = !given ? 'no_report_line' : bank && general(account, reportLines) ? 'general_line' : undefined;
+    return key && used.has(code) ? [{ key, account: { code, name } }] : [];
+  });
 }
 
 export function buildYearEnd(form: YearEndForm, reportLines: ReportLines, profit: ProfitAndLoss, sheet: BalanceSheet, moved = nothingMoved): YearEnd {

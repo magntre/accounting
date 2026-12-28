@@ -5,6 +5,7 @@ import { isTenant, type Database } from '../database/database.ts';
 import { dayAfter, isDate } from '../dates.ts';
 import { foreignCurrencies } from '../money.ts';
 import { refused, type Refusal, type Refused } from '../refusal.ts';
+import { leaveToUse } from '../reports/lines.ts';
 import { record, type Actor } from '../users/events.ts';
 import type { Mapping } from './mapping.ts';
 
@@ -95,7 +96,9 @@ export async function addBankAccount(
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
       [tenant, id, chart.id, given.label, given.currency ?? chart.currency, firstDate, given.kind, given.mapping],
     );
-    await record(client, { tenant, at: new Date(), by, action: 'bank_account_added', subject: id });
+    const at = new Date();
+    await record(client, { tenant, at, by, action: 'bank_account_added', subject: id });
+    await leaveToUse(client, tenant, chart.id, { by, now: at });
     return { id, firstDate };
   });
 }

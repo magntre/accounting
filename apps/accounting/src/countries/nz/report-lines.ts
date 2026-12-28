@@ -109,6 +109,7 @@ const hints: ReportLines['hints'] = [
   ['non_current_liabilities', /mortgage|term loan/i],
   ['dividends_paid', /dividend/i],
   ['drawings', /drawing/i],
+  ['bank', /\b(bank|cheque|everyday|savings|cash)\b/i],
 ];
 
 export const reportLines: ReportLines = {

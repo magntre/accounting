@@ -96,6 +96,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
               @case ('add') {
                 <form novalidate (submit)="sendAccount($event)">
                   <h2 tabindex="-1">Add a bank account</h2>
+                  <p class="muted">If the general line for its type was chosen for the account on Report lines, that choice is taken off, so it counts as bank money.</p>
                   <h3>The account</h3>
                   <div class="pair">
                     <div class="cell">

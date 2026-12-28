@@ -71,7 +71,10 @@ and run the command again for the further move. To undo a move altogether,
 
 With the books closed through the opening date or later the move is refused as
 `closed_books`. An owner reopens them to before that date in Settings, Close the
-books, books the move, and closes them again.
+books, books the move, and closes them again. A move dated in a period the
+ledger has locked is refused as `period_locked`, and nothing is stored. If the
+lock cannot be read, the move is sent and the ledger judges its date: a refusal
+is then listed under Refused bookings.
 
 Until then, paying, refunding or crediting in accounting an item with GST that
 was dated on or before the opening date is refused as `opening_gst`. A payment

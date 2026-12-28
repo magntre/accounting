@@ -18,6 +18,8 @@ import { listItems, openList, planItems, removeItem, saveItems } from '../../src
 import { itemList } from '../../src/documents/add-items.ts';
 import { addItems } from '../../src/documents/add-items.ts';
 import { openingGstMoved, takeBackOpeningGst } from '../../src/documents/opening-gst-back.ts';
+import { listRefused } from '../../src/menu/refused.ts';
+import { reportLineAccounts } from '../../src/reports/lines.ts';
 import { openingGstView, planOpeningGst, saveOpeningGst, unsettledItems } from '../../src/documents/opening-gst.ts';
 import { judgeItemsMapping, type ItemsMapping } from '../../src/documents/own-items.ts';
 import { fxPosition } from '../../src/reports/fx-position.ts';
@@ -331,12 +333,24 @@ test('the move waits while the opening day is closed, items stored later move ag
     assert.match(said.at(-1)!, /closed through 2025-03-31/);
   }
   await closeThrough(2, "'2025-03-31'", "'2025-03-30'");
+  const locked = await saveOpeningGst(server, fresh, 1500n, 'tax', by, { lockedThrough: '2025-03-31' });
+  assert.equal(typeof locked !== 'string' && locked.refused[0]!.code, 'period_locked');
+  assert.equal((await openingGstMoved(server, fresh))?.key, undefined);
+  const moved = await saveOpeningGst(server, fresh, 1500n, 'tax', by);
+  assert.equal(typeof moved, 'string');
+  const state = (to: string, refusal: string) =>
+    connected('postgres', (client) => client.query(`UPDATE postings SET state = '${to}', refusal = ${refusal} WHERE tenant_id = '${fresh}' AND id = '${moved as string}'`), name);
+  await state('refused', "'PERIOD_LOCKED through 2025-03-31'");
+  const [listed] = (await server.withTenant(fresh, (client) => listRefused(client, fresh))).bookings;
+  assert.deepEqual([listed!.what, listed!.action], ['Move of GST on unpaid invoices and bills', 'Move it again on the Opening balances page.']);
   assert.equal(typeof (await saveOpeningGst(server, fresh, 1500n, 'tax', by)), 'string');
   const second = items.replace('9,Someone', '10,Someone').replace('115.00,15.00', '69.00,9.00');
   assert.ok(!('refused' in (await saveItems(server, fresh, Buffer.from(second), who))));
   assert.equal(typeof (await saveOpeningGst(server, fresh, 900n, 'tax', by)), 'string');
   assert.equal(await planOpeningGst(server, fresh), undefined);
-  await connected('postgres', (client) => client.query(`UPDATE postings SET state = 'booked', entry_id = external_id WHERE tenant_id = '${fresh}'`), name);
+  await connected('postgres', (client) => client.query(`UPDATE postings SET state = 'booked', entry_id = external_id WHERE tenant_id = '${fresh}' AND state = 'pending'`), name);
+  const lockedBack = await takeBackOpeningGst(server, fresh, 'acc:opening-added/2', by, { lockedThrough: '2025-03-31' });
+  assert.equal(typeof lockedBack !== 'string' && lockedBack.refused[0]!.code, 'period_locked');
   const older = await takeBackOpeningGst(server, fresh, 'acc:opening-added/1', by);
   assert.equal(typeof older !== 'string' && older.refused[0]!.code, 'difference');
   assert.equal(typeof (await takeBackOpeningGst(server, fresh, 'acc:opening-added/2', by)), 'string');
@@ -347,6 +361,15 @@ test('the move waits while the opening day is closed, items stored later move ag
   const again = await planOpeningGst(server, fresh);
   assert.ok(again && !('refused' in again));
   assert.equal(again.difference, 2400n);
+  assert.equal(typeof (await saveOpeningGst(server, fresh, 2400n, 'tax', by)), 'string');
+  await connected('postgres', (client) => client.query(`UPDATE postings SET state = 'booked', entry_id = external_id WHERE tenant_id = '${fresh}' AND state = 'pending'`), name);
+  const back = await takeBackOpeningGst(server, fresh, (await openingGstMoved(server, fresh))!.key, by);
+  await connected('postgres', (client) => client.query(`UPDATE postings SET state = 'refused', refusal = 'PERIOD_LOCKED through 2025-03-31' WHERE tenant_id = '${fresh}' AND id = '${back as string}'`), name);
+  const stopped = (await server.withTenant(fresh, (client) => listRefused(client, fresh))).bookings.find(({ posting }) => posting === back);
+  assert.equal(stopped?.action, 'Take the move back again on the Opening balances page.');
+  const lines = await reportLineAccounts(server, fresh);
+  assert.ok('banked' in lines);
+  assert.equal(lines.banked, false);
 });
 
 test('new books get the account for unpaid GST, and the opening GST of open items moves there once', async () => {

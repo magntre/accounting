@@ -1,3 +1,4 @@
+import type { Late } from '../books/first-open-day.ts';
 import type { PoolClient } from 'pg';
 import type { GstSource, OpeningGstView } from '../../../../libs/api/src/routes.ts';
 import type { AccountRole } from '../../../../libs/api/src/account-roles.ts';
@@ -124,17 +125,23 @@ export function shutOut({ date, closed }: { date: string; closed?: string }): Re
   return refused({ code: 'closed_books', message, value: closed });
 }
 
+export function lockedOut(date: string, { lockedThrough }: Late, undone: string): Refused | undefined {
+  if (!lockedThrough || date > lockedThrough) return undefined;
+  const message = `the books are locked through ${lockedThrough} and the move is dated ${date}: ${undone} while they are`;
+  return refused({ code: 'period_locked', message, value: lockedThrough });
+}
+
 export async function planOpeningGst(database: Database, tenant: string, source?: GstSource): Promise<Move | Refused | undefined> {
   return database.withTenant(tenant, (client) => judged(client, tenant, source));
 }
 
-export async function saveOpeningGst(database: Database, tenant: string, seen: bigint, source: GstSource, by: Actor): Promise<string | Refused> {
+export async function saveOpeningGst(database: Database, tenant: string, seen: bigint, source: GstSource, by: Actor, late: Late = {}): Promise<string | Refused> {
   return database.withTenant(tenant, async (client) => {
     await lockPostings(client, tenant);
     const move = await judged(client, tenant, source);
     if (move && 'refused' in move) return move;
     if (!move) return refused({ code: 'settled', message: 'there is nothing left to move' });
-    const shut = shutOut(move);
+    const shut = shutOut(move) ?? lockedOut(move.date, late, 'it cannot be booked');
     if (shut) return shut;
     if (move.difference !== seen) {
       return refused({ code: 'difference', message: 'the difference is not the one that was shown: look again' });

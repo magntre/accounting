@@ -29,6 +29,9 @@ import { emptyLabel, labelOf, lineLabel, lineProblem, savedWords, saveLabel, wit
           @if (!now.accounts.length) {
             <p class="muted">No accounts yet. <a routerLink="/settings/chart">Import a chart</a> to start.</p>
           } @else {
+            @if (!now.banked) {
+              <p>There is no bank account yet. <a routerLink="/bank/accounts">Add your bank accounts</a> first: each then counts as bank money without a choice here.</p>
+            }
             <p>{{ withoutWords(waiting()) }}</p>
             <form (submit)="save($event)">
               <ul>
