@@ -250,6 +250,7 @@ export async function waitingTransfers(database: Database, tenant: string, now: 
         amount: { amount: String(out ? -amount : amount), currency },
         from: shown(out ? side.account : side.other),
         to: shown(out ? side.other : side.account),
+        other: shown(side.other),
         missing: missing(side, lines, reach),
       };
     });

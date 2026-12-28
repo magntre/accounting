@@ -13,6 +13,8 @@ import { billedNote, documentsOf, fitting, found, namesOf, options, payWords, tr
 import { comesBack, foreignDecimals, homePayout, paidOutChange, typedAmount, type Entered } from './parts-draft.ts';
 import { RateLinkComponent } from '../rates/rate-link.component.ts';
 import { ChartLinkComponent } from '../chart-link.component.ts';
+import { AddTransfersComponent } from '../books/add-transfers.component.ts';
+import { pointsToTransfers } from '../missing-role-texts.ts';
 
 type Transfers = NonNullable<CodingChoices['transfers']>;
 
@@ -22,7 +24,7 @@ const firstFields = { pays: '.pays input', tax: '.tax', match: '.match', go: 'bu
 
 @Component({
   selector: 'app-entry',
-  imports: [RouterLink, BookingComponent, NoticeComponent, RateLinkComponent, ChartLinkComponent],
+  imports: [RouterLink, BookingComponent, NoticeComponent, RateLinkComponent, ChartLinkComponent, AddTransfersComponent],
   template: `
     @let now = store.state();
     @switch (now.kind) {
@@ -203,6 +205,9 @@ const firstFields = { pays: '.pays input', tax: '.tax', match: '.match', go: 'bu
               }
               <app-chart-link [said]="now.problems" />
             </app-notice>
+            @if (needsTransfers(now.problems)) {
+              <app-add-transfers (added)="go()" />
+            }
           }
           @if (now.unrated; as missing) {
             <app-rate-link [currencies]="missing" [date]="line().date" />
@@ -333,6 +338,7 @@ export class EntryComponent implements OnInit {
     return { fits, options: options(now.choices, fits, this.line()), names: namesOf(now.choices) };
   });
   protected readonly payWords = payWords;
+  protected readonly needsTransfers = pointsToTransfers;
   protected readonly movedWords = movedWords;
   protected readonly movedDay = movedDay;
   readonly #api = inject(API);

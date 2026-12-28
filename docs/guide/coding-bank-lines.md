@@ -141,6 +141,32 @@ Open the line, open **Leave this line out instead**, write why and press **Leave
 out**. To undo that, untick **Only lines still to code**, open the line and press
 **Put it back**.
 
+## Money between your own accounts
+
+Money moved from one of your bank accounts to another, such as paying the
+credit card from the everyday account, is not an expense and not income. In
+**Account, invoice or bill** choose **To my other account** (for money in,
+**From my other account**). There is no GST code to choose. Code each side from
+its own account: nothing is booked twice.
+
+The first time, the books need an account to hold the money while it is on the
+way. Press **Add the account “Money moving between your accounts”** where the
+page asks for it, or under Settings, Chart of accounts, in **Accounts the books
+need**.
+
+When one side is coded, the line in the other account says **This looks like the
+other side of the transfer**. Press **Use this transfer**, then book it as usual.
+Where a line of the other account was coded to something else, the page says so;
+if that was this transfer, take that coding back and code it again as a
+transfer.
+
+A transfer with only one side coded for more than five days is listed above the
+lines, under **Money on the way between your accounts**, with what to do about
+it. Until both sides are coded, the balance sheet shows the money on the way.
+
+Both accounts have to be in New Zealand dollars. Between accounts in different
+currencies, it is a [conversion](exchange-rates.md).
+
 ## A line that may be a repeat
 
 This happens only with lines from a bank feed, not from files. A line **Held as a possible duplicate** is not counted until you decide. Open it
