@@ -49,6 +49,18 @@ test('lines read the same once dates and long numbers are taken out', () => {
   assert.equal(shape('0001234 12/03'), '');
 });
 
+test('a month with a year or a day is a date, and a month name alone is not', () => {
+  for (const text of ['RENT AUG 2026', 'Rent AUG26', 'rent sept-26', 'Rent Sept. 2026', 'rent 08/2026', 'rent 1 aug 2026', 'Rent Aug 5', 'rent aug 12']) {
+    assert.equal(shape(text), 'rent', text);
+  }
+  for (const text of ['Sample Jan 12/03/2026', 'Sample Jan 2026-02-01']) {
+    assert.equal(shape(text), 'sample jan', text);
+  }
+  assert.equal(shape('Rent May'), 'rent may');
+  assert.equal(shape('Jan Sample'), 'jan sample');
+  assert.equal(shape('Decor 26'), 'decor 26');
+});
+
 test('last time is offered only when the two newest codings agree', () => {
   const rent = { account: '400', tax: 'standard_purchase' };
   assert.deepEqual(agreed([rent, { ...rent }]), rent);
