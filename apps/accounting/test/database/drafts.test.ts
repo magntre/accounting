@@ -32,6 +32,7 @@ import { everyOpenOn } from '../../src/reports/owed.ts';
 import { unpaidTax, type UnpaidTax } from '../../src/tax/account-check.ts';
 import { removeItem } from '../../src/documents/open-items.ts';
 import { changeDraft, createDraft, discardDraft, findDraft, listDrafts, readFields } from '../../src/documents/drafts.ts';
+import type { Refused } from '../../src/refusal.ts';
 
 const summed = (documents: UnpaidTax[]) => documents.reduce((sum, { tax }) => sum + tax, 0n);
 
@@ -313,7 +314,7 @@ test('an approved draft becomes a bill once, with its posting and its file, and 
         WHERE d.id = ANY($1) ORDER BY e.seq`, [[twice, third]])).rows),
     [{ note: 'two deliveries', reason: 'despite_duplicate' }, { note: null, reason: null }],
   );
-  assert.equal((await removeItem(server, mine, id, { by: { operator: 'Olive' }, now: context.now }))?.refused[0]!.code, 'item_booked');
+  assert.equal((await removeItem(server, mine, id, { by: { operator: 'Olive' }, now: context.now }) as Refused).refused[0]!.code, 'item_booked');
   const [bare, other] = [randomUUID(), randomUUID()];
   for (const draft of [bare, other]) await createDraft(server, mine, draft, { ...fields, supplier: 'Market Stall', number: null }, context);
   assert.deepEqual(await approve({ id: bare, revision: 1 }), { id: bare });

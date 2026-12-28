@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import type { Api, ApiError } from '../api.ts';
-import { failure, openingItemList, removeOpeningItem, type OpeningItemList } from './books-api.ts';
+import { failure, openingItemList, removeOpeningItem, type OpeningItemList, type OpeningItemRemoved } from './books-api.ts';
 
 export type UnpaidListState =
   | { readonly kind: 'loading' }
@@ -35,18 +35,18 @@ export class UnpaidListStore {
     }
   }
 
-  async remove(id: string): Promise<boolean> {
-    if (this.#removing()) return false;
+  async remove(id: string): Promise<{ readonly values: OpeningItemRemoved | undefined } | undefined> {
+    if (this.#removing()) return undefined;
     this.#removing.set(true);
     this.#stopped.set(undefined);
     try {
-      await removeOpeningItem(this.#api, id);
+      const values = await removeOpeningItem(this.#api, id);
       await this.load();
-      return true;
+      return { values };
     } catch (error) {
       this.#stopped.set(failure(error));
       await this.load();
-      return false;
+      return undefined;
     } finally {
       this.#removing.set(false);
     }

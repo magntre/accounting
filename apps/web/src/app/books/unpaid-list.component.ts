@@ -5,7 +5,7 @@ import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { today } from '../reports/report-texts.ts';
 import { SESSION } from '../services.ts';
-import type { OpeningItemList } from './books-api.ts';
+import type { OpeningItemList, OpeningItemRemoved } from './books-api.ts';
 import type { UnpaidListStore } from './unpaid-list-state.ts';
 import { UnpaidSidesComponent } from './unpaid-sides.component.ts';
 import { itemName, keptWords, removalProblem } from './unpaid-texts.ts';
@@ -20,6 +20,9 @@ type Item = OpeningItemList['items'][number];
     <h2 tabindex="-1">Saved already</h2>
     @if (removed()) {
       <app-notice>Removed {{ removed() }}. Nothing was posted to the ledger.</app-notice>
+      @if (values(); as values) {
+        <button type="button" class="quiet" (click)="again.emit(values)">Enter it again</button>
+      }
     }
     @if (store().stopped(); as error) {
       <app-notice wrong>{{ removalProblem(error) }}</app-notice>
@@ -64,7 +67,7 @@ type Item = OpeningItemList['items'][number];
                     @if (item.kept) {
                       <span class="muted">{{ keptWords[item.kept] }}</span>
                     } @else if (asking() === item.id) {
-                      <p>Remove {{ itemName(item) }}? You can enter it again from a file.</p>
+                      <p>Remove {{ itemName(item) }}? You can enter it again afterwards.</p>
                       <button type="button" [disabled]="store().removing()" (click)="remove(item)">Remove it</button>
                       <button type="button" class="quiet" data-keep [disabled]="store().removing()" (click)="ask(item, false)">Keep it</button>
                     } @else {
@@ -118,11 +121,13 @@ type Item = OpeningItemList['items'][number];
 export class UnpaidListComponent {
   readonly store = input.required<UnpaidListStore>();
   readonly changed = output();
+  readonly again = output<OpeningItemRemoved>();
   protected readonly itemName = itemName;
   protected readonly keptWords = keptWords;
   protected readonly removalProblem = removalProblem;
   protected readonly asking = signal('');
   protected readonly removed = signal('');
+  protected readonly values = signal<OpeningItemRemoved | undefined>(undefined);
   readonly #session = inject(SESSION);
   readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly #injector = inject(Injector);
@@ -149,6 +154,7 @@ export class UnpaidListComponent {
   protected ask(item: Item, asking: boolean): void {
     this.asking.set(asking ? item.id : '');
     this.removed.set('');
+    this.values.set(undefined);
     this.store().forget();
     focusAfterRender(this.#host.nativeElement, `[data-item="${CSS.escape(item.id)}"] ${asking ? '[data-keep]' : '[data-ask]'}`, this.#injector);
   }
@@ -157,6 +163,7 @@ export class UnpaidListComponent {
     const done = await this.store().remove(item.id);
     this.asking.set('');
     if (done) {
+      this.values.set(done.values);
       this.removed.set(itemName(item));
       this.changed.emit();
     }

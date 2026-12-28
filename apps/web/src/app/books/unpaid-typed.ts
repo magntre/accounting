@@ -1,4 +1,5 @@
 import type { ErrorDetail } from '../../../../../libs/api/src/errors.ts';
+import type { Money, OpeningItemRemoved } from '../../../../../libs/api/src/routes.ts';
 import type { ApiError } from '../api.ts';
 import { typedAmount, wireAmount } from '../bank/parts-draft.ts';
 import type { JournalChoices } from '../journals/journals-api.ts';
@@ -24,6 +25,22 @@ export const typedChoices = (kind: Kind, { registered, accounts, taxCodes }: Jou
   accounts: accounts.filter(({ role }) => !role || role === 'sales'),
   taxCodes: taxCodes.filter(({ direction }) => direction !== (kind === 'invoice' ? 'purchase' : 'sale')),
 });
+
+export function typedAgain({ kind, number, party, date, dueDate, lines }: OpeningItemRemoved, typing: Pick<Typing, 'home' | 'decimals'>): TypedItem {
+  const figure = ({ amount, currency }: Money) => wireAmount(BigInt(amount), decimalsOf(currency, typing));
+  return {
+    ...{ kind, number, party, date, dueDate: dueDate ?? '', currency: lines[0]!.gross.currency },
+    lines: lines.map((line, index) => ({
+      ...emptyLine(index + 1),
+      account: line.account,
+      taxCode: line.code ?? '',
+      amount: figure(line.gross),
+      tax: line.code && taxed(line.code) ? figure(line.tax) : null,
+      supplyInfo: line.supplyInfo ?? '',
+      worth: line.worth ? figure(line.worth) : '',
+    })),
+  };
+}
 
 const filled = (line: LineText) => [line.account, line.taxCode, line.amount.trim(), line.tax, line.supplyInfo, line.worth].some(Boolean);
 

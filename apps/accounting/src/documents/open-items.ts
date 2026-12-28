@@ -1,3 +1,4 @@
+import type { OpeningItemRemoved } from '../../../../libs/api/src/routes.ts';
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { lockPostings, type BookedOpening } from '../books/opening-balances.ts';
@@ -14,6 +15,7 @@ import { creditedOn, creditsOf } from './credited.ts';
 import { atTheStart } from './opening-gst.ts';
 import { judgeItems, openingTotals, openItemsFile, totalsOf, type Account, type Item, type Summed, type Totals } from './items.ts';
 import { inCurrency, itemRows, type ItemsMapping } from './own-items.ts';
+import { latestSupply, supplyInfoNow } from '../tax/supply.ts';
 
 export type Planned = {
   currency: string;
@@ -283,7 +285,42 @@ const keptWhy = {
   credited: 'a credit note is on this open item, so it stays',
 };
 
-export async function removeItem(database: Database, tenant: string, id: string, { by, now }: By): Promise<Refused | undefined> {
+async function valuesOf(client: PoolClient, tenant: string, id: string): Promise<OpeningItemRemoved> {
+  type Row = Omit<OpeningItemRemoved, 'lines'> & {
+    currency: string;
+    home: string;
+    account: string;
+    code: string | null;
+    gross: string;
+    tax: string;
+    supplyInfo: OpeningItemRemoved['lines'][number]['supplyInfo'];
+    worth: string;
+  };
+  const { rows } = await client.query<Row>(
+    `SELECT d.kind, d.number, d.party, d.document_date::text AS date, d.due_date::text AS "dueDate", d.currency, b.home_currency AS home,
+       a.code AS account, t.code, l.gross::text, l.tax::text, ${supplyInfoNow} AS "supplyInfo", l.home_gross::text AS worth
+     FROM documents d
+     JOIN books b ON b.tenant_id = d.tenant_id
+     JOIN document_lines l ON l.tenant_id = d.tenant_id AND l.document_id = d.id
+     JOIN accounts a ON a.tenant_id = l.tenant_id AND a.id = l.account_id
+     LEFT JOIN tax_rows t ON t.tenant_id = l.tenant_id AND t.document_id = l.document_id AND t.position = l.position
+     ${latestSupply('t')}
+     WHERE d.tenant_id = $1 AND d.id = $2 ORDER BY l.position`,
+    [tenant, id],
+  );
+  const { kind, number, party, date, dueDate, currency, home } = rows[0]!;
+  const lines = rows.map(({ account, code, gross, tax, supplyInfo, worth }) => ({
+    account,
+    code,
+    supplyInfo,
+    gross: { amount: gross, currency },
+    tax: { amount: tax, currency },
+    worth: currency === home ? null : { amount: worth, currency: home },
+  }));
+  return { kind, number, party, date, dueDate, lines };
+}
+
+export async function removeItem(database: Database, tenant: string, id: string, { by, now }: By): Promise<OpeningItemRemoved | Refused> {
   const unknown = refused({ code: 'no_item', message: 'there is no open item with this id, or it is removed already' });
   if (!isUuid(id)) return unknown;
   return database.withTenant(tenant, async (client) => {
@@ -300,5 +337,6 @@ export async function removeItem(database: Database, tenant: string, id: string,
     );
     if (!rowCount) return unknown;
     await record(client, { tenant, at: now, by, action: 'item_removed', subject: id });
+    return valuesOf(client, tenant, id);
   });
 }

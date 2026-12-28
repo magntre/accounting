@@ -822,6 +822,14 @@ test('a dry run of unpaid items answers what saving would store, and writes noth
     const unknown = await send('DELETE', '/api/opening/items/nothing', { ...json, ...cookie });
     assert.deepEqual([unknown.status, JSON.parse(unknown.body).error.details[0].code], [400, 'no_item']);
     assert.deepEqual(written, []);
+    const row = { kind: 'bill', number: '1', party: 'Someone', date: '2026-03-01', dueDate: null, currency: 'NZD', home: 'NZD' };
+    answers.unshift(['JOIN document_lines l ON', [{ ...row, account: '400', code: null, gross: '11500', tax: '0', supplyInfo: null, worth: '11500' }]]);
+    const gone = await send('DELETE', '/api/opening/items/019de000-0000-7000-8000-000000000001', { ...json, cookie: `__Host-session=${'7'.repeat(42)}3` });
+    assert.equal(gone.status, 200, gone.body);
+    assert.deepEqual(JSON.parse(gone.body), {
+      ...{ kind: 'bill', number: '1', party: 'Someone', date: '2026-03-01', dueDate: null },
+      lines: [{ account: '400', code: null, supplyInfo: null, gross: nzd('11500'), tax: nzd('0'), worth: null }],
+    });
   } finally {
     await web.close();
     web = first;

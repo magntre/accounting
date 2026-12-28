@@ -317,6 +317,11 @@ export type OpenItemSaved = {
   kept: 'paid' | 'credited' | 'sent' | null;
 };
 
+export type OpeningItemRemoved = Pick<OpenItemSaved, 'kind' | 'number' | 'party' | 'date'> & {
+  dueDate: string | null;
+  lines: { account: string; code: string | null; gross: Money; tax: Money; supplyInfo: 'held' | 'not_held' | null; worth: Money | null }[];
+};
+
 export type OpeningItemList = { items: OpenItemSaved[]; compared?: Pick<OpeningItems, 'sides' | 'gstDiffers' | 'gstToMove'> };
 
 export type WaitingPostings = { count: number; minutes: number };
