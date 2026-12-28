@@ -1,15 +1,27 @@
-import { Component, computed, inject } from '@angular/core';
+import { afterNextRender, Component, computed, effect, ElementRef, inject, Injector, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { API, SESSION } from '../services.ts';
+import { BillFormComponent } from './bill-form.component.ts';
 import { mayDiscard } from './draft-view.ts';
 import { elsewherePath, elsewhereWords, ReceiptsStore } from './receipts-state.ts';
 
 @Component({
   selector: 'app-receipts',
-  imports: [NoticeComponent, PageComponent, RouterLink],
+  imports: [BillFormComponent, NoticeComponent, PageComponent, RouterLink],
+  host: {
+    '(window:dragover)': 'drag($event)',
+    '(window:dragleave)': 'left($event)',
+    '(window:drop)': 'drop($event)',
+    '(window:beforeunload)': 'unload($event)',
+  },
   template: `
+    @if (store.turn(); as turn) {
+      @for (each of [turn]; track each.draft) {
+        <app-bill-form [queued]="each" (saved)="store.saved($event)" (skipped)="store.next()" (stopped)="store.stop()" />
+      }
+    } @else {
     <app-page heading="Add receipts or bills">
       <a back routerLink="/purchases/bills"><span aria-hidden="true">‹</span> Bills</a>
       <p say class="muted">Each file becomes a draft bill. Nothing is in the books until it is approved.</p>
@@ -18,9 +30,12 @@ import { elsewherePath, elsewhereWords, ReceiptsStore } from './receipts-state.t
       } @else {
         <p class="row">
           <button type="button" class="go" (click)="input.click()">Choose files</button>
-          <span class="muted">PDF, JPEG or PNG. You can choose several.</span>
+          <span class="muted">PDF, JPEG or PNG. You can choose several, or drop them on this page.</span>
           <input #input type="file" multiple hidden accept="application/pdf,image/jpeg,image/png" (change)="take($event)" />
         </p>
+        @if (over()) {
+          <p class="drop">Drop the files to add them.</p>
+        }
         <p role="status">{{ said() }}</p>
         @if (store.list().length) {
           <ul>
@@ -60,11 +75,18 @@ import { elsewherePath, elsewhereWords, ReceiptsStore } from './receipts-state.t
             }
           </ul>
         }
-        @if (ready()) {
-          <p><a routerLink="/purchases/bills" [queryParams]="{ show: 'drafts' }">Write them up in Drafts ({{ ready() }})</a></p>
+        @if (store.written()) {
+          <p>
+            {{ store.written() }} saved, {{ store.approvable() || 'none' }} ready to approve.
+            <a routerLink="/purchases/bills" [queryParams]="{ show: 'drafts' }">Open Drafts</a>
+          </p>
+        }
+        @if (store.unwritten().length && !store.adding()) {
+          <p><button type="button" (click)="store.writeUp()">Write them up ({{ store.unwritten().length }})</button></p>
         }
       }
     </app-page>
+    }
   `,
   styles: `
     ul {
@@ -86,6 +108,12 @@ import { elsewherePath, elsewhereWords, ReceiptsStore } from './receipts-state.t
       flex-wrap: wrap;
       gap: var(--s2) var(--s3);
       align-items: center;
+    }
+    .drop {
+      margin: 0;
+      padding: var(--s6);
+      border: 2px dashed var(--line);
+      text-align: center;
     }
     li p,
     li app-notice {
@@ -115,6 +143,48 @@ export class ReceiptsComponent {
     const failed = list.filter(({ state }) => state === 'failed').length;
     return `${this.ready()} added.${failed ? ` ${failed} not added.` : ''}`;
   });
+
+  protected readonly over = signal(false);
+
+  constructor() {
+    const host = inject<ElementRef<HTMLElement>>(ElementRef);
+    const injector = inject(Injector);
+    let was = false;
+    effect(() => {
+      const writing = this.store.turn() !== null;
+      if (was && !writing) afterNextRender(() => host.nativeElement.querySelector<HTMLElement>('h1')?.focus(), { injector });
+      was = writing;
+    });
+  }
+
+  mayLeave(): boolean {
+    return !this.store.adding() || confirm('Files are still being added. If you leave, you will not see which were added. Leave this page?');
+  }
+
+  protected unload(event: Event): void {
+    if (this.store.adding()) event.preventDefault();
+  }
+
+  protected drag(event: DragEvent): void {
+    if (!this.#takes(event)) return;
+    event.preventDefault();
+    this.over.set(true);
+  }
+
+  protected left(event: DragEvent): void {
+    if (!event.relatedTarget) this.over.set(false);
+  }
+
+  protected drop(event: DragEvent): void {
+    this.over.set(false);
+    if (!this.#takes(event)) return;
+    event.preventDefault();
+    void this.store.add([...event.dataTransfer!.files]);
+  }
+
+  #takes(event: DragEvent): boolean {
+    return this.mayWrite() && !this.store.turn() && !!event.dataTransfer?.types.includes('Files');
+  }
 
   protected take(event: Event): void {
     const from = event.target as HTMLInputElement;

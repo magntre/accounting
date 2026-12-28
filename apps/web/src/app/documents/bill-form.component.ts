@@ -1,4 +1,4 @@
-import { afterNextRender, Component, computed, ElementRef, inject, Injector, type OnInit } from '@angular/core';
+import { afterNextRender, Component, computed, ElementRef, inject, Injector, input, output, type OnInit } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
@@ -8,6 +8,7 @@ import { codesFor, currenciesFor, started, stillNeeded, typedTotal } from './bil
 import { BillFilesComponent } from './bill-files.component.ts';
 import { BillFormStore } from './bill-form-state.ts';
 import { BillLinesComponent } from './bill-lines.component.ts';
+import type { Turn } from './receipts-state.ts';
 import { mayApprove, mayDiscard } from './draft-view.ts';
 
 @Component({
@@ -18,8 +19,11 @@ import { mayApprove, mayDiscard } from './draft-view.ts';
     @let text = store.text();
     @let saving = store.saving();
     @let draft = id;
-    <app-page [heading]="draft ? 'Change a draft bill' : 'New bill'">
-      @if (draft) {
+    @let turn = queued();
+    <app-page [heading]="turn ? 'Receipt ' + turn.at + ' of ' + turn.of : draft ? 'Change a draft bill' : 'New bill'">
+      @if (turn) {
+        <button back type="button" class="quiet" [disabled]="saving.kind === 'sending'" (click)="stopped.emit()">Stop writing up</button>
+      } @else if (draft) {
         <a back [routerLink]="['/purchases/bills/drafts', draft]"><span aria-hidden="true">‹</span> Draft</a>
       } @else {
         <a back routerLink="/purchases/bills"><span aria-hidden="true">‹</span> Bills</a>
@@ -31,9 +35,15 @@ import { mayApprove, mayDiscard } from './draft-view.ts';
         <p class="muted" role="status">Loading…</p>
       } @else if (now.kind === 'closed') {
         <app-notice>{{ now.words }} <a routerLink="/purchases/bills" [queryParams]="{ show: 'all' }">All bills</a></app-notice>
+        @if (turn) {
+          <button type="button" (click)="skipped.emit()">Next receipt</button>
+        }
       } @else if (now.kind === 'failed') {
         <app-notice wrong>{{ now.words }}</app-notice>
         <button type="button" (click)="load()">Try again</button>
+        @if (turn) {
+          <button type="button" class="quiet" (click)="skipped.emit()">Skip this one</button>
+        }
       } @else if (choices(); as codes) {
         <div [class.beside]="draft">
         <div>
@@ -85,8 +95,10 @@ import { mayApprove, mayDiscard } from './draft-view.ts';
             <p class="muted">You can attach the file on the next page.</p>
           }
           <div class="bar">
-            <button class="go" type="submit" [disabled]="saving.kind === 'sending'">{{ draft ? 'Save changes' : approves() ? 'Save and look at it' : 'Save draft' }}</button>
-            @if (draft) {
+            <button class="go" type="submit" [disabled]="saving.kind === 'sending'">{{ turn ? (turn.at < turn.of ? 'Save and next receipt' : 'Save and finish') : draft ? 'Save changes' : approves() ? 'Save and look at it' : 'Save draft' }}</button>
+            @if (turn) {
+              <button type="button" class="quiet" [disabled]="saving.kind === 'sending'" (click)="skipped.emit()">Skip this one</button>
+            } @else if (draft) {
               <a [routerLink]="['/purchases/bills/drafts', draft]">Cancel</a>
             }
           </div>
@@ -102,12 +114,18 @@ import { mayApprove, mayDiscard } from './draft-view.ts';
   styleUrl: './bill-form.css',
 })
 export class BillFormComponent implements OnInit {
+  readonly queued = input<Turn>();
+  readonly saved = output<boolean>();
+  readonly skipped = output<void>();
+  readonly stopped = output<void>();
   readonly #session = inject(SESSION);
   readonly #router = inject(Router);
   readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly #injector = inject(Injector);
-  protected readonly id = inject(ActivatedRoute).snapshot.paramMap.get('id');
-  protected readonly store = this.id ? new BillFormStore(inject(API), this.id, true) : new BillFormStore(inject(API));
+  readonly #api = inject(API);
+  readonly #param = inject(ActivatedRoute).snapshot.paramMap.get('id');
+  protected id: string | null = null;
+  protected store!: BillFormStore;
 
   readonly #permissions = computed(() => {
     const now = this.#session.state();
@@ -134,14 +152,17 @@ export class BillFormComponent implements OnInit {
   });
 
   ngOnInit(): void {
-    this.load();
+    this.id = this.queued()?.draft ?? this.#param;
+    this.store = this.id ? new BillFormStore(this.#api, this.id, true) : new BillFormStore(this.#api);
+    void this.load();
   }
 
-  protected load(): void {
+  protected async load(): Promise<void> {
     const now = this.#session.state();
     if (now.kind !== 'signed-in') return;
     const { currency, decimals, timeZone } = now.session;
-    void this.store.load({ currency, decimals, today: today(timeZone) });
+    await this.store.load({ currency, decimals, today: today(timeZone) });
+    if (this.queued()) this.#focus(this.store.opened().kind === 'ready' ? '[name="supplier"]' : 'h1');
   }
 
   protected addLine(): void {
@@ -156,7 +177,9 @@ export class BillFormComponent implements OnInit {
 
   protected async save(): Promise<void> {
     const id = await this.store.save();
-    if (id) await this.#router.navigate(['/purchases/bills/drafts', id]);
+    if (!id) return;
+    if (this.queued()) this.saved.emit(!this.needed().length && !!this.choices());
+    else await this.#router.navigate(['/purchases/bills/drafts', id]);
   }
 
   #focus(selector: string): void {

@@ -2,6 +2,7 @@ import type { Route, Routes } from '@angular/router';
 import { menu } from './menu.ts';
 import { NotFoundComponent } from './pages.component.ts';
 import { titled } from './routes.ts';
+import type { ReceiptsComponent } from './documents/receipts.component.ts';
 
 const contactPages = ['sales', 'purchases'].flatMap((section) =>
   ['new', ':id'].map((path) => ({
@@ -101,6 +102,7 @@ export const pageRoutes: Routes = [
   {
     path: 'purchases/bills/add',
     title: titled('Add receipts or bills'),
+    canDeactivate: [(page: ReceiptsComponent | null) => page?.mayLeave() ?? true],
     loadComponent: () => import('./documents/receipts.component.ts').then((file) => file.ReceiptsComponent),
   },
   {
