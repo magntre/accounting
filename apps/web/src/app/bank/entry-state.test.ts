@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { Api, ApiError } from '../api.ts';
 import { codingProblems, differenceText, exchangeText, paidAbroadText, preparedPaidText, settledText } from './coding-texts.ts';
 import type { CodingChoices } from './coding-api.ts';
-import { EntryStore, firstAsked, offered, transferHints, payeeName, type EntryState, type Typed } from './entry-state.ts';
+import { EntryStore, firstAsked, offered, takesShare, transferHints, payeeName, type EntryState, type Typed } from './entry-state.ts';
 import { found, options } from './find.ts';
 
 type Ready = Extract<EntryState, { kind: 'ready' }>;
@@ -520,4 +520,60 @@ test('one suggestion at a time: a document, then a waiting side, then an earlier
   assert.deepEqual(transferHints(alone, line, [part]), { waiting: [], coded });
   assert.deepEqual(transferHints({ ...alone, alike }, line, [part]), none);
   assert.deepEqual(transferHints(alone, line, [{ ...part, again: { date: alike.date, text: alike.text } }]), none);
+});
+
+test('a share typed in the first of two parts becomes the amount to the cent, and the last part takes the rest', async () => {
+  const { entry, ready } = await opened(undefined, -24155n);
+  const amounts = () => ready().parts.map(({ amount }) => amount);
+  entry.split();
+  entry.change(1, { amount: '1' });
+  entry.change(0, { amount: ' 70 % ' });
+  entry.share();
+  assert.deepEqual(amounts(), ['169.09', '72.46']);
+  assert.equal(ready().parts[0]?.share, '70 %');
+  entry.change(0, { amount: '100' });
+  assert.deepEqual([amounts(), ready().parts[0]?.share], [['100', '141.55'], undefined]);
+});
+
+test('a share of up to four decimals or of the whole books amounts, never the share', async () => {
+  const { entry, sent, ready } = await opened(undefined, 30000n);
+  entry.split();
+  entry.change(1, { pays: { account: '4000' } });
+  for (const [share, amounts] of [['33.3333%', ['100.00', '200.00']], ['100%', ['300.00', '0.00']]] as const) {
+    entry.change(0, { pays: { account: '4000' }, amount: share });
+    entry.share();
+    assert.deepEqual(ready().parts.map(({ amount }) => amount), amounts);
+  }
+  entry.change(0, { amount: '70%' });
+  entry.share();
+  await entry.go();
+  assert.deepEqual((sent.at(-1)![1] as { parts: unknown }).parts, [{ account: '4000', amount: '210.00' }, { account: '4000', amount: '90.00' }]);
+});
+
+test('a part in another currency takes no share, and text that is not a share is left as typed', async () => {
+  const { entry, ready } = await opened(undefined, 30000n);
+  entry.split();
+  const first = ready().parts[0]!;
+  assert.deepEqual(['', 'home', 'USD'].map((payout) => takesShare({ ...first, payout })), [true, true, false]);
+  entry.change(0, { pays: { document: 'a', currency: 'USD' }, amount: '70%' });
+  entry.share();
+  assert.equal(ready().parts[0]?.amount, '70%');
+  for (const text of ['33.33333%', '%', '70%%']) {
+    entry.change(0, { pays: { account: '4000' }, amount: text });
+    entry.share();
+    assert.deepEqual([ready().parts[0]?.amount, ready().problems], [text, []]);
+  }
+});
+
+test('a share of nothing or of more than the whole is refused in words, when typed and when sent', async () => {
+  const { entry, sent, ready } = await opened();
+  entry.split();
+  for (const share of ['0%', '100.5%']) {
+    entry.change(0, { pays: { account: '4000' }, amount: share });
+    entry.share();
+    assert.deepEqual([ready().parts[0]?.amount, ready().problems], [share, ['A share is more than 0% and at most 100%.']]);
+  }
+  await entry.go();
+  assert.deepEqual(ready().problems, ['A share is more than 0% and at most 100%.']);
+  assert.equal(sent.length, 1);
 });

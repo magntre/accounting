@@ -115,6 +115,12 @@ in or went out. Use a minus only for a part that goes the other way, such as a
 refund taken off a bill. The parts must add up to the line. The last part holds
 what is left of it until you type a figure in that part.
 
+With two parts you can type a share in the first one instead, such as **70%**
+for the business use of a phone. The amount is filled in from it, rounded to
+the cent, and the second part takes the rest. Only the amounts are kept. A part
+that pays an invoice or bill in another currency, or takes from a gateway money
+it paid out in another currency, has amounts only.
+
 ## A refund for something from before your opening date
 
 There is no invoice or bill for it here, so code the refund to an account.

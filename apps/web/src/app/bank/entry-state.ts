@@ -1,10 +1,10 @@
 import { signal } from '@angular/core';
 import { ApiError, type Api } from '../api.ts';
 import { codingChoices, codingPlan, saveCoding, type Annotation, type CodingChoices, type CodingPlan } from './coding-api.ts';
-import { codingProblems, partWords, unfinishedText } from './coding-texts.ts';
+import { codingProblems, partWords, shareRefused, unfinishedText } from './coding-texts.ts';
 import { documentsOf, options, fitting } from './find.ts';
 import { unrated } from '../rates/rates-texts.ts';
-import { entered, lastUsed, foreignDecimals, restInLast, sent, split, typedFields, wireAmount, type Entered } from './parts-draft.ts';
+import { homePayout, entered, lastUsed, foreignDecimals, restInLast, sent, sharedAmount, split, typedFields, wireAmount, type Entered } from './parts-draft.ts';
 
 export type EntryState =
   | { readonly kind: 'loading' }
@@ -46,6 +46,9 @@ function gatewaysHolding({ accounts }: CodingChoices, amount: bigint): ReadonlyS
 }
 
 const paidTo = (pays: Entered['pays']) => (pays && 'account' in pays ? pays.account : undefined);
+
+export const takesShare = ({ pays, payout }: Entered) =>
+  !(pays && 'document' in pays && pays.currency) && (!payout || payout === homePayout);
 
 function started(choices: CodingChoices, line: Line): Entered {
   const empty = entered(line.amount < 0n ? -line.amount : line.amount, line.decimals);
@@ -160,9 +163,20 @@ export class EntryStore {
         if (at !== index) return part;
         const another = 'pays' in patch && documentIn(patch.pays) !== documentIn(part.pays);
         const moved = 'pays' in patch && paidTo(patch.pays) !== paidTo(part.pays);
-        return { ...part, ...(another && { settles: this.#whole(patch.pays) }), ...(moved && { payout: '', taken: '', fee: '', feeAccount: '' }), ...('pays' in patch && { again: undefined }), ...('tax' in patch && { filled: undefined }), ...(typedFields.some((field) => field in patch) && { typed: true }), ...this.#filled(part, patch.pays), ...patch };
+        return { ...part, ...(another && { settles: this.#whole(patch.pays) }), ...(moved && { payout: '', taken: '', fee: '', feeAccount: '' }), ...('pays' in patch && { again: undefined }), ...('amount' in patch && { share: undefined }), ...('tax' in patch && { filled: undefined }), ...(typedFields.some((field) => field in patch) && { typed: true }), ...this.#filled(part, patch.pays), ...patch };
       }),
     );
+  }
+
+  share(): void {
+    const now = this.#state();
+    if (now.kind !== 'ready' || now.busy) return;
+    const [first, rest, more] = now.parts;
+    if (!first || !rest || more || !takesShare(first)) return;
+    const amount = sharedAmount(this.#line.amount, first.amount);
+    if (amount === undefined) return;
+    if (amount === 'refused') this.#state.set({ ...now, ...cleared, plan: undefined, problems: [shareRefused] });
+    else this.#edit(() => [{ ...first, amount: wireAmount(amount, this.#line.decimals), typed: true, share: first.amount.trim() }, { ...rest, typed: false }]);
   }
 
   repeat(): void {
@@ -190,7 +204,8 @@ export class EntryStore {
     const { id, amount, decimals } = this.#line;
     const parts = sent(amount, now.parts, decimals, now.choices.registered, gatewaysHolding(now.choices, amount));
     if (!Array.isArray(parts)) {
-      this.#state.set({ ...now, ...cleared, problems: [unfinishedText(parts, decimals, now.parts.length > 1)] });
+      const over = now.parts.length === 2 && sharedAmount(amount, now.parts[0]!.amount) === 'refused';
+      this.#state.set({ ...now, ...cleared, problems: [over ? shareRefused : unfinishedText(parts, decimals, now.parts.length > 1)] });
       return 'stays';
     }
     const about = annotation(payeeName(now), now.note);

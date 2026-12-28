@@ -8,7 +8,7 @@ import { BookingComponent } from './booking.component.ts';
 import type { AppliedRate } from '../../../../../libs/api/src/routes.ts';
 import type { CodingChoices, CodingPlan } from './coding-api.ts';
 import { claimedQuestion, currencyName, differenceText, exchangeText, againText, codedSideText, filledText, offerText, paidAbroadText, settledText, transferPlanText, waitingSideText } from './coding-texts.ts';
-import { EntryStore, firstAsked, offered, payeeName, transferHints, type Line, type Typed } from './entry-state.ts';
+import { EntryStore, firstAsked, offered, payeeName, transferHints, type Line, type Typed, takesShare } from './entry-state.ts';
 import { billedNote, documentsOf, fitting, found, namesOf, options, payWords, transferOptions, type Option } from './find.ts';
 import { comesBack, foreignDecimals, homePayout, paidOutChange, typedAmount, type Entered } from './parts-draft.ts';
 import { RateLinkComponent } from '../rates/rate-link.component.ts';
@@ -79,7 +79,7 @@ const firstFields = { pays: '.pays input', tax: '.tax', match: '.match', go: 'bu
             }
           </datalist>
           @for (part of now.parts; track $index; let index = $index) {
-            <fieldset [disabled]="now.busy">
+            <fieldset [disabled]="now.busy" [class.noted]="shareNote(now.parts, 0)">
               @if (now.parts.length > 1) {
                 <legend>Part {{ index + 1 }}</legend>
               }
@@ -165,10 +165,17 @@ const firstFields = { pays: '.pays input', tax: '.tax', match: '.match', go: 'bu
                 }
               }
               @let currency = abroad(part.pays);
-              <label class="sum">
-                {{ paid ? 'Amount that arrived' : amountLabel(part.amount, now.parts.length, currency) }}
-                <input #amount inputmode="decimal" autocomplete="off" [value]="part.amount" (input)="store.change(index, { amount: amount.value })" />
-              </label>
+              @let shareable = now.parts.length === 2 && index === 0 && takesShare(part);
+              @let note = shareNote(now.parts, index);
+              <div class="shared">
+                <label class="sum">
+                  {{ paid ? 'Amount that arrived' : shareable ? shareLabel : amountLabel(part.amount, now.parts.length, currency) }}
+                  <input #amount inputmode="decimal" autocomplete="off" [attr.aria-describedby]="note ? listId + '-share-' + index : null" [value]="part.amount" (input)="store.change(index, { amount: amount.value })" (change)="shareable && store.share()" />
+                </label>
+                @if (note) {
+                  <span class="muted hung" [id]="listId + '-share-' + index">{{ note }}</span>
+                }
+              </div>
               @if (currency) {
                 <label class="sum">
                   Pays in {{ currency }}, {{ open(part.pays) }} open
@@ -309,6 +316,27 @@ const firstFields = { pays: '.pays input', tax: '.tax', match: '.match', go: 'bu
       width: 10rem;
       text-align: right;
     }
+    .shared {
+      position: relative;
+      max-width: 100%;
+    }
+    .noted > .shared,
+    .noted > .shared ~ button {
+      margin-bottom: 1.5rem;
+    }
+    @media (min-width: 40rem) {
+      .noted > :not(legend) {
+        margin-bottom: 1.5rem;
+      }
+    }
+    .hung {
+      position: absolute;
+      top: 100%;
+      left: 0;
+      width: 10rem;
+      text-align: right;
+      font-size: var(--label);
+    }
     .actions {
       display: flex;
       flex-wrap: wrap;
@@ -419,6 +447,18 @@ export class EntryComponent implements OnInit {
     if (now.kind !== 'ready' || !pays || !('document' in pays)) return '';
     const document = documentsOf(now.choices).find((each) => each.id === pays.document);
     return document ? formatFigure(document.outstanding.amount, foreignDecimals) : '';
+  }
+
+  protected readonly takesShare = takesShare;
+
+  protected readonly shareLabel = 'Amount, or a share such as 70%';
+
+  protected shareNote(parts: readonly Entered[], index: number): string {
+    const [first, rest] = parts;
+    if (parts.length !== 2 || !first?.share) return '';
+    const { amount } = this.line();
+    if (index === 0) return `${first.share} of ${this.money(String(amount < 0n ? -amount : amount))}`;
+    return rest!.typed ? '' : 'The rest';
   }
 
   protected amountLabel(amount: string, parts: number, currency: string | undefined): string {
