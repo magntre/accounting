@@ -37,9 +37,11 @@ test('a file that cannot be taken is not sent', async () => {
   await store.add(new File(['x'], 'notes.txt', { type: 'text/plain' }));
   assert.equal(ready().problem, 'This is not a PDF, JPEG or PNG file.');
   assert.deepEqual(sent, []);
-  assert.equal(unfit({ type: 'image/png', size: 0 }), 'The file is empty.');
-  assert.equal(unfit({ type: 'image/png', size: 20 * 1024 * 1024 + 1 }), 'The file is over 20 MB.');
-  assert.equal(unfit({ type: 'image/png', size: 20 * 1024 * 1024 }), '');
+  assert.equal(unfit({ name: 'a.png', type: 'image/png', size: 0 }), 'The file is empty.');
+  for (const [name, type] of [['IMG_1.HEIC', ''], ['photo', 'image/heif']] as const) assert.match(unfit({ name, type, size: 1 }), /^This is not a PDF, JPEG or PNG file\. Save it as a JPEG .*Most Compatible/);
+  assert.equal(unfit({ name: 'a.txt', type: 'text/plain', size: 1 }), 'This is not a PDF, JPEG or PNG file.');
+  assert.equal(unfit({ name: 'a.png', type: 'image/png', size: 20 * 1024 * 1024 + 1 }), 'The file is over 20 MB.');
+  assert.equal(unfit({ name: 'a.png', type: 'image/png', size: 20 * 1024 * 1024 }), '');
 });
 
 test('a refusal says what to do, and a lost answer shows what is on the line', async () => {

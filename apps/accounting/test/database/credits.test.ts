@@ -199,6 +199,28 @@ test('a paid sent invoice is credited and refunded out of the gateway clearing a
   const booked = await refund();
   assert.ok(booked && 'id' in booked, JSON.stringify(booked));
   assert.deepEqual(await refund(), booked);
+  const [bank, bankAccount, upload, line] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+  await inTenant(`INSERT INTO accounts (tenant_id, id, code, name, type) VALUES ('${tenant}', '${bank}', '101', 'x', 'asset')`);
+  await inTenant(`INSERT INTO bank_accounts (tenant_id, id, account_id, label, currency, first_date, mapping)
+    VALUES ('${tenant}', '${bankAccount}', '${bank}', 'y', 'NZD', '2026-04-01', '{}')`);
+  await inTenant(`INSERT INTO bank_uploads (tenant_id, id, bank_account_id, source, file_sha256)
+    VALUES ('${tenant}', '${upload}', '${bankAccount}', 'file', sha256('y'))`);
+  await inTenant(`INSERT INTO bank_lines (tenant_id, id, bank_account_id, upload_id)
+    VALUES ('${tenant}', '${line}', '${bankAccount}', '${upload}')`);
+  await inTenant(`INSERT INTO bank_line_versions (tenant_id, line_id, bank_account_id, number, line_date, amount,
+      currency, description) VALUES ('${tenant}', '${line}', '${bankAccount}', 1, '2026-07-15', -23000, 'NZD', 'INV-S')`);
+  const smaller = randomUUID();
+  await inTenant(`INSERT INTO bank_lines (tenant_id, id, bank_account_id, upload_id)
+    VALUES ('${tenant}', '${smaller}', '${bankAccount}', '${upload}')`);
+  await inTenant(`INSERT INTO bank_line_versions (tenant_id, line_id, bank_account_id, number, line_date, amount,
+      currency, description) VALUES ('${tenant}', '${smaller}', '${bankAccount}', 1, '2026-07-15', -1000, 'NZD', 'INV-S')`);
+  const recorded = async (of = line) => {
+    const asChoice = await codingChoices(server, tenant, of);
+    assert.ok(asChoice && !('refused' in asChoice));
+    return asChoice.billed?.find(({ id }) => id === sent)?.refundedFrom;
+  };
+  assert.equal(await recorded(), '620');
+  assert.equal(await recorded(smaller), undefined);
   assert.equal(await takenBack(), 'refunded');
   assert.equal(await refusal({ amount: '100' }), 'payment_exists');
 
@@ -225,6 +247,7 @@ test('a paid sent invoice is credited and refunded out of the gateway clearing a
   const undone = await undoRefund(server, null, tenant, asked, context);
   assert.ok(undone && 'id' in undone, JSON.stringify(undone));
   await settle('reversal');
+  assert.equal(await recorded(), undefined);
   assert.deepEqual(await due(), [{ gross: '115000', tax: '15000' }]);
   assert.ok((await actions()).includes('refund'));
 
@@ -232,6 +255,7 @@ test('a paid sent invoice is credited and refunded out of the gateway clearing a
   assert.deepEqual(await refund(lost), lost);
   await inTenant(`UPDATE postings SET state = 'refused' WHERE kind = 'refund' AND state = 'pending'`);
   assert.equal(await refusal(lost), 'payment_exists');
+  assert.equal(await recorded(), undefined);
   assert.ok((await actions()).includes('refund'));
   const again = { id: randomUUID() };
   assert.deepEqual(await refund(again), again);
@@ -247,6 +271,7 @@ test('a paid sent invoice is credited and refunded out of the gateway clearing a
   const second = await takeBack();
   assert.ok(second && 'refused' in second, JSON.stringify(second));
   assert.equal(second.refused[0]!.code, 'conflicted');
+  assert.equal(await recorded(), '620');
   assert.deepEqual(await reversals(), made);
   const further = { ...note, id: randomUUID(), number: 'CN-9', date: '2026-07-16' };
   assert.equal(await addCredit(server, tenant, 'invoice', sent, further, context), 'saved');
@@ -254,6 +279,12 @@ test('a paid sent invoice is credited and refunded out of the gateway clearing a
   assert.deepEqual(await refund(next), next);
   assert.deepEqual(await inTenant(`SELECT sum(x.tax)::int AS tax FROM tax_dues x JOIN postings p ON p.id = x.posting_id
     WHERE p.kind = 'refund' AND p.state = 'pending'`), [{ tax: -3000 }]);
+  assert.equal(await addCredit(server, tenant, 'invoice', sent, { ...further, id: randomUUID(), number: 'CN-10' }, context), 'saved');
+  const doubtful = { id: randomUUID(), amount: '1000' };
+  assert.deepEqual(await refund(doubtful), { id: doubtful.id });
+  assert.equal(await recorded(smaller), '620');
+  await inTenant(`UPDATE postings SET state = 'conflicted' WHERE kind = 'refund' AND state = 'pending'`);
+  assert.equal(await recorded(smaller), undefined);
 });
 
 test('a credit note dated in a locked period is booked on the first open day, and a like one is pointed out', async () => {

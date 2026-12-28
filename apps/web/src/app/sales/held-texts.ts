@@ -65,7 +65,7 @@ export function leftAgainWords(again: number, all: number): string {
 }
 
 export const leavesOutWords = (count: number) =>
-  `Dismiss also leaves out ${count === 1 ? 'the payment' : `the ${count} payments`} on it that ${count === 1 ? 'is' : 'are'} not in your books. A payment left out cannot be booked later yet.`;
+  `Dismiss also leaves out ${count === 1 ? 'the payment' : `the ${count} payments`} on it that ${count === 1 ? 'is' : 'are'} not in your books. While the invoice still owes that much, one can be booked later with Book it after all on the invoice’s page.`;
 
 export function batchDayWords(day: string, count: number): string {
   return count === 1

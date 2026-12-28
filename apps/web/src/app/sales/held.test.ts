@@ -333,6 +333,7 @@ test('one invoice to book together is spoken of as one', () => {
   for (const words of [batchDayWords('1 Apr', 1), lateDayWords('1 Apr', 1), asideWords(1)]) assert.doesNotMatch(words, /They|each|Those|them/);
   assert.match(batchDayWords('1 Apr', 2), /^They .* each sale/);
   assert.match(leavesOutWords(1), /the payment on it that is not in your books/);
+  assert.match(leavesOutWords(1), /While the invoice still owes that much, one can be booked later with Book it after all/);
   assert.match(leavesOutWords(3), /the 3 payments on it that are not/);
   const books = 'Try to book it takes everything new on the invoice, ';
   assert.equal(leftAgainWords(1, 1), `${books}this payment included. Dismiss leaves the payment out again.`);

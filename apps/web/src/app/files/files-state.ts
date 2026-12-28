@@ -24,8 +24,11 @@ function failure(error: unknown): ApiError {
   throw error;
 }
 
-export function unfit(file: Pick<File, 'type' | 'size'>): string {
-  if (!readable.includes(file.type)) return refusals['file_type']!;
+const heic = /\.hei[cf]$|^image\/hei[cf]/i;
+const heicWords = 'Save it as a JPEG and add that. If your phone takes photos this way, choosing Most Compatible under its camera formats takes them as JPEG from then on.';
+
+export function unfit(file: Pick<File, 'name' | 'type' | 'size'>): string {
+  if (!readable.includes(file.type)) return heic.test(file.name) || heic.test(file.type) ? `${refusals['file_type']!} ${heicWords}` : refusals['file_type']!;
   if (!file.size) return refusals['file_empty']!;
   return file.size > maxUploadBytes ? refusals['too_large']! : '';
 }
