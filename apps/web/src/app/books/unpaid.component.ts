@@ -1,4 +1,4 @@
-import { afterNextRender, Component, computed, ElementRef, inject, Injector, viewChild } from '@angular/core';
+import { afterNextRender, Component, computed, ElementRef, inject, Injector, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
@@ -8,11 +8,13 @@ import { UnpaidListStore } from './unpaid-list-state.ts';
 import { UnpaidListComponent } from './unpaid-list.component.ts';
 import { UnpaidSidesComponent } from './unpaid-sides.component.ts';
 import { UnpaidStore } from './unpaid-state.ts';
+import { UnpaidTypedComponent } from './unpaid-typed.component.ts';
+import { typedProblem, typedProblems } from './unpaid-typed.ts';
 import { documents, found, problem, rowProblem } from './unpaid-texts.ts';
 
 @Component({
   selector: 'app-unpaid',
-  imports: [ChartLinkComponent, NoticeComponent, PageComponent, RouterLink, UnpaidListComponent, UnpaidSidesComponent],
+  imports: [ChartLinkComponent, NoticeComponent, PageComponent, RouterLink, UnpaidListComponent, UnpaidSidesComponent, UnpaidTypedComponent],
   template: `
     @let step = store.step();
     @let busy = step.kind === 'checking' || step.kind === 'saving';
@@ -22,35 +24,40 @@ import { documents, found, problem, rowProblem } from './unpaid-texts.ts';
         only paid invoices will not bring them by itself.
       </p>
       <p class="muted">The opening balances already hold these amounts, so nothing is posted to the ledger.</p>
-      <form (submit)="check($event, chosen)">
-        <label>
-          Invoices and bills file (CSV)
-          <input #chosen type="file" accept=".csv,text/csv" [disabled]="busy" (change)="store.forget()" />
-        </label>
-        <p class="muted">
-          One row for each line of an invoice or bill. The first row is <code>kind,number,party,date,account,code,gross,tax,supply_info</code>.
-          <a download="unpaid.csv" href="data:text/csv,kind,number,party,date,account,code,gross,tax,supply_info%0A">Download it as a template</a>.
-          Checking changes nothing.
-        </p>
-        <p class="muted">
-          For due dates, US dollars or euros, the first row goes on with <code>due_date,currency,home_value</code>. The home value is what the
-          amount was worth in your books' currency in your old books.
-          <a
-            download="unpaid-usd.csv"
-            href="data:text/csv,kind,number,party,date,account,code,gross,tax,supply_info,due_date,currency,home_value%0Ainvoice,INV-8,Example%20Customer,2026-03-12,200,zero_sale,1000.00,,,2026-04-12,USD,1650.00%0A"
-            >Download a template with one US dollar invoice as an example</a
-          >; replace its row with yours.
-        </p>
-        <button type="submit" [disabled]="busy">Check file</button>
-      </form>
+      @if (typing()) {
+        <app-unpaid-typed [home]="home()" [decimals]="decimals()" [busy]="busy" (edited)="edited()" (checking)="checkTyped($event)" (closed)="closeTyped()" />
+      } @else {
+        <form (submit)="check($event, chosen)">
+          <label>
+            Invoices and bills file (CSV)
+            <input #chosen type="file" accept=".csv,text/csv" [disabled]="busy" (change)="edited()" />
+          </label>
+          <p class="muted">
+            One row for each line of an invoice or bill. The first row is <code>kind,number,party,date,account,code,gross,tax,supply_info</code>.
+            <a download="unpaid.csv" href="data:text/csv,kind,number,party,date,account,code,gross,tax,supply_info%0A">Download it as a template</a>.
+            Checking changes nothing.
+          </p>
+          <p class="muted">
+            For due dates, US dollars or euros, the first row goes on with <code>due_date,currency,home_value</code>. The home value is what the
+            amount was worth in your books' currency in your old books.
+            <a
+              download="unpaid-usd.csv"
+              href="data:text/csv,kind,number,party,date,account,code,gross,tax,supply_info,due_date,currency,home_value%0Ainvoice,INV-8,Example%20Customer,2026-03-12,200,zero_sale,1000.00,,,2026-04-12,USD,1650.00%0A"
+              >Download a template with one US dollar invoice as an example</a
+            >; replace its row with yours.
+          </p>
+          <button type="submit" [disabled]="busy">Check file</button>
+        </form>
+        <button type="button" class="quiet" data-type (click)="type()">Type one by hand</button>
+      }
       <div #outcome class="outcome" tabindex="-1">
         @switch (step.kind) {
           @case ('checking') {
-            <p class="muted" role="status">Checking the file…</p>
+            <p class="muted" role="status">{{ typed() ? 'Checking it…' : 'Checking the file…' }}</p>
           }
           @case ('checked') {
             <app-notice>{{ found(step.result) }} Nothing is saved yet.</app-notice>
-            <app-unpaid-sides [sides]="step.result.sides" [decimals]="decimals()" caption="This file and what is saved already, beside the opening balances" heading="With this file" />
+            <app-unpaid-sides [sides]="step.result.sides" [decimals]="decimals()" [caption]="(typed() ? 'This one' : 'This file') + ' and what is saved already, beside the opening balances'" [heading]="typed() ? 'With this one' : 'With this file'" />
             @if (step.result.gstDiffers) {
               <p>The GST on these differs from what the opening balances hold for unpaid GST. After saving, Opening balances offers to move it.</p>
             }
@@ -69,12 +76,22 @@ import { documents, found, problem, rowProblem } from './unpaid-texts.ts';
           }
           @case ('failed') {
             <app-notice wrong>
-              {{ problem(step.step, step.error) }}
+              {{ typed() ? typedProblem(step.step, step.error) : problem(step.step, step.error) }}
               @if (step.error.requestId) {
                 Reference: {{ step.error.requestId }}
               }
             </app-notice>
             <ul>
+              @if (typed()) {
+                @for (words of typedProblems(step.error.details, lineNumbers()); track words) {
+                  <li>{{ words }} <app-chart-link [said]="words" /></li>
+                }
+                @for (detail of step.error.details; track $index) {
+                  @if (detail.code === 'item_exists' && listed(detail.value)) {
+                    <li><button type="button" class="quiet" (click)="saved().show(detail.value!)">Show the saved one</button></li>
+                  }
+                }
+              } @else {
               @for (detail of step.error.details.slice(0, 20); track $index) {
                 <li>
                   {{ rowProblem(detail) }} <app-chart-link [said]="rowProblem(detail)" />
@@ -83,8 +100,9 @@ import { documents, found, problem, rowProblem } from './unpaid-texts.ts';
                   }
                 </li>
               }
+              }
             </ul>
-            @if (step.error.details.length > 20) {
+            @if (!typed() && step.error.details.length > 20) {
               <p>And {{ step.error.details.length - 20 }} more.</p>
             }
           }
@@ -121,10 +139,20 @@ export class UnpaidComponent {
   protected readonly list = new UnpaidListStore(inject(API));
   protected readonly saved = viewChild.required(UnpaidListComponent);
   readonly #session = inject(SESSION);
+  readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly decimals = computed(() => {
     const now = this.#session.state();
     return now.kind === 'signed-in' ? now.session.decimals : 0;
   });
+  protected readonly home = computed(() => {
+    const now = this.#session.state();
+    return now.kind === 'signed-in' ? now.session.currency : '';
+  });
+  protected readonly typing = signal(false);
+  protected readonly typed = signal(false);
+  protected readonly typedProblem = typedProblem;
+  protected readonly typedProblems = typedProblems;
+  private readonly form = viewChild(UnpaidTypedComponent);
   private readonly outcome = viewChild.required<ElementRef<HTMLElement>>('outcome');
   readonly #injector = inject(Injector);
 
@@ -141,12 +169,43 @@ export class UnpaidComponent {
     event.preventDefault();
     const file = chosen.files?.[0];
     if (!file) return chosen.focus();
+    this.typed.set(false);
     await this.store.check(file);
     this.#showOutcome();
   }
 
+  protected async checkTyped(file: Blob): Promise<void> {
+    this.typed.set(true);
+    await this.store.check(file);
+    this.#showOutcome();
+  }
+
+  protected edited(): void {
+    this.store.forget();
+  }
+
+  protected lineNumbers(): readonly number[] {
+    return this.form()?.lineNumbers() ?? [];
+  }
+
+  protected type(): void {
+    this.store.forget();
+    this.typing.set(true);
+  }
+
+  protected closeTyped(): void {
+    this.typing.set(false);
+    this.store.forget();
+    afterNextRender(() => this.#host.nativeElement.querySelector<HTMLElement>('[data-type]')?.focus(), { injector: this.#injector });
+  }
+
+  mayLeave(): boolean {
+    return this.form()?.mayLeave() ?? true;
+  }
+
   protected async save(): Promise<void> {
     await this.store.save();
+    if (this.typed() && this.store.step().kind === 'saved') this.form()?.clear();
     this.#showOutcome();
     await this.list.load();
   }

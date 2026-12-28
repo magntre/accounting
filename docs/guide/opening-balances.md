@@ -100,10 +100,19 @@ after the opening balances:
    difference does not stop you, but look for a missing or wrong row first.
 4. Press the **Save** button.
 
-Under the file, **Saved already** lists what was unpaid at the start, both what
+For only a few, press **Type one by hand** instead. Say whether it is an invoice
+or a bill, and enter its number, customer or supplier, date and lines. Each line
+takes an account, the amount still unpaid with GST, and, if you were registered
+for GST on that date, a GST code and the GST in the amount. A bill line with GST
+also asks whether you hold its tax invoice. In another currency each line also
+takes what it was worth in New Zealand dollars in your old books. Press **Check
+it**, then **Save**. It is checked and compared with your opening balances the
+same way as a file.
+
+Lower on the page, **Saved already** lists what was unpaid at the start, both what
 you have entered and what your billing system sent, and puts it beside your
 opening balances. If a row is wrong, press **Remove** on it, then enter it
-again from a file. One with a payment on it, with a credit note, or that your
+again, by hand or from a file. One with a payment on it, with a credit note, or that your
 billing system sent stays. For a paid one, undo the payment first. If a file is refused because a number is saved already
 with other details, **Show the saved one** takes you to it.
 

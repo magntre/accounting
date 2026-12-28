@@ -1,6 +1,7 @@
 import type { BillDraftLine, BillRepeatFields } from '../../../../../libs/api/src/routes.ts';
 import { formatFigure } from '../../../../../libs/web/src/format.ts';
 import { typedAmount } from '../bank/parts-draft.ts';
+import { nilCodes } from '../tax/nz-boxes.ts';
 import type { JournalChoices } from '../journals/journals-api.ts';
 import type { DocumentDetail } from './documents-api.ts';
 
@@ -11,6 +12,8 @@ export type LineText = {
   readonly taxCode: string;
   readonly amount: string;
   readonly tax: string | null;
+  readonly supplyInfo?: string;
+  readonly worth?: string;
 };
 
 export type RepeatText = {
@@ -30,10 +33,15 @@ export type Choices = Pick<JournalChoices, 'registered' | 'accounts' | 'taxCodes
 
 const bought = new Set(['expense', 'asset']);
 
-export function accountGroups(accounts: Choices['accounts']) {
+const sold = new Set(['income']);
+
+export const taxed = (code: string) => code !== '' && !nilCodes.includes(code);
+
+export function accountGroups(accounts: Choices['accounts'], selling = false) {
+  const first = selling ? sold : bought;
   return [
-    { label: 'Costs and assets', accounts: accounts.filter(({ type }) => bought.has(type)) },
-    { label: 'Other accounts', accounts: accounts.filter(({ type }) => !bought.has(type)) },
+    { label: selling ? 'Income' : 'Costs and assets', accounts: accounts.filter(({ type }) => first.has(type)) },
+    { label: 'Other accounts', accounts: accounts.filter(({ type }) => !first.has(type)) },
   ].filter((group) => group.accounts.length);
 }
 

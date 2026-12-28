@@ -4,6 +4,7 @@ import { NotFoundComponent } from './pages.component.ts';
 import { titled } from './routes.ts';
 import type { BillFormComponent } from './documents/bill-form.component.ts';
 import type { ReceiptsComponent } from './documents/receipts.component.ts';
+import type { UnpaidComponent } from './books/unpaid.component.ts';
 
 const contactPages = ['sales', 'purchases'].flatMap((section) =>
   ['new', ':id'].map((path) => ({
@@ -13,7 +14,7 @@ const contactPages = ['sales', 'purchases'].flatMap((section) =>
   })),
 );
 
-const built: Record<string, Pick<Route, 'loadComponent' | 'data'>> = {
+const built: Record<string, Pick<Route, 'loadComponent' | 'data' | 'canDeactivate'>> = {
   'overview/summary': { loadComponent: () => import('./overview/summary.component.ts').then((file) => file.SummaryComponent) },
   'sales/invoices': { loadComponent: () => import('./documents/documents.component.ts').then((file) => file.DocumentsComponent), data: { kind: 'sales' } },
   'purchases/bills': { loadComponent: () => import('./documents/documents.component.ts').then((file) => file.DocumentsComponent), data: { kind: 'purchases' } },
@@ -22,7 +23,10 @@ const built: Record<string, Pick<Route, 'loadComponent' | 'data'>> = {
   'purchases/contacts': { loadComponent: () => import('./contacts/contacts.component.ts').then((file) => file.ContactsComponent) },
   'settings/chart': { loadComponent: () => import('./books/chart.component.ts').then((file) => file.ChartComponent) },
   'settings/opening': { loadComponent: () => import('./books/opening.component.ts').then((file) => file.OpeningComponent) },
-  'settings/unpaid': { loadComponent: () => import('./books/unpaid.component.ts').then((file) => file.UnpaidComponent) },
+  'settings/unpaid': {
+    loadComponent: () => import('./books/unpaid.component.ts').then((file) => file.UnpaidComponent),
+    canDeactivate: [(page: UnpaidComponent | null) => page?.mayLeave() ?? true],
+  },
   'settings/journals': { loadComponent: () => import('./journals/journals.component.ts').then((file) => file.JournalsComponent) },
   'settings/gst': { loadComponent: () => import('./tax/registration.component.ts').then((file) => file.TaxRegistrationComponent) },
   'settings/close': { loadComponent: () => import('./books/close.component.ts').then((file) => file.CloseBooksComponent) },
