@@ -247,3 +247,18 @@ test('the account asked for is shown first, and an unknown one gives way to the 
   await unknown.lines.load();
   assert.deepEqual(ids(unknown.lines), ['one']);
 });
+
+test('a coding is taken with the late mark, and refused with any other value for it', async () => {
+  const marked = (late: unknown) => store((path) => (path === '/api/bank/accounts' ? { accounts } : { lines: [{ ...line('one'), coding: { state: 'booked', late } }], next: null, open: null, held: null, newer: false })).lines;
+  for (const late of [true, undefined]) {
+    const taken = marked(late);
+    await taken.load();
+    assert.equal(ready(taken).lines[0]?.coding?.late, late);
+  }
+  for (const late of ['yes', false]) {
+    const odd = marked(late);
+    await odd.load();
+    assert.equal(odd.state().kind, 'failed');
+    assert.equal((odd.state() as { error: ApiError }).error.code, 'bad_answer');
+  }
+});

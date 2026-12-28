@@ -51,6 +51,7 @@ test('a line is coded by keyboard, then all lines are walked and older ones aske
   await expect(rows.nth(2).locator('.amount')).toHaveClass(/muted/);
   await expect(rows.nth(3)).toContainText('Left out: entered twice');
   await expect(rows.first()).toContainText('Coded');
+  await expect(rows.first()).toContainText('Dated before money already taken out of the foreign currency account');
   await expect(page.getByText(/\d+ lines? to code/)).toHaveCount(0);
   let decisions = 0;
   page.on('request', (request) => {
@@ -110,6 +111,8 @@ test('a line is coded by keyboard, then all lines are walked and older ones aske
   await page.keyboard.press('Enter');
   await expect(rows.nth(5)).toBeFocused();
   await expect(rows.nth(5)).toContainText('30 Dec 2025');
+  await expect(rows.nth(5)).toContainText('Coded');
+  await expect(rows.nth(5)).not.toContainText('Dated before money');
   await expect(page.getByRole('button', { name: 'Show older lines' })).toHaveCount(0);
 });
 

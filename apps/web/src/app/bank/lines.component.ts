@@ -105,6 +105,9 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
                           <span class="refused">Coding not booked: the ledger already holds a different booking</span>
                         }
                       }
+                      @if (line.coding?.late) {
+                        <span class="muted">Dated before money already taken out of the foreign currency account</span>
+                      }
                       @if (line.held) {
                         <span class="muted">Held as a possible duplicate, not counted</span>
                       }
