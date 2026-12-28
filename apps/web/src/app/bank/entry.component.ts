@@ -8,7 +8,7 @@ import type { AppliedRate } from '../../../../../libs/api/src/routes.ts';
 import type { CodingPlan } from './coding-api.ts';
 import { claimedQuestion, differenceText, exchangeText, filledText, paidAbroadText, settledText } from './coding-texts.ts';
 import { EntryStore, payeeName, type Line, type Typed } from './entry-state.ts';
-import { documentsOf, fitting, found, named, options } from './find.ts';
+import { documentsOf, fitting, found, named, options, payWords } from './find.ts';
 import { comesBack, foreignDecimals, typedAmount, type Entered } from './parts-draft.ts';
 import { RateLinkComponent } from '../rates/rate-link.component.ts';
 import { ChartLinkComponent } from '../chart-link.component.ts';
@@ -36,6 +36,9 @@ let entries = 0;
         <form (submit)="$event.preventDefault(); go()" aria-label="Code this line" (keydown.enter)="enter($event)">
           @if (choice.fits.length === 1) {
             <p class="muted">One open document fits this line: {{ named(choice.fits[0]!) }}.</p>
+            @if (now.parts.length === 1 && !isPaying(now.parts[0]!.pays)) {
+              <p><button type="button" [disabled]="now.busy" (click)="pay(choice.fits[0]!.id)">{{ payWords(choice.fits[0]!.kind) }}</button></p>
+            }
           }
           <datalist [id]="listId">
             @for (each of choice.options; track each.label) {
@@ -238,6 +241,7 @@ export class EntryComponent implements OnInit {
     return { fits, options: options(now.choices, fits, this.line()) };
   });
   protected readonly named = named;
+  protected readonly payWords = payWords;
   protected readonly movedWords = movedWords;
   protected readonly movedDay = movedDay;
   readonly #api = inject(API);
@@ -317,6 +321,12 @@ export class EntryComponent implements OnInit {
   protected label(code: string): string {
     const now = this.store.state();
     return (now.kind === 'ready' && now.choices.taxCodes.find((each) => each.code === code)?.label) || code;
+  }
+
+  protected pay(id: string): void {
+    const { label, pays } = this.choices().options.find(({ pays }) => 'document' in pays && pays.document === id)!;
+    this.store.change(0, { find: label, pays });
+    this.#focus('button[type="submit"]');
   }
 
   protected find(index: number, text: string): void {
