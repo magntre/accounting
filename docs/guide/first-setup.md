@@ -43,6 +43,10 @@ Below it the Summary has these parts, side by side on a wide window:
   owed on it until it is in your books.
   A refused bill has **Book it again** there and on the bill's own page. If it
   should not be in your books, void it, and its line goes.
+  A refused **Paid another way**, refund, set-off, amount added to your opening
+  balances or move of GST has **Mark as dealt with** only. Record it again if it
+  is still missing, then mark the line and write where it is now. It stays listed
+  until you do: a later one is not taken to replace it.
   A refused payment from the system that sends your invoices has
   **Try to book it** once its invoice is in your books. It is refused when the
   invoice no longer owes that much, and only then has **Mark as dealt with**.

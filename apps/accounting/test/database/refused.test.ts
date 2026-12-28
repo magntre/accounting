@@ -12,6 +12,7 @@ import { reportLineAccounts } from '../../src/reports/lines.ts';
 import { addCredit } from '../../src/documents/credits.ts';
 import { heldAt } from '../../src/reports/fx-position.ts';
 import { bookCreditAgain, bookBillAgain, bookJournalAgain, bookPaymentAgain, bookRoundingAgain, markDealt } from '../../src/menu/again.ts';
+import { insertOpening } from '../../src/books/opening-balances.ts';
 import { countRefused, listRefused } from '../../src/menu/refused.ts';
 import { listItems } from '../../src/documents/open-items.ts';
 import { documentDetail } from '../../src/documents/pages.ts';
@@ -407,9 +408,6 @@ test('a refused write-off of GST is off the list once the GST is written off aga
 test('a refused line is off the list and filing goes through once it is redone under its next or same key', async () => {
   for (const [kind, key, redone] of [
     ['opening', 'acc:opening/1', 'acc:opening/2'],
-    ['paid_other', 'acc:paid/x/1', 'acc:paid/x/2'],
-    ['refund', 'acc:refund/x/1', 'acc:refund/x/2'],
-    ['set_off', 'acc:set-off/x/1', 'acc:set-off/x/2'],
     ['reversal', 'acc:journal/x/void', 'acc:journal/x/void'],
   ] as const) {
     const { run, filed, theirs, line, posting: refusedLine } = await withRefusal();
@@ -426,6 +424,41 @@ test('a refused line is off the list and filing goes through once it is redone u
     assert.equal(await listed(), 1, kind);
     await insert(redone, 'booked');
     assert.deepEqual([await listed(), await filed()], [0, 'filed'], kind);
+  }
+});
+
+test('a later payment, refund or set-off on the same document leaves the refused one listed until somebody says it is dealt with', async () => {
+  for (const [kind, key, later] of [
+    ['paid_other', 'acc:paid/x/1', 'acc:paid/x/2'],
+    ['refund', 'acc:refund/x/1', 'acc:refund/x/2'],
+    ['set_off', 'acc:set-off/x/1', 'acc:set-off/x/2'],
+    ['opening', 'acc:opening-added/1', 'acc:opening-added/1'],
+    ['opening', 'acc:opening-added/1', undefined],
+  ] as const) {
+    const { run, filed, theirs, line } = await withRefusal();
+    await run(`UPDATE bank_lines SET excluded_reason = 'x' WHERE id = $1`, [line]);
+    const [refused, user] = [randomUUID(), randomUUID()];
+    const insert = async (id: string, external: string) => {
+      await run(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date) VALUES ($1, $2, $3, $4, '2024-05-01')`,
+        [theirs, id, kind, external]);
+      return id;
+    };
+    const settle = (id: string, state: string) =>
+      run(`UPDATE postings SET state = $2, entry_id = CASE WHEN $2 = 'booked' THEN 'entry' END WHERE id = $1`, [id, state]);
+    await insert(refused, key);
+    await settle(refused, 'refused');
+    const opening = { date: '2024-05-01', currency: 'NZD', lines: [] };
+    const next = later
+      ? await insert(randomUUID(), later)
+      : await server.withTenant(theirs, (client) => insertOpening(client, theirs, opening, recorder.by, true));
+    await settle(next, 'booked');
+    if (!later) assert.deepEqual(await run('SELECT external_id AS key FROM postings WHERE id = $1', [next]), [{ key: 'acc:opening-added/2' }]);
+    const listed = async () => (await server.withTenant(theirs, (client) => listRefused(client, theirs))).bookings;
+    assert.deepEqual([(await listed()).map(({ canDeal, step }) => [canDeal, step]), await filed()], [[[true, undefined]], 'unsettled'], kind);
+    await run(`INSERT INTO users (tenant_id, id, name, role) VALUES ($1, $2, 'Owner', 'owner')`, [theirs, user]);
+    const asked = { tenant: theirs, posting: refused, note: 'recorded again', user, now: recorder.now };
+    assert.equal(await markDealt(server, asked), 'dealt', kind);
+    assert.deepEqual([await listed(), await filed()], [[], 'filed'], kind);
   }
 });
 

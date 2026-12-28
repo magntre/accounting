@@ -19,7 +19,8 @@ test.beforeEach(async ({ page }) => {
   const refusedBill = { posting: 'r', step: 'bill', bill: 'b', key: 'bill:1', date: '2026-02-22', what: 'Bill S-88, Harbour Hardware', amounts: [{ total: { amount: '57500', currency: 'NZD' }, decimals: 2 }], state: 'refused', reason: 'The period is closed through 28 Feb 2026.', action: 'Book it again, or void the bill if it should not be in the books.' };
   const rounding = { posting: 's', step: 'rounding', key: 'return:1', date: '2026-02-28', what: 'GST return, 1 Aug 2025 to 31 Jan 2026', amounts: [{ total: { amount: '1', currency: 'NZD' }, decimals: 2 }], state: 'refused', reason: 'The period is closed through 28 Feb 2026.', action: 'Book it again.' };
   const payRun = { posting: 't', step: 'pay_run', key: 'pay_run:1', date: '2026-02-27', what: 'Pay run 2026-09', amounts: [{ total: { amount: '412000', currency: 'NZD' }, decimals: 2 }], state: 'refused', reason: 'The period is closed through 28 Feb 2026.', action: 'Book it again.' };
-  await page.route('**/api/postings/refused', (route) => route.fulfill({ json: { total: 5, bookings: [refused, unpaid, refusedBill, rounding, payRun] } }));
+  const paidOther = { posting: 'u', key: 'acc:paid/b/1', date: '2026-02-19', what: 'Payment of bill HH-204, Harbour Hardware', amounts: [{ total: { amount: '23000', currency: 'NZD' }, decimals: 2 }], state: 'refused', reason: 'The period is closed through 28 Feb 2026.', action: 'Record the payment on the bill again if it is still missing. Then mark this line as dealt with.', canDeal: true };
+  await page.route('**/api/postings/refused', (route) => route.fulfill({ json: { total: 6, bookings: [paidOther, refused, unpaid, refusedBill, rounding, payRun] } }));
   const paid = (amount: string) => ({ amount, currency: 'NZD' });
   const run = { id: '2026-09', payDate: '2026-02-27', state: 'booked', cost: paid('1242000'), decimals: 2 };
   const earlier = { id: '2026-09-draft', payDate: '2026-02-27' };
@@ -103,7 +104,7 @@ for (const [name, path, heading, value] of [
       await expect(page.getByText(/^Loading/)).toHaveCount(0);
     };
     await shown();
-    if (name === 'overview-refused') await expect(page.getByRole('button', { name: 'Mark as dealt with' })).toHaveCount(1);
+    if (name === 'overview-refused') await expect(page.getByRole('button', { name: 'Mark as dealt with' })).toHaveCount(2);
     await page.evaluate(() => document.fonts.ready);
     const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     const picture = async (look: string) => {
