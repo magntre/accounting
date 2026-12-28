@@ -1,6 +1,7 @@
 import type { PoolClient } from 'pg';
 import type { BookedLater } from '../../../../libs/api/src/routes.ts';
 import type { Day } from '../countries/tax.ts';
+import { postingsByKey } from '../outbox/by-key.ts';
 
 export type LateRow = {
   account: string;
@@ -17,9 +18,8 @@ export type LateRow = {
 
 export const bookedAfter = `p.true_date <= $2 AND p.posting_date > $2 AND p.state IN ('pending', 'booked')`;
 
-export const billBookedAfter = (document: string, day: string) => `EXISTS (SELECT FROM postings l
-  WHERE l.tenant_id = ${document}.tenant_id AND l.external_id = 'acc:bill/' || ${document}.id || '/1'
-    AND l.true_date <= ${day} AND l.posting_date > ${day} AND l.state IN ('pending', 'booked'))`;
+export const billBookedAfter = (document: string, day: string) => `EXISTS (SELECT FROM ${postingsByKey('l', `${document}.tenant_id`, `'acc:bill/' || ${document}.id || '/1'`)}
+  WHERE l.true_date <= ${day} AND l.posting_date > ${day} AND l.state IN ('pending', 'booked'))`;
 
 export async function lateRows(client: PoolClient, tenant: string, date: Day): Promise<LateRow[]> {
   const { rows } = await client.query<LateRow>(
