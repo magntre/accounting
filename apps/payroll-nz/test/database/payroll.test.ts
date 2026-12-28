@@ -868,6 +868,19 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   assert.deepEqual(await overWeek(one, '2027-03-07', '2027-03-13'), [corrected]);
   assert.deepEqual(await overWeek(one, '2027-03-08', '2027-03-14'), []);
   assert.deepEqual([await overWeek(asClerk, '2027-03-01', '2027-03-07'), await overWeek(stranger, '2027-03-01', '2027-03-07')], [[], []]);
+  const noted = async () =>
+    (await changedRuns(server, one!, { from: '2027-03-01', to: '2027-03-07' })).map((of) => [of.id, of.correction, of.inCorrection]);
+  assert.deepEqual(await noted(), [[corrected, null, false]]);
+  const waiting = await calculated({ replaces: corrected });
+  assert.deepEqual(await noted(), [[corrected, waiting, true]]);
+  const opened = await readRun(server, one!, corrected);
+  assert.ok('run' in opened && opened.run.inCorrection, 'its page says so too');
+  const afterChange = await listRuns(server, one!);
+  assert.ok(typeof afterChange !== 'string' && 'runs' in afterChange && afterChange.runs.find((run) => run.id === corrected)?.inCorrection, 'and the list');
+  const late = await workedBy(porter, 600, cancelled[0]);
+  assert.deepEqual(await noted(), [[corrected, waiting, false]], 'the correction is not told of beside its run');
+  assert.equal(await throwAwayCorrection(server, one!, waiting), undefined);
+  assert.equal(await approveHours(server, one!, [await workedBy(porter, 0, late)]), undefined);
   assert.deepEqual(
     await all(server, tenant, `SELECT r.replaces, p.pay->'gross'->'minor'->>'$bigint' AS gross, a.own_entry AS own
       FROM pay_runs r JOIN pay_run_pays p ON p.run_id = r.id LEFT JOIN pay_run_approvals a ON a.run_id = r.id

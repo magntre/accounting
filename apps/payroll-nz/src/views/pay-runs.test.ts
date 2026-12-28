@@ -26,6 +26,7 @@ const run: StoredRun = {
   replaced: false,
   corrects: null,
   correction: null,
+  inCorrection: false,
   calculatedBy: 'p',
   approvedBy: null,
   withoutHours: ['e2'],

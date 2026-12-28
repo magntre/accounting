@@ -1,5 +1,5 @@
 import type { PoolClient } from 'pg';
-import { approvedRun, draftCorrection, replacedRun } from './standing.ts';
+import { approvedRun, correctionOf, draftCorrection, replacedRun } from './standing.ts';
 
 export type Change = { readonly employmentId: string; readonly hours: boolean; readonly leave: boolean; readonly rate: boolean; readonly added: boolean };
 
@@ -63,8 +63,9 @@ export async function changedSince(client: PoolClient, tenant: string, runs: rea
 }
 
 export async function runsOver(client: PoolClient, tenant: string, from: string, to: string) {
-  const { rows } = await client.query<{ id: string; from: string; to: string; approved: boolean }>(
-    `SELECT r.id, r.period_from::text AS "from", r.period_to::text AS "to", ${approvedRun('r')} AS approved FROM pay_runs r
+  const { rows } = await client.query<{ id: string; from: string; to: string; approved: boolean; correction: string | null }>(
+    `SELECT r.id, r.period_from::text AS "from", r.period_to::text AS "to", ${approvedRun('r')} AS approved, ${correctionOf('r')} AS correction
+     FROM pay_runs r
      WHERE r.tenant_id = $1 AND r.period_from <= $3 AND r.period_to >= $2 ORDER BY r.period_from, r.id`,
     [tenant, from, to],
   );

@@ -7,3 +7,7 @@ export const draftCorrection = (run: string) =>
 export const replacedRun = (run: string) =>
   `EXISTS (SELECT FROM pay_runs n WHERE n.tenant_id = ${run}.tenant_id AND n.replaces = ${run}.id
      AND (${approvedRun('n')} OR NOT ${approvedRun(run)}))`;
+
+export const correctionOf = (run: string) =>
+  `(SELECT n.id FROM pay_runs n WHERE n.tenant_id = ${run}.tenant_id AND n.replaces = ${run}.id AND ${approvedRun(run)}
+     AND NOT ${approvedRun('n')})`;

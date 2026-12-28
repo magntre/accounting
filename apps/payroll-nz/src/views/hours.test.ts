@@ -77,7 +77,7 @@ test('an owner approves what waits, their own entry only when nobody else can', 
 
 test('a week names the runs whose records changed, and whom', () => {
   const change = { employmentId: 'e1', hours: true, leave: false, rate: false, added: false };
-  const runs = [{ id: 'r', from: '2027-05-03', to: '2027-05-09', approved: false, changed: [change] }];
+  const runs = [{ id: 'r', from: '2027-05-03', to: '2027-05-09', approved: false, correction: null, inCorrection: false, changed: [change] }];
   const [shown] = hoursPage({ ...viewing, day: day('2027-05-09'), records, runs }).outOfDate;
   assert.deepEqual([shown!.id, shown!.changed.map(({ name, what }) => [name, what])], ['r', [['Mere', ['hours']]]]);
   const late = [{ ...runs[0]!, changed: [{ ...change, hours: false, added: true }] }];

@@ -49,8 +49,13 @@ export function standingOf({ approvedBy, replaced, corrects }: Pick<Summary, 'ap
 
 export const bringUpToDate = (approved: boolean) =>
   approved
-    ? 'A correction is made beside this run, and nothing changes until the correction is approved.'
+    ? 'To bring the pay up to date, calculate a correction. It is made beside this run, and nothing changes until you approve it.'
     : 'Calculate it again to bring the pay up to date.';
+
+export const correctionNote = (run: { correction: string | null; inCorrection: boolean }) => {
+  if (run.correction === null) return 'calculate';
+  return run.inCorrection ? 'in_hand' : 'behind';
+};
 
 export function changeSaid({ minor }: { minor: string }): string {
   if (minor === '0') return money({ minor });

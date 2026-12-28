@@ -4,7 +4,7 @@ import { formatDay } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { API } from '../services.ts';
 import { RunStore } from './runs-state.ts';
-import { belowMinimum, bringUpToDate, changedSaid, changeSaid, money, settlingSaid, paidWithoutOvertime, standingOf, worked, reasonSaid, type Runs } from './runs.ts';
+import { belowMinimum, bringUpToDate, changedSaid, changeSaid, money, settlingSaid, paidWithoutOvertime, standingOf, worked, reasonSaid, correctionNote, type Runs } from './runs.ts';
 
 @Component({
   selector: 'app-run',
@@ -45,7 +45,13 @@ import { belowMinimum, bringUpToDate, changedSaid, changeSaid, money, settlingSa
           </app-notice>
         }
         @if (run.changed.length) {
-          <app-notice wrong>{{ changed(run.changed) }} {{ bringUpToDate(run.approvedBy !== null) }}</app-notice>
+          @if (note(run) === 'calculate') {
+            <app-notice wrong>{{ changed(run.changed) }} {{ bringUpToDate(run.approvedBy !== null) }}</app-notice>
+          } @else if (note(run) === 'in_hand') {
+            <p>{{ changed(run.changed) }} A correction is waiting: <a routerLink="/pay-run" [queryParams]="{ id: run.correction }">open it</a>.</p>
+          } @else {
+            <app-notice wrong>{{ changed(run.changed) }} A correction is waiting: <a routerLink="/pay-run" [queryParams]="{ id: run.correction }">open it</a>.</app-notice>
+          }
         }
         @if (now.view.withoutHours.length) {
           <p>No hours, so not paid:
@@ -57,7 +63,7 @@ import { belowMinimum, bringUpToDate, changedSaid, changeSaid, money, settlingSa
         @if (run.corrects !== null && run.approvedBy === null) {
           <p>This is a correction of <a routerLink="/pay-run" [queryParams]="{ id: run.corrects }">the approved run</a>. That run stands until you approve this one.</p>
         }
-        @if (run.correction !== null) {
+        @if (run.correction !== null && !run.changed.length) {
           <p>A <a routerLink="/pay-run" [queryParams]="{ id: run.correction }">correction of this run</a> is waiting. This run stands until that one is approved.</p>
         }
         @if (now.view.differences; as differences) {
@@ -240,6 +246,7 @@ export class RunComponent {
   protected readonly standing = standingOf;
   protected readonly changed = changedSaid;
   protected readonly bringUpToDate = bringUpToDate;
+  protected readonly note = correctionNote;
   protected readonly difference = changeSaid;
   protected readonly settling = settlingSaid;
   readonly #router = inject(Router);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { again, belowMinimum, calculationOf, changedSaid, money, paidWithoutOvertime, payProblem, reasonSaid, bringUpToDate, changeSaid, settlingSaid, standingOf, worked, type Summary } from './runs.ts';
+import { again, belowMinimum, calculationOf, changedSaid, money, paidWithoutOvertime, payProblem, reasonSaid, bringUpToDate, changeSaid, correctionNote, settlingSaid, standingOf, worked, type Summary } from './runs.ts';
 
 const asked = { frequency: 'weekly', from: '2027-03-01', payDate: '2027-03-10', anniversaryDayInPeriod: false };
 
@@ -66,6 +66,14 @@ test('a correction says what is still to pay and what was paid too much', () => 
     'Paid too much: $40.00. This is not taken off a later pay. Agree with Kiri Sample how it is paid back.',
     null,
   ]);
-  assert.match(bringUpToDate(true), /nothing changes until the correction is approved/);
+  assert.match(bringUpToDate(true), /calculate a correction\. It is made beside this run, and nothing changes until you approve it/);
   assert.match(bringUpToDate(false), /Calculate it again/);
+  assert.deepEqual(
+    [
+      { correction: null, inCorrection: false },
+      { correction: 'waiting', inCorrection: true },
+      { correction: 'waiting', inCorrection: false },
+    ].map(correctionNote),
+    ['calculate', 'in_hand', 'behind'],
+  );
 });
