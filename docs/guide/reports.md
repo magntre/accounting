@@ -54,10 +54,10 @@ cannot be made, the page says why.
 A report whose last day is within [closed books](closing-the-books.md) says
 **The books are closed through** that day, under its title and in the downloaded
 file. Such a report does not also say that the figures may still change, unless
-they rest on an exchange rate or an imported file, and then it says which. An
-owner can open the books again, so this is not the same as **Final**, which a
-report says only when the ledger takes no more entries for its days. A report
-that runs past the closed day still says its figures may change.
+they rest on an exchange rate or an imported file, and then it says which. The
+books can be opened again, so this is not the same as **Final**, which a report
+says only when the ledger takes no more entries for its days. A report that runs
+past the closed day still says its figures may change.
 
 GST on bills and invoices that are not paid yet, when GST is returned on
 payments, is on its own balance sheet line: **GST on unpaid bills and invoices,
@@ -85,7 +85,7 @@ to you and by you in each: the balance, the NZ dollars it was booked at, the
 exchange rate of the day with its own date and source, what it is worth at that
 rate, and the gain or loss between the two. Nothing is booked and no tax is
 worked out. A currency with no rate for the day or the few days before it stops
-the whole report. An owner [adds the rate](exchange-rates.md).
+the whole report. [Add the rate](exchange-rates.md), or choose another day.
 
 ## Check what is not in them
 

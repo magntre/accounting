@@ -25,7 +25,7 @@ function unbooked({ count, postings }: Unsettled): string {
   return [`${count} postings up to this date are not booked in the ledger`, ...faults].filter(Boolean).join('; ');
 }
 
-const closedNote = (through: string | null) => (through ? `the books are closed through ${through}; an owner can open them again` : '');
+const closedNote = (through: string | null) => (through ? `the books are closed through ${through}` : '');
 
 function notes({ unsettled, final, closedThrough }: Noted, end: string, oneMoment = true, openBecause?: string): string {
   const waiting = unbooked(unsettled);

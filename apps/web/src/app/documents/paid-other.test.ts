@@ -261,6 +261,7 @@ test('a refund is shown before it is recorded out of a clearing account, and aga
 test('a refund is refused and taken back in the words of an invoice', async () => {
   assert.match(notRefunded(refused('outstanding'), 2026).said, /owed back on this invoice/);
   assert.match(notRefunded(refused('not_owed'), 2026).said, /No money is owed back/);
+  assert.match(notRefunded(refused('no_rate'), 2026).said, /Add the rate in Settings, Exchange rates\./);
   assert.match(notTakenBack(new ApiError(500, 'internal', ''), 2026, 'sales').said, /only taken back once/);
   assert.match(notTakenBack(new ApiError(400, 'bad_request', ''), 2026, 'sales').said, /^The refund was not taken back/);
   const { api, sent } = answering([200, { id }]);

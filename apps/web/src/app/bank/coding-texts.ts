@@ -47,7 +47,7 @@ export function unfinishedText(unfinished: Unfinished, decimals: number, split: 
   return sentence(missing[unfinished.field], split ? unfinished.row : undefined);
 }
 
-const noRate = (currency = '') => `there is no ${currency && `${currency} `}exchange rate for this date. An owner adds it in Settings, Exchange rates`;
+const noRate = (currency = '') => `there is no ${currency && `${currency} `}exchange rate for this date. Add the rate in Settings, Exchange rates`;
 
 const faults: Record<string, string> = {
   already_reversed: 'the ledger already has this as taken back, and will not do it twice. Tell the person who runs the server',

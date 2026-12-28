@@ -149,7 +149,7 @@ test('every refusal approving can give has words of its own', () => {
 
 test('a refusal over the exchange rate names the currency and the day', () => {
   const error = new ApiError(400, 'refused', 'r', [{ code: 'no_rate', column: 'currency' }]);
-  assert.deepEqual(notApproved(error, { currency: 'USD', dated: '3 Jul' }).said, ['There is no exchange rate for USD on 3 Jul. An owner adds the rates.']);
+  assert.deepEqual(notApproved(error, { currency: 'USD', dated: '3 Jul' }).said, ['There is no exchange rate for USD on 3 Jul. Add the rate in Settings, Exchange rates.']);
   assert.equal(notApproved(error, { currency: 'USD', dated: '3 Jul' }).unrated, true);
 });
 

@@ -55,6 +55,7 @@ test('an invoice that is still held stays and says why', async () => {
   assert.equal((store.list() as Ready).invoices[0]!.reason, 'NO_RATE');
   assert.equal(store.chosen()!.reason, 'NO_RATE');
   assert.equal(words(), `Still held. ${reasonWords('NO_RATE')}`);
+  assert.match(words(), /Add the rate in Settings, Exchange rates\.$/);
 });
 
 test('a dismissed invoice, or one decided elsewhere, leaves the list', async () => {

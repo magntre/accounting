@@ -18,7 +18,7 @@ When another system sends a sales invoice that the books cannot take, it is
      example from a bank line.
 
 An invoice in US dollars or euro is held while there is no exchange rate for the
-day it was billed or paid, or for one of the few days before it. Once an owner has added the rate
+day it was billed or paid, or for one of the few days before it. Once you have added the rate
 ([exchange rates](exchange-rates.md)), press **Try to book it**. One paid in another currency than its own stays held.
 
 An invoice is also held when its number is already used, including by an

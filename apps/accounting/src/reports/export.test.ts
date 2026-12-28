@@ -174,11 +174,11 @@ test('a report inside a close says so, after what it still waits for', () => {
   const report = { date: '2026-10-01', unsettled: { count: 1, postings: [held('refused')] }, final: false, closedThrough: '2026-09-30', oneMoment: true, accounts: [], totals: [] } as unknown as TrialBalance;
   assert.equal(
     trialBalanceCsv(report).split('\r\n')[1],
-    ',,,,,,1 posting up to this date was refused by the ledger; not final: the ledger can still take entries for this period; the books are closed through 2026-09-30; an owner can open them again',
+    ',,,,,,1 posting up to this date was refused by the ledger; not final: the ledger can still take entries for this period; the books are closed through 2026-09-30',
   );
   assert.equal(
     trialBalanceCsv({ ...report, date: '2026-03-31' }).split('\r\n')[1],
-    ',,,,,,1 posting up to this date was refused by the ledger; the books are closed through 2026-09-30; an owner can open them again',
+    ',,,,,,1 posting up to this date was refused by the ledger; the books are closed through 2026-09-30',
   );
 });
 
