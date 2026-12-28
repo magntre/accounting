@@ -9,9 +9,10 @@ import { lastMonthEnd } from './report-texts.ts';
 import type { GstComparison } from './compare-api.ts';
 import { CompareGstStore } from './compare-gst-state.ts';
 import { firstEnded, gstProblem, gstView, typedBoxes } from './compare-gst-view.ts';
-import { comparisonView } from './compare-view.ts';
+import { comparisonView, monthGuess } from './compare-view.ts';
 import { keep, keptFor, type Kept } from './compare-kept.ts';
 import type { Comparison, CompareMatching } from './compare-api.ts';
+import type { CompareEntries } from '../../../../../libs/api/src/routes.ts';
 
 const text = 'Trial balance\nAccount Code,Account,Debit,Credit\n100,Cheque account,1150.00,\n4000,Sales,,1000.00\n"",Total,1150.00,1000.00\nX9,Old rent,5.00,\n';
 const rows = fileRows(new TextEncoder().encode(text))!;
@@ -275,4 +276,14 @@ test('refused boxes are said in words', () => {
   const error = (code: string) => new ApiError(422, 'refused', '', [{ code } as ApiError['details'][number]]);
   assert.match(gstProblem(error('bad_boxes')), /boxes 5, 11 and 15/);
   assert.match(gstProblem(error('filed')), /already recorded/);
+});
+
+test('a month column is guessed until the entries explain most differences', () => {
+  const guess = { ...answer, monthColumn: true };
+  const entries = (explained: string[]) => ({ accounts: answer.differences.map(({ code }, at) => ({ code, explained: explained[at] })) }) as CompareEntries;
+  assert.equal(monthGuess(answer, undefined), false);
+  assert.equal(monthGuess(guess, undefined), true);
+  assert.equal(monthGuess(guess, entries(['0', '0'])), true);
+  assert.equal(monthGuess(guess, entries(['-9500', '500'])), false);
+  assert.equal(monthGuess(guess, entries(['-9500', '0'])), false);
 });

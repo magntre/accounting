@@ -85,9 +85,10 @@ from tax rounded on each line in one system and on the whole invoice in the
 other. When nothing else differs, the page says that the two agree apart from
 rounding.
 
-If income and expense differ on nearly every account, no causes are looked for.
-Check first that you picked the year to date. If you did, find the entries behind
-the differences.
+If most income and expense accounts differ and no cause explains them, the page
+says last that their file may hold one month instead of the year to date. Once
+you have found the entries, it says so only if they leave most differences
+unexplained too.
 
 A foreign account may differ only because the two systems used another rate.
 

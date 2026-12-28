@@ -38,7 +38,6 @@ export function showComparison({ date, currency, causes, differences, small, unm
   };
   say(`trial balance to ${date}, ${currency}, debits positive, difference is ours less theirs`);
   if (waiting) say(`bookings not in the ledger yet, and not counted: ${waiting}`);
-  if (monthColumn) say('income and expense differ on nearly every account: no cause is named, so check first that the file has the year to date, not one month');
   for (const { code, name, theirs } of unmatched) say(`no account of the chart for ${[code, name].filter(Boolean).join(' ')}: theirs ${amount(theirs)}`);
   if (causes.length) say(`causes found: ${causes.length}`);
   causes.forEach(cause);
@@ -54,6 +53,7 @@ export function showComparison({ date, currency, causes, differences, small, unm
   for (const [first, second] of otherWayRound(differences)) {
     say(`nothing here explains ${amount(size(unexplained(first)))} between ${first.code} ${first.name} and ${second.code} ${second.name}: look for one entry on those two`);
   }
+  if (monthColumn) say('income and expense still differ on nearly every account: the file may hold one month instead of the year to date, so check that');
   if (!causes.length && !differences.length && !small.length && !unmatched.length) say('the two agree');
 }
 

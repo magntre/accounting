@@ -1,5 +1,5 @@
 import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
-import type { CompareCause, CompareFound, CompareLine, CompareLink } from '../../../../../libs/api/src/routes.ts';
+import type { CompareCause, CompareEntries, CompareFound, CompareLine, CompareLink } from '../../../../../libs/api/src/routes.ts';
 import type { Comparison } from './compare-api.ts';
 
 export type Target = { readonly label: string; readonly path: string; readonly query?: Record<string, string>; readonly after?: string };
@@ -72,6 +72,13 @@ function row(line: CompareLine, decimals: number, date: string, named: ReadonlyM
   };
 }
 
+export function monthGuess({ monthColumn, differences }: Comparison, found: CompareEntries | undefined): boolean {
+  if (!monthColumn || !found) return monthColumn;
+  const paired = new Map(found.accounts.map(({ code, explained }) => [code, explained]));
+  const left = differences.filter(({ code, ours, theirs, explained }) => BigInt(ours) - BigInt(theirs) !== BigInt((code === null ? undefined : paired.get(code)) ?? explained));
+  return left.length * 2 > differences.length;
+}
+
 export function comparisonView(answer: Comparison, accounts: readonly { code: string; name: string }[]) {
   const { decimals } = answer;
   const figure = (minor: bigint | string) => formatFigure(String(minor), decimals);
@@ -89,7 +96,6 @@ export function comparisonView(answer: Comparison, accounts: readonly { code: st
   return {
     agrees: agrees ? `The two agree${rounding}.` : '',
     waiting: answer.waiting ? `Bookings not in the ledger yet, and not counted: ${answer.waiting}` : '',
-    monthColumn: answer.monthColumn,
     causes: answer.causes.map((cause) => ({
       text: sentence((cause.perhaps ? perhapsMissing : words[cause.what])(dated(cause.found.map(({ of }) => of).filter(Boolean).join(' or ')))),
       links: opened(cause.found),
