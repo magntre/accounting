@@ -145,7 +145,7 @@ async function codedAs(client: PoolClient, tenant: string, last: Pick<Last, 'mat
 
 const month = 'jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sep(t(ember)?)?|oct(ober)?|nov(ember)?|dec(ember)?';
 
-const dates = new RegExp(`\\b(\\d{4}-\\d{2}-\\d{2}|\\d{1,2}/\\d{1,2}(/\\d{2,4})?|\\d{1,2}[ -]?(${month})([ -]?\\d{2,4})?)\\b`, 'g');
+const dates = new RegExp(`\\b(\\d{4}-\\d{2}-\\d{2}|\\d{1,2}/\\d{1,2}(/\\d{2,4})?|\\d{1,2}[ -]?(${month})([ -]?\\d{2,4})?|(${month})\\.?[ -]?(\\d{1,2}|20\\d{2})(?![/-]\\d)|\\d{1,2}/20\\d{2})\\b`, 'g');
 
 export function shape(description: string): string {
   const words = description.normalize('NFC').toLowerCase().replace(dates, ' ').replace(/\d{3,}/g, ' ').replace(/\s+/g, ' ').trim();
