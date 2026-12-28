@@ -42,7 +42,7 @@ export async function readRows(
   return { rows, oneMoment: false, final, lockedThrough: locks.sort()[0] ?? '' };
 }
 
-const compare = (left: string, right: string) => (left < right ? -1 : left > right ? 1 : 0);
+export const compare = (left: string, right: string) => (left < right ? -1 : left > right ? 1 : 0);
 
 export function buildTrialBalance(
   chart: ChartAccount[],
