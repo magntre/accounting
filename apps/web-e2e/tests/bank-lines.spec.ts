@@ -39,7 +39,7 @@ test('a line is coded by keyboard, then all lines are walked and older ones aske
   await page.getByLabel('Received from').fill('Kowhai Cafe');
   await page.getByLabel('Tax code').press('Enter');
   await expect(page.getByRole('table', { name: 'What will be booked' })).toContainText('2,100.00');
-  await expect(page.getByRole('button', { name: 'Book' })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Book', exact: true })).toBeFocused();
   const booked = page.waitForRequest('**/api/bank/lines/b/coding');
   await page.keyboard.press('Enter');
   expect((await booked).postDataJSON()).toEqual({ plan: 'seen', parts: [{ account: '4000', amount: '2415.00', tax: 'standard_sale' }], contact: { name: 'Kowhai Cafe' } });
@@ -160,7 +160,7 @@ test('a held Enter key neither shows nor books a line filled from last time', as
   await page.keyboard.up('Enter');
   expect(sent).toEqual([]);
   await page.keyboard.down('Enter');
-  await expect(page.getByRole('button', { name: 'Book' })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Book', exact: true })).toBeFocused();
   await page.keyboard.down('Enter');
   await page.keyboard.up('Enter');
   expect(sent).toEqual(['/api/bank/lines/b/coding/plan']);
