@@ -14,6 +14,7 @@ import { saveCoding } from '../../src/bank/coding.ts';
 import { addCredit } from '../../src/documents/credits.ts';
 import { planRefund, refundThroughGateway, undoRefund } from '../../src/documents/paid-other.ts';
 import { listItems, removeItem } from '../../src/documents/open-items.ts';
+import { bookLeftOut } from '../../src/invoices/left-out.ts';
 import { dismissHeld, countHeld, leaveOutHeld, listHeld, releaseHeld } from '../../src/invoices/held.ts';
 import { heldCommands } from '../../src/held-commands.ts';
 import type { Host } from '../../src/command.ts';
@@ -556,6 +557,55 @@ test('a payment dismissed on a booked invoice is left out of later copies until 
   assert.equal(await held(), undefined);
   assert.deepEqual(await shown(), [['1000', 'keep the first', 'test']]);
   await assert.rejects(inTenant(`UPDATE set_aside_payments SET note = 'x'`), /is not allowed|permission denied/);
+});
+
+test('a payment left out is booked after all, on the day named, and its copies are then unchanged', async () => {
+  const by = { by: 'test', now };
+  const billed = { billing_date: '2026-07-02' };
+  const paid = [{ ...payment('reb-1', '50000'), gateway: 'later', date: '2026-07-10' }, { ...payment('reb-2', '120000'), date: '2026-07-10' }];
+  const id = async () => (await inTenant(`SELECT id FROM documents WHERE source_id = 'rebooked'`))[0].id;
+  const book = async (key: string, late = {}) => {
+    const result = await bookLeftOut(server, tenant, await id(), JSON.stringify(key === 'reb-1' ? ['later', key] : ['card', key]), by, 4, late);
+    return result === true || !result ? result : [result.refused[0]!.code, result.refused[0]!.value];
+  };
+  const before = { ...payment('reb-0', '100'), date: '2026-07-10' };
+  const copy = [before, paid[0]!];
+  assert.equal((await send('rebooked', 'INV-297', [before], billed)).outcome, 'ACCEPTED');
+  assert.deepEqual(await send('rebooked', 'INV-297', copy, billed), { outcome: 'HELD', reason: 'UNKNOWN_GATEWAY' });
+  const [held] = (await listHeld(server, tenant)).invoices.filter(({ invoiceId }) => invoiceId === 'rebooked');
+  assert.equal(await dismissHeld(server, tenant, 'rebooked', held!.content, 'no account for it', by), true);
+  const both = [...copy, { ...payment('reb-3', '100'), gateway: 'never', date: '2026-07-10' }];
+  assert.equal((await send('rebooked', 'INV-297', both, billed)).reason, 'UNKNOWN_GATEWAY');
+  assert.deepEqual(await book('reb-1'), ['unknown_gateway', undefined]);
+  await inTenant(`INSERT INTO gateways (tenant_id, gateway, currency, account_id, set_by, set_at)
+    SELECT tenant_id, 'later', currency, account_id, set_by, set_at FROM gateways WHERE gateway = 'card' AND currency = 'NZD' LIMIT 1`);
+  assert.deepEqual(await book('reb-1', { lockedThrough: '2026-07-15' }), ['book_on', '2026-07-16']);
+  assert.equal(await book('reb-1', { lockedThrough: '2026-07-15', bookOn: '2026-07-16' }), true);
+  assert.deepEqual(await inTenant(`SELECT paid_on::text AS day, amount::text FROM invoice_payments WHERE payment_id = 'reb-1'`), [{ day: '2026-07-10', amount: '50000' }]);
+  assert.deepEqual(await inTenant(`SELECT p.posting_date::text AS day FROM postings p JOIN invoice_payments i ON i.tenant_id = p.tenant_id AND i.posting_id = p.id WHERE i.payment_id = 'reb-1'`), [{ day: '2026-07-16' }]);
+  const [rest] = (await listHeld(server, tenant)).invoices.filter(({ invoiceId }) => invoiceId === 'rebooked');
+  assert.equal(await dismissHeld(server, tenant, 'rebooked', rest!.content, 'no account for it', by), true);
+  assert.deepEqual((await listHeld(server, tenant)).invoices.filter(({ invoiceId }) => invoiceId === 'rebooked'), []);
+  assert.deepEqual(await send('rebooked', 'INV-297', copy, billed), { outcome: 'UNCHANGED' });
+  assert.deepEqual(await send('rebooked', 'INV-297', [before], billed), { outcome: 'UNCHANGED' });
+  assert.deepEqual(await book('reb-1'), ['not_left_out', undefined]);
+  const made = await bookLeftOut(server, tenant, await id(), 'constructor', by, 4);
+  assert.equal(made !== true && made?.refused[0]!.code, 'not_left_out');
+
+  assert.equal((await send('rebooked', 'INV-297', [before, ...paid], billed)).reason, 'OVERPAID');
+  const [over] = (await listHeld(server, tenant)).invoices.filter(({ invoiceId }) => invoiceId === 'rebooked');
+  assert.equal(await dismissHeld(server, tenant, 'rebooked', over!.content, 'too much', by), true);
+  assert.deepEqual(await book('reb-2'), ['overpaid', undefined]);
+
+  const terms = (amount: string) => [before, { ...payment('reb-4', amount), date: '2026-07-10' }];
+  for (const amount of ['300', '200']) {
+    assert.equal((await send('rebooked', 'INV-297', [...terms(amount), { ...payment('reb-5', '100'), gateway: 'never' }], billed)).outcome, 'HELD');
+    const [next] = (await listHeld(server, tenant)).invoices.filter(({ invoiceId }) => invoiceId === 'rebooked');
+    assert.equal(await dismissHeld(server, tenant, 'rebooked', next!.content, 'not yet', by), true);
+  }
+  await send('rebooked', 'INV-297', terms('300'), billed);
+  assert.equal(await bookLeftOut(server, tenant, await id(), JSON.stringify(['card', 'reb-4']), by, 4), true);
+  assert.deepEqual(await inTenant(`SELECT amount::text FROM invoice_payments WHERE payment_id = 'reb-4'`), [{ amount: '200' }]);
 });
 
 test('the due date of the newest delivery taken is what is owed by, and one without takes it back', async () => {
@@ -1321,7 +1371,7 @@ test('nothing is booked against a sent invoice the ledger refused until it is bo
   const [{ id: unsold }] = await inTenant("SELECT id FROM documents WHERE source_id = 'stuck-2'");
   const note = { id: randomUUID(), number: 'CN-STUCK', date: '2026-07-13', reason: 'Returned', lines: [{ line: 1, gross: '2300' }] };
   const credited = await addCredit(server, tenant, 'invoice', unsold, note, { by: { operator: 'test' }, now });
-  assert.equal(typeof credited === 'object' && credited.refused[0].code, 'not_booked');
+  assert.equal(typeof credited === 'object' && credited.refused[0].code, 'entry_refused');
   assert.equal(await release('stuck-2', undefined, '2026-07-12'), 'PERIOD_CLOSED');
   assert.equal(await release('stuck-2', '2026-07-13', '2026-07-12'), 'UNCHANGED');
   assert.equal(await held('stuck-2'), undefined);
@@ -1459,6 +1509,16 @@ test('nothing is booked against a sent invoice the ledger refused until it is bo
   await store.settle((await posting(keyOf('inv', 'stuck-11'))).id, { state: 'conflicted' });
   assert.deepEqual(await send('stuck-11', 'INV-909', [], later, '2026-07-13T00:00:00Z'), { outcome: 'HELD', reason: 'CHANGED' });
   assert.equal((await held('stuck-11'))!.booked, false);
+
+  assert.deepEqual(await send('stuck-12', 'INV-912', [], sale), { outcome: 'ACCEPTED' });
+  const unmapped = { ...payment('stuck-p12', '100'), gateway: 'never' };
+  assert.deepEqual(await send('stuck-12', 'INV-912', [unmapped], sale), { outcome: 'HELD', reason: 'UNKNOWN_GATEWAY' });
+  assert.equal(await dismissHeld(server, tenant, 'stuck-12', (await held('stuck-12'))!.content, 'not ours', by), true);
+  await refuse('stuck-12');
+  assert.equal(await leaveOut('stuck-12'), true);
+  const [{ id: gone }] = await inTenant("SELECT id FROM documents WHERE source_id = 'stuck-12'");
+  assert.deepEqual((await documentDetail(server, tenant, 'invoice', gone, () => true))!.actions, []);
+  assert.equal(await bookLeftOut(server, tenant, gone, JSON.stringify(['never', 'stuck-p12']), by, 4), undefined);
 });
 
 test('a sale dated before the books and paid after they start is booked in them only when the owner names the day', async () => {

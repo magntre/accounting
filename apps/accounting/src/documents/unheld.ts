@@ -3,7 +3,7 @@ import { postingsByKey } from '../outbox/by-key.ts';
 import { refused } from '../refusal.ts';
 
 export const notHeld = (of: 'invoice' | 'bill') =>
-  refused({ code: 'not_booked', message: `the books do not hold this ${of}: see how its booking stands` });
+  refused({ code: 'entry_refused', message: `the books do not hold this ${of}: see how its booking stands` });
 
 export const notInBooks = (d: string) => `(${d}.kind = 'bill' AND EXISTS (SELECT FROM bill_drafts a
     WHERE a.tenant_id = ${d}.tenant_id AND a.id = ${d}.id AND a.approved_at IS NOT NULL)

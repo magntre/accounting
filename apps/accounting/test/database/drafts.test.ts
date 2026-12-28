@@ -992,7 +992,7 @@ test('a supplier credit takes the unpaid part of a bill, so later payments claim
   const sql = (text: string, value: string) => server.withTenant(mine, (client) => client.query(text, [value]));
   const fresh = { id: randomUUID(), number: 'CR-9' };
   await sql(`UPDATE postings SET state = 'refused', refusal = 'UNBALANCED' WHERE external_id = $1`, `acc:bill/${unheld}/1`);
-  assert.deepEqual(await codeOf(add(unheld, fresh)), ['not_booked', undefined]);
+  assert.deepEqual(await codeOf(add(unheld, fresh)), ['entry_refused', undefined]);
   const shut = (await documentDetail(server, mine, 'bill', unheld, () => true))!;
   assert.deepEqual(shut.actions, ['void', 'add_file']);
   assert.equal(shut.setOffs, undefined);
@@ -1009,7 +1009,7 @@ test('a supplier credit takes the unpaid part of a bill, so later payments claim
     await withdrawSupplyInfo(server, mine, { document: unheld, ...who }),
   ]) {
     assert.deepEqual(answer && 'refused' in answer && answer.refused.map(({ code, message }) => [code, message]),
-      [['not_booked', 'the books do not hold this bill: see how its booking stands']]);
+      [['entry_refused', 'the books do not hold this bill: see how its booking stands']]);
   }
   const again = { id: randomUUID(), number: ' cr-1' };
   assert.deepEqual(await codeOf(add(second, again)), ['credit_number', undefined]);

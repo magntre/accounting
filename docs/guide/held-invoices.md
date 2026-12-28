@@ -70,8 +70,13 @@ then lists each under its payments: the amount, its date, who left it out, when
 and the note. Later copies are taken without that payment, and other new payments
 are booked as usual. If it comes again with another amount or date, the invoice
 is held and names it: **Try to book it** books what is new, and **Dismiss** leaves
-it out again. A payment left out by mistake cannot be booked afterwards yet, so
-dismiss only what you are sure of.
+it out again.
+
+A payment left out by mistake can be booked afterwards: on the invoice's page,
+press **Book it after all** beside it, then **Book it**. It is refused when the invoice now owes less than the payment,
+or when what stopped it in the first place, such as a missing account for a
+payment service, is still so. If its day is in a closed period, the button offers
+the first open day instead.
 
 For any other change there is nothing to enter by hand yet. A total that went up,
 or a payment that is gone while the customer still owes, stays as it was.

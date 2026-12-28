@@ -215,7 +215,8 @@ test('a bill\u2019s refusals are said in the words of a bill', () => {
   assert.equal(creditStopped('purchases', new ApiError(400, 'refused', '', [{ code: 'credit_opening', row: 1, value: '9200' }]), 2, '', 'fallback'),
     'Line 1 takes a credit of at most 92.00. The rest was paid before your books started here. Code its refund from the bank line.');
   assert.match(said('not-built', 2), /^Line 2: its GST is written off\. On the bill, .*write off what is left\.$/);
-  assert.match(said('not_booked'), /do not hold this bill/);
+  assert.match(said('entry_refused'), /do not hold this bill/);
+  assert.match(said('not_booked'), /payment of this bill yet\. Try again/);
   assert.match(said('not_booked', 2), /^Line 2: .*Try again shortly/);
   assert.match(creditWarnings('purchases', { warnings: [{ code: 'likely_credit', value: 'S-1', message: '' }] })[0]!, /of this bill/);
 });

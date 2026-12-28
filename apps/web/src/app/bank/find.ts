@@ -23,7 +23,8 @@ export const payWords = (kind: Document['kind']) => (kind === 'bill' ? 'Match th
 
 function inText(text: string, number: string): boolean {
   const escaped = number.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&');
-  return number !== '' && new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, 'iu').test(text);
+  const [before, after] = /^\d+$/.test(number) ? ['|\\p{N}[-/.,]', '|[-/.,]\\p{N}'] : ['', ''];
+  return number !== '' && new RegExp(`(?<![\\p{L}\\p{N}]${before})${escaped}(?![\\p{L}\\p{N}]${after})`, 'iu').test(text);
 }
 
 export const documentsOf = ({ documents, foreignDocuments = [] }: CodingChoices): readonly Document[] => [...documents, ...foreignDocuments];
@@ -70,22 +71,31 @@ export function billedNote(
   choices: CodingChoices,
   line: { readonly amount: bigint; readonly currency: string; readonly text: string },
   parts: readonly Pick<Entered, 'find' | 'pays'>[],
-): { readonly words: string; readonly account?: Option } | undefined {
+): { readonly words: string; readonly account?: Option; readonly refunded?: { readonly id: string; readonly number: string } } | undefined {
   const { billed = [] } = choices;
   const typed = parts.filter(({ pays }) => !pays).map(({ find }) => find);
   const numbered = billed.filter(({ number }) => [line.text, ...typed].some((text) => inText(text, number)));
   const sized = fitting(choices, line).length ? [] : billed.filter(({ total }) => total.currency === line.currency && BigInt(total.amount) === line.amount);
-  const [first, ...rest] = numbered.length ? numbered : sized;
+  const out = line.amount < 0n;
+  const billsNumbers = out ? new Set(fitting(choices, line).map(({ number }) => number)) : undefined;
+  const [first, ...rest] = billsNumbers ? numbered.filter(({ number }) => !billsNumbers.has(number)) : numbered.length ? numbered : sized;
   if (!first) return undefined;
   const clearing = choices.accounts.find(({ code }) => code === first.account);
-  if (clearing && parts.some(({ pays }) => pays && 'account' in pays && pays.account === clearing.code)) return undefined;
+  const chosen = clearing && parts.some(({ pays }) => pays && 'account' in pays && pays.account === clearing.code);
+  if (chosen && !out) return undefined;
   const account = clearing && accountOption(clearing);
   const invoice = `invoice ${first.number} for ${first.party}${rest.length ? ` (and ${rest.length} more)` : ''}`;
   const where = account ? `the clearing account ${account.label}` : "your billing system's clearing account";
   const way = !account ? 'It is paid through' : first.usedBefore ? 'Its payments go through' : 'Money for it usually goes through';
+  const offered = chosen || parts.some(({ pays }) => pays && 'document' in pays) ? undefined : account;
+  if (out) {
+    const from = account ? `the clearing account ${account.label}` : 'a gateway clearing account';
+    const to = account ? 'that account' : 'that same account';
+    const words = `This looks like a refund of ${invoice}, which your billing system sent. Record the refund on the invoice, after its credit note, from ${from}. Then code this money to ${to}, not to the invoice.`;
+    return { words, refunded: { id: first.id, number: first.number }, ...(offered && { account: offered }) };
+  }
   const words = numbered.length
     ? `I${invoice.slice(1)} was sent by your billing system. ${way} ${where}: code this money there, not as a sale.`
     : `This line is the same amount as ${invoice}, which your billing system sent. If this money is for it, code it to ${where}, not as a sale.`;
-  const offered = parts.some(({ pays }) => pays && 'document' in pays) ? undefined : account;
   return { words, ...(offered && { account: offered }) };
 }

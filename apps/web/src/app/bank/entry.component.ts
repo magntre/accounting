@@ -1,4 +1,5 @@
 import { afterNextRender, Component, computed, ElementRef, inject, Injector, input, output, type OnInit } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { formatFigure } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { movedDay, movedWords } from '../moved-words.ts';
@@ -19,7 +20,7 @@ const firstFields = { pays: '.pays input', invoice: '.invoice', go: 'button[type
 
 @Component({
   selector: 'app-entry',
-  imports: [BookingComponent, NoticeComponent, RateLinkComponent, ChartLinkComponent],
+  imports: [RouterLink, BookingComponent, NoticeComponent, RateLinkComponent, ChartLinkComponent],
   template: `
     @let now = store.state();
     @switch (now.kind) {
@@ -45,6 +46,9 @@ const firstFields = { pays: '.pays input', invoice: '.invoice', go: 'button[type
           @if (billed(now.parts); as billed) {
             <app-notice>
               <span>{{ billed.words }}</span>
+              @if (billed.refunded; as invoice) {
+                <a [routerLink]="['/sales/invoices', invoice.id]" queryParamsHandling="preserve">Open invoice {{ invoice.number }}</a>
+              }
             </app-notice>
             @if (now.parts.length === 1 && billed.account; as account) {
               <p><button type="button" [disabled]="now.busy" (click)="clear(account)">Use {{ account.label }}</button></p>

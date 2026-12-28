@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { Api, ApiError } from '../api.ts';
 import { waitingForLedger } from './document-view.ts';
 import { paymentLines } from './documents-view.ts';
-import { clearingAccounts, notPaid, notRefunded, notTakenBack, notUndone, otherAccounts, otherWay, PaidOtherStore, refundOwed, RefundStore, TakeBackStore, UndoCreditStore } from './paid-other-state.ts';
+import { BookLeftOutStore, clearingAccounts, notPaid, notRefunded, notTakenBack, notUndone, otherAccounts, otherWay, PaidOtherStore, refundOwed, RefundStore, TakeBackStore, UndoCreditStore } from './paid-other-state.ts';
 
 const bill = '1f0c0000-0000-4000-8000-000000000002';
 const id = '1f0c0000-0000-4000-8000-000000000009';
@@ -276,4 +276,14 @@ test('leaving a field unchanged keeps the booking shown and asks nothing again',
   await store.look(bill, 2, 2026);
   assert.equal(store.preview().kind, 'ready');
   assert.equal(sent.length, 1);
+});
+
+test('a payment booked after all on closed books is offered for the first open day', async () => {
+  const closed = { error: { code: 'refused', details: [{ code: 'book_on', value: '2026-07-16' }] } };
+  const { api, sent } = answering([422, closed], [200, { booked: true }]);
+  const store = new BookLeftOutStore(api);
+  assert.equal(await store.send(bill, id, 2026), 'here');
+  assert.equal(store.stopped()?.openDay, '2026-07-16');
+  assert.equal(await store.send(bill, id, 2026), 'done');
+  assert.deepEqual(sent.map(({ url }) => url.split('/left-out/')[1]), ['book', 'book?bookOn=2026-07-16']);
 });
