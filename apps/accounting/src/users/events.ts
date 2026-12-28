@@ -16,6 +16,8 @@ export const actions = [
   'role_set',
   'account_stopped',
   'account_used_again',
+  'account_added',
+  'account_changed',
   'feed_bound',
   'feed_unbound',
   'bank_account_added',

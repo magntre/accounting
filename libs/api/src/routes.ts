@@ -19,6 +19,9 @@ export const routes = {
   assistantConnection: 'api/assistants/connections/:id',
   accounts: 'api/accounts',
   accountsImport: 'api/accounts/import',
+  accountsAdd: 'api/accounts/add',
+  accountsChange: 'api/accounts/change',
+  accountsOffer: 'api/accounts/offer',
   accountsStarter: 'api/accounts/starter',
   accountsUse: 'api/accounts/use',
   opening: 'api/opening',
@@ -304,6 +307,9 @@ export type Balance = Money & { decimals: number };
 export type AccountUsed = { changed: boolean; balances: Balance[] };
 
 export type Imported = { added: number; renamed: number; unchanged: number; stopped?: number };
+export type AccountOffer = { lines: { key: string; name: string }[]; usual: string; suggested: string | null };
+export type AccountAdded = { code: string; name: string; type: string };
+export type AccountChanged = { changed: boolean };
 export type StarterAdded = { accounts: { code: string; name: string; type: string }[] };
 
 export type Money = { amount: string; currency: string };

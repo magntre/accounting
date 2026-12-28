@@ -2,8 +2,8 @@
 
 The **chart of accounts** is the list of headings your money is sorted under,
 such as your bank account, sales and rent. Each account has a code, a name and a
-type. You bring the list in as a CSV file, a plain table that a spreadsheet can
-save.
+type. You add accounts one at a time, or bring a list in as a CSV file, a plain
+table that a spreadsheet can save.
 
 ## Make the file
 
@@ -73,8 +73,23 @@ stays.
 ## Changing it later
 
 Import a file again. A new code is added, and a code you already have takes the
-new name. Accounts that are not in the file stay. The type of an account cannot
-change.
+new name. Accounts that are not in the file stay. A file cannot change
+the type of an account.
+
+## Add one account
+
+1. On **Settings**, **Chart of accounts**, press **Add an account**.
+2. Give the name, the type and a code no other account has.
+3. Look at **Report line**. A line is proposed where the name points to one.
+4. Press **Add account**.
+
+## Rename an account
+
+1. Press **Rename** beside the account.
+2. Change the name and press **Save**.
+
+The type can be changed in the same place while the account is not used and
+nothing is booked on it. A new type drops the report line you chose for it.
 
 ## Stop using an account
 
