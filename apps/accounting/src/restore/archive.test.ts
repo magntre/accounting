@@ -100,6 +100,18 @@ test('every value of a table comes back as it was stored, with the files', async
   await archive.close();
 });
 
+test('an export without a commit is read, and only one that looks like a commit is repeated', async () => {
+  const commits = [];
+  for (const commit of [undefined, 'a1b2c3-dirty', 'two\nlines', 7]) {
+    const archive = await opened(await written((manifest) => Object.assign(manifest, { commit })));
+    commits.push(archive.commit);
+    await archive.close();
+  }
+  assert.deepEqual(commits, [undefined, 'a1b2c3-dirty', undefined, undefined]);
+  const older = await written((manifest) => Object.assign(manifest, { migration: '0001_books.sql', commit: 'a1b2c3' }));
+  assert.match(await refusalOf(older), /0001_books.sql, written by commit a1b2c3, and the database is at 0002_last.sql/);
+});
+
 function replace(manifest: Manifest, kept: Map<string, Buffer>, text: string): void {
   const file = manifest.tables[0].files[0];
   const data = Buffer.from(text);

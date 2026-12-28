@@ -58,7 +58,7 @@ function sandbox(t: TestContext) {
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const bin = join(root, 'bin');
   mkdirSync(bin);
-  for (const [name, script] of [['openssl', fakeOpenssl], ['docker', fakeDocker]] as const) {
+  for (const [name, script] of [['openssl', fakeOpenssl], ['docker', fakeDocker], ['git', '#!/bin/sh\n[ -z "${NOGIT:-}" ] && echo abc123\n']] as const) {
     writeFileSync(join(bin, name), script);
     chmodSync(join(bin, name), 0o755);
   }
@@ -343,10 +343,12 @@ test('setup builds the core and the ledger once, and accounting every time', (t)
   assert.equal(setup(box).status, 0);
   assert.equal(readFileSync(join(box.bundle, 'images.env'), 'utf8'), images);
   assert.doesNotMatch(readFileSync(box.calls, 'utf8'), /^pull |^build -t magntre-(core|ledger):/m);
-  assert.match(readFileSync(box.calls, 'utf8'), /^build -t magntre-accounting:magntre -f \S+apps\/accounting\/Dockerfile /m);
+  assert.match(readFileSync(box.calls, 'utf8'), /^build -t magntre-accounting:magntre -f \S+apps\/accounting\/Dockerfile --build-arg ACCOUNTING_COMMIT=abc123 /m);
   writeFileSync(box.calls, '');
-  assert.equal(setup(box, { MAGNTRE_PROJECT: 'second' }).status, 0);
-  assert.match(readFileSync(box.calls, 'utf8'), /^build -t magntre-accounting:second /m);
+  const nameless = setup(box, { MAGNTRE_PROJECT: 'second', NOGIT: '1' });
+  assert.equal(nameless.status, 0);
+  assert.match(nameless.stderr, /exports will not record it/);
+  assert.match(readFileSync(box.calls, 'utf8'), /^build -t magntre-accounting:second .* ACCOUNTING_COMMIT= /m);
 });
 
 test('setup makes what containers mount from an owner-only checkout readable', (t) => {

@@ -9,6 +9,11 @@ import { connectionTimeout, databaseSettings, type Env } from '../settings.ts';
 import { openArchive } from './archive.ts';
 import { restoreBooks } from './restore.ts';
 
+export function otherRelease(written: string | undefined, running: string | undefined): string | undefined {
+  if (!written || !running || written === running) return undefined;
+  return `the export was written by commit ${written}, and this is commit ${running}`;
+}
+
 export async function runRestore(values: Values, env: Env, output: Output): Promise<number> {
   const { tenant, from, by } = values;
   if (!isTenant(tenant!)) return refuse(refused({ code: 'tenant', message: 'the tenant is not a tenant id' }), output);
@@ -24,6 +29,8 @@ export async function runRestore(values: Values, env: Env, output: Output): Prom
     const archive = await openArchive(from!, expected);
     if ('refused' in archive) return refuse(archive, output);
     try {
+      const other = otherRelease(archive.commit, env.ACCOUNTING_COMMIT);
+      if (other) output.say(other);
       output.warn('until the restore ends, bookings of other books on this server can be refused for a moment: restore when nobody is booking');
       const calls = ledger && logged(ledger, 'command=books-restore', (line) => line.endsWith('status=OK') || output.warn(line));
       return await restoreBooks({ client, archive, ledger: calls, tenant: tenant!, operator: by ?? 'operator', at: new Date() }, output);

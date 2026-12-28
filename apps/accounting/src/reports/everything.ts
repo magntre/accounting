@@ -97,7 +97,9 @@ export async function expectedHere(client: ClientBase): Promise<Expected> {
   return { migration: await latestMigration(client), tables };
 }
 
-async function* everything(client: PoolClient, tenant: string, began: Date, journal?: Journal): AsyncGenerator<Buffer> {
+type From = { journal?: Journal; commit?: string };
+
+async function* everything(client: PoolClient, tenant: string, began: Date, { journal, commit }: From): AsyncGenerator<Buffer> {
   await client.query('SELECT set_config($1, $2, true)', ['app.tenant_id', tenant]);
   if (journal && !(await journal.unchanged())) {
     throw new Error('entries were booked while the export started: run it again');
@@ -123,7 +125,7 @@ async function* everything(client: PoolClient, tenant: string, began: Date, jour
   const waiting = await client.query<{ count: number }>(`SELECT count(*)::int AS count ${unsettledTo}`, [tenant, '9999-12-31']);
   const ledger = { included: Boolean(journal), postingsNotBooked: waiting.rows[0]!.count };
   const migration = await latestMigration(client);
-  const manifest = { format: 2, migration, began: began.toISOString(), ledger, tables, files: kept, plain: readable, leftOut: leftOutTables };
+  const manifest = { format: 2, migration, commit: commit || undefined, began: began.toISOString(), ledger, tables, files: kept, plain: readable, leftOut: leftOutTables };
   yield await zip.entry('manifest.json', Buffer.from(JSON.stringify(manifest, null, 2)));
   yield zip.end();
 }
@@ -133,9 +135,9 @@ export function snapshot<T>(
   tenant: string,
   began: Date,
   work: (chunks: AsyncGenerator<Buffer>) => Promise<T>,
-  journal?: Journal,
+  from: From = {},
 ): Promise<T> {
-  return inOneSnapshot(database, (client) => work(everything(client, tenant, began, journal)));
+  return inOneSnapshot(database, (client) => work(everything(client, tenant, began, from)));
 }
 
 export function noteExport(database: Database, tenant: string, operator: string, at: Date): Promise<void> {
