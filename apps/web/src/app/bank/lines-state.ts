@@ -61,7 +61,7 @@ export class LinesStore {
 
   showOnlyOpen(only: boolean): Promise<void> {
     this.#onlyOpen.set(only);
-    return this.#show(async () => {});
+    return this.#accounts.length ? this.#show(async () => {}) : this.load();
   }
 
   booked(id: string): void {
