@@ -22,6 +22,7 @@ export const loadOrder = [
   'history_imports',
   'pay_runs',
   'postings',
+  'tax_declined',
   'tax_registrations',
   'users',
   'book_closes',

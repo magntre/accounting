@@ -32,6 +32,7 @@ export const exportedTables = [
   'pay_runs',
   'pay_run_pays',
   'pay_run_approvals',
+  'pay_run_journals',
   'pay_run_postings',
   'pay_run_posting_answers',
 ];

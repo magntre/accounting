@@ -11,9 +11,11 @@ When another system sends a sales invoice that the books cannot take, it is
 4. Choose one:
    - **Try to book it**, once the person who runs the server has added what was
      missing, such as an account for a payment service.
-   - **Dismiss**, to leave it out of the books. A changed version of it is looked
-     at again and can be booked, so if you record the sale some other way, it can
-     end up in your books twice.
+   - **Dismiss**, to set aside what is held, so that it is not booked. What is
+     already in your books stays as it is. A changed copy of an invoice that was
+     never booked is not booked by itself: it is held again and says that you
+     left it out before. Book it only if this sale is not in your books yet, for
+     example from a bank line.
 
 An invoice in US dollars or euro is held while there is no exchange rate for the
 day it was billed or paid, or for one of the few days before it. Once an owner has added the rate
@@ -28,10 +30,79 @@ period. It is booked on the first open day and keeps its own date for GST. Press
 press the button above them, which says how many and on which day. The note
 above it is kept for each.
 
+An invoice whose entry the ledger refused is held as well. It is not booked yet
+and its payments wait with it; the **Refused bookings** page says why. Once that
+is put right, press **Try to book it**. It cannot be dismissed: the books have
+taken it, so it has to be booked.
+
 If a held invoice is itself wrong, correct it in the system that made it. The
-corrected copy is taken in when that system sends it, without pressing anything.
+corrected copy is taken in when that system sends it, without pressing anything,
+unless you dismissed the invoice.
 
 That is different for an invoice already in your books. A new payment for it is
 booked as usual. A change to the invoice itself, or to a payment already booked,
 is not applied by itself: it is held for you to decide, and your figures stay as
-they were.
+they were. You can put some of these right yourself, and then **Dismiss** the
+held one. Look at the invoice first, and enter only what
+is not on it yet:
+
+| Why it is held | Before you press Dismiss |
+|---|---|
+| It was changed, and only its total went down | [Enter a credit note](credit-notes.md) for the difference on the invoice |
+| A payment is no longer on it, the sale was cancelled and the money went back | Enter a credit note for the whole invoice, then record the refund on it |
+| It has a credit note or credit applied | Enter the same credit note on the invoice, and record the refund if money went back |
+
+A further change holds it again, still compared with the first version.
+
+For any other change there is nothing to enter by hand yet. A total that went up,
+or a payment that is gone while the customer still owes, stays as it was.
+
+## Invoices from before your books started
+
+A sale billed on or before the opening day, and paid after it, is held when no
+open invoice listed with your opening balances matches it. This is usual when
+your billing system sends an invoice only once it is paid.
+
+**Book only sales your old system never had.** One it did count is in your opening
+balances already, as money owed to you. Booking it here would count it twice.
+
+For a sale the old system never had, press **Decide**, then **Book it on** the day
+after the opening day (or the first open day, if that day is closed). Each sale
+counts from that day, only payments dated after the opening day are booked, and
+GST on the payments basis falls due with each payment. Several shown together can
+be booked with one press.
+
+For a sale the old system did count, ask the person who runs the server to
+[add it as an open invoice](../operator/open-items.md) with the same number and
+what was still owing on the opening day. Then press **Book it on** as above: its
+payment is taken against that invoice, also where it came through a payment
+service, and no sale is booked again.
+
+**Dismiss** it only if its payment is already in the books some other way.
+
+- Where an open invoice has the same customer and amount, or a number that
+  differs only in spaces or capitals, the page warns you and leaves it out of the
+  press. If it is the same sale, ask the person who runs the server to give the
+  open invoice the same number and the amount still owing, then press the button.
+  The warning goes once the number, currency and amount match and nothing is
+  paid or credited on the open invoice, whoever it names.
+- An open invoice with the same number, currency and amount still owing, and no
+  payment or credit on it, is taken as this sale even where it spells the
+  customer differently: the page then says whose it was.
+- An open invoice with exactly the same number but another amount or currency, or
+  with a payment or credit on it, stops the press, as do two that fit. The page
+  says what differs: ask the person who runs the server to correct it, then press
+  again.
+- A sale part paid before the books started stays held: nothing is guessed. The
+  person who runs the server adds what is still owing as an open invoice with the
+  same number. Then press **Try to book it**: the payment is taken against it.
+- It is not booked where the GST would belong to a period before these books,
+  which is the case on any basis but the payments basis. Ask Inland Revenue, or
+  your accountant if you have one, how to book the money, and dismiss the held
+  invoice.
+
+To have the sale count in the year it was billed, list it with your opening
+balances as an open invoice before the opening day; the payment then meets it.
+
+A sale that was billed and paid up to the opening day is left to your old system.
+The page says how many, with a list, and asks nothing.

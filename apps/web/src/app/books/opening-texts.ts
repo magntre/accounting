@@ -19,8 +19,8 @@ const words: Words = {
   bad_date: 'The date cannot be in the future.',
   nothing_to_book: 'The file has no amount to book.',
   opening_exists: 'Opening balances are already booked with other figures. They cannot be changed; a correction is a new entry.',
-  opening_added: 'Balances added after the first opening entry are still booked. An administrator has to reverse them before you can book the opening balances again.',
-  reversal_pending: 'An earlier opening entry is still being reversed. An administrator has to finish that first.',
+  opening_added: 'Balances added after the first opening entry are still booked. Ask the person who runs the server to reverse them, then book the opening balances again.',
+  reversal_pending: 'An earlier opening entry is still being reversed. Ask the person who runs the server to finish that first.',
   bank_first_date: 'A bank account starts on another day, so the date must be the day before its first day.',
   pay_run_date: 'A pay run is already booked on or before this date, so the date must be earlier than its pay day.',
   journal_before_opening: 'A journal is dated on or before this date, so the date must be earlier than it.',
@@ -104,6 +104,6 @@ export function gstProblem({ status, retryable, details }: ApiError): string {
   if (details.some(({ code }) => code === 'settled')) return 'This is settled already.';
   const closed = details.find(({ code }) => code === 'closed_books');
   if (closed) return `The books are closed through ${formatDay(closed.value!, 0)}, so nothing was booked. Open them again in Settings, Close the books.`;
-  if (status === 403) return 'You are not allowed to do this.';
+  if (status === 403) return 'You are not allowed to do this. Ask an owner of the books.';
   return retryable ? 'We could not tell whether it was booked. Reload the page to see what the books hold.' : 'Nothing was booked.';
 }

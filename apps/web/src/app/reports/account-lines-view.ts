@@ -1,5 +1,5 @@
 import type { AccountBalance, AccountLine, AccountLinesPage, Money } from '../../../../../libs/api/src/routes.ts';
-import { formatDay } from '../../../../../libs/web/src/format.ts';
+import { formatDay, numbered } from '../../../../../libs/web/src/format.ts';
 import { closedNote, figure, standing, unsettledNotes } from './report-texts.ts';
 
 const kinds: Record<string, string> = { opening: 'Opening balances', bank: 'Bank line', reversal: 'Reversal' };
@@ -12,7 +12,7 @@ function whatOf({ kind, description, key }: AccountLine): string {
   return (kind && kinds[kind]) || key;
 }
 
-const documentsOf = ({ documents }: AccountLine) => documents.map(({ kind, number, party }) => `${documentKinds[kind] ?? kind} ${number}, ${party}`).join('; ');
+const documentsOf = ({ documents }: AccountLine) => documents.map(({ kind, number, party }) => `${numbered(documentKinds[kind] ?? kind, number)}, ${party}`).join('; ');
 
 export function accountLinesView(page: AccountLinesPage) {
   const balances = [...(page.balanceBefore ?? []), ...(page.balanceAtEnd ?? [])];

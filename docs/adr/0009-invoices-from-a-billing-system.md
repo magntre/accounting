@@ -43,6 +43,20 @@ and their payments. The contract is `magntre.invoices.v1`, whose page is
   number, currency and open amount and that no bank line pays: the item gets the
   sender's id and the sender's contact, its only changes. The contact it had was
   found by the name on the item; the sender says who was invoiced.
+- An invoice dated up to the opening date, paid after it and matching no open
+  item, is held: the books do not know whether the old system counted the sale.
+  An owner may book it on the first day after both the opening date and the last
+  close, with only the payments dated after the opening date. The sale then counts
+  from that day. It stays held when part was paid earlier, or when its GST is not
+  on the payments basis, so no GST belongs before the books. One paid in full up
+  to the opening date is kept and not booked.
+- A release takes an item over in the same way, whatever name is on it: old
+  systems spell a customer differently. It is refused, not booked and not taken
+  over, while open items have the sale's number and not exactly one of them has
+  its currency and open amount with no payment or credit.
+- Once an owner has dismissed an invoice that was never booked, no later delivery
+  of its id is booked by itself: a changed one is held as `DISMISSED_BEFORE` for
+  the owner, who may have entered the sale another way.
 - A document keeps the name written on it and points to its contact, so a
   renamed contact keeps its documents. It takes a contact once, from empty,
   except by the taking over above.

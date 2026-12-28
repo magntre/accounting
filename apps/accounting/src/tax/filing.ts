@@ -1,19 +1,19 @@
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
-import type { TaxPeriod, TaxReturnRecord, TaxReturns } from '../../../../libs/api/src/routes.ts';
+import type { TaxElsewhere, TaxElsewherePeriod, TaxPeriod, TaxReturnRecord, TaxReturns } from '../../../../libs/api/src/routes.ts';
 import { bookingDay, type Booking, type Late } from '../books/first-open-day.ts';
 import { lockPostings } from '../books/opening-balances.ts';
 import type { Send } from '../books/submit-opening.ts';
 import type { Day, Period, ReturnFigures } from '../countries/tax.ts';
 import type { Database } from '../database/database.ts';
-import { today } from '../dates.ts';
+import { dayAfter, today } from '../dates.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { unsettledTo } from '../reports/reports.ts';
 import { missingRoles, noRole } from './missing-role.ts';
 import { record, type Actor } from '../users/events.ts';
-import { countsOn, filedReturns, nextToFile, supplyJoins } from './filed.ts';
+import { countsOn, filedReturns, nextToFile, supplyJoins, type Filed } from './filed.ts';
 import { asRecord, recordColumns, recordedReturns, type RecordRow } from './record.ts';
-import { leftOut, periodHolding, previewReturn } from './return-preview.ts';
+import { defaultTake, periodHolding, takenThrough } from './return-preview.ts';
 import { booked, duesWithin, stored, type Row, type StoredDue } from './returns.ts';
 import { registration, type Registration } from './settings.ts';
 
@@ -60,16 +60,24 @@ export function judgeFiledOn(filedOn: Day, end: Day, today: Day): Refused | unde
 async function facts(client: PoolClient, tenant: string, found: Registration, period: Period, now: Date): Promise<Facts | Refused> {
   const next = nextToFile(found, await filedReturns(client, tenant, found));
   if ('refused' in next) return next;
-  const { rows } = await client.query<{ zone: string; opening: Day | null; waiting: number }>(
+  return { period, next, ...(await booksDays(client, tenant, now)), waiting: await waitingTo(client, tenant, period.end) };
+}
+
+async function waitingTo(client: PoolClient, tenant: string, end: Day) {
+  const { rows } = await client.query<{ waiting: number }>(`SELECT count(*)::int AS waiting ${unsettledTo}`, [tenant, end]);
+  return rows[0].waiting;
+}
+
+async function booksDays(client: PoolClient, tenant: string, now: Date): Promise<{ today: Day; opening: Day | null }> {
+  const { rows } = await client.query<{ zone: string; opening: Day | null }>(
     `SELECT b.time_zone AS zone,
        (SELECT max(posting_date)::text FROM postings o
-         WHERE o.tenant_id = $1 AND o.kind = 'opening' AND o.state = 'booked') AS opening,
-       (SELECT count(*)::int ${unsettledTo} ) AS waiting
+         WHERE o.tenant_id = $1 AND o.kind = 'opening' AND o.state = 'booked') AS opening
      FROM books b WHERE b.tenant_id = $1`,
-    [tenant, period.end],
+    [tenant],
   );
-  const { zone, opening, waiting } = rows[0];
-  return { period, next, today: today(zone, now), opening, waiting };
+  const { zone, opening } = rows[0];
+  return { today: today(zone, now), opening };
 }
 
 async function insertReturn(
@@ -144,10 +152,30 @@ async function listedDues(client: PoolClient, tenant: string, ids: string[]): Pr
 async function takenByDefault(client: PoolClient, tenant: string, found: Registration, period: Period) {
   const filed = await filedReturns(client, tenant, found);
   const dues = await duesWithin(client, tenant, filed.at(0)?.start ?? period.start, period.end);
-  const preview = previewReturn(found, period, dues, filed);
-  if ('refused' in preview) return preview;
-  const left = leftOut(dues, preview);
-  return dues.flatMap(({ id }) => (left.has(id) ? [] : [id]));
+  const taken = defaultTake(found, period, dues, filed);
+  return 'refused' in taken ? taken : taken.map(({ id }) => id);
+}
+
+async function dueThrough(client: PoolClient, tenant: string, found: Registration, periods: readonly Period[], filed: readonly Filed[]) {
+  const dues = await duesWithin(client, tenant, filed.at(0)?.start ?? periods[0].start, periods.at(-1)!.end);
+  return takenThrough(found, periods, dues, filed);
+}
+
+async function covered(client: PoolClient, tenant: string, found: Registration, periods: TaxPeriod[], filed: readonly Filed[]) {
+  if (!periods.length) return [];
+  const taken = await dueThrough(client, tenant, found, periods, filed);
+  if ('refused' in taken) return taken;
+  const through: TaxElsewherePeriod[] = [];
+  const dues: (typeof taken)[number] = [];
+  for (const [at, period] of periods.entries()) {
+    dues.push(...taken[at]);
+    const figures = found.country.tax.returnFigures(dues);
+    if ('refused' in figures) return figures;
+    const entries = new Set(dues.map(({ posting }) => posting)).size;
+    const gst = { amount: String(figures.toPay - figures.rounding), currency: figures.currency };
+    through.push({ ...period, entries, gst });
+  }
+  return through;
 }
 
 class Rollback extends Error {
@@ -245,23 +273,89 @@ export async function postRoundingAgain(database: Database, tenant: string, end:
   });
 }
 
-export async function markExternal(database: Database, tenant: string, end: Day, { by, now }: Recorder) {
+async function saveExternal(client: PoolClient, tenant: string, found: Registration, period: Period, dues: string[], { by, now }: Recorder) {
+  const id = await insertReturn(client, tenant, found.id!, period, null);
+  await takeDues(client, tenant, id, dues, {});
+  await record(client, { tenant, at: now, by, action: 'tax_filed', subject: id, reason: 'external' });
+  return id;
+}
+
+async function recordExternal(client: PoolClient, tenant: string, found: Registration, period: Period, recorder: Recorder) {
+  const known = await facts(client, tenant, found, period, recorder.now);
+  if ('refused' in known) return known;
+  const unfit = judgePeriod({ ...known, opening: null });
+  if (unfit) return unfit;
+  const taken = await takenByDefault(client, tenant, found, period);
+  if ('refused' in taken) return taken;
+  const id = await saveExternal(client, tenant, found, period, taken, recorder);
+  return { id, taken: taken.length };
+}
+
+async function endingPeriod(client: PoolClient, tenant: string, end: Day) {
+  const found = await registration(client, tenant);
+  if ('refused' in found) return found;
+  const period = periodHolding(found, end);
+  if ('refused' in period) return period;
+  if (period.end !== end) return refused({ code: 'period', message: `no taxable period ends on ${end}` });
+  return { found, period };
+}
+
+export async function markExternal(database: Database, tenant: string, end: Day, recorder: Recorder) {
   return whole(database, tenant, async (client) => {
+    const asked = await endingPeriod(client, tenant, end);
+    if ('refused' in asked) return asked;
+    return recordExternal(client, tenant, asked.found, asked.period, recorder);
+  });
+}
+
+export async function markExternalThrough(database: Database, tenant: string, through: Day, recorder: Recorder) {
+  return whole(database, tenant, async (client) => {
+    const asked = await endingPeriod(client, tenant, through);
+    if ('refused' in asked) return asked;
+    const { found, period } = asked;
+    const { today: day, opening } = await booksDays(client, tenant, recorder.now);
+    if (!opening || period.start > opening) return refused({ code: 'after_opening', message: 'only periods that began by the day of the opening balances' });
+    const filed = await filedReturns(client, tenant, found);
+    let next = nextToFile(found, filed);
+    if ('refused' in next) return next;
+    if (next.end > through) return refused({ code: 'filed', message: 'a return for this period is already recorded' });
+    const periods: Period[] = [next];
+    while (next.end < through) {
+      next = periodHolding(found, dayAfter(next.end));
+      if ('refused' in next) return next;
+      periods.push(next);
+    }
+    const waiting = await waitingTo(client, tenant, period.end);
+    const unfit = judgePeriod({ period, next: period, today: day, opening: null, waiting });
+    if (unfit) return unfit;
+    const taken = await dueThrough(client, tenant, found, periods, filed);
+    if ('refused' in taken) return taken;
+    for (const [at, each] of periods.entries()) {
+      await saveExternal(client, tenant, found, each, taken[at].map(({ id }) => id), recorder);
+    }
+    return { returns: periods.length };
+  });
+}
+
+export async function externalChoices(database: Database, tenant: string, now: Date): Promise<TaxElsewhere | Refused> {
+  return database.withTenant(tenant, async (client) => {
     const found = await registration(client, tenant);
     if ('refused' in found) return found;
-    const period = periodHolding(found, end);
-    if ('refused' in period) return period;
-    if (period.end !== end) return refused({ code: 'period', message: `no taxable period ends on ${end}` });
-    const known = await facts(client, tenant, found, period, now);
-    if ('refused' in known) return known;
-    const unfit = judgePeriod({ ...known, opening: null });
-    if (unfit) return unfit;
-    const taken = await takenByDefault(client, tenant, found, period);
-    if ('refused' in taken) return taken;
-    const id = await insertReturn(client, tenant, found.id!, period, null);
-    await takeDues(client, tenant, id, taken, {});
-    await record(client, { tenant, at: now, by, action: 'tax_filed', subject: id, reason: 'external' });
-    return { id, taken: taken.length };
+    if (!found.history.length) return { periods: [], next: null };
+    const filed = await filedReturns(client, tenant, found);
+    let next = nextToFile(found, filed);
+    if ('refused' in next) return { periods: [], next: null };
+    const { today: day, opening } = await booksDays(client, tenant, now);
+    const periods: TaxPeriod[] = [];
+    while (opening && next.start <= opening && next.end < day) {
+      periods.push(next);
+      const after = periodHolding(found, dayAfter(next.end));
+      if ('refused' in after) break;
+      next = after;
+    }
+    const held = await covered(client, tenant, found, periods, filed);
+    if ('refused' in held) return held;
+    return { periods: held, next: periods.at(-1)?.end === next.end ? null : next };
   });
 }
 

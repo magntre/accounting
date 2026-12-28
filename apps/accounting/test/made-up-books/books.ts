@@ -275,10 +275,15 @@ export async function keep(server: Database, steps: Step[], refusals: Refusals =
     assert.equal(-balances.get(codes.sales)!, gross - allDue - allWaiting, 'the sales account');
   };
 
-  for (const step of steps) {
-    await apply(step);
-    await book();
-    await check();
+  for (const [done, step] of steps.entries()) {
+    try {
+      await apply(step);
+      await book();
+      await check();
+    } catch (error) {
+      (error as Error).message = `step ${done + 1}: ${(error as Error).message}`;
+      throw error;
+    }
   }
 }
 

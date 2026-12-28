@@ -25,9 +25,17 @@ export const askServer = 'Ask the person who runs the server.';
 
 export const closedFor = (refusal: string | null | undefined) => !!refusal?.startsWith('PERIOD_LOCKED');
 
+const codeOf = (refusal: string | null | undefined) => refusal?.split(' ')[0] ?? '';
+
+const named = (code: string) => (Object.hasOwn(refusalReasons, code) ? refusalReasons[code as keyof typeof refusalReasons] : unnamedRefusal);
+
+export function codeToTell(refusal: string | null | undefined): string {
+  const code = codeOf(refusal);
+  return code && named(code) === unnamedRefusal ? `Tell the person who runs the server this code: ${code}.` : '';
+}
+
 export function refusalReason(refusal: string | null | undefined, day: (date: string) => string): string {
-  const code = refusal?.split(' ')[0] ?? '';
-  const words = Object.hasOwn(refusalReasons, code) ? refusalReasons[code as keyof typeof refusalReasons] : unnamedRefusal;
+  const words = named(codeOf(refusal));
   const through = /\bthrough (\d{4}-\d{2}-\d{2})\b/.exec(refusal ?? '')?.[1];
   return through ? `${words}, up to ${day(through)}` : words;
 }

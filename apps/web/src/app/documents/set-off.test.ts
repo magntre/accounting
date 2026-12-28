@@ -67,8 +67,8 @@ test('a bill is picked, the booking is shown, and the set-off is sent to the bil
 
 test('the preview says which credit pays which bill', () => {
   const plan = { date: '2026-07-15', entry: [{ code: '800', name: 'Payables', side: 'debit' as const, amount: nzd('11500') }], tax: [] };
-  assert.equal(setOffSentence(plan, credit, 'SH-2050'), '115.00 of the credit on SH-2041 pays bill SH-2050.');
-  assert.equal(setOffSentence(plan, { ...credit, number: '' }, ''), '115.00 of the credit on this bill pays the other bill.');
+  assert.equal(setOffSentence(plan, credit, 'SH-2041', 'bill SH-2050'), '115.00 of the credit on SH-2041 pays bill SH-2050.');
+  assert.equal(creditSide({ ...credit, number: '' }).sentence(plan, undefined), '115.00 of the credit on this bill pays the other bill.');
 });
 
 test('a set-off is named under Payments on both bills, with the other bill to open', () => {
@@ -95,13 +95,13 @@ test('a refused set-off says what to do', async () => {
 test('the open bill offers the credit, picks the only one and sends it to itself', async () => {
   const bill = { id: open, number: 'B-7', owing: nzd('11500'), currency: 'NZD', decimals: 2 };
   const home = { currency: 'NZD', decimals: 2 };
-  const setOffs = [{ bill: credited, number: 'SH-2041', owed: nzd('23000') }];
+  const setOffs = [{ bill: credited, number: 'SH-2041', date: '2026-07-02', owed: nzd('23000') }];
   assert.equal(setOffOffered(bill, home), undefined);
   const abroad = offeredSide(setOffOffered({ ...bill, setOffs, currency: 'USD' }, home)!);
   assert.equal(abroad.offer, 'The supplier owes you 230.00 USD on another bill.');
   assert.deepEqual([abroad.currency, abroad.home], ['USD', 'NZD']);
   const inDollars = { date: '2026-07-15', entry: [{ code: '800', name: 'Payables', side: 'debit' as const, amount: { amount: '11500', currency: 'USD' } }], tax: [] };
-  assert.equal(abroad.sentence(inDollars, 'SH-2041'), '115.00 USD of the credit on SH-2041 pays bill B-7.');
+  assert.equal(abroad.sentence(inDollars, { id: credited, number: 'SH-2041', name: 'bill SH-2041', label: '', most: '' }), '115.00 USD of the credit on SH-2041 pays bill B-7.');
   const side = offeredSide(setOffOffered({ ...bill, setOffs }, home)!);
   assert.equal(side.offer, 'The supplier owes you 230.00 on another bill.');
   const sent: { url: string; body: unknown }[] = [];
@@ -121,12 +121,24 @@ test('the open bill offers the credit, picks the only one and sends it to itself
 });
 
 test('with two credits none is picked, and the offer names what is owed on them together', async () => {
-  const offers = [{ bill: credited, number: 'SH-2041', owed: nzd('23000') }, { bill: id, number: '', owed: nzd('500') }];
+  const year = new Date().getFullYear();
+  const unnumbered = { number: '', date: `${year}-07-02`, owed: nzd('500') };
+  const offers = [{ bill: credited, number: 'SH-2041', date: `${year}-07-02`, owed: nzd('23000') }, { bill: id, ...unnumbered }, { bill: '1f0c0000-0000-4000-8000-000000000004', ...unnumbered }];
   const side = offeredSide({ id: open, number: 'B-7', currency: 'NZD', home: 'NZD', decimals: 2, owing: '57500', offers });
-  assert.equal(side.offer, 'The supplier owes you 235.00 on other bills.');
+  assert.equal(side.offer, 'The supplier owes you 240.00 on other bills.');
   const store = new SetOffStore(new Api(async () => new Response()), () => side, id);
   await store.load();
   assert.equal(store.account(), '');
   const accounts = store.accounts();
-  assert.deepEqual(accounts.kind === 'open' && accounts.accounts.map(({ label }) => label), ['SH-2041: 230.00 owed to you', 'No number: 5.00 owed to you']);
+  assert.deepEqual(accounts.kind === 'open' && accounts.accounts.map(({ label }) => label), ['SH-2041: 230.00 owed to you', 'Bill of 2 Jul with no number: 5.00 owed to you', 'Bill of 2 Jul with no number: 5.00 owed to you (2)']);
+  const plan = { date: `${year}-07-15`, entry: [{ code: '800', name: 'Payables', side: 'debit' as const, amount: nzd('500') }], tax: [] };
+  store.pick('1f0c0000-0000-4000-8000-000000000004');
+  assert.equal(store.sentence(plan), '5.00 of the credit on bill of 2 Jul with no number (2) pays bill B-7.');
+});
+
+test('two bills to pay that have no number and read alike are told apart', async () => {
+  const bare = { ...row, number: '', date: `${new Date().getFullYear()}-07-01` };
+  const page = { documents: [bare, { ...bare, id }], next: null };
+  const { others } = await creditSide(credit).list(new Api(async () => new Response(JSON.stringify(page), { headers: { 'content-type': 'application/json' } })));
+  assert.deepEqual(others.map(({ label }) => label), ['Bill of 1 Jul with no number: 575.00 to pay', 'Bill of 1 Jul with no number: 575.00 to pay (2)']);
 });

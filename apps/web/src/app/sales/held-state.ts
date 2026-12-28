@@ -1,12 +1,13 @@
 import { signal } from '@angular/core';
 import { ApiError, type Api } from '../api.ts';
+import type { HeldInvoices } from '../../../../../libs/api/src/routes.ts';
 import { dismissInvoice, heldInvoices, releaseInvoice, type HeldInvoice } from './held-api.ts';
 import { batchWords, decideProblem, noteProblem, reasonWords } from './held-texts.ts';
 
 export type HeldList =
   | { readonly kind: 'loading' }
   | { readonly kind: 'failed'; readonly error: ApiError }
-  | { readonly kind: 'ready'; readonly invoices: readonly HeldInvoice[]; readonly next: string | null; readonly openDay: string | null; readonly more: 'idle' | 'reading' | ApiError };
+  | ({ readonly kind: 'ready'; readonly more: 'idle' | 'reading' | ApiError; readonly invoices: readonly HeldInvoice[] } & Readonly<Omit<HeldInvoices, 'invoices'>>);
 
 export type HeldStep =
   | { readonly kind: 'idle' }
@@ -20,12 +21,26 @@ const idle: HeldStep = { kind: 'idle' };
 
 const nameOf = ({ number }: HeldInvoice) => number || 'an invoice with no number';
 
-export const isClosed = ({ reason }: HeldInvoice) => reason === 'PERIOD_CLOSED';
+type Days = Pick<HeldInvoices, 'openDay' | 'startDay'>;
+
+const dayKinds: Record<string, keyof Days> = { PERIOD_CLOSED: 'openDay', BEFORE_OPENING_UNMATCHED: 'startDay' };
+
+const takesDay = (reason: string) => Object.hasOwn(dayKinds, reason);
+
+export const bookDay = ({ reason }: { readonly reason: string }, days: Days): string | null => (takesDay(reason) ? days[dayKinds[reason]!] : null);
+
+export const unlike = (invoices: readonly HeldInvoice[]) => invoices.filter(({ alike }) => !alike.length);
 
 export function byReason(invoices: readonly HeldInvoice[]): readonly { readonly reason: string; readonly invoices: readonly HeldInvoice[] }[] {
   const reasons = [...new Set(invoices.map(({ reason }) => reason))];
   return reasons.map((reason) => ({ reason, invoices: invoices.filter((each) => each.reason === reason) }));
 }
+
+const enteredFor = (customer: string | undefined) => (customer ? ` for ${customer}` : '');
+
+const plain = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();
+
+const sameCustomer = (entered: string | undefined, sent: string) => !entered || plain(entered) === plain(sent);
 
 const named = ({ number }: HeldInvoice) => (number === '' ? 'The invoice' : `Invoice ${number}`);
 
@@ -67,7 +82,12 @@ export class HeldInvoicesStore {
     try {
       const page = await heldInvoices(this.#api, now.next);
       if (loads !== this.#loads) return;
-      this.#changeList((invoices) => [...invoices, ...page.invoices], { next: page.next, openDay: page.openDay ?? now.openDay, more: 'idle' });
+      this.#changeList((invoices) => [...invoices, ...page.invoices], {
+        next: page.next,
+        openDay: page.openDay ?? now.openDay,
+        startDay: page.startDay ?? now.startDay,
+        more: 'idle',
+      });
     } catch (error) {
       if (loads === this.#loads) this.#changeList((invoices) => invoices, { more: failure(error) });
     }
@@ -92,13 +112,14 @@ export class HeldInvoicesStore {
         await dismissInvoice(this.#api, request);
         return this.#gone(invoice, `${named(invoice)} is dismissed. It is not booked.`);
       }
-      const { outcome, reason } = await releaseInvoice(this.#api, request);
+      const { outcome, reason, customer } = await releaseInvoice(this.#api, request);
       if (outcome === 'released') return this.#gone(invoice, `${named(invoice)} is taken into the books.`);
+      if (outcome === 'matched') return this.#gone(invoice, `${named(invoice)} is matched to the open invoice already entered${enteredFor(customer)}. No sale is booked again.`);
       if (outcome === 'stale') {
         return this.#step.set({ kind: 'refused', words: 'A newer version of this invoice has arrived since, so this one cannot be booked. Dismiss it.' });
       }
       const still = { ...invoice, reason: reason ?? invoice.reason };
-      if (isClosed(still)) {
+      if (takesDay(still.reason)) {
         this.#chosen.set(null);
         await this.load();
         return this.#step.set({ kind: 'refused', words: `Still held. ${reasonWords(still.reason)} Press Decide again to see the day it is booked on.` });
@@ -111,7 +132,7 @@ export class HeldInvoicesStore {
     }
   }
 
-  async bookClosed(written: string, dayWords: (day: string) => string): Promise<void> {
+  async bookAll(reason: string, written: string, dayWords: (day: string) => string): Promise<void> {
     const now = this.#list();
     if (now.kind !== 'ready' || this.#step().kind === 'sending') return;
     const note = written.trim();
@@ -123,26 +144,29 @@ export class HeldInvoicesStore {
     const held: string[] = [];
     const gone: string[] = [];
     let stopped: string | null = null;
-    const closed = now.invoices.filter(isClosed);
+    const chosen = unlike(now.invoices.filter((each) => each.reason === reason));
+    const day = bookDay({ reason }, now);
     const untried: string[] = [];
-    for (const [at, invoice] of closed.entries()) {
+    const matched: string[] = [];
+    for (const [at, invoice] of chosen.entries()) {
       const name = nameOf(invoice);
       try {
-        const { outcome } = await releaseInvoice(this.#api, this.#request(invoice, note));
-        if (outcome !== 'released') {
+        const { outcome, customer } = await releaseInvoice(this.#api, this.#request(invoice, note));
+        if (outcome === 'released') booked.push(name);
+        else if (outcome === 'matched') matched.push(sameCustomer(customer, invoice.customer) ? name : `${name} (entered${enteredFor(customer)})`);
+        else {
           held.push(name);
           continue;
         }
-        booked.push(name);
       } catch (error) {
         const failed = failure(error);
-        if (failed.details.some(({ code }) => code === 'held_changed')) {
+        if (failed.details.some(({ code }) => code === 'held_changed' || code === 'open_item_differs')) {
           held.push(name);
           continue;
         }
         if (!failed.details.some(({ code }) => code === 'not_held')) {
-          stopped = `Stopped at ${name}. ${decideProblem(failed)}`;
-          untried.push(...closed.slice(at + 1).map(nameOf));
+          stopped = `Stopped at ${name}. ${decideProblem(failed, invoice.number)}`;
+          untried.push(...chosen.slice(at + 1).map(nameOf));
           break;
         }
         gone.push(name);
@@ -150,13 +174,13 @@ export class HeldInvoicesStore {
       this.#changeList((invoices) => invoices.filter((each) => each.invoiceId !== invoice.invoiceId));
     }
     if (held.length || stopped) await this.load();
-    const words = batchWords(booked, held, gone, now.openDay && dayWords(now.openDay), stopped, untried);
+    const words = batchWords(booked, held, gone, day && dayWords(day), stopped, untried, matched);
     this.#step.set({ kind: held.length || stopped ? 'refused' : 'done', words });
   }
 
   #request({ invoiceId, content, reason }: HeldInvoice, note: string) {
     const now = this.#list();
-    const bookOn = reason === 'PERIOD_CLOSED' && now.kind === 'ready' ? now.openDay : null;
+    const bookOn = now.kind === 'ready' ? bookDay({ reason }, now) : null;
     return { invoice: invoiceId, content, note, ...(bookOn !== null && { bookOn }) };
   }
 
@@ -166,7 +190,7 @@ export class HeldInvoicesStore {
       await this.load();
       return this.#step.set({ kind: 'refused', words: `A newer version of ${invoice.number === '' ? 'the invoice' : `invoice ${invoice.number}`} is held now. Look at it again.` });
     }
-    this.#step.set({ kind: 'refused', words: decideProblem(error) });
+    this.#step.set({ kind: 'refused', words: decideProblem(error, invoice.number) });
   }
 
   #gone(invoice: HeldInvoice, words: string): void {
@@ -175,7 +199,7 @@ export class HeldInvoicesStore {
     this.#step.set({ kind: 'done', words });
   }
 
-  #changeList(change: (invoices: readonly HeldInvoice[]) => readonly HeldInvoice[], rest: { next?: string | null; openDay?: string | null; more?: 'idle' | ApiError } = {}): void {
+  #changeList(change: (invoices: readonly HeldInvoice[]) => readonly HeldInvoice[], rest: Partial<Days> & { next?: string | null; more?: 'idle' | ApiError } = {}): void {
     const now = this.#list();
     if (now.kind === 'ready') this.#list.set({ ...now, ...rest, invoices: change(now.invoices) });
   }

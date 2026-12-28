@@ -96,22 +96,30 @@ const saidOf = `WITH asked AS (
       JOIN allocations l ON l.tenant_id = m.tenant_id AND l.match_id = m.id
     UNION ALL SELECT p.posting_id, p.document_id FROM asked a
       JOIN invoice_payments p ON p.tenant_id = a.tenant_id AND p.posting_id = a.id
-    UNION ALL SELECT posting_id, document_id FROM credit_notes WHERE tenant_id = $1
+    UNION ALL SELECT c.posting_id, c.document_id FROM asked a
+      JOIN credit_notes c ON c.tenant_id = a.tenant_id AND c.posting_id = a.id
     UNION ALL SELECT a.id, d.id FROM asked a JOIN documents d ON d.tenant_id = $1
       AND a.external_id = 'acc:inv/' || left(encode(sha256(convert_to(d.source_id, 'UTF8')), 'hex'), 32) || '/1'
-    UNION ALL SELECT a.id, d.id FROM asked a JOIN documents d ON d.tenant_id = $1 AND a.external_id = 'acc:bill/' || d.id || '/1')
+    UNION ALL SELECT a.id, d.id FROM asked a JOIN documents d ON d.tenant_id = $1 AND a.external_id = 'acc:bill/' || d.id || '/1'),
+  named AS (
+    SELECT posting_id, string_agg(label, '; ' ORDER BY label) AS documents FROM (
+      SELECT DISTINCT k.posting_id, d.kind || coalesce(' ' || nullif(d.number, ''), ' with no number') AS label,
+        CASE WHEN d.number = '' THEN d.id END AS unnumbered
+      FROM linked k JOIN documents d ON d.tenant_id = $1 AND d.id = k.document_id) each
+    GROUP BY posting_id)
   SELECT a.key,
     concat_ws(': ', CASE WHEN a.reversal THEN 'reversal' END, coalesce(v.description, j.reason, CASE a.kind
       WHEN 'opening' THEN 'opening balances' WHEN 'return' THEN 'GST return' WHEN 'paid_other' THEN 'bill payment' WHEN 'set_off' THEN 'set-off' WHEN 'refund' THEN 'invoice refund' WHEN 'tax_writeoff' THEN 'GST not claimed' ELSE a.kind END)) AS description,
     coalesce(string_agg(DISTINCT d.party, '; '), '') AS contacts,
-    coalesce(string_agg(DISTINCT d.kind || ' ' || d.number, '; '), '') AS documents
+    coalesce(n.documents, '') AS documents
   FROM asked a
   LEFT JOIN bank_matches m ON m.tenant_id = a.tenant_id AND m.posting_id = a.id AND m.leg = 1
   LEFT JOIN bank_line_versions v ON v.tenant_id = m.tenant_id AND v.line_id = m.line_id AND v.number = m.line_version
   LEFT JOIN journals j ON j.tenant_id = a.tenant_id AND j.posting_id = a.id
   LEFT JOIN linked k ON k.posting_id = a.id
   LEFT JOIN documents d ON d.tenant_id = a.tenant_id AND d.id = k.document_id
-  GROUP BY a.key, a.reversal, a.kind, v.description, j.reason`;
+  LEFT JOIN named n ON n.posting_id = a.id
+  GROUP BY a.key, a.reversal, a.kind, v.description, j.reason, n.documents`;
 
 export async function journalFacts(client: PoolClient, tenant: string, began: Date) {
   const accounts = await client.query<Account>(

@@ -1,7 +1,8 @@
 import { refusalWords } from '../journals/journals-texts.ts';
+import { codeToTell } from '../../../../../libs/api/src/refusals.ts';
 import type { ApiError } from '../api.ts';
 import type { AppliedRate } from '../../../../../libs/api/src/routes.ts';
-import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
+import { formatDay, formatFigure, numbered } from '../../../../../libs/web/src/format.ts';
 import type { CodingChoices } from './coding-api.ts';
 import { foreignDecimals, type Entered, type Unfinished } from './parts-draft.ts';
 import { booksNeed, openingGstWords } from '../missing-role-texts.ts';
@@ -18,7 +19,7 @@ export const claimedQuestion = 'Did you claim the GST on this purchase?';
 
 export const notTakenBack = (refusal: string | null) => refusal?.startsWith('ALREADY_REVERSED')
   ? 'The ledger already has the opposite entry, but the line still shows as coded. An administrator has to sort this out.'
-  : `It could not be taken back: ${refusalWords(refusal ?? '')}. The line is still coded.`;
+  : [`It could not be taken back: ${refusalWords(refusal ?? '')}. The line is still coded.`, codeToTell(refusal)].filter(Boolean).join(' ');
 
 const missing = {
   pays: 'choose an account or a document',
@@ -49,7 +50,8 @@ export function unfinishedText(unfinished: Unfinished, decimals: number, split: 
 const noRate = (currency = '') => `there is no ${currency && `${currency} `}exchange rate for this date. An owner adds it in Settings, Exchange rates`;
 
 const faults: Record<string, string> = {
-  coded: 'this line is coded already',
+  already_reversed: 'the ledger already has this as taken back, and will not do it twice. Tell the person who runs the server',
+  coded: 'this line is coded already. To change it, take the coding back first',
   excluded: 'this line is left out',
   held: 'this line is held as a possible duplicate',
   gone: 'the bank no longer has this line',
@@ -60,11 +62,11 @@ const faults: Record<string, string> = {
   bad_note: 'the note is one line of at most 500 ordinary characters',
   no_contact: 'there is no such contact',
   unknown_account: 'no account has this code',
-  account: 'this account cannot be used here',
+  account: 'this account cannot be used here. Choose another',
   unknown_document: 'this document is no longer open',
   twice: 'the same document is in two parts',
-  bad_amount: 'this is not an amount that can be used',
-  outstanding: 'this does not fit what is still owed on the document',
+  bad_amount: 'enter an amount such as 1234.50, not zero, with no more decimals than the currency has',
+  outstanding: 'this is more than is still owed on the invoice or bill, or the wrong way round. Change the amount',
   paid_already: 'this document is paid already',
   opening_gst: openingGstWords,
   sum: 'the parts do not add up to the line',
@@ -78,7 +80,7 @@ const faults: Record<string, string> = {
   spent: 'some of this money has been paid out since. Take those payments back first',
   refunded: 'money paid here has been refunded since. Take the refund back first',
   period_locked: 'the books are closed for this date',
-  book_on: 'what is closed has changed since you checked. Check it again',
+  book_on: 'what is closed has changed. Look at what will be booked again',
   plan_changed: 'what would be booked has changed. Look again before booking',
   reason: 'a reason is 1 to 200 characters',
   not_coded: 'this line is no longer coded this way',
@@ -96,16 +98,16 @@ const faults: Record<string, string> = {
   books_moved: 'the books have changed since this was prepared. Reject it, or ask the assistant to prepare it again',
 };
 
-type Paid = { readonly kind: string; readonly number: string };
+type Paid = { readonly kind: string; readonly number: string; readonly name?: string };
 
-export function settledText({ kind, number }: Paid, settled: string, decimals: number, currency = ''): string {
-  return `${BigInt(settled) < 0n ? 'Refunds' : 'Pays'} ${formatFigure(settled.replace(/^-/, ''), decimals)}${currency && ` ${currency}`} of ${kind} ${number}`;
+export function settledText({ kind, number, name }: Paid, settled: string, decimals: number, currency = ''): string {
+  return `${BigInt(settled) < 0n ? 'Refunds' : 'Pays'} ${formatFigure(settled.replace(/^-/, ''), decimals)}${currency && ` ${currency}`} of ${name ?? numbered(kind, number)}`;
 }
 
-export function paidAbroadText({ kind, number }: Paid, settled: bigint, currency: string, line: bigint, home: string, decimals: number): string {
+export function paidAbroadText({ kind, number, name }: Paid, settled: bigint, currency: string, line: bigint, home: string, decimals: number): string {
   const [abroad, ours] = [settled, line].map((each) => (each < 0n ? -each : each)) as [bigint, bigint];
   const figure = formatFigure(String(abroad), foreignDecimals);
-  const paid = `Pays ${figure} ${currency} of ${kind} ${number} with ${formatFigure(String(ours), decimals)} ${home}`;
+  const paid = `Pays ${figure} ${currency} of ${name ?? numbered(kind, number)} with ${formatFigure(String(ours), decimals)} ${home}`;
   if (abroad === 0n) return `${paid}.`;
   const scaled = ours * 10n ** BigInt(4 + foreignDecimals - decimals);
   return `${paid}: 1 ${currency} = ${formatFigure(String((scaled + abroad / 2n) / abroad), 4)} ${home}.`;
@@ -150,7 +152,7 @@ export function outsideOnly({ registered, accounts, taxCodes }: CodingChoices, p
 
 function listed(error: ApiError, words: Words = () => undefined, split = true): string[] {
   return error.details.map(({ code, row, value }) => {
-    const known = code === 'no_role' || code === 'no_tax_account' ? booksNeed(value) : Object.hasOwn(faults, code) ? faults[code]! : `the books do not take this (${code})`;
+    const known = code === 'no_role' || code === 'no_tax_account' ? booksNeed(value) : Object.hasOwn(faults, code) ? faults[code]! : `the books do not take this. Tell the person who runs the server this code: ${code}`;
     const fault = words(code, row) ?? (code === 'no_rate' ? noRate(value) : known);
     return sentence(fault, split ? row : undefined);
   });

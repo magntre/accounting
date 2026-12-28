@@ -1,26 +1,33 @@
-import { routes, type HeldInvoice, type HeldInvoices, type HeldReleased, type HeldRequest } from '../../../../../libs/api/src/routes.ts';
+import { routes, type HeldInvoice, type HeldInvoices, type HeldReleased, type HeldRequest, type LeftInvoice } from '../../../../../libs/api/src/routes.ts';
 import { badAnswer } from '../../../../../libs/web/src/api.ts';
 import type { Api } from '../api.ts';
 
-export type { HeldInvoice };
+export type { HeldInvoice, LeftInvoice };
 
 const text = (value: unknown): value is string => typeof value === 'string';
 
 const isTotal = ({ total, decimals }: Partial<HeldInvoice>) =>
   total === null ? decimals === null : text(total?.amount) && /^-?\d{1,15}$/.test(total.amount) && text(total.currency) && [0, 1, 2, 3, 4].includes(decimals as number);
 
-const isHeld = (value: Partial<HeldInvoice>) => [value?.invoiceId, value?.content, value?.number, value?.customer, value?.date, value?.reason].every(text) && isTotal(value);
+const isShown = (value: Partial<LeftInvoice>) => [value?.number, value?.customer, value?.date].every(text) && isTotal(value);
+
+const isHeld = (value: Partial<HeldInvoice>) =>
+  isShown(value) && [value.invoiceId, value.content, value.reason].every(text) && Array.isArray(value.alike) && value.alike.every(text) && typeof value.dismissable === 'boolean';
+
+const isDay = (value: unknown) => value === null || (text(value) && /^\d{4}-\d\d-\d\d$/.test(value));
+
+const isLeft = (left: Partial<HeldInvoices['leftOut']> | undefined) => Number.isInteger(left?.count) && Array.isArray(left!.invoices) && left!.invoices.every(isShown);
 
 export async function heldInvoices(api: Api, after: string | null): Promise<HeldInvoices> {
   const query = after === null ? '' : `?after=${encodeURIComponent(after)}`;
   const body = (await api.get(`/${routes.heldInvoices}${query}`)) as Partial<HeldInvoices> | undefined;
-  if (!Array.isArray(body?.invoices) || !body.invoices.every(isHeld) || !(body.next === null || text(body.next)) || !(body.openDay === null || /^\d{4}-\d\d-\d\d$/.test(body.openDay!))) throw badAnswer();
+  if (!Array.isArray(body?.invoices) || !body.invoices.every(isHeld) || !(body.next === null || text(body.next)) || !isDay(body.openDay) || !isDay(body.startDay) || !isLeft(body.leftOut)) throw badAnswer();
   return body as HeldInvoices;
 }
 
 export async function releaseInvoice(api: Api, request: HeldRequest): Promise<HeldReleased> {
   const body = (await api.post(`/${routes.heldRelease}`, request)) as Partial<HeldReleased> | undefined;
-  if (!['released', 'held', 'stale'].includes(body?.outcome as string)) throw badAnswer();
+  if (!['released', 'matched', 'held', 'stale'].includes(body?.outcome as string)) throw badAnswer();
   return body as HeldReleased;
 }
 

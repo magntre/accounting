@@ -122,6 +122,14 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
                       <input name="label" autocomplete="off" />
                     </label>
                     <label>
+                      Currency
+                      <select name="currency">
+                        <option value="">{{ currency() }}</option>
+                        <option value="EUR">EUR</option>
+                        <option value="USD">USD</option>
+                      </select>
+                    </label>
+                    <label>
                       Kind
                       <select name="kind">
                         <option value="">Everyday or card</option>
@@ -243,6 +251,11 @@ export class BankAccountsComponent {
     const now = this.store.list();
     return now.kind === 'ready' && now.chart ? freeAccounts(now.chart, now.accounts) : [];
   });
+
+  protected currency(): string {
+    const session = this.#session.state();
+    return session.kind === 'signed-in' ? session.session.currency : '';
+  }
 
   constructor() {
     void this.store.load();

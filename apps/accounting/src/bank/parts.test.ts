@@ -295,6 +295,7 @@ test('what a payout takes beyond what the gateway holds is valued at the payout 
   ]);
   const coded = judged(157140n, [part], short(0n, 1n));
   assert.ok(!('refused' in coded) && coded.warnings.some((warning) => warning.includes('goes below zero')));
+  assert.ok(!('refused' in coded) && coded.warnings.some((warning) => warning.endsWith('already recorded on its invoice is not entered here again.')));
   const late = short(0n, 100000n, { foreign: 200000n, home: 150000n });
   assert.deepEqual(inCurrencies(157140n, [part], late).slice(3), ['credit 830 75000 undefined', 'credit 840 87000 undefined', 'debit 400 4860 undefined']);
   const kept = judged(157140n, [part], late);

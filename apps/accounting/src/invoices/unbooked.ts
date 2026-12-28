@@ -5,7 +5,7 @@ import type { Late } from '../books/first-open-day.ts';
 import { lockPostings } from '../books/opening-balances.ts';
 import type { Database } from '../database/database.ts';
 import { dayAfter } from '../dates.ts';
-import { keyOf, saleKeyColumn } from './booking.ts';
+import { keyOf } from './booking.ts';
 import { lockInvoice } from './lock.ts';
 
 export type Unbooked = { posting: string; date: string; reason: 'PERIOD_CLOSED' | 'LEDGER_REFUSED' };
@@ -26,8 +26,9 @@ export async function unbookedSale(client: PoolClient, tenant: string, sourceId:
 export const waitsForItsSale = (posting: string) => `EXISTS (SELECT FROM invoice_payments i
   JOIN documents d ON d.tenant_id = i.tenant_id AND d.id = i.document_id AND d.source_id IS NOT NULL
   WHERE i.tenant_id = ${posting}.tenant_id AND i.posting_id = ${posting}.id
-    AND NOT (SELECT bool_or(s.state = 'booked') FROM postings s
-      WHERE s.tenant_id = d.tenant_id AND s.external_id = ${saleKeyColumn('d')}))`;
+    AND NOT (SELECT bool_or(s.state = 'booked') FROM sent_invoices v
+      JOIN postings s ON s.tenant_id = v.tenant_id AND s.external_id = v.sale_key
+      WHERE v.tenant_id = d.tenant_id AND v.source_id = d.source_id))`;
 
 export async function holdSale(client: PoolClient, tenant: string, sourceId: string, reason: Unbooked['reason']): Promise<void> {
   const { rows } = await client.query<{ hash: string; body: string; caller: string; sha: Buffer }>(

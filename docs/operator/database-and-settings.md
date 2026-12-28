@@ -55,7 +55,10 @@ row-level security.
 
 The migration that marks paid invoices and bills reads each of them once. Until it
 ends, invoices, bills, their payments, bank matches and bookings can be neither
-read nor written: about 25 seconds for 100,000 invoices and bills.
+read nor written: about 25 seconds for 100,000 invoices and bills. Every
+document, invoices and bills among them, waits the same way while the migration
+that lets a bill have no number rebuilds an index of them: about 20 seconds for a
+million documents.
 
 Nothing that was sent to the ledger is removed from this database. Keep its
 backups for as long as the ledger's go back.

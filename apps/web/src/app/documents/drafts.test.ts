@@ -122,7 +122,7 @@ test('a refused approval is said in plain words', () => {
     { text: 'This supplier has another bill for the same amount.', bill: 'b' },
   ]);
   assert.deepEqual(refused('refused', [detail('supply_info'), detail('likely_bill', { value: 'b' })]), { changed: false, said: ['Say whether you hold the tax invoice.'], twice: [] });
-  assert.deepEqual(refused('conflict', [detail('bill_exists')], 409).said, ['This supplier already has a bill with this number.']);
+  assert.deepEqual(refused('conflict', [detail('bill_exists')], 409).said, ['This supplier already has a bill with this number. Open it under Bills, and change the number only if this is a different bill.']);
   assert.equal(refused('conflict', [], 409).changed, true);
   assert.deepEqual(refused('forbidden', [], 403).said, ['You are not allowed to approve bills.']);
   assert.deepEqual(refused('unavailable', [], 503).said, ['It may not have been approved. Press Approve again: a bill is only booked once.']);
@@ -239,6 +239,12 @@ test('the warnings of a preview read as the questions approving would ask', () =
     { text: 'This supplier has another bill for the same amount.', bill: 'b' },
     { text: 'Check the rate.' },
   ]);
+  const unnumbered = { code: 'likely_bill', on: `${new Date().getFullYear()}-07-02`, message: 'm' };
+  const both = [{ ...unnumbered, value: 'b1' }, { ...unnumbered, value: 'b2' }];
+  const said = 'This supplier has another bill for the same amount: bill of 2 Jul with no number.';
+  const apart = [{ text: said, bill: 'b1' }, { text: `${said.slice(0, -1)} (2).`, bill: 'b2' }];
+  assert.deepEqual(warned(both), apart);
+  assert.deepEqual(notApproved(new ApiError(400, 'refused', 'r', both), { currency: 'NZD', dated: '3 Jul' }).twice, apart);
 });
 
 test('an older answer does not replace a newer one', async () => {

@@ -1,4 +1,4 @@
-import { formatFigure } from '../../../../../libs/web/src/format.ts';
+import { apart, calledBy, formatFigure } from '../../../../../libs/web/src/format.ts';
 import type { CodingChoices } from './coding-api.ts';
 import { foreignDecimals, type Entered } from './parts-draft.ts';
 
@@ -6,7 +6,14 @@ export type Option = { readonly label: string; readonly words: string; readonly 
 
 type Document = CodingChoices['documents'][number];
 
-export const named = (document: Document) => `${document.kind === 'bill' ? 'Bill' : 'Invoice'} ${document.number} ${document.party}`;
+const called = ({ kind, number, party, date }: Document, thisYear: number) =>
+  `${calledBy(kind === 'bill' ? 'Bill' : 'Invoice', number, date, thisYear)}${number ? '' : ','} ${party}`;
+
+export function namesOf(choices: CodingChoices, thisYear = new Date().getFullYear()): ReadonlyMap<string, string> {
+  const documents = [...documentsOf(choices)].sort((one, other) => one.id.localeCompare(other.id));
+  const names = apart(documents.map((each) => called(each, thisYear)));
+  return new Map(documents.map(({ id }, at) => [id, names[at]!]));
+}
 
 const refunds = (kind: Document['kind'], line: bigint) => (kind === 'invoice') === line < 0n;
 
@@ -29,20 +36,23 @@ export function fitting({ documents, foreignDocuments = [] }: CodingChoices, lin
   ];
 }
 
-export function options(choices: CodingChoices, fits: readonly Document[], { amount: line, decimals }: { readonly amount: bigint; readonly decimals: number }): Option[] {
+const accountOption = ({ code, name }: CodingChoices['accounts'][number]): Option => ({ label: `${code} ${name}`, words: `${code} ${name}`, code, pays: { account: code } });
+
+export function options(choices: CodingChoices, fits: readonly Document[], { amount: line, decimals }: { readonly amount: bigint; readonly decimals: number }, thisYear?: number): Option[] {
   const foreign = new Set(choices.foreignDocuments);
   const documents = [...fits, ...documentsOf(choices).filter((each) => !fits.includes(each))];
+  const names = namesOf(choices, thisYear);
   return [
     ...documents.map((each) => {
       const { amount, currency } = each.outstanding;
       const abroad = foreign.has(each);
       return {
-        label: `${named(each)}, ${formatFigure(amount, abroad ? foreignDecimals : decimals)}${abroad ? ` ${currency}` : ''} ${openWords(each.kind, line)}`,
-        words: named(each),
+        label: `${names.get(each.id)!}, ${formatFigure(amount, abroad ? foreignDecimals : decimals)}${abroad ? ` ${currency}` : ''} ${openWords(each.kind, line)}`,
+        words: names.get(each.id)!,
         pays: abroad ? { document: each.id, currency } : { document: each.id },
       };
     }),
-    ...choices.accounts.map((each) => ({ label: `${each.code} ${each.name}`, words: `${each.code} ${each.name}`, code: each.code, pays: { account: each.code } })),
+    ...choices.accounts.map(accountOption),
   ];
 }
 
@@ -54,4 +64,28 @@ export function found(all: readonly Option[], typed: string): Option | undefined
   const words = text.split(/\s+/);
   const holding = all.filter((each) => words.every((word) => each.words.toLowerCase().includes(word)));
   return holding.length === 1 ? holding[0] : undefined;
+}
+
+export function billedNote(
+  choices: CodingChoices,
+  line: { readonly amount: bigint; readonly currency: string; readonly text: string },
+  parts: readonly Pick<Entered, 'find' | 'pays'>[],
+): { readonly words: string; readonly account?: Option } | undefined {
+  const { billed = [] } = choices;
+  const typed = parts.filter(({ pays }) => !pays).map(({ find }) => find);
+  const numbered = billed.filter(({ number }) => [line.text, ...typed].some((text) => inText(text, number)));
+  const sized = fitting(choices, line).length ? [] : billed.filter(({ total }) => total.currency === line.currency && BigInt(total.amount) === line.amount);
+  const [first, ...rest] = numbered.length ? numbered : sized;
+  if (!first) return undefined;
+  const clearing = choices.accounts.find(({ code }) => code === first.account);
+  if (clearing && parts.some(({ pays }) => pays && 'account' in pays && pays.account === clearing.code)) return undefined;
+  const account = clearing && accountOption(clearing);
+  const invoice = `invoice ${first.number} for ${first.party}${rest.length ? ` (and ${rest.length} more)` : ''}`;
+  const where = account ? `the clearing account ${account.label}` : "your billing system's clearing account";
+  const way = !account ? 'It is paid through' : first.usedBefore ? 'Its payments go through' : 'Money for it usually goes through';
+  const words = numbered.length
+    ? `I${invoice.slice(1)} was sent by your billing system. ${way} ${where}: code this money there, not as a sale.`
+    : `This line is the same amount as ${invoice}, which your billing system sent. If this money is for it, code it to ${where}, not as a sale.`;
+  const offered = parts.some(({ pays }) => pays && 'document' in pays) ? undefined : account;
+  return { words, ...(offered && { account: offered }) };
 }

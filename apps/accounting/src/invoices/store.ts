@@ -66,7 +66,7 @@ export async function keepDelivery(
   const { invoiceId, contact } = delivery;
   const kept = await readKept(client, tenant, invoiceId);
   const bookingHeld = kept.held !== undefined && kept.held.hash === kept.accepted?.hash;
-  let verdict = judgeDelivery(again || bookingHeld ? { ...kept, held: undefined } : kept, delivery);
+  let verdict = judgeDelivery(again ? { ...kept, held: undefined, dismissed: undefined } : bookingHeld ? { ...kept, held: undefined } : kept, delivery);
   if (contact && verdict.outcome !== 'STALE') await keepContact(client, tenant, contact);
   if (verdict.outcome === 'ACCEPTED') {
     await client.query('SAVEPOINT booking');

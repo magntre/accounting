@@ -46,7 +46,7 @@ test('one proposal is confirmed as shown, and one that no longer holds is only r
 
   await page.goto('/bank/waiting');
   const stale = page.getByRole('region', { name: /HARDWARE 9/ });
-  await expect(stale.getByText('This line is coded already.')).toBeVisible();
+  await expect(stale.getByText('This line is coded already. To change it, take the coding back first.')).toBeVisible();
   await expect(stale.getByRole('button', { name: 'Confirm and book' })).toHaveCount(0);
 
   const rejected = page.waitForRequest('**/api/proposals/two/reject');

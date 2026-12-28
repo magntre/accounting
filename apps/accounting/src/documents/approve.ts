@@ -86,7 +86,7 @@ async function judged(client: PoolClient, tenant: string, draft: BillDraft, supp
 
 export async function taken(client: PoolClient, tenant: string, id: string, { party, number }: Bill, contact: string | null): Promise<boolean> {
   const { rowCount } = await client.query(
-    `SELECT FROM documents WHERE tenant_id = $1 AND (id = $2 OR (kind = 'bill' AND removed_at IS NULL
+    `SELECT FROM documents WHERE tenant_id = $1 AND (id = $2 OR ($4 <> '' AND kind = 'bill' AND removed_at IS NULL
        AND (contact_id = $5 OR ${sameName('party')} = ${sameName('$3::text')})
        AND lower(regexp_replace(number, '\\s', '', 'g')) = lower(regexp_replace($4, '\\s', '', 'g'))))`,
     [tenant, id, party, number, contact],
@@ -153,7 +153,7 @@ async function planned(database: Database, tenant: string, asked: Asked, maxAgeD
       tax: bill.lines.flatMap(({ code, net, tax, gross }, index) =>
         code === null ? [] : [{ row: index + 1, code, net: money(net), tax: money(tax), gross: money(gross) }],
       ),
-      warnings: refusedAll(likely).refused.flatMap(({ code, value, message }) => (value === undefined ? [] : [{ code, value, message }])),
+      warnings: refusedAll(likely).refused.flatMap(({ code, value, message, on }) => (value === undefined ? [] : [{ code, value, message, ...(on && { on }) }])),
     };
     return { plan, result };
   });

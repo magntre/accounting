@@ -102,7 +102,8 @@ accounts too (`fx_clearing` takes only an account without postings), and add the
 [rates](bank-accounts-and-coding.md#exchange-rates) for the days it is billed and paid on. One held
 with `NO_RATE` stays held until you release it: do so once its rates are there.
 It need not be sent again. A payment in another currency than its invoice stays
-held. Money a gateway holds in EUR or USD cannot yet be coded out of its account.
+held. Money a gateway holds in EUR or USD leaves its account on the
+[bank line it arrives on](bank-accounts-and-coding.md#lines-in-a-foreign-currency).
 
 With opening balances booked, an invoice billed on or before the opening date is
 not booked again. One paid in full by that date is only kept. One open then must be
@@ -129,8 +130,9 @@ by then, nothing is done: list again.
 Release it once the cause is fixed, for example a gateway that was not mapped: the
 kept delivery is taken in again, and stays held if the cause remains. Dismiss one
 whose content must never be booked: the sender is still answered that it is held, also
-when it sends the same content again. A different delivery of the invoice is
-judged on its own. `total` is an amount in the invoice's currency, and empty when
+when it sends the same content again. A different delivery of an invoice that was
+never booked is held as `DISMISSED_BEFORE` until it is released, which takes it
+through the usual checks. `total` is an amount in the invoice's currency, and empty when
 it cannot be read. A release is not taken when a newer delivery of the invoice has
 arrived: dismiss the held one. The reason codes are those of the
 [invoice contract](../adr/0009-invoices-from-a-billing-system.md).
@@ -150,16 +152,49 @@ entry again, on the first open day where its day is closed, and the waiting
 payments with it. It cannot be dismissed, only released. A payment refused before invoices were held this way shows in
 `books outbox list` with a key starting `acc:pay/`; nothing books it again yet.
 
+An invoice billed on or before the opening day and paid after it, which matches no
+open item, is `BEFORE_OPENING_UNMATCHED`. Released with `--book-on` set to the day
+after the opening day, or the first open day if later, it is booked as a sale of
+these books with the payments dated after the opening day. Release it like that only
+for a sale the old system never had. One it counted is in the opening balances
+already: import it as an open item with the same number and the amount still owing,
+then release it. The payment is taken against that item, also one through a payment
+service, and no sale is booked. The item must have that number exactly, the sale's
+currency and open amount and nothing paid or credited against it; it may spell the
+customer differently. A release while items have that number and not exactly one
+of them fits is refused as `open_item_differs`, saying how;
+to change an item already imported,
+[remove it](open-items.md#remove-one) and import it again (one a bank line pays
+is removed only after `bank undo`). Dismiss only a sale whose
+payment is in the books some other way. A release with that day
+is refused as `paid_before_opening` when part was paid earlier, and as
+`gst_before_books` when it has GST and the basis for its date is not the payments
+basis. For the first, which the list gives as `PAID_BEFORE_OPENING`, import what is
+still owing as an open item, with the same number and that amount, and release it
+without a day. For the second, dismiss it and ask Inland Revenue, or your
+accountant if you have one, how to book the money. The billing system
+is told `BEFORE_OPENING_UNMATCHED` in every one of these cases. `held list` gives
+`alike`: the numbers of open invoices that may be the same sale.
+
 The browser API offers the same three:
 
 - `GET /api/invoices/held` gives 100 invoices and `next`, which is passed as `after`
   for the following ones. `openDay` is the first open day when one of them is held
-  as `PERIOD_CLOSED`, and `null` otherwise. It speaks for that page of 100 only.
+  as `PERIOD_CLOSED`, and `null` otherwise. `startDay` is the day a
+  `BEFORE_OPENING_UNMATCHED` one is booked on. Both speak for that page of 100 only.
+  A `BEFORE_OPENING_UNMATCHED` invoice has in `alike` up to three numbers of open
+  invoices that may be the same sale; for the others it is empty.
+  `leftOut`, on the first page only, has the count of the invoices billed and paid
+  up to the opening day, which are not booked, and lists up to 100 of them.
 - `POST /api/invoices/held/release` with
   `{ "invoice": <id>, "content": <content>, "note": <text> }`, and `"bookOn": <day>`
-  for closed books, answers `released`, `held` with the reason that remains, or
-  `stale` for that newer delivery. A day that is no longer the first open one leaves
-  it held as `PERIOD_CLOSED`: read the list again for the day.
+  for closed books or a `BEFORE_OPENING_UNMATCHED` invoice (the day is `openDay` or
+  `startDay`), answers `released`, `matched` when the payments were taken against an open
+  item and no sale was booked (`customer` is the name on that item), `held` with the reason that remains, or `stale`
+  for that newer delivery. A day that is no longer the right one leaves it held: read
+  the list again for the day. It answers 400 `refused` with the detail
+  `paid_before_opening`, `gst_before_books` or `open_item_differs` in the cases
+  above. The `value` of `open_item_differs` says in words what differs.
 - `POST /api/invoices/held/dismiss` with the same body answers `dismissed`.
 
 A release or dismiss of an invoice with nothing held, also one sent a second time,

@@ -10,7 +10,7 @@ import { heldOnEveryDay } from '../fx/movements.ts';
 import { toHome } from '../fx/rate.ts';
 import { share } from '../fx/carried.ts';
 import { rateOn } from '../fx/rates.ts';
-import { foreignCurrencies } from '../money.ts';
+import { foreignCurrencies, formatAmount } from '../money.ts';
 import { registration, settingsOn } from '../tax/settings.ts';
 import {
   bookInvoice,
@@ -23,7 +23,7 @@ import {
   type Entry,
 } from './booking.ts';
 import type { Delivery, Sale, SalePayment } from './delivery.ts';
-import type { Contact } from './contacts.ts';
+import { sameName, type Contact } from './contacts.ts';
 import type { BookReason } from './intake.ts';
 import { paidFromBank } from '../bank/coding.ts';
 
@@ -38,6 +38,17 @@ export class NoRoleAccount extends Error {
   constructor(...roles: string[]) {
     super(`no account has the role ${roles.join(', ')}`);
     this.roles = roles.join(' ');
+  }
+}
+
+export class NotBookable extends Error {
+  readonly code: 'paid_before_opening' | 'gst_before_books' | 'open_item_differs';
+  readonly value: string | undefined;
+
+  constructor(code: NotBookable['code'], message: string, value?: string) {
+    super(message);
+    this.code = code;
+    this.value = value;
   }
 }
 
@@ -275,10 +286,15 @@ async function create(
   sale: Sale,
   maxAgeDays: number,
   dated: Dated,
+  taxWithPayment = false,
 ): Promise<BookReason | undefined> {
   const supplied = suppliedOn(sale);
   const dates = [supplied, ...sale.payments.map(({ date }) => date)];
   const books = await booksOn(client, tenant, sale.date, { currency: sale.currency, dates, maxAgeDays });
+  const taxed = taxWithPayment && sale.lines.some(({ tax }) => tax !== 0n);
+  if (taxed && books.settings?.basis !== 'payments') {
+    throw new NotBookable('gst_before_books', 'its GST would belong to a period before these books, as the GST basis for its date is not the payments basis');
+  }
   const booking = bookInvoice(sourceId, sale, books);
   if ('reason' in booking) return booking.reason;
   const open = await client.query(
@@ -339,6 +355,28 @@ async function numberTaken(client: PoolClient, tenant: string, sourceId: string,
   return !!rowCount;
 }
 
+export const untouched = `NOT EXISTS (SELECT FROM allocations a
+    JOIN bank_matches m ON m.tenant_id = a.tenant_id AND m.id = a.match_id AND m.released_at IS NULL
+    WHERE a.tenant_id = d.tenant_id AND a.document_id = d.id)
+  AND NOT EXISTS (SELECT FROM (${creditsOf}) n WHERE n.tenant_id = d.tenant_id AND n.document_id = d.id)`;
+
+async function misentered(client: PoolClient, tenant: string, sale: Sale, open: bigint): Promise<string | undefined> {
+  const { rows } = await client.query<{ currency: string; total: string; free: boolean }>(
+    `SELECT d.currency, sum(l.gross)::text AS total, ${untouched} AS free
+     FROM documents d JOIN document_lines l ON l.tenant_id = d.tenant_id AND l.document_id = d.id
+     WHERE d.tenant_id = $1 AND d.kind = 'invoice' AND d.number = $2 AND d.source_id IS NULL AND d.removed_at IS NULL
+     GROUP BY d.tenant_id, d.id ORDER BY d.party`,
+    [tenant, sale.number],
+  );
+  const taking = rows.filter(({ free, currency, total }) => free && currency === sale.currency && total === String(open));
+  if (!rows.length || taking.length === 1) return undefined;
+  if (taking.length > 1) return 'and so does another open invoice';
+  const item = rows[0]!;
+  if (!item.free) return 'and already has a payment or credit';
+  if (item.currency !== sale.currency) return `but another currency (${item.currency}, not ${sale.currency})`;
+  return `but another amount (${formatAmount(BigInt(item.total), item.currency)}, not ${formatAmount(open, sale.currency)})`;
+}
+
 async function attach(
   client: PoolClient,
   tenant: string,
@@ -346,15 +384,11 @@ async function attach(
   contact: Contact,
   sale: Sale,
   open: bigint,
-): Promise<BookReason | undefined> {
-  const { rows } = await client.query<{ id: string }>(
-    `SELECT d.id FROM documents d JOIN document_lines l ON l.tenant_id = d.tenant_id AND l.document_id = d.id
+): Promise<{ party: string } | 'BEFORE_OPENING_UNMATCHED'> {
+  const { rows } = await client.query<{ id: string; party: string }>(
+    `SELECT d.id, d.party FROM documents d JOIN document_lines l ON l.tenant_id = d.tenant_id AND l.document_id = d.id
      WHERE d.tenant_id = $1 AND d.kind = 'invoice' AND d.number = $2 AND d.currency = $3
-       AND d.source_id IS NULL AND d.removed_at IS NULL
-       AND NOT EXISTS (SELECT FROM allocations a
-         JOIN bank_matches m ON m.tenant_id = a.tenant_id AND m.id = a.match_id AND m.released_at IS NULL
-         WHERE a.tenant_id = d.tenant_id AND a.document_id = d.id)
-       AND NOT EXISTS (SELECT FROM (${creditsOf}) n WHERE n.tenant_id = d.tenant_id AND n.document_id = d.id)
+       AND d.source_id IS NULL AND d.removed_at IS NULL AND ${untouched}
      GROUP BY d.tenant_id, d.id HAVING sum(l.gross) = $4`,
     [tenant, sale.number, sale.currency, String(open)],
   );
@@ -363,7 +397,7 @@ async function attach(
     `UPDATE documents SET source_id = $3, contact_id = coalesce((${sender('$4')}), contact_id) WHERE tenant_id = $1 AND id = $2`,
     [tenant, rows[0]!.id, sourceId, contact.sourceId],
   );
-  return undefined;
+  return rows[0]!;
 }
 
 export async function recordSale(
@@ -373,10 +407,11 @@ export async function recordSale(
   payments: string[],
   maxAgeDays: number,
   { lockedThrough = '', bookOn }: Late = {},
+  pressed?: { matched?: string },
 ): Promise<BookReason | undefined> {
   if (!contact || !sale) throw new Error('only a delivery that is not held is booked');
   await lockPostings(client, tenant);
-  const closed = laterLock(await closedThrough(client, tenant), lockedThrough);
+  let closed = laterLock(await closedThrough(client, tenant), lockedThrough);
   let unnamed = false;
   const dated: Dated = (entry) => {
     if (entry.date > closed) return [entry, null];
@@ -400,8 +435,18 @@ export async function recordSale(
       ]);
       return undefined;
     }
-    const reason = await attach(client, tenant, invoiceId, contact, sale, open);
-    if (reason) return reason;
+    const wrong = pressed && (await misentered(client, tenant, sale, open));
+    if (wrong) {
+      throw new NotBookable('open_item_differs', `open invoice ${sale.number} has this number ${wrong}: have it corrected, then release again`, wrong);
+    }
+    const item = await attach(client, tenant, invoiceId, contact, sale, open);
+    if (typeof item === 'string') {
+      closed = laterLock(closed, openedOn);
+      if (bookOn !== dayAfter(closed)) return item;
+      if (before.length) throw new NotBookable('paid_before_opening', 'part of it was paid before these books start: enter what is still owing as an open invoice');
+      return create(client, tenant, invoiceId, contact, { ...sale, payments: added }, maxAgeDays, dated, true);
+    }
+    if (pressed) pressed.matched = item.party;
     added = added.filter(({ date }) => date > openedOn);
     standing = await standingOf(client, tenant, invoiceId);
   } else if (openedOn && added.some(({ date }) => date <= openedOn)) {

@@ -35,9 +35,6 @@ export const billKey = (id: string) => `acc:bill/${id}/1`;
 export const keyOf = (kind: 'inv' | 'pay', sender: string) =>
   `acc:${kind}/${createHash('sha256').update(sender).digest('hex').slice(0, 32)}/1`;
 
-export const saleKeyColumn = (document: string) =>
-  `'acc:inv/' || left(encode(sha256(convert_to(${document}.source_id, 'UTF8')), 'hex'), 32) || '/1'`;
-
 export function entry(key: string, date: string, debits: [account: string, amount: bigint, currency?: string][]): Entry {
   const lines = debits
     .filter(([, amount]) => amount !== 0n)

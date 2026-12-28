@@ -1,5 +1,5 @@
 import type { AgeKey, Money, Owed, OwedSide } from '../../../../../libs/api/src/routes.ts';
-import { formatDay } from '../../../../../libs/web/src/format.ts';
+import { formatDay, numbered } from '../../../../../libs/web/src/format.ts';
 import { closedNote, figure, standing, unsettledNotes } from './report-texts.ts';
 
 export const ages: readonly { readonly key: AgeKey; readonly label: string; readonly late: string }[] = [
@@ -40,7 +40,7 @@ function table(side: OwedSide, currency: string, decimals: number | null, kind: 
         owing: said(sum()),
         documents: held.map((document) => ({
           id: document.id,
-          number: `${words[kind].document} ${document.number}`,
+          number: numbered(words[kind].document, document.number),
           when: ageing(document, some(document.owing)),
           part: some(document.paid) ? `${figure(document.paid, decimals)} of ${figure(document.total, decimals)} paid` : '',
           unbooked: some(document.notBooked) ? `A payment of ${figure(document.notBooked, decimals)} is not in the books` : '',

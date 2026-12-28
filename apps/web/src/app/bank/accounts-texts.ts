@@ -32,8 +32,9 @@ export function accountOf(fields: Fields): NewBankAccountRequest | string {
   const mapping = mappingOf(fields);
   if (typeof mapping === 'string') return mapping;
   const firstDate = field(fields, 'firstDate');
+  const currency = field(fields, 'currency');
   const kind = field(fields, 'kind');
-  return { code, label, mapping, ...(firstDate && { firstDate }), ...((kind === 'call' || kind === 'term') && { kind }) };
+  return { code, label, mapping, ...(currency && { currency }), ...(firstDate && { firstDate }), ...((kind === 'call' || kind === 'term') && { kind }) };
 }
 
 export const freeAccounts = (chart: readonly Account[], held: readonly BankAccountView[]) =>

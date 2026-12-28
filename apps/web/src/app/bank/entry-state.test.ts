@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { Api, ApiError } from '../api.ts';
 import { codingProblems, differenceText, exchangeText, paidAbroadText, preparedPaidText, settledText } from './coding-texts.ts';
 import { EntryStore, firstAsked, payeeName, type EntryState, type Typed } from './entry-state.ts';
+import { found, options } from './find.ts';
 
 type Ready = Extract<EntryState, { kind: 'ready' }>;
 
@@ -168,7 +169,7 @@ test('an answer that does not say the line is on its way is not taken as booked'
 });
 
 test('a line that is no longer to code is said to be gone, with the reason', async () => {
-  for (const [code, words] of [['coded', 'This line is coded already.'], ['held', 'This line is held as a possible duplicate.'], ['gone', 'The bank no longer has this line.'], ['excluded', 'This line is left out.'], ['no_line', 'This line is no longer there.']]) {
+  for (const [code, words] of [['coded', 'This line is coded already. To change it, take the coding back first.'], ['held', 'This line is held as a possible duplicate.'], ['gone', 'The bank no longer has this line.'], ['excluded', 'This line is left out.'], ['no_line', 'This line is no longer there.']]) {
     const { entry } = await opened((path) => (path.endsWith('plan') ? refusal(409, { code: code! }) : undefined));
     entry.change(0, { pays: { account: '4000' } });
     assert.deepEqual(await entry.go(), { gone: words });
@@ -186,7 +187,7 @@ test('a refused booking drops the plan, reads the choices again and says what ch
   current = { ...current, documents: [{ ...invoice, outstanding: money('400') }] };
   await entry.go();
   assert.equal(ready().plan, undefined);
-  assert.deepEqual(ready().problems, ['This does not fit what is still owed on the document.']);
+  assert.deepEqual(ready().problems, ['This is more than is still owed on the invoice or bill, or the wrong way round. Change the amount.']);
   assert.match(ready().parts[0]!.find, /INV-9.*4\.00 open$/);
   entry.change(0, { pays: { account: '4000' }, tax: 'standard_sale' });
   await entry.go();
@@ -197,7 +198,7 @@ test('a refused booking drops the plan, reads the choices again and says what ch
   entry.change(0, { tax: 'outside' });
   await entry.go();
   await entry.go();
-  assert.deepEqual(ready().problems, ['This account cannot be used here.']);
+  assert.deepEqual(ready().problems, ['This account cannot be used here. Choose another.']);
 });
 
 test('a payee and a note are sent with both steps, filled in from a line that reads the same, and a change drops the plan', async () => {
@@ -407,4 +408,32 @@ test('a filled line asks first for the tax invoice where its tax code has one', 
   assert.equal(firstAsked(ready()), 'invoice');
   entry.change(0, { supplyInfo: 'held' });
   assert.equal(firstAsked(ready()), 'go');
+});
+
+test('invoices of a billing system are read with and without an account, and a wrong shape is refused', async () => {
+  const invoice = { number: 'INV-8', party: 'Kowhai Cafe', total: money('4600') };
+  const read = async (billed: unknown) => {
+    const { entry } = await opened((path) => (path.endsWith('choices') ? [200, { ...choices, billed }] : undefined));
+    return entry.state().kind;
+  };
+  assert.equal(await read([invoice, { ...invoice, account: '620', usedBefore: true }]), 'ready');
+  for (const wrong of [{}, [{ ...invoice, account: null }], [{ ...invoice, usedBefore: 'yes' }], [{ ...invoice, total: '4600' }], [{ ...invoice, number: 8 }]]) {
+    assert.notEqual(await read(wrong), 'ready', JSON.stringify(wrong));
+  }
+});
+
+test('of two bills with no number for the same money, the second chosen is the one paid', async () => {
+  const bill = (document: string, date: string) => ({ id: document, kind: 'bill' as const, number: '', party: 'Market Stall', date, outstanding: money('2300') });
+  const two = { ...choices, accounts: [], last: null, documents: [bill('b1', '2026-07-02'), bill('b2', '2026-07-02'), bill('b3', '2026-07-09')] };
+  const all = options(two, [], { amount: -2300n, decimals: 2 }, 2026);
+  assert.deepEqual(all.slice(0, 3).map(({ label }) => label), [
+    'Bill of 2 Jul with no number, Market Stall, 23.00 open',
+    'Bill of 2 Jul with no number, Market Stall (2), 23.00 open',
+    'Bill of 9 Jul with no number, Market Stall, 23.00 open',
+  ]);
+  const { entry, sent } = await opened((path) => (path.endsWith('choices') ? [200, two] : undefined), -2300n);
+  entry.change(0, { pays: found(all, all[1]!.label)!.pays });
+  await entry.go();
+  await entry.go();
+  assert.deepEqual(sent.at(-1), ['/api/bank/lines/b/coding', { parts: [{ document: 'b2', amount: '-23.00' }], contact: { name: 'Market Stall' }, plan: 'seen' }]);
 });

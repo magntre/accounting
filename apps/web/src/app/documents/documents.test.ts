@@ -69,6 +69,12 @@ test('a document page says what is still owed, in the words of its side', () => 
   assert.equal(documentView({ ...detail, booking: { state: 'refused', refusal: null } }, 'sales', books).refusal, `the ledger did not take it. ${askServer} Do not enter it again.`);
 });
 
+test('a refusal without words of its own gives its code, and a named one does not', () => {
+  const why = (refusal: string) => documentView({ ...detail, booking: { state: 'refused', refusal } }, 'sales', books).refusal;
+  assert.match(why('SOMETHING_NEW'), /Tell the person who runs the server this code: SOMETHING_NEW\. Do not enter it again\.$/);
+  assert.doesNotMatch(why('UNBALANCED'), /this code/);
+});
+
 function server(answers: Record<string, unknown>) {
   const asked: string[] = [];
   const api = new Api(async (path) => {
@@ -109,7 +115,8 @@ test('another currency is named, unknown decimals are not guessed, and a payment
   assert.equal(documentLine(row('a', { owing: money('-500'), credited: money('500') }), 'sales', books).over, 'You owe the customer');
   assert.equal(shown.notBooked, '115.00 of payments is not in the books.');
   assert.equal(documentLine(row('a', { decimals: null, number: '', party: '' }), 'purchases', books).total, 'Unreadable');
-  assert.equal(documentLine(row('a', { number: '', party: '' }), 'purchases', books).name, 'Bill with no number');
+  const bare = documentLine(row('a', { number: '', party: '' }), 'purchases', books);
+  assert.deepEqual([bare.name, bare.number], ['Bill with no number', 'No number']);
   const payments = [{ date: '2026-07-22', amount: money('11500'), from: 'bank' as const, booked: 'not_booked' as const }];
   assert.deepEqual(paymentLines({ ...row('a'), payments }, 'sales', books), [
     { day: '22 Jul', from: 'Bank line', state: 'Not in the books: the ledger did not take it', wrong: true, amount: '115.00' },
@@ -252,9 +259,10 @@ test('voiding asks for a reason, and names the first open day only after the boo
 test('each refusal to void says what to do', () => {
   const said = (code: string, status = 400) => notVoided(new ApiError(status, 'refused', 'r', code ? [{ code }] : []), 2026).said;
   assert.equal(said('bill_paid'), 'A payment is recorded on this bill: undo that first.');
+  assert.equal(said('bill_credited'), 'A credit note is recorded on this bill: undo the credit note first.');
   assert.equal(said('not_booked'), 'The books have not answered for this bill yet: try again shortly.');
   assert.match(said('conflicted'), /operator has to settle/);
-  assert.match(said('open_item'), /an operator removes it/);
+  assert.match(said('open_item'), /Ask the person who runs the server to remove it/);
   assert.match(said('', 503), /only voided once/);
   assert.equal(said('', 403), 'You are not allowed to void bills.');
   assert.deepEqual(notVoided(new ApiError(400, 'refused', 'r', [{ code: 'book_on', value: '2026-05-01' }]), 2026).openDay, '2026-05-01');

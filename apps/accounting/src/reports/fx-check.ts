@@ -59,12 +59,12 @@ export function fxCheckLines({ date, mismatches: found, repriced, unsettled }: F
 const repricedRows = `WITH latest AS (SELECT DISTINCT ON (currency, rate_date) currency, rate_date, quoted, quote FROM rates
     WHERE tenant_id = $1 ORDER BY currency, rate_date, number DESC),
   used AS (
-    SELECT p.external_id AS booking, m.currency, m.rate_date, m.rate_quoted, m.rate_quote FROM money_movements m
+    SELECT DISTINCT p.external_id AS booking, m.currency, m.rate_date, m.rate_quoted, m.rate_quote FROM money_movements m
       JOIN postings p ON p.tenant_id = m.tenant_id AND p.id = m.posting_id
       WHERE m.tenant_id = $1 AND p.posting_date <= $2 AND p.state NOT IN ${unbookedStates}
         AND p.reverses_posting_id IS NULL AND NOT ${reversedBy('p')}
-    UNION
-    SELECT d.kind || ' ' || d.number, d.currency, d.rate_date, d.rate_quoted, d.rate_quote FROM documents d
+    UNION ALL
+    SELECT d.kind || coalesce(' ' || nullif(d.number, ''), ' with no number, ' || d.party || ' of ' || d.document_date), d.currency, d.rate_date, d.rate_quoted, d.rate_quote FROM documents d
       WHERE d.tenant_id = $1 AND d.removed_at IS NULL AND d.document_date <= $2 AND NOT ${billBookedAfter('d', '$2')})
   SELECT u.booking, u.currency, u.rate_date::text AS date, trim_scale(u.rate_quoted)::text || ' ' || u.rate_quote AS used,
     trim_scale(l.quoted)::text || ' ' || l.quote AS now

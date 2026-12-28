@@ -5,7 +5,7 @@ const fix = 'Correct it where it was made: the corrected copy is looked at again
 
 const reasons: Record<string, string> = {
   BAD_VALUE: `Something in it cannot be read. Check its number, dates and amounts. ${fix}`,
-  CREDIT_NOT_SUPPORTED: 'It has a credit note or credit applied, which cannot be taken in yet.',
+  CREDIT_NOT_SUPPORTED: 'It has a credit note or credit applied, which cannot be taken in yet. If the invoice is already in your books, enter the same credit note on it and record the refund if money went back, unless they are there already, then Dismiss this.',
   REFUND_NOT_SUPPORTED: 'It has a refund, which cannot be taken in yet.',
   FEE_NOT_SUPPORTED: 'A fee was taken from a payment, which cannot be taken in yet.',
   CURRENCY_OFF: 'It is in a currency the books do not know.',
@@ -20,20 +20,33 @@ const reasons: Record<string, string> = {
   UNKNOWN_GATEWAY: 'A payment came through a gateway that has no account here yet. Ask the person who runs the server to add one, then press Try to book it.',
   NO_RATE: 'There is no exchange rate for it yet, or a payment on it is in another currency. An owner adds rates in Settings, Exchange rates.',
   BEFORE_OPENING_UNMATCHED: 'It is dated before the opening balances and matches no invoice listed in them.',
-  PAYMENT_REMOVED: 'A payment already booked is no longer on it. The books still hold the first version.',
-  CHANGED: 'It was changed after it was booked. The books still hold the first version.',
+  PAID_BEFORE_OPENING: 'Part of it was paid before these books start, and what is left matches no open invoice. It is not booked, so nothing is counted twice. Ask the person who runs the server to add what is still owing as an open invoice with the same number, then press Try to book it.',
+  PAYMENT_REMOVED: 'A payment already booked is no longer on it. The books still hold the first version. If the sale was cancelled and the money went back, enter a credit note for the whole invoice and record the refund on it, unless they are there already, then Dismiss this.',
+  CHANGED: 'It was changed after it was booked. The books still hold the first version. If only its total went down, enter a credit note for the difference on the invoice, unless it is there already, then Dismiss this.',
+  DISMISSED_BEFORE: 'You left an earlier copy of this invoice out of the books. Book it only if this sale is not in your books yet, for example from a bank line.',
   PERIOD_CLOSED: 'It is dated in a closed period.',
-  LEDGER_REFUSED: 'The ledger did not take its entry. Nothing is booked against it until it is booked. Press Try to book it once the cause is put right.',
+  LEDGER_REFUSED: 'The ledger refused it, so it is not booked yet and its payments wait. The reason is on the Refused bookings page. Once that is put right, press Try to book it.',
 };
 
-export const reasonWords = (reason: string): string => (Object.hasOwn(reasons, reason) ? reasons[reason]! : `The books do not take it (${reason}).`);
+export const reasonWords = (reason: string): string => (Object.hasOwn(reasons, reason) ? reasons[reason]! : `The books do not take it. Tell the person who runs the server this code: ${reason}.`);
+
+export const alikeWords = (numbers: readonly string[], own: string) =>
+  `Check first: open invoice ${numbers.join(', ')} has the same customer and amount, or almost the same number. If it is this sale, ask the person who runs the server to give it the number ${own} and the amount still owing, then press the button here.`;
+
+export const neverHadWords = 'Book only sales your old system never had. One it did count is in your opening balances already: ask the person who runs the server to list it as an open invoice with the same number, then press the button here. Its payment is then taken against that invoice and no sale is booked again.';
+
+export const leftWords = (count: number) =>
+  count === 1
+    ? '1 invoice from before your books started was left to the old system'
+    : `${count} invoices from before your books started were left to the old system`;
 
 const some = (names: readonly string[]) => names.join(', ');
 
-export function batchWords(booked: readonly string[], held: readonly string[], gone: readonly string[], day: string | null, stopped: string | null, untried: readonly string[]): string {
+export function batchWords(booked: readonly string[], held: readonly string[], gone: readonly string[], day: string | null, stopped: string | null, untried: readonly string[], matched: readonly string[] = []): string {
   const on = day === null ? '' : ` on ${day}`;
   const said = [
-    booked.length ? `Taken into the books${on}: ${some(booked)}.` : 'Nothing was taken into the books.',
+    booked.length ? `Taken into the books${on}: ${some(booked)}.` : matched.length ? '' : 'Nothing was taken into the books.',
+    matched.length ? `Matched to open invoices already entered, with no sale booked again: ${some(matched)}.` : '',
     held.length ? `Still held: ${some(held)}.` : '',
     gone.length ? `Already taken into the books or dismissed: ${some(gone)}.` : '',
     stopped ?? '',
@@ -46,11 +59,16 @@ export const startingNote = (reason: string): string => (reason === 'PERIOD_CLOS
 
 export const noteProblem = (note: string): string | null => (note === '' || note.length > 500 ? 'Write a note of 1 to 500 characters first.' : null);
 
-export function decideProblem(error: ApiError): string {
+export function decideProblem(error: ApiError, number: string): string {
+  const item = error.details.find(({ code }) => code === 'open_item_differs');
+  if (item) return `It was not booked: open invoice ${number} has this number ${item.value}. Ask the person who runs the server to correct it, then press again.`;
   if (error.details.some(({ code }) => code === 'note')) return 'A note is 1 to 500 characters on one line.';
   const role = error.details.find(({ code }) => code === 'no_role');
-  if (error.details.some(({ code }) => code === 'not_booked')) return 'It was not dismissed: it is taken but not booked, so it can only be booked.';
+  if (error.details.some(({ code }) => code === 'not_booked')) return 'It was not dismissed. The ledger refused its entry, so it has to be booked: press Try to book it once the cause is put right.';
   if (role) return `It was not booked: ${booksNeed(role.value)}, then try again.`;
+  if (error.details.some(({ code }) => code === 'gst_before_books')) {
+    return 'It was not booked: its GST would belong to a period before these books, as the GST basis for its date is not the payments basis.';
+  }
   if (error.status === 403) return 'You are not allowed to decide on held invoices.';
   if (error.retryable) return 'It is not known whether that was saved. Press the button again: an invoice is never booked twice.';
   return 'That could not be done. Try again.';
