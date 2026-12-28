@@ -44,10 +44,9 @@ export function amountOf(most: bigint, { size, hundredths }: Amount): bigint {
   return part || 1n;
 }
 
-export function paymentAnswer(invoice: Invoice, amount: bigint) {
-  const paid = invoice.paid + amount;
-  if (paid > total(invoice)) return 'HELD OVERPAID';
-  return paid > total(invoice) - credited(invoice) ? 'HELD BAD_VALUE' : 'ACCEPTED';
+export function paymentAnswer(invoice: Invoice, sent: bigint, amount: bigint) {
+  if (sent + amount > total(invoice)) return 'HELD OVERPAID';
+  return invoice.paid + amount > total(invoice) - credited(invoice) ? 'HELD BAD_VALUE' : 'ACCEPTED';
 }
 
 export const quoteOf = { USD: 'foreign_per_home', EUR: 'home_per_foreign' } as const;
