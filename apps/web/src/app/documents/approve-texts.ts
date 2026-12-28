@@ -17,7 +17,7 @@ const words: Readonly<Record<string, readonly [whole: string, line?: string]>> =
   supplier: ['The draft names no supplier.'],
   number: ['The draft has no bill number.'],
   date: ['The draft has no bill date.'],
-  before_opening: ['The bill is dated on or before the opening date of the books. An unpaid older bill is loaded with your opening balances: ask the person who runs the server.'],
+  before_opening: ['The bill is dated on or before the opening date of the books. A bill from before then that is still unpaid belongs in Settings, Unpaid invoices and bills.'],
   due_date: ['The due date is before the bill date.'],
   lines: ['The draft has no lines.'],
   total: ['A bill must total more than zero.'],
@@ -43,7 +43,7 @@ const words: Readonly<Record<string, readonly [whole: string, line?: string]>> =
 const invoiceWords: typeof words = {
   customer: ['The draft names no customer.'],
   date: ['The draft has no invoice date.'],
-  before_opening: ['The invoice is dated on or before the opening date of the books. An unpaid older invoice is loaded with your opening balances: ask the person who runs the server.'],
+  before_opening: ['The invoice is dated on or before the opening date of the books. An invoice from before then that is still unpaid belongs in Settings, Unpaid invoices and bills.'],
   due_date: ['The due date is before the invoice date.'],
   total: ['An invoice must total more than zero.'],
   buyer_contact: ['A tax invoice this large shows the customer\u2019s address or email. Add one to the customer under Contacts.'],

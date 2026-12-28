@@ -2,6 +2,7 @@ import { Component, inject, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { formatDay } from '../../../../../libs/web/src/format.ts';
 import { BookingComponent } from '../bank/booking.component.ts';
+import { ChartLinkComponent } from '../chart-link.component.ts';
 import { exchangeText } from '../bank/coding-texts.ts';
 import { today } from '../reports/report-texts.ts';
 import { SESSION } from '../services.ts';
@@ -11,7 +12,7 @@ import type { BillPlan } from './drafts-api.ts';
 
 @Component({
   selector: 'app-preview',
-  imports: [BookingComponent, RouterLink],
+  imports: [BookingComponent, ChartLinkComponent, RouterLink],
   host: { 'aria-live': 'polite' },
   template: `
     @let now = preview();
@@ -47,6 +48,7 @@ import type { BillPlan } from './drafts-api.ts';
           @for (sentence of now.said; track sentence) {
             <p class="muted">{{ sentence }}</p>
           }
+          <app-chart-link [said]="now.said" />
         }
       }
       @case ('changed') {

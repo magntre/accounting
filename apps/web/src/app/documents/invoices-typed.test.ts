@@ -7,7 +7,7 @@ import { invoiceDraftPage, oneInvoiceDraft } from './invoice-drafts-api.ts';
 import { warned } from './approve-texts.ts';
 import { InvoiceApproveStore } from './invoice-approve-state.ts';
 import { dueFrom, InvoiceFormStore, invoiceFields, invoiceProblem, type InvoiceText } from './invoice-form-state.ts';
-import { forSales } from './repeat-draft.ts';
+import { forSales, needsReason } from './repeat-draft.ts';
 
 const line = { key: 1, description: 'Painting', account: '4000', taxCode: 'standard_sale', amount: '115.00', tax: null };
 const typed: InvoiceText = { customer: ' Harbour Cafe ', date: '2026-12-20', dueDate: '2027-01-03', reference: '', note: '', lines: [line] };
@@ -228,4 +228,12 @@ test('a refused approval is said in the words of an invoice', async () => {
   ]);
   assert.equal(store.sending(), false);
   assert.deepEqual([mayApproveInvoices(['sales.drafts.approve']), mayApproveInvoices(['purchases.drafts.approve'])], [true, false]);
+});
+
+test('a code that needs a reason is told apart at the line', () => {
+  const codes = [
+    { code: 'standard_sale', label: 'GST on income', direction: 'sale' as const, supplyInfo: false, reasons: [] },
+    { code: 'zero_sale', label: 'Zero-rated', direction: 'sale' as const, supplyInfo: false, reasons: [{ code: 'export', label: 'Exported' }] },
+  ];
+  assert.deepEqual(['', 'standard_sale', 'zero_sale'].map((code) => needsReason(codes, code)), [false, false, true]);
 });

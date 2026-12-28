@@ -37,6 +37,8 @@ const sold = new Set(['income']);
 
 export const taxed = (code: string) => code !== '' && !nilCodes.includes(code);
 
+export const needsReason = (taxCodes: Choices['taxCodes'], chosen: string) => taxCodes.some(({ code, reasons }) => code === chosen && reasons.length > 0);
+
 export function accountGroups(accounts: Choices['accounts'], selling = false) {
   const first = selling ? sold : bought;
   return [

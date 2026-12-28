@@ -37,10 +37,12 @@ brought back.
 3. Choose **Approve**. When the books are closed on the invoice's date, the
    button also names the day it is booked on instead.
 
-The invoice is then owed to you and in your reports and GST return. If the books
-refuse its entry, the invoice's page says so. It cannot be changed. If something is missing, the page says what, and **Change it** takes you
-back to the draft. A zero-rated line cannot be approved yet. You only see
-**Approve…** if your role lets you approve invoices.
+The invoice is then owed to you and in your reports. Its GST goes into the
+return for the period in which your customer pays. If the books refuse its
+entry, the invoice's page says so. It cannot be changed. If something is
+missing, the page says what, and **Change it** takes you back to the draft. A
+zero-rated line cannot be approved yet, and the form says so at its GST code.
+You only see **Approve…** if your role lets you approve invoices.
 
 ## Voiding an approved invoice
 
