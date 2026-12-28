@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { keep, shortest, testDatabase } from '../made-up-books/books.ts';
+import { keep, shortest, testDatabase, type Reached } from '../made-up-books/books.ts';
 import { madeUp } from '../made-up-books/steps.ts';
 
 let books: Awaited<ReturnType<typeof testDatabase>>;
+const reached: Reached = new Map();
 
 before(async () => {
   books = await testDatabase();
@@ -11,12 +12,16 @@ before(async () => {
 
 after(() => books.drop());
 
-for (const seed of [1, 2, 3, 4]) {
+for (const seed of [1, 2, 62, 120]) {
   test(`books made up from seed ${seed} agree with themselves after every step`, async () => {
     const steps = madeUp(seed, 30);
-    await keep(books.server, steps).catch(async () => {
+    await keep(books.server, steps, reached).catch(async () => {
       const found = await shortest(books.server, steps);
       assert.fail(`seed ${seed}: ${found?.error.message}\n${JSON.stringify(found?.steps)}`);
     });
   });
 }
+
+test('the seeds above book a payout and see one wait for a sale not booked', () => {
+  assert.ok(reached.get('paid out') && reached.get('unsettled'), JSON.stringify([...reached]));
+});

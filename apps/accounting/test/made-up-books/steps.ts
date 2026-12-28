@@ -15,6 +15,7 @@ export type Step =
   | { kind: 'pay'; of: number; payments: Payment[] }
   | { kind: 'repeat'; of: number }
   | { kind: 'late'; of: number; which: number }
+  | { kind: 'payout'; currency: Foreign; amount: Amount; received: string; fee: number }
   | { kind: 'credit'; of: number; day: number; line: number; amount: Amount };
 
 function numbers(seed: number) {
@@ -33,19 +34,25 @@ export function madeUp(seed: number, count: number): Step[] {
   const payment = (): Payment => ({ day: next(1000), amount: amount() });
   const payments = () => Array.from({ length: next(5) ? 1 : 2 + next(2) }, payment);
   const net = () => String(next(4) ? 100 + next(500_000) : 4 + next(100));
-  const refused = () => (next(4) ? {} : { refused: true as const });
+  const refused = (oneIn = 4) => (next(oneIn) ? {} : { refused: true as const });
   const currency = () => (next(3) ? {} : { currency: foreign[next(foreign.length)]! });
   const step = (): Step => {
     const of = next(1000);
     const chosen = next(100);
     if (chosen < 24) {
       const nets = Array.from({ length: 1 + next(3) }, net);
-      return { kind: 'invoice', contact: next(contacts.length), day: next(1000), nets, ...currency(), ...(!next(3) && { paid: payments() }), ...refused() };
+      const [contact, day, abroad] = [next(contacts.length), next(1000), currency()];
+      const paid = !next(abroad.currency ? 2 : 3) && { paid: payments() };
+      return { kind: 'invoice', contact, day, nets, ...abroad, ...paid, ...refused(abroad.currency ? 8 : 4) };
     }
     if (chosen < 32) return { kind: 'release', of, ...refused() };
     if (chosen < 60) return { kind: 'pay', of, payments: payments() };
-    if (chosen < 68) return { kind: 'repeat', of };
-    if (chosen < 75) return { kind: 'late', of, which: next(1000) };
+    if (chosen < 66) return { kind: 'repeat', of };
+    if (chosen < 71) return { kind: 'late', of, which: next(1000) };
+    if (chosen < 83) {
+      const [taken, received, fee] = [amount(), String(1 + next(500_000)), next(3) ? 0 : 1 + next(20)];
+      return { kind: 'payout', currency: foreign[next(foreign.length)]!, amount: taken, received, fee };
+    }
     return { kind: 'credit', of, day: next(1000), line: next(1000), amount: amount() };
   };
   return Array.from({ length: count }, step);

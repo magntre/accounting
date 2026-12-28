@@ -63,6 +63,18 @@ export function homeOf(amount: bigint, currency: Currency, day: string): bigint 
   return quoteOf[currency] === 'home_per_foreign' ? partOf(amount, rate, 1000n) : partOf(amount, 1000n, rate);
 }
 
+export type Carried = { foreign: bigint; home: bigint };
+export type Payout = { currency: Foreign; taken: bigint; value: bigint; received: bigint; fee: bigint; feeHome: bigint };
+
+export function payoutFrom(held: Carried, step: { currency: Foreign; amount: Amount; received: string; fee: number }): Payout | undefined {
+  if (held.foreign <= 0n) return;
+  const wanted = amountOf(held.foreign, step.amount);
+  const taken = wanted < held.foreign ? wanted : held.foreign;
+  const [received, fee] = [BigInt(step.received), (taken * BigInt(step.fee)) / 100n];
+  const value = partOf(held.home, taken, held.foreign);
+  return { currency: step.currency, taken, value, received, fee, feeHome: partOf(received, fee, taken - fee) };
+}
+
 export const released = (invoice: Invoice) =>
   partOf(homeOf(total(invoice), invoice.currency, invoice.supplied), invoice.paid, total(invoice));
 
