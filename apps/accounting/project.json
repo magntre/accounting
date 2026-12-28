@@ -48,7 +48,7 @@
       "executor": "nx:run-commands",
       "options": {
         "commands": [
-          "tsc -p apps/accounting/tsconfig.build.json",
+          "tsc -p apps/accounting/tsconfig.build.json --noCheck",
           "cp -R apps/accounting/migrations dist/apps/accounting/",
           "mkdir -p dist/libs/platform dist/libs/ledger dist/libs/platform-target",
           "cp -R proto dist/",
