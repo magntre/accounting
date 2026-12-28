@@ -72,11 +72,23 @@ test('what to look at names its account and keeps the reason a value is missing'
   ]);
 });
 
+test('books that start inside the year say from which day, and what to do about the time before', () => {
+  const view = yearEndView({ ...report, look: [{ key: 'opened_in_year', account: null, day: '2026-08-01' }] }, '2026-12-28');
+  assert.equal(view.look[0]!.text,
+    'These books start on 1 Aug 2026. Income and expenses before that are not here: add them from your old records. Additions, dividends and drawings are not filled.');
+});
+
+test('books whose opening balances hold income and expenses are told not to add them again', () => {
+  const view = yearEndView({ ...report, look: [{ key: 'opened_with_figures', account: null, day: '2026-08-01' }] }, '2026-12-28');
+  assert.equal(view.look[0]!.text,
+    'These books start on 1 Aug 2026. The opening balances hold income and expenses from before that: do not add those again, only check that they are complete. Additions, dividends and drawings are not filled.');
+});
+
 test('accounts without a report line are counted in a notice, which is gone when there are none', () => {
   const without = (code: string) => ({ key: 'no_report_line' as const, account: { code, name: 'x' } });
   assert.equal(yearEndView(report, '2026-12-28').unchosen, '');
   assert.equal(yearEndView({ ...report, look: [without('1')] }, '2026-12-28').unchosen,
-    '1 account with figures has no report line chosen. Until it has one, boxes may be wrong, a box that reads 0.00 too.');
+    '1 account with figures has no report line chosen. Until it has one, boxes may be wrong, also one that reads 0.00.');
   assert.match(yearEndView({ ...report, look: [without('1'), without('2')] }, '2026-12-28').unchosen,
     /^2 accounts with figures have no report line chosen\. Until each has one,/);
 });

@@ -2,14 +2,14 @@ import { general } from './lines.ts';
 import type { BalanceSheet, ProfitAndLoss, StatementSection, Unconverted, YearEnd, YearEndBox, YearEndLook } from '../../../../libs/api/src/routes.ts';
 import type { AccountType, ReportLines, YearEndForm } from '../countries/report.ts';
 import type { Database } from '../database/database.ts';
-import { addDays, today } from '../dates.ts';
+import { addDays, dayAfter, today } from '../dates.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { balanceSheet } from './balance-sheet.ts';
 import { fxPosition } from './fx-position.ts';
 import { held, profitAndLoss, timeZoneOf } from './profit-and-loss.ts';
 import { books } from './reports.ts';
 import type { Reads } from './trial-balance.ts';
-import { buildMoved, movementsOf, type Chart } from './year-end-moved.ts';
+import { buildMoved, movementsOf, undepreciated, type Chart } from './year-end-moved.ts';
 import { yearEnd, yearStart } from './years.ts';
 
 export function buildBoxes(form: YearEndForm, reportLines: ReportLines, currency: string, sections: StatementSection[]): YearEndBox[] {
@@ -114,22 +114,34 @@ export async function yearEndPack(
   const found = await books<Chart[number] & { ledgerAccount: string | null }>(database, tenant, to);
   if ('refused' in found) return found;
   const { currency, chart } = found;
-  const reason: YearEndLook['key'] | undefined = [profit.imported, sheet.imported].some((marks) => marks?.amount)
-    ? 'imported_year'
-    : base.opening && base.opening.date >= range.from
-      ? 'opened_in_year'
+  const imported = [profit.imported, sheet.imported].some((marks) => marks?.amount);
+  const opened = base.opening && base.opening.date >= range.from ? base.opening.date : undefined;
+  const reason: YearEndLook | undefined = imported
+    ? { key: 'imported_year', account: null }
+    : opened
+      ? { key: base.opening?.profit ? 'opened_with_figures' : 'opened_in_year', account: null, day: dayAfter(opened) }
       : undefined;
-  const rows = reason
+  const rows = imported
     ? null
     : await database.withTenant(tenant, (client) => movementsOf(client, tenant, range, form, reportLines, chart));
-  const moved = buildMoved(form, reportLines, currency, chart, rows, sheet);
+  const moved = buildMoved(form, reportLines, currency, chart, reason ? null : rows, sheet);
   const pack = buildYearEnd(form, reportLines, profit, sheet, moved);
   const position = await fxPosition(database, tenant, to, maxAgeDays);
-  const closing: YearEndLook[] = 
-    'refused' in position ? [{ key: 'no_closing_value', account: null, why: position.refused.map(({ message }) => message).join(', ') }] : [];
+  const ended = to < today(await timeZoneOf(database, tenant), now);
+  const closing: YearEndLook[] = !('refused' in position)
+    ? []
+    : ended
+      ? [{ key: 'no_closing_value', account: null, why: position.refused.map(({ message }) => message).join(', ') }]
+      : [{ key: 'closing_value_later', account: null }];
   return {
     ...pack,
     foreign: 'refused' in position ? null : position.rows,
-    look: [...(reason ? [{ key: reason, account: null }] : []), ...moved.look, ...unplaced(reportLines, chart, pack.boxes), ...closing],
+    look: [
+      ...(reason ? [reason] : []),
+      ...moved.look,
+      ...(rows ? undepreciated(form, reportLines, chart, rows, sheet) : []),
+      ...unplaced(reportLines, chart, pack.boxes),
+      ...closing,
+    ],
   };
 }

@@ -131,6 +131,9 @@ const firstFields = { pays: '.pays input', tax: '.tax', match: '.match', go: 'bu
                       </select>
                     </label>
                   }
+                  @if (code.code === part.tax && code.code === 'import_tax') {
+                    <p class="muted whole">This is for goods Customs charged GST on. Bought from overseas with no GST charged, such as an app? Choose Outside GST.</p>
+                  }
                   @if (code.code === part.tax && code.supplyInfo) {
                     @let back = !paid && comesBack(line().amount, part.amount, line().decimals);
                     <label>

@@ -66,12 +66,17 @@ worked out for you.
 
 If an account with figures has no report line chosen, a red notice at the top
 says how many and links to **Settings**, **Report lines**. Choose those first:
-until you have, boxes may be wrong, a box that reads 0.00 too. Depreciation
+until you have, boxes may be wrong, also one that reads 0.00. Depreciation
 taken off a fixed asset is not listed for checking when the whole of the other
 side of the entry is on accounts with the depreciation line.
 
 Read **Look at these first** before copying anything: it names the accounts whose
-figures may need checking, and why. Press **Accounts** beside a box for the
+figures may need checking, and why. Where the books start inside the year it gives
+the day, and says whether income and expenses before it are still to be added, or
+are already in the boxes from the opening balances. It also
+names the vehicle, plant, furniture and other fixed asset accounts of a report
+line that has no depreciation booked in the year; where one account of a line has
+some, the others on it are not named. Press **Accounts** beside a box for the
 accounts behind it, and an account's name for its entries. **Print** prints what
 is on the screen, and **Download CSV** has every box with its accounts.
 

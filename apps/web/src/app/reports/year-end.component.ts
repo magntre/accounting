@@ -110,6 +110,7 @@ import { yearEndProblem, yearEndView } from './year-end-view.ts';
           </table>
           @if (view.foreign.length) {
             <h2>Other currencies at the end of the year</h2>
+            <p>The boxes hold them as booked. The balance sheet shows them at the closing rate, so the two can differ: the difference stands there as Unrealised exchange difference.</p>
             <ul>
               @for (held of view.foreign; track held.key) {
                 <li>{{ held.name }}: {{ held.balance }}, booked at {{ held.carried }}, worth {{ held.value }} at the closing rate</li>

@@ -87,5 +87,6 @@ test('only an entry whose every debit is on a depreciation account counts as wri
   ] as Chart;
   const year = { from: '2028-04-01', to: '2029-03-31' };
   const rows = await server.withTenant(tenant, (client) => movementsOf(client, tenant, year, ir10, reportLines, chart));
-  assert.deepEqual(rows.map(({ net, writeDown }) => `${net} ${writeDown}`).sort(), ['-10 true', '-20 false', '-30 false']);
+  assert.deepEqual(rows.map(({ net, writeDown, depreciates }) => `${net} ${writeDown} ${depreciates}`).sort(),
+    ['-10 true true', '-20 false false', '-30 false true']);
 });

@@ -130,7 +130,7 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
                   <p class="muted">You can record it as filed once the period has ended.</p>
                 }
                 @case ('earlier') {
-                  <p>Record the return for the period <a routerLink="." [queryParams]="{ periodEnd: at.end }">ending {{ at.ending }}</a> first.</p>
+                  <p>Record the return for the period <a routerLink="." [queryParams]="{ periodEnd: at.end }">ending {{ at.ending }}</a> first. If it was filed before these books, record it under Returns filed in the old system.</p>
                 }
               }
             }

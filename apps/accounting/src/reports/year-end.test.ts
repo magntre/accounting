@@ -4,6 +4,7 @@ import type { BalanceSheet, ProfitAndLoss, YearEnd } from '../../../../libs/api/
 import { ir10 } from '../countries/nz/ir10.ts';
 import { reportLines } from '../countries/nz/report-lines.ts';
 import type { Database } from '../database/database.ts';
+import { dayAfter } from '../dates.ts';
 import { asTheLedger } from '../../test/ledger-refusals.ts';
 import { buildBalanceSheet } from './balance-sheet.ts';
 import { atCarried } from './carried.ts';
@@ -11,7 +12,7 @@ import { yearEndCsv } from './export.ts';
 import type { Held } from './fx-position.ts';
 import { buildProfitAndLoss, type PlacedAccount } from './profit-and-loss.ts';
 import type { Reads } from './trial-balance.ts';
-import { buildMoved, movementsOf, type Movement } from './year-end-moved.ts';
+import { buildMoved, movementsOf, undepreciated, type Movement } from './year-end-moved.ts';
 import { buildYearEnd, latestYearEnd, unplaced, yearEndPack } from './year-end.ts';
 
 const account = (code: string, type: string, role: string | null = null, reportLine: string | null = null) =>
@@ -161,7 +162,9 @@ test('a foreign balance that what was booked does not explain stays in its curre
   assert.deepEqual(atCarried(chart, 'NZD', at, held), net({ '100': 1000n }, 'USD'));
 });
 
-async function yearRead(answered: [RegExp, object[]][] = [], asked: { to?: string; now: Date } = { to: '2027-03-31', now: new Date() }) {
+const whileOpen = { to: '2027-03-31', now: new Date('2026-12-01T00:00:00Z') };
+
+async function yearRead(answered: [RegExp, object[]][] = [], asked: { to?: string; now: Date } = whileOpen, more: [string, string][] = []) {
   const chartRows = [account('100', 'asset', 'bank'), account('300', 'equity'), account('400', 'income')];
   const movement = { code: '100', name: 'Account 100', currency: 'USD', balance: '1000', carried: '1700' };
   const answers: [RegExp, object[]][] = [
@@ -169,6 +172,7 @@ async function yearRead(answered: [RegExp, object[]][] = [], asked: { to?: strin
     [/^SELECT country/, [{ country: 'NZ' }]],
     [/^SELECT starts_on/, [{ startsOn: '2000-01-01', balanceMonth: 3 }]],
     [/^SELECT ledger_id/, [{ ledgerId: 'ledger', currency: 'NZD' }]],
+    [/^SELECT time_zone/, [{ timeZone: 'Pacific/Auckland' }]],
     [/^SELECT a\.id, a\.code/, chartRows],
     [/^SELECT a\.code, a\.name, m\.currency/, [movement]],
   ];
@@ -179,7 +183,7 @@ async function yearRead(answered: [RegExp, object[]][] = [], asked: { to?: strin
     getTrialBalance: async (_: string, __: string, date: string) => ({
       rows:
         date === '2027-03-31'
-          ? [row('100', 'USD', '1000'), row('300', 'NZD', '0', '1000'), row('400', 'NZD', '0', '700')]
+          ? [row('100', 'USD', '1000'), row('300', 'NZD', '0', '1000'), row('400', 'NZD', '0', '700'), ...more.map(([code, debits]) => row(code, 'NZD', debits))]
           : [row('400', 'NZD', '0', '200')],
       final: true,
       locked_through: '2027-03-31',
@@ -193,14 +197,32 @@ async function yearRead(answered: [RegExp, object[]][] = [], asked: { to?: strin
 test('a year read from the books takes the year for the profit and carried values at its end', async () => {
   const found = await yearRead();
   assert.deepEqual([found.from, found.to], ['2026-04-01', '2027-03-31']);
-  assert.ok(found.look.some(({ key }) => key === 'no_closing_value'));
+  assert.ok(found.look.some(({ key }) => key === 'closing_value_later'));
   assert.equal(found.foreign, null);
-  assert.match(yearEndCsv(found), /could not be valued at the end of the year: there is no USD rate for 2027-03-31/);
+  assert.match(yearEndCsv(found), /are valued at the end of the year once it has ended/);
   assert.deepEqual([boxes(found)['2'], boxes(found)['31'], boxes(found)['51']], ['500', '1700', '1700']);
   assert.deepEqual(differences(found), [
     ['profit', '0'],
     ['balance', '0'],
   ]);
+});
+
+test('a year that has ended says why a foreign balance could not be valued', async () => {
+  const found = await yearRead([], { to: '2027-03-31', now: new Date('2027-05-01T00:00:00Z') });
+  assert.match(yearEndCsv(found), /could not be valued at the end of the year: there is no USD rate for 2027-03-31/);
+});
+
+test('a year has not ended on its last day where the books are kept', async () => {
+  const lastDay = await yearRead([], { to: '2027-03-31', now: new Date('2027-03-31T10:00:00Z') });
+  assert.ok(lastDay.look.some(({ key }) => key === 'closing_value_later'));
+  const nextDay = await yearRead([], { to: '2027-03-31', now: new Date('2027-03-31T11:00:00Z') });
+  assert.ok(nextDay.look.some(({ key }) => key === 'no_closing_value'));
+});
+
+test('books opened inside the year still name a fixed asset with no depreciation', async () => {
+  const chartRows = [account('100', 'asset', 'bank'), account('150', 'asset', null, 'vehicles'), account('300', 'equity'), account('400', 'income')];
+  const found = await yearRead([[/AS date, EXISTS/, [{ date: '2026-07-31', profit: false }]], [/^SELECT a\.id, a\.code/, chartRows]], whileOpen, [['150', '5000']]);
+  assert.deepEqual(found.look.filter(({ key }) => key === 'not_depreciated').map(({ account: held }) => held?.code), ['150']);
 });
 
 test('a foreign position that can be valued is given, with nothing to look at for it', async () => {
@@ -220,9 +242,17 @@ test('a year that holds imported figures fills no box from what moved, and says 
 test('books opened on or after the first day of the year fill no box from what moved, and say why', async () => {
   for (const [date, inside] of [['2026-03-31', false], ['2026-04-01', true], ['2026-07-01', true]] as const) {
     const found = await yearRead([[/AS date, EXISTS/, [{ date, profit: false }]]]);
-    assert.equal(found.look.some(({ key }) => key === 'opened_in_year'), inside, date);
+    const opened = found.look.find(({ key }) => key === 'opened_in_year');
+    assert.equal(opened?.day, inside ? dayAfter(date) : undefined, date);
     assert.equal(boxes(found)['54'] === null, inside, date);
   }
+});
+
+test('opening balances that carry income and expenses are not said to be missing them', async () => {
+  const found = await yearRead([[/AS date, EXISTS/, [{ date: '2026-07-31', profit: true }]]]);
+  assert.deepEqual(found.look.filter(({ day }) => day).map(({ key, day }) => [key, day]), [['opened_with_figures', '2026-08-01']]);
+  assert.match(yearEndCsv(found), /do not add those again/);
+  assert.doesNotMatch(yearEndCsv(found), /before that are not here/);
 });
 
 test('the file holds each foreign balance with both values, and what to look at', () => {
@@ -259,7 +289,7 @@ const owned = [
   account('230', 'liability', null, 'current_account_liability'),
 ];
 const moved = (posting: string, account: string, net: string, kind = 'bank', currency = 'NZD', earlier = false, undone: string | null = null): Movement =>
-  ({ posting, kind, account, currency, net, earlier, undone, writeDown: false });
+  ({ posting, kind, account, currency, net, earlier, undone, writeDown: false, depreciates: false });
 const sheetOf = (at: Record<string, bigint>) =>
   ({ sections: buildBalanceSheet(owned, reportLines, 'NZD', { at: net(at), yearBefore: new Map() }, null).sections }) as BalanceSheet;
 const filledBy = (rows: Movement[] | null, at: Record<string, bigint> = {}) => {
@@ -346,6 +376,21 @@ test('the current accounts add to one figure: owed by the business less owed to 
 
 test('where what moved is not known, only the current accounts are filled', () => {
   assert.deepEqual(Object.keys(filledBy(null).amounts), ['58']);
+});
+
+test('a fixed asset is named unless depreciation was booked against its report line in the year', () => {
+  const named = (rows: Movement[]) => undepreciated(ir10, reportLines, owned, rows, sheetOf({ '150': 5000n, '160': -1000n, '130': 700n })).map((item) => item.account!.code);
+  const writtenDown = { ...moved('wear', '160', '-1000', 'journal'), depreciates: true };
+  assert.deepEqual(named([]), ['150']);
+  assert.deepEqual(named([moved('sold', '150', '-100')]), ['150']);
+  assert.deepEqual(undepreciated(ir10, reportLines, owned, [], sheetOf({ '150': 0n })), []);
+  const premises = [account('170', 'asset', null, 'land'), account('180', 'asset', null, 'buildings')];
+  const held = buildBalanceSheet(premises, reportLines, 'NZD', { at: net({ '170': 5000n, '180': 5000n }), yearBefore: new Map() }, null);
+  assert.deepEqual(undepreciated(ir10, reportLines, premises, [], { sections: held.sections } as BalanceSheet), []);
+  assert.deepEqual(named([writtenDown]), []);
+  assert.deepEqual(named([writtenDown, { ...moved('wear', '150', '5000', 'journal'), depreciates: true }]), []);
+  assert.deepEqual(named([writtenDown, { ...moved('wear undone', '160', '1000', 'reversal'), depreciates: true }]), ['150']);
+  assert.deepEqual(named([writtenDown, { ...moved('other money', '160', '2000', 'reversal', 'USD'), depreciates: true }]), []);
 });
 
 test('what moved is read for the accounts of those boxes only, and not at all without one', async () => {

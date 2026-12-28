@@ -325,9 +325,12 @@ const toLookAt = {
   credited: 'money came back or was moved out of this account: check the box',
   earlier_reversed: 'an entry of an earlier year was reversed on this account in this one: check the box',
   other_currency: 'entries on this account in another currency are not in its box',
-  opened_in_year: 'the books start inside the year: additions, dividends and drawings are not filled',
+  opened_in_year: 'the books start inside the year: income and expenses before that are not here, and additions, dividends and drawings are not filled',
+  opened_with_figures: 'the books start inside the year: the opening balances hold income and expenses from before that, so do not add those again, and additions, dividends and drawings are not filled',
   imported_year: 'the year holds imported figures: additions, dividends and drawings are not filled',
+  not_depreciated: 'no depreciation is booked on this fixed asset in this year',
   no_closing_value: 'foreign balances could not be valued at the end of the year',
+  closing_value_later: 'foreign balances are valued at the end of the year once it has ended',
 };
 
 const amountText = ({ amount, currency }: Money) => `${formatAmount(BigInt(amount), currency)} ${currency}`;
