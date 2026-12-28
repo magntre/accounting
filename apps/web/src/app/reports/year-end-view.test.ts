@@ -163,7 +163,7 @@ test('a kept version is asked for by its id, and marking and taking back send wh
 
 test('with no day chosen none is sent, and an answer for another day is not shown', async () => {
   const asked: string[] = [];
-  const page = { ...report, kept: { versions: [], final: null, changed: [], holding: [] } };
+  const page = { ...report, kept: { versions: [], final: null, changed: [], moved: [], holding: [] } };
   await assert.rejects(yearEndReport(answering(report), ''), ApiError);
   assert.equal((await yearEndReport(answering(page, asked), '')).to, '2026-03-31');
   await yearEndReport(answering(page, asked), '2026-03-31');

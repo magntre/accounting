@@ -2,7 +2,7 @@ import { Body, Controller, Get, HttpCode, Inject, Post, Query, Req, Res, Streama
 import {
   routes,
   type AccountLinesPage,
-  type BalanceSheet, type BankReconciliation, type FxPosition, type PartyTotals,
+  type BalanceSheet, type FinalYears, type BankReconciliation, type FxPosition, type PartyTotals,
   type Owed,
   type OwedSummary,
   type ProfitAndLoss,
@@ -30,7 +30,7 @@ import { owedSummary } from '../reports/owed-summary.ts';
 import { reportLineAccounts, setReportLine } from '../reports/lines.ts';
 import { profitAndLoss } from '../reports/profit-and-loss.ts';
 import { yearEndPack } from '../reports/year-end.ts';
-import { keptFigures, keptYearEnd, markFinal, takeBackFinal } from '../reports/year-end-kept.ts';
+import { keptFigures, finalThrough, keptYearEnd, markFinal, takeBackFinal } from '../reports/year-end-kept.ts';
 import { addTypedLine, removeTypedLine } from '../reports/year-end-typed.ts';
 import { accountLines, trialBalance, type LinesAsked } from '../reports/reports.ts';
 import type { Reads } from '../reports/trial-balance.ts';
@@ -318,6 +318,18 @@ export class ReportsController {
   ): Promise<string> {
     const found = await this.balanceSheet(request, query);
     return download(response, 'balance-sheet.csv', balanceSheetCsv(found));
+  }
+
+  @Get(routes.finalYears)
+  @Needs(readYearEnd)
+  @Offered({
+    tool: 'year_marked_final',
+    description: 'The last day of the latest year a person marked final, as yyyy-mm-dd. Null if none is. It says nothing about earlier years, and bookings in a marked year are still taken.',
+    input: input(),
+  })
+  async finalYears(@Req() request: SignedInRequest): Promise<FinalYears> {
+    const { tenant } = request.session!;
+    return { markedFinalThrough: await this.#database.withTenant(tenant, (client) => finalThrough(client, tenant)) };
   }
 
   @Get(routes.yearEnd)

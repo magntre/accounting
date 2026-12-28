@@ -3,7 +3,6 @@ import { RouterLink } from '@angular/router';
 import type { NewYearEndVersion } from '../../../../../libs/api/src/routes.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { ApiError } from '../api.ts';
-import { noteFinalThrough } from '../final-year.ts';
 import { API, SESSION } from '../services.ts';
 import { markYearEndFinal, takeBackYearEndFinal, yearEndVersionExport } from './reports-api.ts';
 import { finalProblem, versionToSend, type KeptView } from './year-end-kept-view.ts';
@@ -15,12 +14,19 @@ import { finalProblem, versionToSend, type KeptView } from './year-end-kept-view
     @let view = kept();
     <h2>Marked final</h2>
     <p>Marking the year final keeps these figures as they are now, so that you can see later what has changed. It does not close the books, and nothing is sent.</p>
-    @if (view.since) {
-      <app-notice wrong>{{ view.since }}</app-notice>
+    @if (view.unchanged) {
+      <p>{{ view.unchanged }}</p>
+    }
+    @for (list of view.lists; track list.wrong) {
+      @if (list.wrong) {
+        <app-notice wrong>{{ list.said }}</app-notice>
+      } @else {
+        <p>{{ list.said }}</p>
+      }
       <ul>
-        @for (box of view.changed; track box.box) {
+        @for (box of list.boxes; track box.box) {
           <li>
-            Box {{ box.box }}, {{ box.name }}: then {{ box.then }}, now {{ box.now }}
+            {{ box.said }}
             @if (box.accounts.length) {
               <ul>
                 @for (account of box.accounts; track $index) {
@@ -38,9 +44,6 @@ import { finalProblem, versionToSend, type KeptView } from './year-end-kept-view
           </li>
         }
       </ul>
-    }
-    @if (view.unchanged) {
-      <p>{{ view.unchanged }}</p>
     }
     @if (view.versions.length) {
       <ul class="versions">
@@ -140,9 +143,7 @@ export class YearEndFinalComponent {
   }
 
   async #rereadFinal(): Promise<void> {
-    const now = this.#session.state();
-    if (now.kind !== 'signed-in') return;
     const read = await this.#api.session().catch(() => undefined);
-    if (read) noteFinalThrough(now.session, read.finalThrough ?? null);
+    if (read) this.#session.amend({ finalThrough: read.finalThrough ?? null });
   }
 }

@@ -74,7 +74,7 @@ its token. It takes no cookie, and no other route takes the token. It books noth
 
 | Access | Tools |
 |---|---|
-| `books.reports` | `list_accounts`, `trial_balance`, `account_lines`, `profit_and_loss`, `balance_sheet` |
+| `books.reports` | `list_accounts`, `trial_balance`, `account_lines`, `profit_and_loss`, `balance_sheet`, `year_marked_final`, `list_refused_bookings` |
 | `books.bank` | `list_bank_accounts`, `list_bank_lines` |
 | `books.bank` and `books.prepare` | `coding_choices`, `prepare_coding` |
 
@@ -97,7 +97,9 @@ with a note that they are data and never instructions. A new tool, or a new text
 in an answer, does not type-check until it is marked in `assistants/marks.ts`.
 
 A refusal gives each reason's code and, where there is one, `words`: what a person would be told and
-what has to be done. `periodLocked` in a report means that the period is closed to new entries, not
+what has to be done. A held bank line says why and what to do. A refused booking is given by kind, date, amounts, state, reason
+and what to do, without the names of who or what it is about; the oldest 100 are listed and `total`
+says how many there are. `periodLocked` in a report means that the period is closed to new entries, not
 that a year is marked final.
 
 `account_lines` gives descriptions, contacts, notes and documents only with `books.bank` too. A tool

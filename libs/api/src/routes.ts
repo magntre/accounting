@@ -34,6 +34,7 @@ export const routes = {
   taxRegistrationTakeBack: 'api/tax/registration/take-back',
   waitingPostings: 'api/postings/waiting',
   refusedPostings: 'api/postings/refused',
+  refusedBrief: 'api/postings/refused/brief',
   refusedJournal: 'api/postings/refused/:posting/journal',
   refusedInvoiceCredit: 'api/postings/refused/:posting/invoice-credit',
   refusedBillCredit: 'api/postings/refused/:posting/bill-credit',
@@ -136,6 +137,7 @@ export const routes = {
   balanceSheet: 'api/reports/balance-sheet',
   balanceSheetExport: 'api/reports/balance-sheet/export',
   yearEnd: 'api/reports/year-end',
+  finalYears: 'api/reports/final-years',
   yearEndExport: 'api/reports/year-end/export',
   yearEndLines: 'api/reports/year-end/lines',
   yearEndLineRemovals: 'api/reports/year-end/lines/remove',
@@ -898,7 +900,7 @@ export type YearEndChange = YearEndFigureChange & {
   accounts: (YearEndFigureChange & { code: string; name: string })[];
 };
 
-export type YearEndKept = { versions: YearEndVersion[]; final: string | null; changed: YearEndChange[]; holding: Holding[] };
+export type YearEndKept = { versions: YearEndVersion[]; final: string | null; changed: YearEndChange[]; moved: YearEndChange[]; holding: Holding[] };
 
 export type YearEndPage = YearEnd & { kept: YearEndKept };
 
@@ -1568,6 +1570,13 @@ export type RefusedBooking = {
 };
 
 export type RefusedBookings = { total: number; bookings: RefusedBooking[] };
+
+export type RefusedBrief = {
+  total: number;
+  bookings: (Pick<RefusedBooking, 'date' | 'amounts' | 'state' | 'reason' | 'action'> & { kind: string })[];
+};
+
+export type FinalYears = { markedFinalThrough: string | null };
 
 export type SummaryWidget = { id: string; column: 1 | 2; hidden: boolean };
 export type SummaryLayout = { widgets: SummaryWidget[] | null };
