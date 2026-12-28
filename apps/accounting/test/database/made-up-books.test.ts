@@ -12,7 +12,7 @@ before(async () => {
 
 after(() => books.drop());
 
-for (const seed of [7, 26, 73, 92, 125, 141]) {
+for (const seed of [10, 18, 44, 65, 70, 141, 229, 236, 428]) {
   test(`books made up from seed ${seed} agree with themselves after every step`, async () => {
     const steps = madeUp(seed, 30);
     await keep(books.server, steps, reached).catch(async () => {
@@ -22,10 +22,11 @@ for (const seed of [7, 26, 73, 92, 125, 141]) {
   });
 }
 
-test('the seeds above reach payouts, bills in NZD and abroad, a close, entries on the first open day and refused entries settled', () => {
+test('the seeds above reach payouts, bills in NZD and abroad, a close, entries on the first open day and refused entries settled or left out', () => {
   const wanted = [
     'paid out', 'unsettled', 'bill saved', 'bill entry_refused', 'closed', 'first open day', 'held late', 'late payment', 'close waits', 'foreign bill paid',
     'payment booked again', 'credit note booked again', 'journal booked again', 'payment dealt with', 'settled twice', 'owes_less',
+    'left out', 'leave recorded', 'paid when left out', 'booked after all', 'booked after all, payment held',
   ];
   assert.ok(wanted.every((what) => reached.has(what)), JSON.stringify([...reached]));
 });

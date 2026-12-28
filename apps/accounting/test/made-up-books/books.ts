@@ -18,7 +18,7 @@ import { createDraft } from '../../src/documents/drafts.ts';
 import { billKey, keyOf } from '../../src/invoices/booking.ts';
 import type { DeliveryRequest } from '../../src/invoices/delivery.ts';
 import type { Refused } from '../../src/refusal.ts';
-import { dismissHeld, listHeld, releaseHeld } from '../../src/invoices/held.ts';
+import { dismissHeld, leaveOutHeld, listHeld, releaseHeld } from '../../src/invoices/held.ts';
 import { invoiceMethods, invoiceService } from '../../src/invoices/service.ts';
 import { bookCreditAgain, bookJournalAgain, bookPaymentAgain, markDealt } from '../../src/menu/again.ts';
 import { listRefused } from '../../src/menu/refused.ts';
@@ -67,7 +67,7 @@ const gateways = { NZD: '620', USD: '621', EUR: '622' };
 const currencies = ['NZD', ...foreign] as const;
 
 type Sent = { request: DeliveryRequest; answer: string; dismissed?: true };
-type Kept = Invoice & { id: string; accepted: DeliveryRequest['payments']; sent: Sent[]; late?: boolean };
+type Kept = Invoice & { id: string; accepted: DeliveryRequest['payments']; sent: Sent[]; late?: boolean; out?: boolean; back?: DeliveryRequest['payments'] };
 export type Reached = Map<string, number>;
 type Stopped = {
   what: 'payment' | 'credit note' | 'journal';
@@ -264,6 +264,11 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
       amount += given;
       return payment(one, given, invoice.currency, old && !invoice.unbooked ? firstDay : open());
     });
+    if (invoice.out) {
+      await deliver(invoice, request(invoice, added), 'HELD DISMISSED_BEFORE');
+      invoice.back = added;
+      return reach('paid when left out');
+    }
     const expected = paymentAnswer(invoice, sumOf(invoice.accepted, (one) => BigInt(one.amount!.amount)), amount);
     const shutOut = expected === 'ACCEPTED' && !invoice.unbooked && added.some(({ date }) => date <= closed);
     await deliver(invoice, request(invoice, [...invoice.accepted, ...added]), shutOut ? 'HELD PERIOD_CLOSED' : expected);
@@ -492,6 +497,8 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
     if (step.kind === 'again') return dealWith(step);
     if (!invoices.length) return;
     if (step.kind === 'release') return release(step);
+    if (step.kind === 'leave') return leave(step);
+    if (step.kind === 'return') return takeAfterAll(step);
     const invoice = invoices[step.of % invoices.length]!;
     if (step.kind === 'pay') return invoice.late ? undefined : pay(invoice, step.payments, step.old, step.refused);
     if (step.kind === 'repeat' || step.kind === 'late') {
@@ -558,16 +565,10 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
   };
 
   const release = async ({ of, refused }: Extract<Step, { kind: 'release' }>) => {
-    const waiting = invoices.filter(({ unbooked }) => unbooked);
+    const waiting = invoices.filter(({ unbooked, out }) => unbooked && !out);
     if (!waiting.length) return;
     const invoice = waiting[of % waiting.length]!;
-    let item = await heldItem(invoice);
-    if (item.dismissable && !invoice.late) {
-      assert.equal(await dismissHeld(server, tenant, invoice.id, item.content, 'not this copy', by), true);
-      invoice.sent.findLast(({ answer }) => answer.startsWith('HELD'))!.dismissed = true;
-      await book();
-      item = await heldItem(invoice);
-    }
+    const item = await takenItem(invoice);
     if (!invoice.late) assert.equal(item.dismissable, false, `${invoice.number} can only be booked`);
     const done = await releaseHeld(server, tenant, invoice.id, item.content, 'the cause is gone', by, 4, late());
     assert.equal('refused' in done ? done.refused[0]!.code : done.outcome, invoice.late ? 'ACCEPTED' : 'UNCHANGED', `release of ${invoice.number}`);
@@ -575,6 +576,57 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
     invoice.late = false;
     if (refused) refuseSale(invoice);
     else invoice.unbooked = false;
+  };
+
+  const takenItem = async (invoice: Kept) => {
+    const item = await heldItem(invoice);
+    if (!item.dismissable || invoice.late) return item;
+    assert.equal(await dismissHeld(server, tenant, invoice.id, item.content, 'not this copy', by), true);
+    invoice.sent.findLast(({ answer }) => answer.startsWith('HELD'))!.dismissed = true;
+    await book();
+    return heldItem(invoice);
+  };
+
+  const leave = async ({ of }: Extract<Step, { kind: 'leave' }>) => {
+    const waiting = invoices.filter(({ unbooked, late, out }) => unbooked && !late && !out);
+    if (!waiting.length) return;
+    const invoice = waiting[of % waiting.length]!;
+    const { content } = await takenItem(invoice);
+    const done = await leaveOutHeld(server, tenant, invoice.id, content, 'never a sale', by);
+    if (invoice.accepted.length) {
+      assert.equal(done !== true && done.refused[0]!.code, 'recorded', `${invoice.number} has a payment: it is not left out`);
+      return reach('leave recorded');
+    }
+    assert.equal(done, true, `${invoice.number} is left out`);
+    invoice.out = true;
+    reach('left out');
+  };
+
+  const takeAfterAll = async ({ of, refused }: Extract<Step, { kind: 'return' }>) => {
+    const gone = invoices.filter(({ out }) => out);
+    if (!gone.length) return;
+    const invoice = gone[of % gone.length]!;
+    if (!invoice.back) {
+      await pay(invoice, [{ day: of, amount: { size: (['all', 'part', 'over'] as const)[of % 3]!, hundredths: 1 + (of % 99) } }]);
+      await book();
+    }
+    const back = invoice.back!;
+    const amount = sumOf(back, (one) => BigInt(one.amount!.amount));
+    const expected = paymentAnswer(invoice, 0n, amount);
+    const { content } = await heldItem(invoice);
+    const done = await releaseHeld(server, tenant, invoice.id, content, 'it was a sale', by, 4, late());
+    const answer = 'refused' in done ? done.refused[0]!.code : done.outcome === 'HELD' ? `HELD ${done.reason}` : done.outcome;
+    assert.equal(answer, expected, `${invoice.number} booked after all`);
+    invoice.out = false;
+    invoice.back = undefined;
+    invoice.sent.at(-1)!.answer = expected;
+    if (expected === 'ACCEPTED') {
+      invoice.accepted = back;
+      paidBy(invoice, back);
+    }
+    if (refused) refuseSale(invoice);
+    else invoice.unbooked = false;
+    reach(expected === 'ACCEPTED' ? 'booked after all' : 'booked after all, payment held');
   };
 
   const trialBalance = (day: string) => ledger.getTrialBalance(tenant, 'ledger', day);
@@ -624,7 +676,7 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
 
   const checkRefused = async () => {
     const waiting = [
-      ...invoices.filter(({ unbooked, late }) => unbooked && !late).map(({ id }) => keyOf('inv', id)),
+      ...invoices.filter(({ unbooked, late, out }) => unbooked && !late && !out).map(({ id }) => keyOf('inv', id)),
       ...bills.filter(({ unbooked }) => unbooked).map(({ id }) => billKey(id)),
       ...stopped.map(({ key }) => key),
     ];
@@ -665,7 +717,11 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
     const booked = invoices.filter(({ unbooked }) => !unbooked);
     const sum = (of: (invoice: Kept) => bigint) => sumOf(booked, of);
     const onHold = booked.length < invoices.length ? await heldList() : [];
-    for (const invoice of invoices) if (invoice.unbooked) await heldItem(invoice, onHold);
+    for (const invoice of invoices) {
+      if (!invoice.unbooked) continue;
+      if (!invoice.out || invoice.back) await heldItem(invoice, onHold);
+      else assert.ok(!onHold.some(({ invoiceId }) => invoiceId === invoice.id), `${invoice.number} was left out and is not held`);
+    }
     const entered = bills.filter(({ unbooked }) => !unbooked);
     const billed = (of: (bill: Invoice) => bigint, only: Currency) => sumOf(entered.filter(({ currency }) => currency === only), of);
     const billedAbroad = (of: (bill: Invoice) => bigint) => sumOf(entered.filter(({ currency }) => currency !== 'NZD'), of);
