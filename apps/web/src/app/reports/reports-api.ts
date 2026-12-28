@@ -193,7 +193,8 @@ const isOwedSide = (side: OwedSide | undefined) =>
   side.totals.every((total) => typeof total?.currency === 'string' && isPlaces(total.decimals) && isMonies(total.currency, ...ages.map(({ key }) => total[key]), total.owing, total.notBooked)) &&
   Array.isArray(side.control) &&
   side.control.every((held) => typeof held?.currency === 'string' && isPlaces(held.decimals) && isMonies(held.currency, held.ledger, held.documents, held.difference)) &&
-  side.contacts.every((contact) => contact.documents.every((document) => side.totals.some((total) => total.currency === document.currency)));
+  side.contacts.every((contact) => contact.documents.every((document) => side.totals.some((total) => total.currency === document.currency))) &&
+  (side.notInBooks ?? []).every((each) => [each?.id, each?.number, each?.party].every((value) => typeof value === 'string') && isPlaces(each.decimals) && isMoney(each.total, each.total?.currency));
 
 export const owedExport = (date: string) => `/${routes.owedExport}?date=${encodeURIComponent(date)}`;
 

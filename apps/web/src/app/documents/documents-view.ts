@@ -52,7 +52,7 @@ export function documentLine(row: DocumentRow, kind: Kind, { currency, today }: 
     dueDay,
     overdue,
     late: late > 0,
-    over: row.leftOut ? 'Left out of the books' : owing < 0n ? (BigInt(row.credited.amount) > 0n ? creditOwed[kind] : 'Overpaid') : '',
+    over: row.leftOut ? 'Left out of the books' : row.voidRefused ? 'Void was refused' : row.unheld ? 'Not in the books' : owing < 0n ? (BigInt(row.credited.amount) > 0n ? creditOwed[kind] : 'Overpaid') : '',
     notBooked: BigInt(row.notBooked.amount) === 0n ? '' : `${money(row.notBooked, row.decimals, currency)} of payments is not in the books.`,
     total: money(row.total, row.decimals, currency),
     owing: money(row.owing, row.decimals, currency),
@@ -64,6 +64,7 @@ const states = {
   pending: 'On its way to the ledger',
   not_booked: 'Not in the books: the ledger did not take it',
   reversed: 'Reversed',
+  dealt: 'Not booked from this payment: marked as dealt with',
 };
 
 const otherFrom = { sales: 'Refund paid out', purchases: 'Paid another way' };
@@ -81,7 +82,7 @@ export function paymentLines({ payments, decimals }: Paid, kind: Kind, { currenc
     day: formatDay(payment.date, Number(today.slice(0, 4))),
     from: paidFrom(payment, kind),
     ...(payment.setOff && { other: { bill: payment.setOff.bill, label: payment.setOff.number ? `bill ${payment.setOff.number}` : 'another bill' } }),
-    state: payment.undoing ? 'Being taken back: still counted until the ledger has the reversal' : states[payment.booked],
+    state: payment.undoing ? 'Being taken back: still counted until the ledger has the reversal' : [states[payment.booked], payment.note].filter(Boolean).join(': '),
     ...(payment.from === 'other' && payment.booked === 'booked' && !payment.undoing && {
       takeBack: payment.id,
       back: money({ ...payment.amount, amount: unsigned(payment.amount.amount) }, decimals, currency),

@@ -7,6 +7,7 @@ import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import { bookJournal, readJournals } from '../../src/books/journal.ts';
 import { planJournal, submitJournal } from '../../src/books/submit-journal.ts';
 import { addCredit } from '../../src/documents/credits.ts';
+import { heldAt } from '../../src/reports/fx-position.ts';
 import { bookCreditAgain, bookJournalAgain, bookPaymentAgain, markDealt } from '../../src/menu/again.ts';
 import { countRefused, listRefused } from '../../src/menu/refused.ts';
 import { listItems } from '../../src/documents/open-items.ts';
@@ -259,6 +260,19 @@ test('a refused payment of a booked sent invoice is booked again once, unless th
   const second = await paid('p-2', 7000);
   const over = await bookPaymentAgain(server, 4, { ...asked, posting: second, late: {} });
   assert.equal(typeof over === 'object' && over.refused[0].code, 'owes_less');
+  const unbooked = async () => (await run(everyOpenOn, [mine, '2026-05-31']))[0]!.notBooked;
+  assert.equal(await unbooked(), '7000');
+  assert.equal(await markDealt(server, { ...asked, posting: second, note: 'entered by hand' }), 'dealt');
+  assert.equal(await unbooked(), '0');
+  assert.deepEqual((await listItems(server, mine))[0]!.unbooked, '0');
+  const dealt = (await documentDetail(server, mine, 'invoice', invoice, () => true))!;
+  assert.deepEqual(dealt.payments.filter(({ booked }) => booked === 'dealt').map(({ note }) => note), ['entered by hand']);
+  assert.equal(dealt.notBooked.amount, '0');
+  assert.equal((await run(everyOpenOn, [mine, '2026-05-31']))[0]!.paid, '4000');
+  await run(`UPDATE postings SET state = 'refused', refusal = 'X' WHERE external_id = sale_key('s-1') AND state = 'pending'`);
+  const position = await server.withTenant(mine, (client) => heldAt(client, mine, '2026-05-31', 'XXX'));
+  assert.deepEqual(position.flatMap((held) => (held.kind === 'receivable' ? [held.balance] : [])), [-4000n]);
+  await run(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date) VALUES ($1, $2, 'invoice', sale_key('s-1'), '2026-04-01')`, [mine, randomUUID()]);
 
   const [{ id: rebooked }] = await run(`UPDATE postings SET state = 'refused', refusal = 'X' WHERE state = 'pending' AND kind = 'payment' RETURNING id`);
   assert.equal(await bookPaymentAgain(server, 4, { ...asked, posting: rebooked, late: {} }), 'booked');

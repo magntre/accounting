@@ -47,6 +47,17 @@ const detail: DocumentDetail = {
   actions: [],
 };
 
+test('a page says what the books did not take, and a payment dealt with says so with its note', () => {
+  const view = (more: Partial<DocumentDetail>) => documentView({ ...detail, ...more }, 'sales', { ...books, timeZone: 'Pacific/Auckland' });
+  assert.equal(view({ unheld: true, paid: money('0'), owing: money('0'), payments: [] }).owed, 'Nothing is counted as owed on it: the books did not take it.');
+  const paidFor = view({ unheld: true, paid: money('5000'), owing: money('-5000'), payments: [] });
+  assert.deepEqual([paidFor.owed, paidFor.left], ['The books did not take it, but 50.00 NZD is recorded as paid or credited against it.', null]);
+  const gone = view({ voidRefused: true, voided: { at: '2026-07-21T00:00:00.000Z', reason: 'Wrong', booking: { state: 'refused', refusal: 'PERIOD_LOCKED' } } });
+  assert.equal(gone.owed, 'Voided on 21 Jul, but the books did not take the reversal: they still hold 115.00 NZD of it.');
+  const [payment] = view({ payments: [{ date: '2026-07-22', amount: money('11500'), from: 'bank', booked: 'dealt', note: 'Entered by hand', bankLine: null, refusal: null }] }).payments;
+  assert.deepEqual([payment!.state, payment!.wrong], ['Not booked from this payment: marked as dealt with: Entered by hand', false]);
+});
+
 test('a payment left out is said with who left it out, when and why', () => {
   const left = { payment: 'p1', amount: money('5000'), date: '2026-07-03', by: 'Sam Example', at: '2026-07-05T01:00:00Z', note: 'paid twice' };
   assert.deepEqual(documentView({ ...detail, paymentsLeftOut: [left] }, 'sales', books).paymentsLeftOut.map(({ payment, amount, said }) => [payment, amount, said]), [['p1', '50.00', 'A payment of 50.00 on 3 Jul was left out by Sam Example on 5 Jul: paid twice.']]);
@@ -192,6 +203,8 @@ test('a document that does not read as one is refused', async () => {
     await assert.rejects(oneDocument(api, 'sales', 'a'), ApiError);
   }
   assert.equal((await oneDocument(server({ '/api/sales/invoices/a': detail }).api, 'sales', 'a')).id, 'a');
+  const dealt = { ...detail, payments: [{ ...payment, booked: 'dealt', note: 'Entered by hand' }] };
+  assert.equal((await oneDocument(server({ '/api/sales/invoices/a': dealt }).api, 'sales', 'a')).payments[0]!.booked, 'dealt');
 });
 
 test('the chosen filter and search go with every read, older ones too', async () => {

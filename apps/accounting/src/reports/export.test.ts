@@ -193,4 +193,6 @@ test('an owed document with no due date says that its age is counted from its da
   const [, dated, undated] = owedCsv(owed).split('\r\n');
   assert.ok(dated!.endsWith(`,1.00,0.00,${note}`), dated);
   assert.ok(undated!.endsWith(`,1.00,0.00,"no due date, so its age is counted from its date; ${note}"`), undated);
+  const unheld = { ...owed, receivable: { ...none, notInBooks: [{ id: 'u', number: 'INV-9', party: 'Example Ltd', decimals: 2, total: money('34500') }] } };
+  assert.match(owedCsv(unheld as unknown as Owed).split('\r\n')[1]!, /^owed to us,Example Ltd,INV-9,,,NZD,,,,,,,,"not in the books, so not counted: 345\.00 NZD"$/);
 });

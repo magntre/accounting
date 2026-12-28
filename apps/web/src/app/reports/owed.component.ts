@@ -56,6 +56,9 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
             @if (side.nothing) {
               <p>{{ side.nothing }}</p>
             }
+            @for (line of side.notCounted; track line.id) {
+              <app-notice wrong>{{ line.said }}</app-notice>
+            }
             @for (table of side.tables; track table.currency) {
               @if (table.unbooked) {
                 <app-notice wrong>{{ table.unbooked }}</app-notice>
