@@ -9,7 +9,7 @@ import { connectAccounting, journalPost } from './client.ts';
 import { needsAPerson, reportLine, stillToBook } from './report.ts';
 import { keepSending } from './loop.ts';
 import { sendAgain, sendJournals, type Sent } from './send.ts';
-import { keepMissingJournals } from './store.ts';
+import { keepMissingJournals, recordLost } from './store.ts';
 
 function connect(database: Database, env: Env, tenant: string) {
   const settings = journalSettings(env);
@@ -72,6 +72,18 @@ export const journalCommands: Record<string, Command> = {
       } finally {
         journal.close();
       }
+    },
+  },
+  'journal lost': {
+    options: ['tenant', 'run'],
+    act: async (database, values, { say }) => {
+      const recorded = await recordLost(database, values.tenant!, values.run!);
+      say(
+        recorded
+          ? 'the next send books this run in place of the one accounting holds'
+          : 'nothing was recorded: accounting has not answered ID_IN_USE for this run',
+      );
+      return recorded ? exit.done : exit.refusedInput;
     },
   },
   'journal keep': {
