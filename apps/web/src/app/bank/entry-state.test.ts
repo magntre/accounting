@@ -416,8 +416,8 @@ test('invoices of a billing system are read with and without an account, and a w
     const { entry } = await opened((path) => (path.endsWith('choices') ? [200, { ...choices, billed }] : undefined));
     return entry.state().kind;
   };
-  assert.equal(await read([invoice, { ...invoice, account: '620', usedBefore: true }]), 'ready');
-  for (const wrong of [{}, [{ ...invoice, account: null }], [{ ...invoice, usedBefore: 'yes' }], [{ ...invoice, total: '4600' }], [{ ...invoice, number: 8 }], [{ ...invoice, id: undefined }]]) {
+  assert.equal(await read([invoice, { ...invoice, account: '620', usedBefore: true, refundedFrom: '620' }]), 'ready');
+  for (const wrong of [{}, [{ ...invoice, account: null }], [{ ...invoice, usedBefore: 'yes' }], [{ ...invoice, refundedFrom: 620 }], [{ ...invoice, total: '4600' }], [{ ...invoice, number: 8 }], [{ ...invoice, id: undefined }]]) {
     assert.notEqual(await read(wrong), 'ready', JSON.stringify(wrong));
   }
 });

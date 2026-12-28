@@ -17,6 +17,7 @@ import { rateOn } from '../fx/rates.ts';
 import { missingRoles, noRole } from '../tax/missing-role.ts';
 import type { OpenDocument } from '../bank/allocation.ts';
 import { refused, type Refused } from '../refusal.ts';
+import { namesUnheldBill, notHeld } from './unheld.ts';
 import { record, type Actor } from '../users/events.ts';
 import { owedBack, standing, type Creditable, type CreditableLine } from './credits.ts';
 
@@ -80,7 +81,8 @@ const otherWay: Way = {
   judgeAccount: judgeOtherAccount,
   open: async (client, tenant, document, amount) => {
     const [bill] = await openDocuments(client, tenant, [{ document, amount }]);
-    return bill?.kind === 'bill' ? bill : undefined;
+    if (bill?.kind === 'bill') return bill;
+    return (await namesUnheldBill(client, tenant, [document])) ? notHeld('bill') : undefined;
   },
 };
 

@@ -20,7 +20,7 @@ const reasons: Record<string, string> = {
   UNKNOWN_GATEWAY: 'A payment came through a gateway that has no account here yet. Ask the person who runs the server to add one, then press Try to book it.',
   NO_RATE: 'There is no exchange rate for it yet, or a payment on it is in another currency. Add the rate in Settings, Exchange rates.',
   BEFORE_OPENING_UNMATCHED: 'It is dated before the opening balances and matches no invoice listed in them.',
-  PAID_BEFORE_OPENING: 'Part of it was paid before these books start, and what is left matches no open invoice. It is not booked, so nothing is counted twice. Ask the person who runs the server to add what is still owing as an open invoice with the same number, then press Try to book it.',
+  PAID_BEFORE_OPENING: 'Part of it was paid before these books start, and what is left matches no open invoice. It is not booked, so nothing is counted twice. Add what is still owing as an open invoice with the same number in Settings, Unpaid invoices and bills, then press Try to book it.',
   PAYMENT_REMOVED: 'A payment already booked is no longer on it. The books still hold the first version. If the sale was cancelled and the money went back, enter a credit note for the whole invoice and record the refund on it, unless they are there already, then Dismiss this.',
   CHANGED: 'It was changed after it was booked. The books still hold the first version. If only its total went down, enter a credit note for the difference on the invoice, unless it is there already, then Dismiss this.',
   DISMISSED_BEFORE: 'You left an earlier copy of this invoice out of the books. Book it only if this sale is not in your books yet, for example from a bank line.',
@@ -51,7 +51,7 @@ export const dismissedWords = ({ number, booked }: { readonly number: string; re
 export const dismissWords = 'Dismissing it books nothing: what is already in your books stays as it is. If it was never booked, it is left out of them, and no later copy of it is booked by itself.';
 
 export const alikeWords = (numbers: readonly string[], own: string) =>
-  `Check first: open invoice ${numbers.join(', ')} has the same customer and amount, or almost the same number. If it is this sale, ask the person who runs the server to give it the number ${own} and the amount still owing, then press the button here.`;
+  `Check first: open invoice ${numbers.join(', ')} has the same customer and amount, or almost the same number. If it is this sale, remove it in Settings, Unpaid invoices and bills, add it again with the number ${own} and the amount still owing, then press the button here.`;
 
 export const leftBeforeWords = (payments: readonly string[]) =>
   `You left payment ${payments.join(', ')} out before. It has come again with another amount or date.`;
@@ -65,7 +65,7 @@ export function leftAgainWords(again: number, all: number): string {
 }
 
 export const leavesOutWords = (count: number) =>
-  `Dismiss also leaves out ${count === 1 ? 'the payment' : `the ${count} payments`} on it that ${count === 1 ? 'is' : 'are'} not in your books. A payment left out cannot be booked later yet.`;
+  `Dismiss also leaves out ${count === 1 ? 'the payment' : `the ${count} payments`} on it that ${count === 1 ? 'is' : 'are'} not in your books. While the invoice still owes that much, one can be booked later with Book it after all on the invoice’s page.`;
 
 export function batchDayWords(day: string, count: number): string {
   return count === 1
@@ -84,7 +84,7 @@ export const asideWords = (count: number) =>
 export const bookAllWords = (count: number, whole: boolean, day: string) =>
   count === 1 ? `Book this one on ${day}` : `Book ${whole ? 'all' : 'these'} ${count} on ${day}`;
 
-export const neverHadWords = 'Book only sales your old system never had. One it did count is in your opening balances already: ask the person who runs the server to list it as an open invoice with the same number, then press the button here. Its payment is then taken against that invoice and no sale is booked again.';
+export const neverHadWords = 'Book only sales your old system never had. One it did count is in your opening balances already: add it as an open invoice with the same number in Settings, Unpaid invoices and bills, then press the button here. Its payment is then taken against that invoice and no sale is booked again.';
 
 export const leftWords = (count: number) =>
   count === 1
@@ -112,7 +112,7 @@ export const noteProblem = (note: string): string | null => (note === '' || note
 
 export function decideProblem(error: ApiError, number: string): string {
   const item = error.details.find(({ code }) => code === 'open_item_differs');
-  if (item) return `It was not booked: open invoice ${number} has this number ${item.value}. Ask the person who runs the server to correct it, then press again.`;
+  if (item) return `It was not booked: open invoice ${number} has this number ${item.value}. Remove it in Settings, Unpaid invoices and bills, add it again as it should be, then press again.`;
   if (error.details.some(({ code }) => code === 'note')) return 'A note is 1 to 500 characters on one line.';
   const role = error.details.find(({ code }) => code === 'no_role');
   if (error.details.some(({ code }) => code === 'not_booked')) return 'It was not dismissed. The ledger refused its entry: press Try to book it once the cause is put right, or leave it out of the books if nothing is recorded on it.';

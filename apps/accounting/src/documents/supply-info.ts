@@ -7,19 +7,20 @@ import { refused, type Refused } from '../refusal.ts';
 import { codingClaimed, latestCodingSupply, latestSupply, supplyClaimed, supplyHeld, supplyWanted, taxGivenBack } from '../tax/supply.ts';
 import { notTakenBack } from '../tax/written-off.ts';
 import { record, type Actor } from '../users/events.ts';
+import { notHeld, notInBooks } from './unheld.ts';
 
 export type Held = { documentId: string; heldOn: string };
 export type Recording = { document: string; heldOn: string; by: Actor; now: Date };
 export type Withdrawing = Omit<Recording, 'heldOn'>;
 
-type Flag = { zone: string; recorded: string | null } & Record<'taxed' | 'wanted' | 'held' | 'claimed' | 'givenBack', boolean>;
+type Flag = { zone: string; recorded: string | null } & Record<'taxed' | 'wanted' | 'held' | 'claimed' | 'givenBack' | 'unheld', boolean>;
 
 async function flagOf(client: PoolClient, tenant: string, document: string): Promise<Flag | undefined> {
   const { rows } = await client.query<Flag>(
     `SELECT b.time_zone AS zone, s.held_on::text AS recorded,
        EXISTS (SELECT FROM tax_rows t WHERE t.tenant_id = d.tenant_id AND t.document_id = d.id AND t.supply_info IS NOT NULL) AS taxed,
        ${supplyWanted('d')} AS wanted, ${supplyHeld('d')} AS held,
-       ${supplyClaimed('d')} AS claimed, ${taxGivenBack('d')} AS "givenBack"
+       ${supplyClaimed('d')} AS claimed, ${taxGivenBack('d')} AS "givenBack", ${notInBooks('d')} AS unheld
      FROM documents d
      JOIN books b ON b.tenant_id = d.tenant_id
      ${latestSupply('d', 'd.id')}
@@ -49,6 +50,7 @@ export async function recordSupplyInfo(database: Database, tenant: string, asked
     }
     const done = { documentId: document.toLowerCase(), heldOn };
     if (bill.recorded === heldOn) return done;
+    if (bill.unheld) return notHeld('bill');
     if (!bill.wanted) {
       return refused({ code: 'held_already', message: 'the supply information of this bill is held already, or it has no tax' });
     }
@@ -68,6 +70,7 @@ export async function withdrawSupplyInfo(
     await lockPostings(client, tenant);
     const bill = await flagOf(client, tenant, document);
     if (!bill) return undefined;
+    if (bill.unheld) return notHeld('bill');
     if (!bill.taxed) return refused({ code: 'no_tax', message: 'this bill has no tax that needs supply information' });
     const done = { documentId: document.toLowerCase() };
     if (!bill.held) return done;

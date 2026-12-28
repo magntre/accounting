@@ -98,6 +98,11 @@ test('money out naming a sent invoice is taken for its refund, to be recorded on
   const unknown = billedNote({ ...sent, billed: [invoice('S-9')] }, out('S-9'), empty)!;
   assert.match(unknown.words, /from a gateway clearing account\. Then code this money to that same account/);
   assert.equal(billedNote(sent, { ...out('s-3'), amount: 4600n }, empty)!.refunded, undefined);
+  const recorded = { ...sent, billed: [{ ...invoice('S-3', '9999'), refundedFrom: '6100' }] };
+  const after = billedNote(recorded, out('s-3'), empty)!;
+  assert.equal(after.words, 'A refund of this amount is recorded on invoice S-3 for Buyer. If this money is that refund, code it to the clearing account 6100 Rent, not to the invoice.');
+  assert.equal(after.account?.code, '6100');
+  assert.equal(billedNote(recorded, out('s-3'), [{ find: '6100 Rent', pays: { account: '6100' } }]), undefined);
 });
 
 test('an invoice number of digits alone is not read out of a date or an amount', () => {

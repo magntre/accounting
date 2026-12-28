@@ -272,7 +272,7 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
     const line = await bankLine(dayFrom(bill.day, step.day), -amount, description);
     const part = { document: bill.id, amount: `-${decimal(amount)}` };
     const saved = await saveCoding(server, tenant, line, [part], { by: actor, now, maxAgeDays: 4 });
-    const expected = bill.unbooked ? 'unknown_document' : left === 0n ? 'paid_already' : amount > left ? 'outstanding' : 'saved';
+    const expected = bill.unbooked ? 'entry_refused' : left === 0n ? 'paid_already' : amount > left ? 'outstanding' : 'saved';
     const answered = 'id' in saved ? 'saved' : 'refused' in saved ? saved.refused[0]!.code : JSON.stringify(saved);
     assert.equal(answered, expected, `${description} of ${amount} with ${left} left on ${bill.number}`);
     reach(`bill ${expected}`);

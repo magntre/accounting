@@ -17,6 +17,7 @@ import { registration, settingsOn } from '../tax/settings.ts';
 import { record, type Actor } from '../users/events.ts';
 import type { Due, OpenDocument } from './allocation.ts';
 import { unsettledItems } from '../documents/opening-gst.ts';
+import { namesUnheldBill, notHeld } from '../documents/unheld.ts';
 import type { Annotation } from './annotation.ts';
 import { lockBankAccount } from './lines.ts';
 import { signedAmount } from './statement.ts';
@@ -324,12 +325,16 @@ async function plan(client: PoolClient, tenant: string, id: string, parts: Part[
   if (foreign && 'refused' in foreign) return foreign;
   const payouts = await payoutValues(client, tenant, { line, accounts, parts, heldOn });
   if (payouts && 'refused' in payouts) return payouts;
+  const documents = await openDocuments(client, tenant, parts);
+  const closed = parts.flatMap(({ document }) =>
+    document === undefined || documents.some(({ id }) => id === document.toLowerCase()) ? [] : [document]).filter(isUuid);
+  if (closed.length && (await namesUnheldBill(client, tenant, closed))) return notHeld('bill');
   const coding = judgeCoding(parts, {
     foreign,
     payouts,
     line: { date: line.date, amount, currency: line.currency, bank: line.bank },
     accounts,
-    documents: await openDocuments(client, tenant, parts),
+    documents,
     invoicesOpen: await invoicesOpen(client, tenant),
     country: tax.country,
     settings: tax.settings,

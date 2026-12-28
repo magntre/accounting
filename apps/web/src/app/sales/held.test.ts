@@ -319,7 +319,7 @@ test('a release stopped by a differing open invoice says which and how, and a ba
   const differs: [number, unknown] = [400, { error: { code: 'refused', requestId: 'r', details: [{ code: 'open_item_differs', value }] } }];
   const { store, words } = await opened(differs);
   await store.decide('release', 'billed in March');
-  assert.equal(words(), `It was not booked: open invoice A has this number ${value}. Ask the person who runs the server to correct it, then press again.`);
+  assert.equal(words(), `It was not booked: open invoice A has this number ${value}. Remove it in Settings, Unpaid invoices and bills, add it again as it should be, then press again.`);
 
   const batch = await answered([differs, released], closedList('2026-07-11', 'c', 'd'), closedList('2026-07-11', 'c'));
   await batch.store.bookAll('PERIOD_CLOSED', 'paid late', (day) => day);
@@ -333,6 +333,7 @@ test('one invoice to book together is spoken of as one', () => {
   for (const words of [batchDayWords('1 Apr', 1), lateDayWords('1 Apr', 1), asideWords(1)]) assert.doesNotMatch(words, /They|each|Those|them/);
   assert.match(batchDayWords('1 Apr', 2), /^They .* each sale/);
   assert.match(leavesOutWords(1), /the payment on it that is not in your books/);
+  assert.match(leavesOutWords(1), /While the invoice still owes that much, one can be booked later with Book it after all/);
   assert.match(leavesOutWords(3), /the 3 payments on it that are not/);
   const books = 'Try to book it takes everything new on the invoice, ';
   assert.equal(leftAgainWords(1, 1), `${books}this payment included. Dismiss leaves the payment out again.`);

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { booksNeed, booksNeedSentence, pointsToChart } from './missing-role-texts.ts';
+import { booksNeed, booksNeedSentence, pointsToChart, pointsToUnpaid } from './missing-role-texts.ts';
+import { alikeWords, neverHadWords, reasonWords } from './sales/held-texts.ts';
 
 test('the missing accounts are named in words, with where to choose them', () => {
   assert.equal(booksNeed('tax'), 'the books need an account for GST. Choose it in Settings, Chart of accounts');
@@ -16,4 +17,9 @@ test('only a message that names the chart gets the link to it', () => {
   assert.ok(pointsToChart(booksNeedSentence('tax')));
   assert.ok(!pointsToChart(['No account has this code.', null]));
   assert.ok(!pointsToChart(undefined));
+});
+
+test('held words that send the reader to the unpaid invoices get the link there', () => {
+  for (const said of [neverHadWords, alikeWords(['INV-1'], 'INV-2'), reasonWords('PAID_BEFORE_OPENING')]) assert.ok(pointsToUnpaid(said), said);
+  assert.ok(!pointsToUnpaid(reasonWords('LINES_TOTAL')));
 });
