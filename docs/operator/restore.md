@@ -71,8 +71,16 @@ finish says why, keeps nothing in the database and ends with 1 or 2.
   The books are restored all the same, and the command ends with 1.
 - An export made with `--without-ledger` has no trial balances to compare.
 - Sessions, sign-in codes, authenticators and assistant tokens are not in an
-  export: everyone signs in again, and an authenticator app is set up again
-  with a [set-up code](sign-in-and-users.md#set-up-codes-for-the-authenticator).
+  export. After a restore, tell the people who use the books:
+  - everyone signs in again;
+  - an authenticator app is set up again, with a new
+    [set-up code](sign-in-and-users.md#set-up-codes-for-the-authenticator)
+    from you. The old entry in the app no longer works and can be deleted;
+  - each assistant is [connected](browser-interface.md#ai-assistants) again,
+    after that;
+  - what an assistant had prepared and nobody had confirmed is gone, so it is
+    asked for again.
+
   A user added but never signed in before the export cannot be given a new
   code, as their provider is not in the export: `disable` them and `add` them
   again. A sign-in already linked to other books on
