@@ -277,7 +277,9 @@ test('every route is listed with its permission', () => {
     ['POST /api/opening/gst', 'opening.book'],
     ['GET /api/postings/waiting', 'postings.read'],
     ['POST /api/opening', 'opening.book'],
+    ['GET /api/opening/items', 'opening.items.read'],
     ['POST /api/opening/items', 'opening.items.add'],
+    ['DELETE /api/opening/items/:id', 'opening.items.remove'],
     ['GET /api/books/closes', 'books.closes.read'],
     ['POST /api/books/closes/plan', 'books.close'],
     ['POST /api/books/closes', 'books.close'],
@@ -771,6 +773,7 @@ test('a dry run of unpaid items answers what saving would store, and writes noth
   const answers: [string, object[]][] = [
     ['SELECT country', [{ country: 'NZ' }]],
     ['tax_registrations', []],
+    ['items.carried', [{ currency: 'NZD', carried: '0', held: '0', taxed: false }]],
     ['home_currency', [{ currency: 'NZD' }]],
     ["p.kind = 'opening'", [{ date: '2026-03-31', entry: 'e', account: 'a', role: 'payable', side: 'credit', amount: '11500', currency: 'NZD' }]],
     ['FROM bank_accounts b', [{ id: 'a400', code: '400', role: null, bank: false }]],
@@ -803,6 +806,12 @@ test('a dry run of unpaid items answers what saving would store, and writes noth
       gstDiffers: false,
       gstToMove: false,
     });
+    const cookie = { cookie: `__Host-session=${'7'.repeat(42)}2` };
+    const listed = await send('GET', '/api/opening/items', cookie);
+    assert.equal(listed.status, 200, listed.body);
+    assert.deepEqual(JSON.parse(listed.body).items, []);
+    const unknown = await send('DELETE', '/api/opening/items/nothing', { ...json, ...cookie });
+    assert.deepEqual([unknown.status, JSON.parse(unknown.body).error.details[0].code], [400, 'no_item']);
     assert.deepEqual(written, []);
   } finally {
     await web.close();
@@ -824,6 +833,9 @@ test('a signed-in person whose role does not hold a route’s permission is forb
     assert.deepEqual(codeOf(answer), [403, 'forbidden']);
     const items = await send('POST', '/api/opening/items', { ...json, ...cookie, 'content-type': 'text/csv' }, 'kind\n');
     assert.deepEqual(codeOf(items), [403, 'forbidden']);
+    const another = { cookie: `__Host-session=${'n'.repeat(42)}2` };
+    assert.deepEqual(codeOf(await send('GET', '/api/opening/items', another)), [403, 'forbidden']);
+    assert.deepEqual(codeOf(await send('DELETE', '/api/opening/items/nothing', { ...json, ...another })), [403, 'forbidden']);
   } finally {
     await web.close();
     web = first;

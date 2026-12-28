@@ -22,7 +22,7 @@ import { bookJournal, journalChoices, journalDetail, journalKey, readJournals } 
 import { saveOpening } from '../../src/books/opening-balances.ts';
 import { planJournal, planUndo, submitJournal, undoJournal } from '../../src/books/submit-journal.ts';
 import { planReversal, saveReversal } from '../../src/books/reversal.ts';
-import { listItems, removeItem } from '../../src/documents/open-items.ts';
+import { listItems, openList, removeItem } from '../../src/documents/open-items.ts';
 import { exit, run, type Host } from '../../src/commands.ts';
 import { dated, menuFigures } from '../../src/menu/figures.ts';
 import { listRefused } from '../../src/menu/refused.ts';
@@ -525,6 +525,9 @@ test('a line that pays a bill stores what it paid and what fell due, until it is
   assert.deepEqual((await choices()).documents.map(({ outstanding }) => outstanding.amount), ['6900']);
   const removal = await removeItem(server, mine, document, { by: { operator: 'tester' }, now: new Date() });
   assert.equal(removal?.refused[0].code, 'item_paid');
+  const listed = await openList(server, mine);
+  assert.ok(!('refused' in listed));
+  assert.equal(listed.items.find(({ id }) => id === document)!.kept, 'paid');
   await assert.rejects(inTenant(`UPDATE documents SET removed_at = now() WHERE id = '${document}'`), /paid document/);
   assert.deepEqual(await fallen(), [{ tax: 600, count: 1 }]);
   const pending = await taxReturnPreview(server, mine, { periodEnd: '2025-09-30' }, who.now);
