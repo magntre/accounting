@@ -25,7 +25,7 @@ const everyDate = '9999-12-31';
 
 export type Held = Stored & { sent: boolean; credited: string };
 
-export function shown({ id, number, party, date, dueDate, sent, currency, total, paid, credited, notBooked }: Held): DocumentRow {
+export function shown({ id, number, party, date, dueDate, sent, currency, total, paid, credited, notBooked, leftOut }: Held): DocumentRow {
   const money = (amount: bigint): Money => ({ amount: String(amount), currency });
   return {
     id,
@@ -39,8 +39,9 @@ export function shown({ id, number, party, date, dueDate, sent, currency, total,
     total: money(BigInt(total)),
     paid: money(BigInt(paid)),
     credited: money(BigInt(credited)),
-    owing: money(BigInt(total) - BigInt(credited) - BigInt(paid)),
+    owing: money(leftOut ? 0n : BigInt(total) - BigInt(credited) - BigInt(paid)),
     notBooked: money(BigInt(notBooked)),
+    ...(leftOut && { leftOut: true as const }),
   };
 }
 
@@ -60,7 +61,7 @@ export async function documentList(
   const found: Held[] = [];
   let looked = 0;
   while (looked < Math.min(rows.length, most) && found.length < size) {
-    if (show === 'all' || rows[looked].open === (show === 'open')) found.push(rows[looked]);
+    if (show === 'all' || (!rows[looked].leftOut && rows[looked].open === (show === 'open'))) found.push(rows[looked]);
     looked += 1;
   }
   return { documents: found.map(shown), next: looked < rows.length ? cursorOf(rows[looked - 1]) : null };
@@ -103,6 +104,7 @@ type Facts = Held & {
   contact: DocumentDetail['contact'];
   voidReason: string | null;
   voidedAt: Date | null;
+  leftOutBy: { at: string; name: string; note: string } | null;
 };
 
 const booked = `CASE
@@ -122,12 +124,16 @@ const facts = `SELECT d.id, d.kind, d.number, d.party, d.document_date::text AS 
     (SELECT json_build_object('email', c.email, 'country', c.country, 'addressLines', c.address_lines, 'taxNumber', c.tax_number)
       FROM contacts c WHERE c.tenant_id = d.tenant_id AND c.id = d.contact_id) AS contact,
     EXISTS (SELECT FROM file_links k WHERE k.tenant_id = d.tenant_id AND k.document_id = d.id AND k.removed_at IS NULL) AS filed,
-    v.reason AS "voidReason", v.voided_at AS "voidedAt"
+    v.reason AS "voidReason", v.voided_at AS "voidedAt", d.removed_at IS NOT NULL AND v.document_id IS NULL AS "leftOut",
+    (SELECT json_build_object('at', r.at, 'note', r.note,
+      'name', coalesce((SELECT u.name FROM users u WHERE u.tenant_id = r.tenant_id AND u.id::text = r.by), r.by))
+      FROM held_resolutions r WHERE r.tenant_id = d.tenant_id AND r.source_id = d.source_id AND r.resolution = 'left_out'
+        AND d.removed_at IS NOT NULL ORDER BY r.seq DESC LIMIT 1) AS "leftOutBy"
   FROM documents d LEFT JOIN document_lines l ON l.tenant_id = d.tenant_id AND l.document_id = d.id
   LEFT JOIN sent_invoices s ON s.tenant_id = d.tenant_id AND s.source_id = d.source_id
   LEFT JOIN document_voids v ON v.tenant_id = d.tenant_id AND v.document_id = d.id
-  WHERE d.tenant_id = $1 AND d.id = $2 AND d.kind = $3 AND (d.removed_at IS NULL OR v.document_id IS NOT NULL)
-  GROUP BY d.tenant_id, d.id, s.due_date, v.reason, v.voided_at`;
+  WHERE d.tenant_id = $1 AND d.id = $2 AND d.kind = $3 AND (d.removed_at IS NULL OR v.document_id IS NOT NULL OR d.source_id IS NOT NULL)
+  GROUP BY d.tenant_id, d.id, s.due_date, v.document_id, v.reason, v.voided_at`;
 
 const lineRows = `SELECT l.description, a.code, a.name, t.code AS "taxCode", l.net::text AS net, l.tax::text AS tax, l.gross::text AS gross
   FROM document_lines l JOIN accounts a ON a.tenant_id = l.tenant_id AND a.id = l.account_id
@@ -227,7 +233,7 @@ export async function documentDetail(
   return database.withTenant(tenant, async (client) => {
     const found = await client.query<Facts>(facts, [tenant, id, kind]);
     if (!found.rows.length) return undefined;
-    const { sourceId, supplyWanted, supplyWithdrawable, supplyHeld: invoiceHeld, heldOn, filed, contact, voidReason, voidedAt, ...held } = found.rows[0];
+    const { sourceId, supplyWanted, supplyWithdrawable, supplyHeld: invoiceHeld, heldOn, filed, contact, voidReason, voidedAt, leftOutBy, ...held } = found.rows[0];
     const lines = (await client.query<Line>(lineRows, [tenant, id])).rows;
     const payments = (await client.query<Payment>(paymentRows, [tenant, id])).rows;
     const leftOut = sourceId === null ? [] : await paymentsLeftOut(client, tenant, sourceId);
@@ -249,7 +255,7 @@ export async function documentDetail(
     const money = (amount: string | bigint): Money => ({ amount: String(amount), currency });
     const sum = (amounts: string[]) => amounts.reduce((total, amount) => total + BigInt(amount), 0n);
     const crediting = kind === 'bill' ? writeBillCredits : writeCredits;
-    const stands = !voided && may(crediting) ? await standing(client, tenant, id, kind) : undefined;
+    const stands = !voided && !held.leftOut && may(crediting) ? await standing(client, tenant, id, kind) : undefined;
     const standingNow = stands && !('refused' in stands) ? stands : undefined;
     const credit = standingNow && creditable(standingNow) ? crediting : undefined;
     const credited = credits.length > 0 && (await client.query(creditsOfBill, [tenant, id])).rowCount! > 0;
@@ -298,11 +304,12 @@ export async function documentDetail(
         ({ ...credit, ...(undoing && { undoing: true as const }), ...(received !== credit.date && { received }), amount: money(amount), tax: money(tax), ...writeOffsOn(posting) })),
       booking,
       voided,
+      ...(leftOutBy && { leftOutBy }),
       ...(invoiceHeld && { taxInvoice: { heldOn } }),
       ...(leftOut.length && {
         paymentsLeftOut: leftOut.map(({ amount, date, by, at, note }) => ({ amount: money(amount), date, by, at: at.toISOString(), note })),
       }),
-      actions: voided
+      actions: held.leftOut ? [] : voided
         ? may(voidBills) && settled && rebookable(voided.booking) ? ['void'] : []
         : [
           ...actionsOf(may, payments.filter((payment) => !payment.taxHeld && !payment.adjustedBy), { wanted: supplyWanted, withdrawable: supplyWithdrawable }, filed, approved && booking.state !== 'pending' && !paidNow && !credited, credit, !!standingNow && owedBack(standingNow)),

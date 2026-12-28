@@ -57,6 +57,13 @@ and their payments. The contract is `magntre.invoices.v1`, whose page is
 - Once an owner has dismissed an invoice that was never booked, no later delivery
   of its id is booked by itself: a changed one is held as `DISMISSED_BEFORE` for
   the owner, who may have entered the sale another way.
+- A person may leave out of the books an invoice whose own entry the ledger
+  refused, while no payment, credit note or refund of it is recorded. Its
+  document is marked removed and stays on record, nothing goes to the ledger and
+  its number is free. The same content sent again is answered as unchanged.
+  Another copy is held as `DISMISSED_BEFORE`, except that one which only cancels
+  the unpaid sale asks nobody. Releasing it books the sale as first accepted,
+  and a change to it stays held.
 - Dismissing a held delivery of a booked invoice sets aside its payments that are
   not booked, by gateway and payment id with amount, currency and date. Later
   copies are judged without those that come back unchanged, so the sender is

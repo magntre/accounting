@@ -8,7 +8,7 @@ const none = { startDay: null, leftOut: { count: 0, invoices: [] } };
 
 type Ready = Extract<HeldList, { kind: 'ready' }>;
 
-const invoice = (invoiceId: string) => ({ invoiceId, content: 'f'.repeat(64), number: invoiceId.toUpperCase(), customer: 'Example Ltd', date: '2026-07-01', total: { amount: '11500', currency: 'NZD' }, decimals: 2, reason: 'LINES_TOTAL', alike: [] as string[], leftBefore: [] as string[], leavesOut: 0, dismissable: true });
+const invoice = (invoiceId: string) => ({ invoiceId, content: 'f'.repeat(64), number: invoiceId.toUpperCase(), customer: 'Example Ltd', date: '2026-07-01', total: { amount: '11500', currency: 'NZD' }, decimals: 2, reason: 'LINES_TOTAL', alike: [] as string[], leftBefore: [] as string[], leavesOut: 0, dismissable: true, leavable: false });
 const listed: [number, unknown] = [200, { invoices: [invoice('a'), invoice('b')], next: null, openDay: null, ...none }];
 const refusal = (code: string): [number, unknown] => [409, { error: { code: 'conflict', requestId: 'r', details: [{ code }] } }];
 
@@ -64,6 +64,14 @@ test('a dismissed invoice, or one decided elsewhere, leaves the list', async () 
     assert.deepEqual(ids(), ['b']);
     assert.equal(store.chosen(), null);
   }
+});
+
+test('a left out invoice leaves the list and says nothing is owed on it', async () => {
+  const { store, sent, ids, words } = await opened([200, { leftOut: true }]);
+  await store.decide('leaveOut', 'sold in error');
+  assert.deepEqual(sent, [{ invoice: 'a', content: 'f'.repeat(64), note: 'sold in error' }]);
+  assert.deepEqual(ids(), ['b']);
+  assert.equal(words(), 'Invoice A is left out of the books. It is not booked and nothing is owed on it.');
 });
 
 test('a newer delivery is read again before it can be decided', async () => {

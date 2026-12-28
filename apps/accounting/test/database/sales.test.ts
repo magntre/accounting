@@ -14,7 +14,7 @@ import { saveCoding } from '../../src/bank/coding.ts';
 import { addCredit } from '../../src/documents/credits.ts';
 import { planRefund, refundThroughGateway, undoRefund } from '../../src/documents/paid-other.ts';
 import { listItems, removeItem } from '../../src/documents/open-items.ts';
-import { dismissHeld, countHeld, listHeld, releaseHeld } from '../../src/invoices/held.ts';
+import { dismissHeld, countHeld, leaveOutHeld, listHeld, releaseHeld } from '../../src/invoices/held.ts';
 import { heldCommands } from '../../src/held-commands.ts';
 import type { Host } from '../../src/command.ts';
 import { postingStore } from '../../src/outbox/store.ts';
@@ -433,7 +433,7 @@ test('a held invoice is released once its cause is fixed, or dismissed', async (
   const listed = async (id: string) => (await mine()).find(({ invoiceId }) => invoiceId === id)!.content;
   const held1 = await listed('held-1');
   assert.deepEqual(await mine(), [
-    { invoiceId: 'held-1', content: held1, number: 'INV-90', customer: 'Example Ltd', date: '2026-07-02', total: '115000', currency: 'NZD', reason: 'UNKNOWN_GATEWAY', alike: [], dismissable: true, leftBefore: [], leavesOut: 0 },
+    { invoiceId: 'held-1', content: held1, number: 'INV-90', customer: 'Example Ltd', date: '2026-07-02', total: '115000', currency: 'NZD', reason: 'UNKNOWN_GATEWAY', alike: [], dismissable: true, leftBefore: [], leavesOut: 0, leavable: false },
   ]);
   const release = () => releaseHeld(server, tenant, 'held-1', held1, 'mapped', by, 4);
   assert.deepEqual(await release(), { outcome: 'HELD', reason: 'UNKNOWN_GATEWAY', repeat: false });
@@ -1318,6 +1318,10 @@ test('nothing is booked against a sent invoice the ledger refused until it is bo
   assert.equal(dismissable, false);
   const dismissed = await dismissHeld(server, tenant, 'stuck-2', content, 'no', { by: 'test', now });
   assert.equal(dismissed !== true && dismissed.refused[0].code, 'not_booked');
+  const [{ id: unsold }] = await inTenant("SELECT id FROM documents WHERE source_id = 'stuck-2'");
+  const note = { id: randomUUID(), number: 'CN-STUCK', date: '2026-07-13', reason: 'Returned', lines: [{ line: 1, gross: '2300' }] };
+  const credited = await addCredit(server, tenant, 'invoice', unsold, note, { by: { operator: 'test' }, now });
+  assert.equal(typeof credited === 'object' && credited.refused[0].code, 'not_booked');
   assert.equal(await release('stuck-2', undefined, '2026-07-12'), 'PERIOD_CLOSED');
   assert.equal(await release('stuck-2', '2026-07-13', '2026-07-12'), 'UNCHANGED');
   assert.equal(await held('stuck-2'), undefined);
@@ -1379,6 +1383,76 @@ test('nothing is booked against a sent invoice the ledger refused until it is bo
   assert.deepEqual(taken, { outcome: 'HELD', reason: 'PAYMENT_ID_IN_USE' });
   assert.equal(await release('stuck-5'), 'PAYMENT_ID_IN_USE');
   assert.equal((await store.postings()).filter((each) => each.key === keyOf('inv', 'stuck-5')).length, 1);
+
+  const by = { by: 'test', now };
+  const open = async () => (await server.withTenant(tenant, async (client) => (await client.query(openOn, [tenant, '2026-07-31'])).rows)).map(({ number }) => number);
+  const listedAsRefused = async (invoice: string) =>
+    (await server.withTenant(tenant, (client) => listRefused(client, tenant))).bookings.some(({ key }) => key === keyOf('inv', invoice));
+  const leaveOut = async (invoice: string) => leaveOutHeld(server, tenant, invoice, (await held(invoice))!.content, 'sold in error', by);
+  assert.deepEqual(await send('stuck-6', 'INV-905', [], sale), { outcome: 'ACCEPTED' });
+  await refuse('stuck-6');
+  assert.equal((await held('stuck-6'))!.leavable, true);
+  assert.equal((await open()).includes('INV-905'), true);
+  assert.equal(await leaveOut('stuck-6'), true);
+  await store.holdUnbooked();
+  assert.equal(await held('stuck-6'), undefined);
+  assert.equal((await open()).includes('INV-905'), false);
+  assert.equal(await listedAsRefused('stuck-6'), false);
+  const [{ id: out }] = await inTenant("SELECT id FROM documents WHERE source_id = 'stuck-6'");
+  const page = (await documentDetail(server, tenant, 'invoice', out, () => true))!;
+  assert.deepEqual([page.leftOut, page.owing.amount, page.actions, page.leftOutBy!.name, page.leftOutBy!.note], [true, '0', [], 'test', 'sold in error']);
+  const listedIn = async (show: 'open' | 'paid' | 'all') =>
+    (await documentList(server, tenant, 'invoice', { show, search: 'INV-905' })).documents.length;
+  assert.deepEqual([await listedIn('open'), await listedIn('paid'), await listedIn('all')], [0, 0, 1]);
+  assert.deepEqual(await send('stuck-6', 'INV-905', [], sale, '2026-07-14T00:00:00Z'), { outcome: 'UNCHANGED' });
+  assert.equal(await held('stuck-6'), undefined);
+  assert.deepEqual(await send('stuck-7', 'INV-905', [], later), { outcome: 'ACCEPTED' });
+
+  assert.deepEqual(await send('stuck-6', 'INV-905', paid('stuck-p6'), sale, '2026-07-15T00:00:00Z'), { outcome: 'HELD', reason: 'DISMISSED_BEFORE' });
+  assert.equal(await release('stuck-6', undefined, '2026-07-12'), 'NUMBER_IN_USE');
+  await inTenant("UPDATE documents SET removed_at = now() WHERE source_id = 'stuck-7'");
+  assert.equal(await release('stuck-6', undefined, '2026-07-12'), 'PERIOD_CLOSED');
+  assert.equal((await open()).includes('INV-905'), false);
+  assert.equal(await release('stuck-6', '2026-07-13', '2026-07-12'), 'ACCEPTED');
+  assert.deepEqual(await dated('stuck-6', 'stuck-p6'), [
+    { kind: 'invoice', state: 'refused', booked: '2026-07-12', dated: null },
+    { kind: 'invoice', state: 'pending', booked: '2026-07-13', dated: '2026-07-12' },
+    { kind: 'payment', state: 'pending', booked: '2026-07-13', dated: '2026-07-12' },
+  ]);
+
+  assert.deepEqual(await send('stuck-8', 'INV-906', paid('stuck-p8'), sale), { outcome: 'ACCEPTED' });
+  await refuse('stuck-8');
+  assert.equal((await held('stuck-8'))!.leavable, false);
+  const kept = await leaveOut('stuck-8');
+  assert.equal(kept !== true && kept.refused[0].code, 'recorded');
+  await assert.rejects(inTenant("UPDATE documents SET removed_at = now() WHERE source_id = 'stuck-8'"), /a payment is not left out/);
+
+  assert.deepEqual(await send('stuck-9', 'INV-907', [], sale), { outcome: 'ACCEPTED' });
+  await refuse('stuck-9');
+  assert.equal(await leaveOut('stuck-9'), true);
+  assert.deepEqual(await send('stuck-9', 'INV-907', [], later, '2026-07-13T00:00:00Z'), { outcome: 'HELD', reason: 'DISMISSED_BEFORE' });
+  const manual = randomUUID();
+  await inTenant(`INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency)
+    SELECT tenant_id, '${manual}', kind, number, party, document_date, currency FROM documents WHERE source_id = 'stuck-9'`);
+  assert.equal(await release('stuck-9'), 'NUMBER_IN_USE');
+  await inTenant(`UPDATE documents SET removed_at = now() WHERE id = '${manual}'`);
+  await inTenant("UPDATE sent_invoices SET unbooked_number = 'INV-907' WHERE source_id = 'stuck-7'");
+  assert.equal(await release('stuck-9'), 'NUMBER_IN_USE');
+  await inTenant("UPDATE sent_invoices SET unbooked_number = NULL WHERE source_id = 'stuck-7'");
+  assert.equal(await release('stuck-9'), 'CHANGED');
+  assert.deepEqual((await dated('stuck-9', 'none')).map(({ state }) => state), ['refused', 'pending']);
+  const booked = await leaveOut('stuck-9');
+  assert.equal(booked !== true && booked.refused[0].code, 'not_leavable');
+
+  assert.deepEqual(await send('stuck-10', 'INV-908', [], sale), { outcome: 'ACCEPTED' });
+  const [{ id: early10 }] = await inTenant("SELECT id FROM documents WHERE source_id = 'stuck-10'");
+  const early = { id: randomUUID(), number: 'CN-EARLY', date: '2026-07-13', reason: 'Returned', lines: [{ line: 1, gross: '2300' }] };
+  assert.equal(await addCredit(server, tenant, 'invoice', early10, early, { by: { operator: 'test' }, now }), 'saved');
+  await refuse('stuck-10');
+  const stale = await leaveOutHeld(server, tenant, 'stuck-10', 'an earlier copy', 'sold in error', by);
+  assert.equal(stale !== true && stale.refused[0].code, 'held_changed');
+  const credited10 = await leaveOut('stuck-10');
+  assert.equal(credited10 !== true && credited10.refused[0].code, 'recorded');
 });
 
 test('a sale dated before the books and paid after they start is booked in them only when the owner names the day', async () => {

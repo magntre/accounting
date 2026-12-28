@@ -63,6 +63,9 @@ const lookAgainAfter = [1000, 2000, 4000, 8000, 16000];
         @if (invoiceOffered()) {
           <app-notice>The GST on this bill is not claimed until you have its tax invoice. <a href="#tax-invoice" (click)="toTaxInvoice($event)">Record it</a></app-notice>
         }
+        @if (shown.leftOut) {
+          <app-notice>{{ shown.leftOut }}</app-notice>
+        }
         @if (shown.voided; as voided) {
           <app-notice>
             Why it is void: {{ voided.reason }}

@@ -15,6 +15,7 @@ const held = {
   dismissable: true,
   leftBefore: [],
   leavesOut: 0,
+  leavable: false,
 };
 
 test('a held invoice is dismissed with a note, by keyboard', async ({ page }) => {

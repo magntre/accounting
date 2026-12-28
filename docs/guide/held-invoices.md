@@ -35,6 +35,15 @@ and its payments wait with it; the **Refused bookings** page says why. Once that
 is put right, press **Try to book it**. It cannot be dismissed: the books have
 taken it, so it has to be booked.
 
+If it should never be in your books, and no payment, credit note or refund is
+recorded on it, press **Leave it out of the books** and say why. Nothing is
+booked and nothing is owed on it. It is no longer counted or listed as refused,
+and its page says who left it out and why. If the system that made it sends a
+changed copy, or one with a payment, that copy is held for you to decide; press
+**Try to book it** on it to take the sale, as first sent, into your books after
+all. A change to the sale itself then stays held, as for any booked invoice. A
+copy that only says the unpaid sale was cancelled needs nothing from you.
+
 If a held invoice is itself wrong, correct it in the system that made it. The
 corrected copy is taken in when that system sends it, without pressing anything,
 unless you dismissed the invoice.

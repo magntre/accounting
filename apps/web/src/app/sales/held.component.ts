@@ -4,7 +4,7 @@ import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts
 import { API, SESSION } from '../services.ts';
 import type { HeldInvoice } from './held-api.ts';
 import { bookDay, byReason, HeldInvoicesStore, unlike, type Decision } from './held-state.ts';
-import { alikeWords, asideWords, batchDayWords, bookAllWords, dismissWords, lateDayWords, leavesOutWords, leftAgainWords, leftBeforeWords, leftWords, neverHadWords, listProblem, reasonWords, startingNote } from './held-texts.ts';
+import { alikeWords, asideWords, batchDayWords, bookAllWords, dismissWords, lateDayWords, leavesOutWords, leftAgainWords, leftBeforeWords, leftWords, neverHadWords, leaveOutWords, listProblem, reasonWords, startingNote } from './held-texts.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { RateLinkComponent } from '../rates/rate-link.component.ts';
 import { ChartLinkComponent } from '../chart-link.component.ts';
@@ -116,7 +116,7 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
                             <app-notice wrong>{{ alike(chosen!.alike, chosen!.number) }}</app-notice>
                           }
                           @if (chosenDay && chosen!.reason === 'PERIOD_CLOSED') {
-                            <p class="muted">It is booked on {{ day(chosenDay) }}, the first open day, and keeps its own date for GST.{{ chosen!.dismissable && !chosen!.leavesOut ? ' ' + dismiss : '' }}</p>
+                            <p class="muted">It is booked on {{ day(chosenDay) }}, the first open day, and keeps its own date for GST.{{ chosen!.dismissable && !chosen!.leavesOut ? ' ' + dismiss : '' }}{{ chosen!.leavable ? leaveOutWords : '' }}</p>
                           } @else if (chosenDay) {
                             <p>{{ neverHad }}</p>
                             <p class="muted">It is booked on {{ day(chosenDay) }}, so the sale counts from that day. Only payments dated after the opening day are booked, and GST falls due with each. Dismiss it if its payment is already in the books some other way.</p>
@@ -125,7 +125,7 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
                           } @else if (chosen!.leavesOut) {
                             <p class="muted">Try to book it once the cause is put right.</p>
                           } @else {
-                            <p class="muted">Try to book it once the cause is put right.{{ chosen!.dismissable ? ' ' + dismiss : '' }}</p>
+                            <p class="muted">Try to book it once the cause is put right.{{ chosen!.dismissable ? ' ' + dismiss : '' }}{{ chosen!.leavable ? leaveOutWords : '' }}</p>
                           }
                           @if (chosen!.leavesOut && chosen!.dismissable && !chosen!.leftBefore.length) {
                             <p class="muted">{{ leavesOut(chosen!.leavesOut) }}</p>
@@ -137,6 +137,9 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
                             <button class="go" type="submit" [disabled]="busy">{{ chosenDay ? 'Book it on ' + day(chosenDay) : 'Try to book it' }}</button>
                             @if (chosen!.dismissable) {
                               <button type="button" [disabled]="busy" (click)="decide($event, 'dismiss')">Dismiss</button>
+                            }
+                            @if (chosen!.leavable) {
+                              <button type="button" [disabled]="busy" (click)="decide($event, 'leaveOut')">Leave it out of the books</button>
                             }
                             <button type="button" class="quiet" [disabled]="busy" (click)="close()">Close</button>
                           </p>
@@ -227,6 +230,7 @@ export class HeldInvoicesComponent {
   protected readonly alike = alikeWords;
   protected readonly dismiss = dismissWords;
   protected readonly neverHad = neverHadWords;
+  protected readonly leaveOutWords = leaveOutWords;
   protected readonly left = leftWords;
   protected readonly leftBefore = leftBeforeWords;
   protected readonly leftAgain = leftAgainWords;
