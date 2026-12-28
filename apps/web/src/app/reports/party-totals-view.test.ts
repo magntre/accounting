@@ -17,7 +17,7 @@ const report: PartyTotals = {
   },
   spending: { rows: [], total: { period: nzd('0'), year: nzd('0') } },
   unconverted: ['AUD', 'USD'],
-  unsettled: { count: 0, total: 0, postings: [] },
+  unsettled: { count: 0, postings: [] },
   final: false,
   closedThrough: null,
 };
@@ -40,7 +40,7 @@ test('with every amount named and in one currency the page adds no notes', () =>
 
 test('bookings not in the figures, closed books and a final period are said', () => {
   const postings = [{ state: 'refused' }, { state: 'queued' }] as PartyTotals['unsettled']['postings'];
-  const view = partyTotalsView({ ...report, unsettled: { count: 2, total: 2, postings }, closedThrough: '2026-05-31' });
+  const view = partyTotalsView({ ...report, unsettled: { count: 2, postings }, closedThrough: '2026-05-31' });
   assert.deepEqual(view.warnings, ['1 booking refused by the ledger is not in these figures. See Refused bookings, from Summary.']);
   assert.deepEqual(view.notes, ['1 more booking is still on the way to the ledger and not in these figures yet.']);
   assert.match(view.title, /The books are closed through 31 May 2026\./);
