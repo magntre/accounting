@@ -50,6 +50,7 @@ test('a line is coded by keyboard, then all lines are walked and older ones aske
   await expect(rows.nth(1)).toBeFocused();
   await expect(rows.nth(1)).not.toContainText('Started, not booked');
   await page.keyboard.press('Enter');
+  await expect(pays).toBeFocused();
   await page.getByLabel('Note, if any').fill('ask about this');
   await page.keyboard.press('Escape');
   await expect(rows.nth(1)).toBeFocused();

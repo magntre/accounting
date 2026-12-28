@@ -35,6 +35,7 @@ test('an account of the profit and loss opens its lines for the same period, and
   expect((await saved).suggestedFilename()).toBe('general-ledger.csv');
   await page.getByRole('link', { name: 'Consulting fees' }).press('Enter');
   await expect(page).toHaveURL(/account-lines\?account=4000&from=2025-04-01&to=2026-03-31&since=2025-04-01&asOf=2026-03-31&compare=true$/);
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
   await page.getByRole('main').getByRole('link', { name: 'Profit and loss' }).press('Enter');
   await expect(page).toHaveURL(/profit\?from=2025-04-01&to=2026-03-31&compare=true$/);
   await expect(page.getByRole('link', { name: 'Consulting fees' })).toBeVisible();
