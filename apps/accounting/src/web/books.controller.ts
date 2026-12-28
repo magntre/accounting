@@ -1,7 +1,8 @@
 import { Body, Controller, Get, HttpCode, Inject, Post, Query, Req } from '@nestjs/common';
 import { accountRoles, isAccountRole } from '../../../../libs/api/src/account-roles.ts';
-import { isGstSource, routes, type AccountRoleChosen, type AccountRoles, type Accounts, type AccountUsed, type Imported, type Opening, type OpeningPlan, type WaitingPostings } from '../../../../libs/api/src/routes.ts';
+import { isGstSource, routes, type AccountRoleChosen, type AccountRoles, type Accounts, type AccountUsed, type Imported, type Opening, type OpeningPlan, type StarterAdded, type WaitingPostings } from '../../../../libs/api/src/routes.ts';
 import { importAccounts } from '../books/import-accounts.ts';
+import { addStarterChart, isStarterKind } from '../books/starter-chart.ts';
 import { delivered, submitOpening, type Send } from '../books/submit-opening.ts';
 import { setInUse } from '../books/account-use.ts';
 import { listAccounts, openingEntry } from '../books/views.ts';
@@ -103,6 +104,18 @@ export class BooksController {
     const { tenant, user } = request.session!;
     const options = { by: { user }, dryRun: flag(query.dryRun) };
     const done = await importAccounts(this.#database, tenant, file(body), options);
+    if ('refused' in done) throw rejected(done);
+    return done;
+  }
+
+  @Post(routes.accountsStarter)
+  @HttpCode(200)
+  @Needs(importChart)
+  async starter(@Req() request: SignedInRequest, @Query() query: Params, @Body() body: unknown): Promise<StarterAdded> {
+    const { tenant, user } = request.session!;
+    const { kind } = (body ?? {}) as Record<string, unknown>;
+    if (!isStarterKind(kind)) throw new ApiError('bad_request');
+    const done = await addStarterChart(this.#database, tenant, kind, { by: { user }, dryRun: flag(query.dryRun) });
     if ('refused' in done) throw rejected(done);
     return done;
   }

@@ -5,6 +5,10 @@ import pg from 'pg';
 import { importAccounts } from '../../src/books/import-accounts.ts';
 import { booksName, setBooksName } from '../../src/books/name.ts';
 import { setupBooks } from '../../src/books/setup.ts';
+import { starterCharts } from '../../src/countries/nz/starter-chart.ts';
+import { setTax } from '../../src/tax/settings.ts';
+import { setPayAccount } from '../../src/pay-runs/accounts.ts';
+import { addStarterChart } from '../../src/books/starter-chart.ts';
 import { exit, run } from '../../src/commands.ts';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
@@ -80,6 +84,26 @@ test('setup creates the books once, and a chart is imported into them whole or n
     ['3 type_changed', '4 bad_code'],
   );
   assert.deepEqual(await accounts(), ['100 Cheque account asset', '200 Sales income', 'OPENING Opening balances equity']);
+});
+
+test('a ready-made chart goes into new books with its roles and report lines, once', async () => {
+  for (const kind of ['sole', 'company'] as const) {
+    const fresh = randomUUID();
+    await setupBooks({ database: server, createLedger: async () => `ledger-${kind}` }, fresh, input);
+    const added = await addStarterChart(server, fresh, kind, { by });
+    assert.ok('accounts' in added);
+    const { rows } = await server.withTenant(fresh, (client) =>
+      client.query(`SELECT code, name, type, role, report_line AS "reportLine" FROM accounts WHERE code <> 'OPENING' ORDER BY code`),
+    );
+    assert.deepEqual(rows, starterCharts[kind]);
+    assert.ok('refused' in (await addStarterChart(server, fresh, kind, { by })));
+    const registration = { from: '2026-04-01', basis: 'payments', filingMonths: '2', cycleEndMonth: '3' };
+    assert.equal(await setTax(server, fresh, registration, { by, now: new Date() }), true);
+    assert.equal((await accounts(fresh)).length, added.accounts.length + 1);
+    for (const role of ['tax_payable', 'retirement_payable']) {
+      assert.deepEqual(await setPayAccount(server, fresh, { role, code: '2300' }, { by, now: new Date() }), { changed: true });
+    }
+  }
 });
 
 test('the commands reach the books of the tenant named, and no other', async () => {

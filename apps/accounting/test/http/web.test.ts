@@ -274,6 +274,7 @@ test('every route is listed with its permission', () => {
     ['GET /api/accounts/roles', 'accounts.read'],
     ['POST /api/accounts/roles', 'accounts.roles.update'],
     ['POST /api/accounts/import', 'accounts.import'],
+    ['POST /api/accounts/starter', 'accounts.import'],
     ['GET /api/opening', 'opening.read'],
     ['POST /api/opening/gst', 'opening.book'],
     ['POST /api/opening/gst/undo', 'opening.book'],
