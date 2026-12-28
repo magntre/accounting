@@ -56,8 +56,16 @@ Their total does not change. It is an added opening entry, such as
 `acc:opening-added/1`. If it could not be sent to the ledger, `outbox deliver`
 sends it; this command then has nothing left to move. Running the command again
 after more items are stored or removed offers the move that is then needed. It
-offers nothing while no item with GST was ever stored. To undo a move,
-[reverse](chart-and-opening-balances.md#reverse-the-entry) that key.
+offers nothing while no item with GST was ever stored.
+
+A move booked before every item was in needs nothing taken back: store the rest
+and run the command again for the further move. To undo a move altogether,
+[reverse](chart-and-opening-balances.md#reverse-the-entry) its key; the pages
+have no button for this.
+
+With the books closed through the opening date or later the move is refused as
+`closed_books`. An owner reopens them to before that date in Settings, Close the
+books, books the move, and closes them again.
 
 Until then, paying, refunding or crediting in accounting an item with GST that
 was dated on or before the opening date is refused as `opening_gst`. A payment

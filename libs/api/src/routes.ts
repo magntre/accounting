@@ -266,7 +266,7 @@ export type OpeningEntry = {
 
 export type OpeningGstView =
   | { needs: string }
-  | { date: string; from: string; to: string; carried: Money; held: Money; difference: Money };
+  | { date: string; from: string; to: string; carried: Money; held: Money; difference: Money; closed?: string };
 
 export type Opening = { opening: OpeningEntry | null; sends: boolean; gst?: OpeningGstView | null };
 
