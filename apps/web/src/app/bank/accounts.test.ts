@@ -102,6 +102,7 @@ const server = (post: () => Response | Promise<Response> = () => json({ id: 'b',
       if (path.endsWith('/balances')) return json({}, 503);
       if (path === '/api/accounts') return json({ accounts: [] });
       if (path === '/api/opening') return json({ opening: null });
+      if (path === '/api/reports/lines') return json({ lines: [], accounts: [{ code: '1010', general: true }, { code: '1020', general: false }] });
       lists++;
       return json({ accounts: [view] });
     }),
@@ -147,10 +148,17 @@ test('a refused account with its day left empty asks for the day', async () => {
   }
 });
 
+test('the add form opens with nothing to say when the report lines cannot be read', async () => {
+  const store = new AccountsStore(api(() => json({}, 403)));
+  await store.open();
+  assert.deepEqual([store.form().kind, store.general()], ['add', []]);
+});
+
 test('an added account closes the form and reads the list again', async () => {
   const { store, lists } = server();
   await store.load();
-  store.open();
+  await store.open();
+  assert.deepEqual(store.general(), ['1010']);
   await store.add({ code: '1010', label: 'Savings', mapping });
   assert.deepEqual([store.form().kind, store.save(), lists()], ['closed', { kind: 'done', words: 'Added Savings.' }, 2]);
 });

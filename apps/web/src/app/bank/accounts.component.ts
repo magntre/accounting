@@ -1,4 +1,4 @@
-import { afterNextRender, Component, computed, ElementRef, inject, Injector } from '@angular/core';
+import { afterNextRender, Component, computed, ElementRef, inject, Injector, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ApiError } from '../api.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
@@ -96,20 +96,22 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
               @case ('add') {
                 <form novalidate (submit)="sendAccount($event)">
                   <h2 tabindex="-1">Add a bank account</h2>
-                  <p class="muted">If the general line for its type was chosen for the account on Report lines, that choice is taken off, so it counts as bank money.</p>
                   <h3>The account</h3>
                   <div class="pair">
                     <div class="cell">
                       @if (now.chart; as chart) {
                         <label>
                           Account in the chart
-                          <select name="code">
+                          <select name="code" #code (change)="picked.set(code.value)">
                             <option value="">Choose one</option>
                             @for (account of free(); track account.code) {
                               <option [value]="account.code">{{ account.code }} {{ account.name }}</option>
                             }
                           </select>
                         </label>
+                        @if (store.general().includes(picked())) {
+                          <p class="muted">The general line for its type was chosen for this account on Report lines. That choice is taken off, so it counts as bank money.</p>
+                        }
                         @if (!free().length) {
                           <p>Every account that could be one is taken. <a routerLink="/settings/chart">Add to the chart of accounts</a></p>
                         }
@@ -238,6 +240,7 @@ export class BankAccountsComponent {
   readonly #injector = inject(Injector);
 
   readonly #year = new Date().getFullYear();
+  protected readonly picked = signal('');
 
   protected readonly unread = computed(() => {
     const now = this.store.list();
@@ -268,7 +271,8 @@ export class BankAccountsComponent {
   }
 
   protected add(): void {
-    this.store.open();
+    this.picked.set('');
+    void this.store.open();
     this.#focusForm();
   }
 

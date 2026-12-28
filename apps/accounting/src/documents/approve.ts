@@ -2,7 +2,7 @@ import type { PoolClient } from 'pg';
 import type { BillApprovalRefusal, BillApproved, BillDraft, BillPlan } from '../../../../libs/api/src/routes.ts';
 import { accountsOf } from '../bank/coding.ts';
 import { bookingDay, dayToName, type Late } from '../books/first-open-day.ts';
-import { movedPlan } from '../books/late.ts';
+import { documentMoved } from '../books/late.ts';
 import type { SupplyInfo } from '../bank/parts.ts';
 import { lockPostings, openingDate } from '../books/opening-balances.ts';
 import type { Send } from '../books/submit-opening.ts';
@@ -128,7 +128,7 @@ async function considered(client: PoolClient, tenant: string, { contactId, appro
   return { bill, registration, accounts, known, likely: await likelyTwice(client, tenant, bill, known) };
 }
 
-type Planned = { plan: BillPlan; result: boolean; gstDay?: string };
+type Planned = { plan: BillPlan; result: boolean; taxDue: 'issued' | 'paid' };
 
 async function planned(database: Database, tenant: string, asked: Asked, maxAgeDays: number): Promise<Planned | Refused | Stale> {
   return database.withTenant(tenant, async (client) => {
@@ -158,7 +158,7 @@ async function planned(database: Database, tenant: string, asked: Asked, maxAgeD
       ),
       warnings: refusedAll(likely).refused.flatMap(({ code, value, message, on }) => (value === undefined ? [] : [{ code, value, message, ...(on && { on }) }])),
     };
-    return { plan, result, gstDay: bill.taxDue === 'issued' ? bill.date : undefined };
+    return { plan, result, taxDue: bill.taxDue };
   });
 }
 
@@ -171,10 +171,10 @@ export async function planApproval(
   if (!isUuid(asked.id)) return { stale: 'unknown' };
   const found = await planned(database, tenant, asked, maxAgeDays);
   if (!('plan' in found)) return found;
-  const { plan, result, gstDay } = found;
+  const { plan, result, taxDue } = found;
   const bookedOn = dayToName(plan.date, { lockedThrough });
   if (!bookedOn) return plan;
-  return { ...plan, moved: await movedPlan(database, tenant, { date: bookedOn, trueDate: plan.date }, result, gstDay) };
+  return { ...plan, moved: await documentMoved(database, tenant, { date: bookedOn, trueDate: plan.date }, result, plan.tax, taxDue) };
 }
 
 export async function approveDraft(

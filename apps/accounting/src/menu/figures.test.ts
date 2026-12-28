@@ -39,7 +39,7 @@ test('a refused or conflicting booking says why and what can be done', () => {
 });
 
 test('a refused booking is named by what it is about', () => {
-  const none = { reversal: false, line: null, journal: null, run: null, from: null, to: null, number: null, party: null };
+  const none = { reversal: false, line: null, journal: null, run: null, paidOn: null, from: null, to: null, number: null, party: null };
   const named = (subject: Partial<Subject> & { kind: string }) => whatOf({ ...none, ...subject });
   assert.deepEqual(
     [
@@ -48,7 +48,7 @@ test('a refused booking is named by what it is about', () => {
       named({ kind: 'credit', number: 'INV-7', party: 'Harbour Cafe' }),
       named({ kind: 'bank', line: 'Rent' }),
       named({ kind: 'journal', journal: 'Accrual' }),
-      named({ kind: 'pay_run', run: 'w7' }),
+      named({ kind: 'pay_run', run: 'w7', paidOn: '2026-02-27' }),
       named({ kind: 'return', from: '2026-01-01', to: '2026-02-28' }),
       named({ kind: 'return', reversal: true, from: '2026-01-01', to: '2026-02-28' }),
       named({ kind: 'invoice', reversal: true, number: 'INV-7', party: 'Harbour Cafe' }),
@@ -63,7 +63,7 @@ test('a refused booking is named by what it is about', () => {
       'Credit note on invoice INV-7, Harbour Cafe',
       'Bank line: Rent',
       'Journal: Accrual',
-      'Pay run w7',
+      'Pay run paid 27 Feb 2026',
       'GST return, 1 Jan 2026 to 28 Feb 2026',
       'Reversal of GST return, 1 Jan 2026 to 28 Feb 2026',
       'Reversal of invoice INV-7, Harbour Cafe',

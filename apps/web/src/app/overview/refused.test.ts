@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Api } from '../api.ts';
 import type { RefusedBooking } from './figures-api.ts';
-import { RefusedStore } from './refused-state.ts';
+import { firstJournal, RefusedStore } from './refused-state.ts';
 
 const line = { posting: 'one', step: 'journal' } as RefusedBooking;
 
@@ -66,4 +66,10 @@ test('a note refused because the invoice still owes the payment reads the list a
   assert.equal(await refused.dealt({ posting: 'two', step: 'payment' } as RefusedBooking, 'by hand'), false);
   assert.match(refused.state().line!.problem!, /^The invoice still owes this payment/);
   assert.equal(reads(), 1);
+});
+
+test('the code for journals is asked for once, beside the first of them, and not where there is none', () => {
+  const rows = [{ posting: 'bill', step: 'bill' }, { posting: 'two', step: 'journal' }, { posting: 'three', step: 'journal' }] as RefusedBooking[];
+  assert.equal(firstJournal(rows), 'two');
+  assert.equal(firstJournal(rows.slice(0, 1)), undefined);
 });

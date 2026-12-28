@@ -80,4 +80,8 @@ test('the words before a late booking give the true date, the day booked, the ye
   assert.equal(year, 'It counts in the year to 31 Mar 2027, not in the year to 31 Mar 2026.');
   assert.equal(gst, 'GST: it counts in the return for the period ending 31 Mar 2026.');
   assert.match(movedWords({ ...booked, gst: { periodEnd: '2026-03-31', filed: true } })[1]!, /is recorded as filed\. .*needs an amendment/);
+  assert.equal(
+    movedWords({ ...booked, gst: { periodEnd: '2026-03-31', filed: true, whenPaid: true } })[1],
+    'GST: the return for the period ending 31 Mar 2026 is recorded as filed and does not change; this GST counts when money is paid, not on this date.',
+  );
 });

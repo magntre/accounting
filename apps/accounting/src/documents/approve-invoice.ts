@@ -2,7 +2,7 @@ import type { PoolClient } from 'pg';
 import type { InvoiceApprovalRefusal, InvoiceApproved, InvoiceDraft, InvoicePlan } from '../../../../libs/api/src/routes.ts';
 import { accountsOf } from '../bank/coding.ts';
 import { bookingDay, dayToName, type Late } from '../books/first-open-day.ts';
-import { movedPlan } from '../books/late.ts';
+import { documentMoved } from '../books/late.ts';
 import { lockPostings, openingDate } from '../books/opening-balances.ts';
 import type { Send } from '../books/submit-opening.ts';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
@@ -126,7 +126,7 @@ export async function planInvoice(
   { lockedThrough }: { lockedThrough?: string },
 ): Promise<InvoicePlan | Refused | Stale> {
   if (!isUuid(asked.id)) return { stale: 'unknown' };
-  const plan = await database.withTenant(tenant, async (client): Promise<(InvoicePlan & { gstDay?: string }) | Refused | Stale> => {
+  const plan = await database.withTenant(tenant, async (client): Promise<(InvoicePlan & { taxDue: 'issued' | 'paid' }) | Refused | Stale> => {
     await client.query('SET TRANSACTION READ ONLY');
     const draft = await held(client, tenant, asked, '');
     if ('stale' in draft) return draft;
@@ -151,14 +151,14 @@ export async function planInvoice(
         code === null ? [] : [{ row: index + 1, code, net: money(net), tax: money(tax), gross: money(gross) }],
       ),
       warnings: await likely(client, tenant, sale, known),
-      ...(sale.taxDue === 'issued' && { gstDay: sale.date }),
+      taxDue: sale.taxDue,
     };
   });
   if (!('number' in plan)) return plan;
-  const { gstDay, ...shown } = plan;
+  const { taxDue, ...shown } = plan;
   const bookedOn = dayToName(shown.date, { lockedThrough });
   if (!bookedOn) return shown;
-  return { ...shown, moved: await movedPlan(database, tenant, { date: bookedOn, trueDate: shown.date }, true, gstDay) };
+  return { ...shown, moved: await documentMoved(database, tenant, { date: bookedOn, trueDate: shown.date }, true, shown.tax, taxDue) };
 }
 
 export async function approveInvoice(
