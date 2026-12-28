@@ -1,8 +1,9 @@
 import { Body, Controller, Get, HttpCode, Inject, Post, Query, Req } from '@nestjs/common';
 import { accountRoles, isAccountRole } from '../../../../libs/api/src/account-roles.ts';
-import { isGstSource, routes, type AccountRoleChosen, type AccountRoles, type Accounts, type Imported, type Opening, type OpeningPlan, type WaitingPostings } from '../../../../libs/api/src/routes.ts';
+import { isGstSource, routes, type AccountRoleChosen, type AccountRoles, type Accounts, type AccountUsed, type Imported, type Opening, type OpeningPlan, type WaitingPostings } from '../../../../libs/api/src/routes.ts';
 import { importAccounts } from '../books/import-accounts.ts';
 import { delivered, submitOpening, type Send } from '../books/submit-opening.ts';
+import { setInUse } from '../books/account-use.ts';
 import { listAccounts, openingEntry } from '../books/views.ts';
 import { openingGstMoved, takeBackOpeningGst } from '../documents/opening-gst-back.ts';
 import { openingGstView, saveOpeningGst } from '../documents/opening-gst.ts';
@@ -54,10 +55,25 @@ export class BooksController {
 
   @Get(routes.accounts)
   @Needs(readAccounts)
-  @Offered({ tool: 'list_accounts', description: 'The chart of accounts: code, name and type of each account. One that a role or payroll takes has reserved true; others have no such field.', input: input() })
+  @Offered({ tool: 'list_accounts', description: 'The chart of accounts: code, name and type of each account. One that a role or payroll takes has reserved true, and one no longer in use, which takes no new entry, has stopped true.', input: input() })
   async accounts(@Req() request: SignedInRequest): Promise<Accounts> {
     const accounts = await listAccounts(this.#database, request.session!.tenant);
-    return { accounts: accounts.map(({ code, name, type, reserved }) => ({ code, name, type, ...(reserved && { reserved }) })) };
+    return {
+      accounts: accounts.map(({ code, name, type, reserved, stopped }) => ({ code, name, type, ...(reserved && { reserved }), ...(stopped && { stopped }) })),
+    };
+  }
+
+  @Post(routes.accountsUse)
+  @HttpCode(200)
+  @Needs(importChart)
+  async use(@Req() request: SignedInRequest, @Query() query: Params, @Body() body: unknown): Promise<AccountUsed> {
+    const { tenant, user } = request.session!;
+    const { code, inUse } = (body ?? {}) as Record<string, unknown>;
+    if (typeof code !== 'string' || typeof inUse !== 'boolean') throw new ApiError('bad_request');
+    const asked = { code, inUse, dryRun: flag(query.dryRun), by: { user }, now: new Date() };
+    const done = await setInUse(this.#database, tenant, asked);
+    if ('refused' in done) throw rejected(done);
+    return done;
   }
 
   @Get(routes.accountRoles)

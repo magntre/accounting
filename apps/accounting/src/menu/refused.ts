@@ -6,7 +6,7 @@ import { payRunPrefix } from '../pay-runs/chain.ts';
 import { returnKey } from '../tax/filing.ts';
 import { addedPrefix } from '../books/opening-balances.ts';
 import { postingsWhere, waitsForSomebody } from '../books/unsettled.ts';
-import { typedInvoice } from '../documents/unheld.ts';
+import { ownKey, typedInvoice } from '../documents/unheld.ts';
 import { stillOwed } from '../invoices/record.ts';
 
 type Stopped = {
@@ -71,6 +71,7 @@ const again: Record<string, string> = {
   pay_run: 'Correct the pay run in the payroll system.',
   credit: 'Enter the credit note again.',
   void: 'Void the bill again.',
+  void_invoice: 'Void the invoice again.',
   paid_other: 'Record the payment on the bill again.',
   set_off: 'Set the credit off against the bill again.',
   refund: 'Record the refund on the invoice again.',
@@ -150,10 +151,11 @@ export function explain({ kind, state, refusal }: Pick<Stopped, 'kind' | 'state'
   return { reason, action: again[kind] ?? 'Ask your operator: nothing is booked for it.' };
 }
 
-const offered = (step: RefusedStep, canDeal: boolean) =>
-  step === 'invoice'
-    ? 'Book it again. Nothing is owed on it until the books take it.'
-    : `${step === 'payment' ? 'Try to book it' : 'Book it again'}${canDeal ? ', or mark it as dealt with if it is already entered' : ''}.`;
+function offered(step: RefusedStep, canDeal: boolean): string {
+  if (step === 'invoice') return 'Book it again. Nothing is owed on it until the books take it.';
+  if (step === 'bill') return 'Book it again, or void the bill if it should not be in the books.';
+  return `${step === 'payment' ? 'Try to book it' : 'Book it again'}${canDeal ? ', or mark it as dealt with if it is already entered' : ''}.`;
+}
 
 function stepFor(state: Stopped['state'], subject: Subject | undefined): RefusedStep | undefined {
   if (state !== 'refused' || !subject || subject.reversal) return undefined;
@@ -161,14 +163,20 @@ function stepFor(state: Stopped['state'], subject: Subject | undefined): Refused
   if (subject.kind === 'invoice') return subject.typed ? 'invoice' : undefined;
   if (subject.kind === 'payment') return subject.unsold === false ? 'payment' : undefined;
   if (subject.kind === 'credit') return subject.ofBill ? 'bill_credit' : 'invoice_credit';
+  if (subject.kind === 'bill' && subject.document) return 'bill';
   return undefined;
 }
 
-export async function isOffered(client: PoolClient, tenant: string, posting: string): Promise<boolean> {
+const enteredBill = `p.kind = 'bill' AND EXISTS (SELECT FROM documents d
+  WHERE d.tenant_id = p.tenant_id AND d.kind = p.kind AND d.removed_at IS NULL AND p.external_id = ${ownKey('d')})`;
+
+const dealtByHand = `(p.kind IN ('journal', 'credit') OR p.kind = 'payment'
+  AND EXISTS (SELECT FROM invoice_payments i JOIN documents d ON d.tenant_id = i.tenant_id AND d.id = i.document_id
+    WHERE i.tenant_id = p.tenant_id AND i.posting_id = p.id AND NOT ${unsold('d')}))`;
+
+export async function isOffered(client: PoolClient, tenant: string, posting: string, of?: 'bill'): Promise<boolean> {
   const { rowCount } = await client.query(
-    `SELECT FROM ${stopped} AND p.id = $2 AND p.state = 'refused' AND (p.kind IN ('journal', 'credit') OR p.kind = 'payment'
-       AND EXISTS (SELECT FROM invoice_payments i JOIN documents d ON d.tenant_id = i.tenant_id AND d.id = i.document_id
-         WHERE i.tenant_id = p.tenant_id AND i.posting_id = p.id AND NOT ${unsold('d')}))`,
+    `SELECT FROM ${stopped} AND p.id = $2 AND p.state = 'refused' AND ${of ? enteredBill : dealtByHand}`,
     [tenant, posting],
   );
   return rowCount === 1;
@@ -205,13 +213,15 @@ export async function listRefused(client: PoolClient, tenant: string): Promise<R
     const subject = about.get(id);
     const what = subject ? whatOf(subject) : (names[posting.kind] ?? posting.kind);
     const bill = subject?.kind === 'bill' ? subject.document : null;
-    const voiding = bill && subject!.reversal && !posting.refusal?.startsWith('ALREADY_REVERSED');
+    const invoice = subject?.kind === 'invoice' && subject.typed ? subject.document : null;
+    const voidKind = bill ? 'void' : invoice ? 'void_invoice' : undefined;
+    const voiding = voidKind && subject!.reversal && !posting.refusal?.startsWith('ALREADY_REVERSED');
     const moveStep = subject?.gstMove ? (subject.reversal ? 'gst_move_back' : 'gst_move') : undefined;
-    const why = explain({ ...posting, kind: voiding ? 'void' : (moveStep ?? posting.kind) });
+    const why = explain({ ...posting, kind: voiding ? voidKind : (moveStep ?? posting.kind) });
     const step = stepFor(state, subject);
-    const canDeal = step !== 'invoice' && !owed.has(id);
+    const canDeal = step !== 'invoice' && step !== 'bill' && !owed.has(id);
     const next = step && { step, action: offered(step, canDeal), ...(canDeal && { canDeal }) };
-    return { posting: id, key, date, what, amounts, state, ...why, ...next, ...(bill && { bill }) };
+    return { posting: id, key, date, what, amounts, state, ...why, ...next, ...(bill && { bill }), ...(invoice && { invoice }) };
   });
   return { total: rows[0]?.total ?? 0, bookings };
 }

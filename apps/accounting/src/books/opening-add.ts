@@ -2,6 +2,7 @@ import type { PoolClient } from 'pg';
 import { readCsv, type CsvRow } from '../csv.ts';
 import { isTenant, type Database } from '../database/database.ts';
 import { refused, type Refusal, type Refused } from '../refusal.ts';
+import { outOfUse } from './not-in-use.ts';
 import type { Actor } from '../users/events.ts';
 import {
   balance,
@@ -31,8 +32,10 @@ export function homeRows(rows: CsvRow[], home: string): Refusal[] {
 
 export function openedAlready(lines: OpeningLine[], accounts: Account[], posted: Posted[]): Refusal[] {
   return lines.flatMap(({ account, currency, held }) => {
+    const named = accounts.find(({ id }) => id === account);
+    if (named?.stopped) return [{ ...outOfUse, value: named.code }];
     if (!held) return [];
-    const { code, role, foreignCurrency } = accounts.find(({ id }) => id === account)!;
+    const { code, role, foreignCurrency } = named!;
     const taken = posted.some((line) => {
       if (line.account !== account) return false;
       if (foreignCurrency) return true;

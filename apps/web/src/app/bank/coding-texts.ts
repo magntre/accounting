@@ -63,6 +63,7 @@ const faults: Record<string, string> = {
   no_contact: 'there is no such contact',
   unknown_account: 'no account has this code',
   account: 'this account cannot be used here. Choose another',
+  account_stopped: 'this account is not in use. Choose another, or press Use again for it on Settings, Chart of accounts',
   unknown_document: 'this invoice or bill is no longer open',
   entry_refused: 'the books do not hold this bill. See on the bill how its booking stands',
   twice: 'the same invoice or bill is in two parts',

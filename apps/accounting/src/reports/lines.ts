@@ -29,7 +29,10 @@ export function placed(account: Placed & { name: string }, country: ReportLines)
 
 export const accountsWithLines = `SELECT a.id, a.code, a.name, a.type, a.role, a.report_line AS "reportLine",
   a.ledger_account_id AS "ledgerAccount",
-  EXISTS (SELECT FROM bank_accounts b WHERE b.tenant_id = a.tenant_id AND b.account_id = a.id) AS bank
+  EXISTS (SELECT FROM bank_accounts b WHERE b.tenant_id = a.tenant_id AND b.account_id = a.id) AS bank,
+  a.stopped_at IS NOT NULL AND NOT EXISTS (SELECT FROM posting_lines l WHERE l.tenant_id = a.tenant_id AND l.account_id = a.id)
+    AND NOT EXISTS (SELECT FROM history_balances h WHERE h.tenant_id = a.tenant_id AND h.account_id = a.id)
+    AND NOT EXISTS (SELECT FROM history_lines h WHERE h.tenant_id = a.tenant_id AND h.account_id = a.id) AS unused
   FROM accounts a WHERE a.tenant_id = $1 ORDER BY a.code`;
 
 export async function leaveToUse(client: PoolClient, tenant: string, id: string, { by, now }: { by: Actor; now: Date }): Promise<void> {
@@ -60,8 +63,8 @@ export async function reportLineAccounts(database: Database, tenant: string): Pr
   const held = await countryLines(database, tenant);
   if ('refused' in held) return held;
   const accounts = await database.withTenant(tenant, async (client) => {
-    const { rows } = await client.query<Placed & { code: string; name: string }>(accountsWithLines, [tenant]);
-    return rows;
+    const { rows } = await client.query<Placed & { code: string; name: string; unused: boolean }>(accountsWithLines, [tenant]);
+    return rows.filter(({ unused }) => !unused);
   });
   return {
     lines: held.lines.map(({ key, name, type, box }) => ({ key, name, type, box: box ?? null })),

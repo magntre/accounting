@@ -50,6 +50,7 @@ export const clearingAccounts = ({ accounts }: Pick<JournalChoices, 'accounts'>)
 const words: Record<string, string> = {
   unknown_account: 'That account cannot be used for this. Pick another.',
   account: 'That account cannot be used for this. Pick another.',
+  account_stopped: 'That account is not in use. Press Use again for it on Settings, Chart of accounts.',
   bad_date: 'Pick a day after your opening date, and not after today.',
   outstanding: 'That is more than is still owed on this bill.',
   paid_already: 'This bill is paid already. Load the page again.',

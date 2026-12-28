@@ -60,7 +60,11 @@ finish says why, keeps nothing in the database and ends with 1 or 2.
   The books are restored all the same, and the command ends with 1.
 - An export made with `--without-ledger` has no trial balances to compare.
 - Sessions, sign-in codes, authenticators and assistant tokens are not in an
-  export: everyone signs in again. A sign-in already linked to other books on
+  export: everyone signs in again, and an authenticator app is set up again
+  with a [set-up code](sign-in-and-users.md#set-up-codes-for-the-authenticator).
+  A user added but never signed in before the export cannot be given a new
+  code, as their provider is not in the export: `disable` them and `add` them
+  again. A sign-in already linked to other books on
   this server is restored unlinked. Each user without a sign-in is listed with
   the command that gives them a link code, and the command says so first if
   nobody can sign in.

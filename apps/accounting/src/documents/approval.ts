@@ -1,3 +1,4 @@
+import { accountCode } from '../books/not-in-use.ts';
 import type { BillApprovalRefusal, BillDraftFields, BillDraftLine } from '../../../../libs/api/src/routes.ts';
 import type { TaxCode, TaxSettings } from '../countries/tax.ts';
 import { asksSupplyInfo, type SupplyInfo } from '../bank/parts.ts';
@@ -5,7 +6,7 @@ import type { Stored } from '../fx/guard.ts';
 import { atHome, billKey, entry, type Amounts, type Entry } from '../invoices/booking.ts';
 import { foreignCurrencies, formatAmount } from '../money.ts';
 import { refused, refusedAll, type Refusal, type Refused } from '../refusal.ts';
-import { documentLineAccount, takesDocumentLines, type Account, type Context, type ItemLine } from './items.ts';
+import { documentLineProblem, type Account, type Context, type ItemLine } from './items.ts';
 
 export type BillContext = Omit<Context, 'openingDate'> & { openingDate?: string; control: { payable: string; taxPending: string };
   foreign?: ForeignBill;
@@ -58,7 +59,8 @@ type Judged = { account: Account; amount: bigint };
 
 export function judgeBasics(line: BillDraftLine, accounts: Map<string, Account>, bad: Report): Judged | undefined {
   const account = accounts.get(line.account ?? '');
-  if (!account || !takesDocumentLines(account)) bad('account', 'account', documentLineAccount);
+  const unfit = documentLineProblem(account);
+  if (unfit) bad('account', accountCode(unfit), unfit);
   const amount = BigInt(line.amount ?? 0);
   if (!amount) bad('amount', 'amount', 'a line has an amount that is not zero');
   return account && amount ? { account, amount } : undefined;

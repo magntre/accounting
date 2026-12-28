@@ -5,7 +5,7 @@ import { Api, ApiError } from '../api.ts';
 import { oneDocument, type DocumentDetail, type DocumentRow } from './documents-api.ts';
 import { documentView, waitingForLedger } from './document-view.ts';
 import { notBookedAfterAll } from './paid-other-state.ts';
-import { notVoided, voidLabel, VoidStore } from './void-state.ts';
+import { notVoided, voidLabel, voidMeans, VoidStore } from './void-state.ts';
 import { DocumentsStore, type DocumentsList } from './documents-state.ts';
 import { askedFor, documentLine, emptyList, paymentLines } from './documents-view.ts';
 
@@ -273,18 +273,18 @@ test('voiding asks for a reason, and names the first open day only after the boo
     return new Response(JSON.stringify(sent.length === 1 ? locked : {}), { status: sent.length === 1 ? 400 : 200, headers: { 'content-type': 'application/json' } });
   });
   const store = new VoidStore(api);
-  assert.equal(await store.send('a', 2026), 'here');
+  assert.equal(await store.send('purchases', 'a', 2026), 'here');
   assert.deepEqual([store.unsaid(), sent], [true, []]);
   store.reason.set(' Entered twice ');
-  assert.equal(await store.send('a', 2026), 'here');
+  assert.equal(await store.send('purchases', 'a', 2026), 'here');
   assert.match(store.stopped()!.said, /booked on 1 Apr, the first open day/);
-  assert.equal(await store.send('a', 2026), 'done');
+  assert.equal(await store.send('purchases', 'a', 2026), 'done');
   const path = '/api/purchases/bills/a/void';
   assert.deepEqual(sent, [[path, { reason: 'Entered twice' }], [path, { reason: 'Entered twice', bookOn: '2026-04-01' }]]);
 });
 
 test('each refusal to void says what to do', () => {
-  const said = (code: string, status = 400) => notVoided(new ApiError(status, 'refused', 'r', code ? [{ code }] : []), 2026).said;
+  const said = (code: string, status = 400) => notVoided(new ApiError(status, 'refused', 'r', code ? [{ code }] : []), 2026, 'purchases').said;
   assert.equal(said('bill_paid'), 'A payment is recorded on this bill: press Take back beside it first.');
   assert.equal(said('bill_credited'), 'A credit note is recorded on this bill: undo the credit note first.');
   assert.equal(said('not_booked'), 'The books have not answered for this bill yet: try again shortly.');
@@ -292,7 +292,7 @@ test('each refusal to void says what to do', () => {
   assert.match(said('open_item'), /Ask the person who runs the server to remove it/);
   assert.match(said('', 503), /only voided once/);
   assert.equal(said('', 403), 'You are not allowed to void bills.');
-  assert.deepEqual(notVoided(new ApiError(400, 'refused', 'r', [{ code: 'book_on', value: '2026-05-01' }]), 2026).openDay, '2026-05-01');
+  assert.deepEqual(notVoided(new ApiError(400, 'refused', 'r', [{ code: 'book_on', value: '2026-05-01' }]), 2026, 'purchases').openDay, '2026-05-01');
   assert.equal(said('toString'), 'The bill was not voided. Reference: r');
 });
 
@@ -304,8 +304,8 @@ test('voiding again sends the reason kept, once, and a bill that is gone is left
     return new Promise((resolve) => (answer = resolve));
   });
   const store = new VoidStore(api);
-  const first = store.send('a', 2026, 'Entered twice');
-  assert.equal(await store.send('a', 2026, 'Entered twice'), 'here');
+  const first = store.send('purchases', 'a', 2026, 'Entered twice');
+  assert.equal(await store.send('purchases', 'a', 2026, 'Entered twice'), 'here');
   answer(new Response(JSON.stringify({ error: { code: 'not_found', message: 'gone', requestId: 'r', details: [] } }), { status: 404, headers: { 'content-type': 'application/json' } }));
   assert.equal(await first, 'done');
   assert.deepEqual(sent, [{ reason: 'Entered twice' }]);
@@ -342,9 +342,9 @@ test('the history says when, what and who, in the time zone of the books', () =>
 });
 
 test('the void button says what the press will do', () => {
-  assert.equal(voidLabel(''), 'Void this bill');
-  assert.equal(voidLabel('Entered twice'), 'Book the reversal');
-  assert.equal(voidLabel('Entered twice', '1 Aug'), 'Void it, booked on 1 Aug');
+  assert.equal(voidLabel('purchases', ''), 'Void this bill');
+  assert.equal(voidLabel('purchases', 'Entered twice'), 'Book the reversal');
+  assert.equal(voidLabel('purchases', 'Entered twice', '1 Aug'), 'Void it, booked on 1 Aug');
 });
 
 test('each credit note says whether the books took it, and one that does not read is refused', async () => {
@@ -401,4 +401,24 @@ test('a payment that cannot be booked after all says why, and offers the first o
   assert.equal(said('overpaid').said, 'That is more than this invoice still owes, so it stays left out.');
   assert.equal(said('book_on', '2026-07-16').openDay, '2026-07-16');
   assert.equal(said('something_new').said, 'The payment was not booked.');
+});
+
+test('voiding a typed invoice speaks of the invoice and points to a credit note', async () => {
+  const sent: string[] = [];
+  const api = new Api(async (path) => {
+    sent.push(path);
+    return new Response('{}', { headers: { 'content-type': 'application/json' } });
+  });
+  assert.equal(await new VoidStore(api).send('sales', 'i', 2026, 'Entered twice'), 'done');
+  assert.deepEqual(sent, ['/api/sales/invoices/i/void']);
+  assert.equal(voidLabel('sales', ''), 'Void this invoice');
+  assert.equal(
+    voidMeans('sales', 'booked', '115.00 NZD', '1 Aug'),
+    'Voiding takes this invoice off what you are owed and reverses it in the books: 115.00 NZD, dated 1 Aug, with its GST. It cannot be undone. If your customer already has this invoice, write a credit note instead.',
+  );
+  assert.equal(voidMeans('sales', 'unbooked', '', ''), 'The ledger did not take this invoice, so there is nothing to reverse. Voiding takes it off what you are owed. It cannot be undone.');
+  assert.equal(voidMeans('purchases', 'booked', '23.00 NZD', '2 Aug'), 'Voiding takes this bill off what you owe and reverses it in the books: 23.00 NZD, dated 2 Aug, with its GST. It cannot be undone.');
+  const said = (code: string) => notVoided(new ApiError(400, 'refused', 'r', [{ code }]), 2026, 'sales').said;
+  assert.equal(said('invoice_paid'), 'A payment is recorded on this invoice: press Take back beside it first.');
+  assert.equal(said('invoice_credited'), 'A credit note is recorded on this invoice: undo the credit note first.');
 });

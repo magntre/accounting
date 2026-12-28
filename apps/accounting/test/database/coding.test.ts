@@ -47,7 +47,7 @@ import { setTax } from '../../src/tax/settings.ts';
 import { likelyTwice } from '../../src/documents/likely.ts';
 import { approveDraft, planApproval } from '../../src/documents/approve.ts';
 import { createDraft, readFields } from '../../src/documents/drafts.ts';
-import { voidBill } from '../../src/documents/void.ts';
+import { voidDocument } from '../../src/documents/void.ts';
 import { lateRows } from '../../src/reports/booked-later.ts';
 import { causeLinks } from '../../src/compare/answer.ts';
 import { missingReasons, seenReasons } from '../../src/compare/reasons.ts';
@@ -598,13 +598,13 @@ test('a line that pays a bill stores what it paid and what fell due, until it is
   };
   assert.equal(await run(['reverse', '--tenant', mine, '--posting', first.key], {}, output, host), exit.refusedInput);
   assert.match(said.join(), /bank undo/);
-  const voiding = await voidBill(server, null, mine, { id: document, reason: 'wrong' }, { by: { operator: 'Olive' }, now: new Date() });
+  const voiding = await voidDocument(server, null, mine, { kind: 'bill', id: document, reason: 'wrong' }, { by: { operator: 'Olive' }, now: new Date() });
   assert.equal('refused' in voiding && voiding.refused[0]!.code, 'bill_paid');
   const original = await planReversal(server, mine, first.key);
   assert.ok(!('refused' in original));
   const reversal = (await saveReversal(server, mine, original)) as string;
   await settle(reversal, 'booked');
-  const unapproved = await voidBill(server, null, mine, { id: document, reason: 'wrong' }, { by: { operator: 'Olive' }, now: new Date() });
+  const unapproved = await voidDocument(server, null, mine, { kind: 'bill', id: document, reason: 'wrong' }, { by: { operator: 'Olive' }, now: new Date() });
   assert.equal('refused' in unapproved && unapproved.refused[0]!.code, 'open_item');
   await inTenant(`UPDATE accounts SET ledger_account_id = 'bank-ledger' WHERE code = '100' AND ledger_account_id IS NULL`);
   const books = asTheLedger({
@@ -1275,6 +1275,11 @@ test('a person confirms a proposal as it was shown or rejects it, and only while
     [whole(shown), whole(brief)].sort(),
   );
   const mineShown = listed.find(({ id }) => id === shown.proposal)!;
+  const use = (stopped: string) => inTenant(`UPDATE accounts SET stopped_at = ${stopped} WHERE code = '400'`);
+  await use('now()');
+  assert.equal(await confirm(shown), 'account_stopped');
+  assert.deepEqual((await waitingProposals(server, asked)).map(({ problems }) => problems.map((problem) => problem.code)), [['account_stopped'], ['account_stopped']]);
+  await use('NULL');
   assert.deepEqual([mineShown.assistant, mineShown.coding!.note, mineShown.line.id], [connection.assistant.client, 'replaced', first]);
   assert.deepEqual(await waitingProposals(server, { ...asked, user: randomUUID() }), []);
   assert.deepEqual(await waitingProposals(server, { ...asked, tenant: theirs }), []);

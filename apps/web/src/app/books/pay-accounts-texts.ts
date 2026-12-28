@@ -15,6 +15,7 @@ export const payLabels: Record<PayrollRole, string> = {
 
 const refusals: Record<string, string> = {
   no_account: 'No account has that code any more. Load the page again.',
+  account_stopped: 'That account is not in use. Press Use again for it on Settings, Chart of accounts.',
   role_taken: 'That account is already used for something else. Choose another one.',
   bank_account: 'A bank account cannot be used for this. Choose another account.',
   role_type: 'That account is the wrong type for this.',

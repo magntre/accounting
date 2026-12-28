@@ -63,6 +63,18 @@ test('a run is approved and calculated again by its id', async () => {
   assert.equal(read[0], '/api/pay-run?id=r');
 });
 
+test('a correction is thrown away by its id and not read again, and a refusal says why', async () => {
+  const thrown = answering(one);
+  const store = new RunStore(thrown.api);
+  await store.load('r');
+  assert.equal(await store.throwAway(), true);
+  assert.deepEqual([thrown.sent, thrown.read.length], [[['/api/pay-runs/discards', { id: 'r' }]], 1]);
+  const kept = new RunStore(answering(one, 'not_a_draft').api);
+  await kept.load('r');
+  assert.equal(await kept.throwAway(), false);
+  assert.match(problem(kept.state())!, /thrown away/);
+});
+
 test('a refused approval says why', async () => {
   const { api } = answering(one, 'own_entry');
   const store = new RunStore(api);

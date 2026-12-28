@@ -181,7 +181,8 @@ export async function invoicesOpen(client: PoolClient, tenant: string) {
 export async function accountsOf(client: PoolClient, tenant: string) {
   const { rows } = await client.query<Account & { name: string; type: string }>(
     `SELECT a.id, a.code, a.name, a.type, a.role,
-       EXISTS (SELECT FROM bank_accounts b WHERE b.tenant_id = a.tenant_id AND b.account_id = a.id) AS bank
+       EXISTS (SELECT FROM bank_accounts b WHERE b.tenant_id = a.tenant_id AND b.account_id = a.id) AS bank,
+       a.stopped_at IS NOT NULL AS stopped
      FROM accounts a WHERE a.tenant_id = $1 ORDER BY a.code`,
     [tenant],
   );

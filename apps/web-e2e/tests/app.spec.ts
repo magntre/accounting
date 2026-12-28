@@ -57,6 +57,16 @@ test('the menu and its second row work by keyboard', async ({ page }) => {
   await expect(sections.getByRole('link', { name: 'Bank' })).toHaveAttribute('aria-current', 'true');
 });
 
+test('the pages of a section are one row with the current one in view', async ({ page }) => {
+  await page.route('**/api/assistants/connections', (route) => route.fulfill({ json: { address: 'https://books.example/api/mcp', connections: [] } }));
+  await page.goto('/settings/assistants');
+  const pages = page.getByRole('navigation', { name: 'Settings' }).getByRole('link');
+  await expect(pages.last()).toBeInViewport({ ratio: 1 });
+  expect(await pages.evaluateAll((links) => new Set(links.map((link) => link.getBoundingClientRect().top)).size)).toBe(1);
+  await pages.first().focus();
+  await expect(pages.first()).toBeInViewport({ ratio: 1 });
+});
+
 test('the summary is arranged by keyboard and saved', async ({ page }) => {
   const saved: unknown[] = [];
   await page.route('**/api/summary/layout', (route) => {

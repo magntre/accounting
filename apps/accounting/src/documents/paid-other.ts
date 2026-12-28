@@ -20,6 +20,7 @@ import { refused, type Refused } from '../refusal.ts';
 import { notHeld, unheldAmong } from './unheld.ts';
 import { record, type Actor } from '../users/events.ts';
 import { owedBack, standing, type Creditable, type CreditableLine } from './credits.ts';
+import { outOfUse } from '../books/not-in-use.ts';
 
 export type OtherPayment = { id: string; date: string; account: string; amount: string };
 
@@ -35,11 +36,12 @@ export function readOtherPayment(given: unknown): OtherPayment | undefined {
   return { id, date, account, amount };
 }
 
-type Account = { id: string; code: string; name: string; type: string; role: string | null; bank: boolean };
+type Account = { id: string; code: string; name: string; type: string; role: string | null; bank: boolean; stopped?: boolean };
 
 export function judgeOtherAccount(account: Account | undefined): Refused | undefined {
   const column = 'account';
   if (!account) return refused({ code: 'unknown_account', column, message: 'no account has this code' });
+  if (account.stopped) return refused({ ...outOfUse, column });
   if (account.bank || account.role || (account.type !== 'equity' && account.type !== 'liability')) {
     const message = 'money of your own goes to an equity or liability account without a role that is no bank account';
     return refused({ code: 'account', column, message });
@@ -170,7 +172,8 @@ async function judged(client: PoolClient, tenant: string, document: string, aske
   if (dated) return dated;
   const accounts = await client.query<Account>(
     `SELECT a.id, a.code, a.name, a.type, a.role,
-       EXISTS (SELECT FROM bank_accounts b WHERE b.tenant_id = a.tenant_id AND b.account_id = a.id) AS bank
+       EXISTS (SELECT FROM bank_accounts b WHERE b.tenant_id = a.tenant_id AND b.account_id = a.id) AS bank,
+       a.stopped_at IS NOT NULL AS stopped
      FROM accounts a WHERE a.tenant_id = $1`,
     [tenant],
   );

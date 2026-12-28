@@ -14,6 +14,10 @@ export type Forget = (client: PoolClient, operator: Operator, user: string) => P
 
 const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
+const providerOf = `coalesce(
+  (SELECT c.provider FROM link_codes c WHERE c.tenant_id = u.tenant_id AND c.user_id = u.id),
+  (SELECT max(p.provider) FROM identities p WHERE p.tenant_id = u.tenant_id AND p.user_id = u.id))`;
+
 async function note(client: PoolClient, { tenant, by, now }: Operator, action: SignInAction, subject: string): Promise<void> {
   await record(client, { tenant, at: now, by: { operator: by }, action, subject });
 }
@@ -53,7 +57,7 @@ export async function addUser(
   });
 }
 
-type Found = { disabled: boolean; linked: boolean; provider: string };
+type Found = { disabled: boolean; linked: boolean; provider: string | null };
 
 async function onUser<T>(
   { database, tenant }: Operator,
@@ -68,10 +72,10 @@ async function onUser<T>(
       [tenant, user],
     );
     if (!rows.length) return unknown;
-    const link = await client.query<{ linked: boolean; provider: string }>(
-      `SELECT c.provider, EXISTS (SELECT FROM identities i
-         WHERE i.tenant_id = c.tenant_id AND i.user_id = c.user_id AND i.unlinked_at IS NULL) AS linked
-       FROM link_codes c WHERE c.tenant_id = $1 AND c.user_id = $2`,
+    const link = await client.query<{ linked: boolean; provider: string | null }>(
+      `SELECT ${providerOf} AS provider, EXISTS (SELECT FROM identities i
+         WHERE i.tenant_id = u.tenant_id AND i.user_id = u.id AND i.unlinked_at IS NULL) AS linked
+       FROM users u WHERE u.tenant_id = $1 AND u.id = $2`,
       [tenant, user],
     );
     return work(client, { ...rows[0]!, ...link.rows[0]! });
@@ -82,6 +86,9 @@ export function issueCode(operator: Operator, user: string, minutes: number): Pr
   return onUser(operator, user, async (client, { disabled, linked, provider }) => {
     if (disabled) return refused('user_disabled', 'the user is disabled');
     if (linked) return refused('already_linked', 'the user is linked already: unlink first');
+    if (!provider) {
+      return refused('provider_unknown', 'restored before this user first signed in, so no provider is known: disable them and add them again');
+    }
     return putCode(client, operator, user, provider, minutes);
   });
 }
@@ -139,9 +146,9 @@ export function hasOtherLinkedUser(database: Database, { tenant, user }: { tenan
 export function listUsers(database: Database, tenant: string): Promise<Listed[]> {
   return database.withTenant(tenant, async (client) => {
     const { rows } = await client.query<Listed>(
-      `SELECT u.id, u.name, u.role, c.provider, i.email,
+      `SELECT u.id, u.name, u.role, coalesce(${providerOf}, '-') AS provider, i.email,
          CASE WHEN u.disabled_at IS NOT NULL THEN 'disabled' WHEN i.id IS NULL THEN 'unlinked' ELSE 'linked' END AS state
-       FROM users u JOIN link_codes c ON c.tenant_id = u.tenant_id AND c.user_id = u.id
+       FROM users u
        LEFT JOIN identities i ON i.tenant_id = u.tenant_id AND i.user_id = u.id AND i.unlinked_at IS NULL
        WHERE u.tenant_id = $1 ORDER BY u.created_at, u.id`,
       [tenant],

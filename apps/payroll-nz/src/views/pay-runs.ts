@@ -24,9 +24,36 @@ export function runsPage(viewing: Viewing, { runs, next }: { readonly runs: read
   return { mayRun: allowed(viewing.viewer.role, 'pay.run'), runs: runs.map((run) => summary(viewing, run)), next, people: people(viewing) };
 }
 
-type Read = { readonly run: StoredRun; readonly pays: readonly StoredPay[]; readonly employerName: string | null; readonly idInUse: boolean };
+type Read = {
+  readonly run: StoredRun;
+  readonly pays: readonly StoredPay[];
+  readonly corrected: readonly StoredPay[];
+  readonly employerName: string | null;
+  readonly idInUse: boolean;
+};
 
-export function runPage(viewing: Viewing, { run, pays, employerName, idInUse }: Read) {
+const compared = ({ pay }: StoredPay) => ({
+  gross: pay.gross.minor,
+  paye: pay.paye.minor,
+  kiwisaver: pay.kiwisaverEmployee.minor,
+  other: pay.deductions.reduce((total, { amount }) => total + amount.minor, pay.studentLoan.minor),
+  net: pay.net.minor,
+});
+
+function differences(pays: readonly StoredPay[], corrected: readonly StoredPay[]) {
+  const before = new Map(corrected.map((one) => [one.employmentId, compared(one)]));
+  return pays.flatMap((one) => {
+    const now = compared(one);
+    const was = before.get(one.employmentId);
+    const by = (field: keyof typeof now) => nzd(now[field] - (was?.[field] ?? 0n));
+    const changed = (Object.keys(now) as (keyof typeof now)[]).some((field) => by(field).minor !== 0n);
+    return changed
+      ? [{ employmentId: one.employmentId, gross: by('gross'), paye: by('paye'), kiwisaver: by('kiwisaver'), other: by('other'), net: by('net') }]
+      : [];
+  });
+}
+
+export function runPage(viewing: Viewing, { run, pays, corrected, employerName, idInUse }: Read) {
   const byId = new Map(viewing.employments.map((employment) => [employment.id, employment]));
   const order = new Map(viewing.employments.map((employment, index) => [employment.id, index]));
   const person = (id: string) => {
@@ -47,5 +74,9 @@ export function runPage(viewing: Viewing, { run, pays, employerName, idInUse }: 
       withoutOvertime: pay.withoutOvertime ?? [],
     })),
     withoutHours: inOrder(run.withoutHours, (id) => id).map(person),
+    differences:
+      run.corrects === null
+        ? null
+        : inOrder(differences(pays, corrected), ({ employmentId }) => employmentId).map(({ employmentId, ...amounts }) => ({ ...person(employmentId), ...amounts })),
   };
 }

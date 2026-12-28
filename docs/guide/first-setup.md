@@ -41,6 +41,8 @@ Below it the Summary has these parts, side by side on a wide window:
   journal is booked again only while journals are unlocked. An invoice you typed
   and approved has **Book it again** only: it keeps its number, and nothing is
   owed on it until it is in your books.
+  A refused bill has **Book it again** there and on the bill's own page. If it
+  should not be in your books, void it, and its line goes.
   A refused payment from the system that sends your invoices has
   **Try to book it** once its invoice is in your books. It is refused when the
   invoice no longer owes that much, and only then has **Mark as dealt with**.

@@ -4,6 +4,7 @@ import type { CalculatedPay, PartDay } from '../../../../libs/payroll-nz/src/nz/
 import type { PaymentKind } from '../../../../libs/payroll-nz/src/nz/calc/earnings.ts';
 import type { Away, Declared, Employed, RunFacts, Terms, Worked } from './assemble.ts';
 import type { Past } from './past.ts';
+import { replacedRun } from './standing.ts';
 import { readBack } from './stored.ts';
 import { isPaidByTheDay, takenBy } from './paid-leave.ts';
 import { leaveRulesFor } from '../../../../libs/payroll-nz/src/nz/calc/leave-timing.ts';
@@ -242,7 +243,7 @@ async function pastOf(
      JOIN pay_runs r ON r.tenant_id = p.tenant_id AND r.id = p.run_id
      JOIN pay_run_approvals a ON a.tenant_id = r.tenant_id AND a.run_id = r.id
      WHERE p.tenant_id = $1 AND r.period_to BETWEEN $2 AND $3 AND p.employment_id = ANY($4)
-       AND NOT EXISTS (SELECT FROM pay_runs n WHERE n.tenant_id = r.tenant_id AND n.replaces = r.id)`,
+       AND NOT ${replacedRun('r')}`,
     range,
   );
   const records = await rows<{ employmentId: string; id: string; date: string; overtime: boolean }>(

@@ -4,8 +4,12 @@ export function rowInHand(key: string, held: number, rows: number): number | und
   return Math.min(Math.max(to[key], 0), rows - 1);
 }
 
+export function focusRows(body: EventTarget | null): HTMLTableRowElement[] {
+  return Array.from((body as HTMLTableSectionElement).querySelectorAll<HTMLTableRowElement>('tr[tabindex]'));
+}
+
 export function moveInRows(event: KeyboardEvent, held: number): void {
-  const rows = (event.currentTarget as HTMLTableSectionElement).rows;
+  const rows = focusRows(event.currentTarget);
   const next = rowInHand(event.key, held, rows.length);
   if (next === undefined || event.altKey || event.ctrlKey || event.metaKey) return;
   event.preventDefault();

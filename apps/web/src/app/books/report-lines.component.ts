@@ -40,26 +40,24 @@ import { emptyLabel, labelOf, lineLabel, lineProblem, savedWords, saveLabel, wit
                     <label [for]="'line-' + account.code">
                       {{ account.code }} {{ account.name }} <span class="muted type">{{ account.type }}</span>
                     </label>
-                    <div>
-                      <select [id]="'line-' + account.code" [disabled]="!session.may('reports.lines.update') || step.kind === 'saving'" (change)="store.pick(account.code, chosen.value)" #chosen>
-                        <option value="" [selected]="(picks.get(account.code) ?? stored(account)) === ''">{{ emptyLabel(account, now.lines) }}</option>
-                        @for (line of now.lines; track line.key) {
-                          @if (line.type === account.type) {
-                            <option [value]="line.key" [selected]="(picks.get(account.code) ?? stored(account)) === line.key">{{ lineLabel(line) }}</option>
-                          }
+                    <select [id]="'line-' + account.code" [disabled]="!session.may('reports.lines.update') || step.kind === 'saving'" (change)="store.pick(account.code, chosen.value)" #chosen>
+                      <option value="" [selected]="(picks.get(account.code) ?? stored(account)) === ''">{{ emptyLabel(account, now.lines) }}</option>
+                      @for (line of now.lines; track line.key) {
+                        @if (line.type === account.type) {
+                          <option [value]="line.key" [selected]="(picks.get(account.code) ?? stored(account)) === line.key">{{ lineLabel(line) }}</option>
                         }
-                      </select>
-                      @if (without(account) && !picks.has(account.code)) {
-                        <span class="muted">Counted in {{ labelOf(now.lines, account.line) }} until you choose</span>
                       }
-                      @let offer = offered(account);
-                      @if (session.may('reports.lines.update') && offer && !picks.has(account.code)) {
-                        <button type="button" class="quiet" [disabled]="step.kind === 'saving'" (keydown.enter)="once($event)" (click)="accept($event, account.code, offer.line)">{{ offer.verb }} {{ labelOf(now.lines, offer.line) }}</button>
-                      }
-                      @if (picks.has(account.code)) {
-                        <span class="muted">Not saved yet</span>
-                      }
-                    </div>
+                    </select>
+                    @if (without(account) && !picks.has(account.code)) {
+                      <span class="muted why">Counted in {{ labelOf(now.lines, account.line) }} until you choose</span>
+                    }
+                    @let offer = offered(account);
+                    @if (session.may('reports.lines.update') && offer && !picks.has(account.code)) {
+                      <button type="button" class="quiet act" [disabled]="step.kind === 'saving'" (keydown.enter)="once($event)" (click)="accept($event, account.code, offer.line)">{{ offer.verb }} {{ labelOf(now.lines, offer.line) }}</button>
+                    }
+                    @if (picks.has(account.code)) {
+                      <span class="muted act">Not saved yet</span>
+                    }
                   </li>
                 }
               </ul>
@@ -92,16 +90,12 @@ import { emptyLabel, labelOf, lineLabel, lineProblem, savedWords, saveLabel, wit
     }
     li {
       display: grid;
-      gap: var(--s2);
-      grid-template-columns: minmax(0, 1fr) minmax(0, 26rem);
+      gap: var(--s1) var(--s4);
+      grid-template-columns: minmax(0, 1fr) minmax(0, 24rem) minmax(0, 18rem);
+      align-content: start;
       align-items: start;
       padding-block: var(--s2);
       border-bottom: 1px solid var(--line);
-    }
-    li > div {
-      display: grid;
-      gap: var(--s1);
-      justify-items: start;
     }
     label {
       display: block;
@@ -109,7 +103,15 @@ import { emptyLabel, labelOf, lineLabel, lineProblem, savedWords, saveLabel, wit
       color: var(--ink);
     }
     select {
+      grid-area: 1 / 2 / span 2;
       width: 100%;
+    }
+    .why {
+      grid-area: 2 / 1;
+    }
+    .act {
+      grid-area: 1 / 3 / span 2;
+      justify-self: start;
     }
     select,
     li button {
@@ -135,9 +137,22 @@ import { emptyLabel, labelOf, lineLabel, lineProblem, savedWords, saveLabel, wit
     form {
       margin-top: var(--s3);
     }
+    @media (max-width: 900px) {
+      li {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 24rem);
+      }
+      .act {
+        grid-area: 2 / 2;
+      }
+    }
     @media (max-width: 700px) {
       li {
         grid-template-columns: minmax(0, 1fr);
+      }
+      select,
+      .why,
+      .act {
+        grid-area: auto;
       }
     }
   `,

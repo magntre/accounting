@@ -139,6 +139,7 @@ export async function oneDocument(api: Api, kind: Kind, id: string): Promise<Doc
   if (!Array.isArray(body.credits) || !body.credits.every(credited) || !body.credits.every(({ writeOffs }) => isWriteOffs(writeOffs))) throw badAnswer();
   if (!Array.isArray(body.lines) || !body.lines.every(line) || ![body.net, body.tax].every(isMoney) || !state(body.booking)) throw badAnswer();
   if (body.bookedOn !== undefined && !(text(body.bookedOn) && !Number.isNaN(Date.parse(body.bookedOn)))) throw badAnswer();
+  if (body.bookAgain !== undefined && !text(body.bookAgain)) throw badAnswer();
   const heldOn = body.taxInvoice?.heldOn;
   if (body.taxInvoice !== undefined && !(heldOn === null || (text(heldOn) && !Number.isNaN(Date.parse(heldOn))))) throw badAnswer();
   const leftOut = (each: Partial<NonNullable<DocumentDetail['paymentsLeftOut']>[number]> | null) =>
@@ -155,8 +156,8 @@ export async function numberBill(api: Api, id: string, number: string): Promise<
   await api.post(`/${routes.purchaseBillNumber.replace(':id', encodeURIComponent(id))}`, { number });
 }
 
-export async function voidBill(api: Api, id: string, asked: { reason: string; bookOn?: string }): Promise<void> {
-  await api.post(`/${routes.purchaseBillVoid.replace(':id', encodeURIComponent(id))}`, asked);
+export async function voidDocument(api: Api, kind: Kind, id: string, asked: { reason: string; bookOn?: string }): Promise<void> {
+  await api.post(`/${(kind === 'sales' ? routes.salesInvoiceVoid : routes.purchaseBillVoid).replace(':id', encodeURIComponent(id))}`, asked);
 }
 
 const credited = { sales: routes.salesInvoice, purchases: routes.purchaseBill } satisfies Record<Kind, string>;

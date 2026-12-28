@@ -6,6 +6,7 @@ const refusals: Record<string, string> = {
   gateway: 'Write the code as the billing system sends it: 1 to 32 of the letters a to z, the digits and -.',
   currency: 'Choose a currency.',
   no_account: 'Choose an account.',
+  account_stopped: 'That account is not in use. Press Use again for it on Settings, Chart of accounts.',
   role_taken: 'That account is already used for something else. Choose another one.',
   role_type: 'Choose an asset account.',
   bank_account: 'A bank account cannot be used for this. Choose another account.',

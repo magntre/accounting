@@ -41,9 +41,34 @@ export function worked(minutes: string): string {
   return `${showHours(String(hundredths))} ${hundredths === 100n ? 'hour' : 'hours'}`;
 }
 
-export function standingOf({ approvedBy, replaced }: Pick<Summary, 'approvedBy' | 'replaced'>): string {
+export function standingOf({ approvedBy, replaced, corrects }: Pick<Summary, 'approvedBy' | 'replaced' | 'corrects'>): string {
   if (replaced) return 'Replaced';
-  return approvedBy === null ? 'Waiting' : 'Approved';
+  if (approvedBy !== null) return 'Approved';
+  return corrects === null ? 'Waiting' : 'Correction, waiting';
+}
+
+export const bringUpToDate = (approved: boolean) =>
+  approved
+    ? 'To bring the pay up to date, calculate a correction. It is made beside this run, and nothing changes until you approve it.'
+    : 'Calculate it again to bring the pay up to date.';
+
+export const correctionNote = (run: { correction: string | null; inCorrection: boolean }) => {
+  if (run.correction === null) return 'calculate';
+  return run.inCorrection ? 'in_hand' : 'behind';
+};
+
+export function changeSaid({ minor }: { minor: string }): string {
+  if (minor === '0') return money({ minor });
+  return minor.startsWith('-') ? `−${money({ minor: minor.slice(1) })}` : `+${money({ minor })}`;
+}
+
+export function settlingSaid(name: string, { minor }: { minor: string }, draft: boolean): string | null {
+  if (minor === '0') return null;
+  if (!minor.startsWith('-')) return `Still to pay: ${money({ minor })}.`;
+  const back = `Paid too much: ${money({ minor: minor.slice(1) })}. This is not taken off a later pay. Agree with ${name} how it is paid back.`;
+  return draft
+    ? `${back} Until it is paid back, or you have agreed with ${name} that it will be, it still counts as pay for tax. If this pay has been paid, approve the correction only once one of the two is so.`
+    : back;
 }
 
 export function changedSaid(changed: Summary['changed']): string {
@@ -75,10 +100,11 @@ const refusals: Readonly<Record<string, string>> = {
   not_worked_out: 'This run cannot be worked out yet.',
   already_paid: 'A run already pays some of these for those days. Open that run and calculate it again.',
   unknown_run: 'There is no such run.',
-  not_current: 'This run has been replaced already. Look again.',
+  not_current: 'This run has been replaced, or a correction of it is waiting. Look again.',
   other_period: 'A run is replaced by one for the same pay cycle and period.',
   would_drop: 'Someone the old run pays is not in the new one, and a run cannot take a pay back yet. The old run stands.',
   not_waiting: 'This run no longer waits for approval. Look again.',
+  not_a_draft: 'Only a correction that is not approved can be thrown away. Look again.',
   changed: 'The records have changed since this was calculated. Calculate it again.',
   own_entry: 'Another owner has to approve a run you calculated.',
   unreachable: 'The app is not answering. It may still have been done: look before you do it again.',

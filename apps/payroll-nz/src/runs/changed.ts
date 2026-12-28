@@ -1,4 +1,5 @@
 import type { PoolClient } from 'pg';
+import { approvedRun, correctionOf, draftCorrection, replacedRun } from './standing.ts';
 
 export type Change = { readonly employmentId: string; readonly hours: boolean; readonly leave: boolean; readonly rate: boolean; readonly added: boolean };
 
@@ -27,12 +28,12 @@ const current = (records: 'hours' | 'leave', day: 'worked_on' | 'taken_on', amou
 
 const paidElsewhere = `EXISTS (SELECT FROM pay_runs o JOIN pay_run_pays y ON y.tenant_id = o.tenant_id AND y.run_id = o.id
   WHERE o.tenant_id = $1 AND y.employment_id = m.id AND o.period_from <= r.period_to AND o.period_to >= r.period_from
-    AND NOT EXISTS (SELECT FROM pay_runs n WHERE n.tenant_id = o.tenant_id AND n.replaces = o.id))`;
+    AND NOT ${replacedRun('o')} AND (o.id = r.id OR NOT ${draftCorrection('o')}))`;
 
 const addedSince = `SELECT r.id, m.id, false, false, false, true
   FROM pay_runs r JOIN employments m ON m.tenant_id = r.tenant_id
   WHERE r.tenant_id = $1 AND r.id = ANY($2) AND m.id <> ALL(r.without_hours) AND NOT ${paidElsewhere}
-    AND NOT EXISTS (SELECT FROM pay_runs n WHERE n.tenant_id = r.tenant_id AND n.replaces = r.id)
+    AND NOT ${replacedRun('r')}
     AND EXISTS (SELECT FROM terms t WHERE t.tenant_id = $1 AND t.employment_id = m.id AND t.pay_cycle = r.pay_cycle
       AND t.dated <= r.period_to AND NOT EXISTS (SELECT FROM terms s WHERE s.tenant_id = $1 AND s.employment_id = m.id
         AND s.dated > t.dated AND s.dated <= r.period_from))
@@ -53,7 +54,7 @@ export async function changedSince(client: PoolClient, tenant: string, runs: rea
          UNION ALL SELECT w, '{}'::uuid[], '{}'::uuid[] FROM unnest(r.without_hours) w
        ) p
        WHERE r.tenant_id = $1 AND r.id = ANY($2)
-         AND NOT EXISTS (SELECT FROM pay_runs n WHERE n.tenant_id = r.tenant_id AND n.replaces = r.id)
+         AND NOT ${replacedRun('r')}
      ) seen WHERE hours OR leave OR rate
      UNION ALL ${addedSince}`,
     [tenant, runs],
@@ -62,9 +63,10 @@ export async function changedSince(client: PoolClient, tenant: string, runs: rea
 }
 
 export async function runsOver(client: PoolClient, tenant: string, from: string, to: string) {
-  const { rows } = await client.query<{ id: string; from: string; to: string }>(
-    `SELECT id, period_from::text AS "from", period_to::text AS "to" FROM pay_runs
-     WHERE tenant_id = $1 AND period_from <= $3 AND period_to >= $2 ORDER BY period_from, id`,
+  const { rows } = await client.query<{ id: string; from: string; to: string; approved: boolean; correction: string | null }>(
+    `SELECT r.id, r.period_from::text AS "from", r.period_to::text AS "to", ${approvedRun('r')} AS approved, ${correctionOf('r')} AS correction
+     FROM pay_runs r
+     WHERE r.tenant_id = $1 AND r.period_from <= $3 AND r.period_to >= $2 ORDER BY r.period_from, r.id`,
     [tenant, from, to],
   );
   return rows;
