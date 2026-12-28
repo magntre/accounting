@@ -25,11 +25,17 @@ test('why a run is not worked out is told, and another refusal by its code alone
   assert.throws(() => worked(refused('not_allowed', 'no')), { code: 'forbidden' });
 });
 
+test('nothing is thrown away without the id of a run', async () => {
+  const discard = payRunRoutes({} as never)['POST /api/pay-runs/discards']!;
+  await assert.rejects(async () => discard.act({ body: {} } as never, {} as never, {} as never), { code: 'bad_request' });
+});
+
 test('every pay run route names a permission to do with pay', () => {
   assert.deepEqual(Object.fromEntries(Object.entries(payRunRoutes({} as never)).map(([route, { needs }]) => [route, needs])), {
     'GET /api/pay-runs': 'pay.read',
     'GET /api/pay-run': 'pay.read',
     'POST /api/pay-runs': 'pay.run',
     'POST /api/pay-runs/approvals': 'pay.approve',
+    'POST /api/pay-runs/discards': 'pay.run',
   });
 });

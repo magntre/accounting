@@ -4,7 +4,7 @@ import { formatDay } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { API } from '../services.ts';
 import { RunStore } from './runs-state.ts';
-import { belowMinimum, changedSaid, money, paidWithoutOvertime, standingOf, worked, reasonSaid, type Runs } from './runs.ts';
+import { belowMinimum, bringUpToDate, changedSaid, changeSaid, money, settlingSaid, paidWithoutOvertime, standingOf, worked, reasonSaid, type Runs } from './runs.ts';
 
 @Component({
   selector: 'app-run',
@@ -45,7 +45,7 @@ import { belowMinimum, changedSaid, money, paidWithoutOvertime, standingOf, work
           </app-notice>
         }
         @if (run.changed.length) {
-          <app-notice wrong>{{ changed(run.changed) }} Calculate it again to bring the pay up to date.</app-notice>
+          <app-notice wrong>{{ changed(run.changed) }} {{ bringUpToDate(run.approvedBy !== null) }}</app-notice>
         }
         @if (now.view.withoutHours.length) {
           <p>No hours, so not paid:
@@ -54,18 +54,73 @@ import { belowMinimum, changedSaid, money, paidWithoutOvertime, standingOf, work
             }
           </p>
         }
-        @if (!run.replaced && run.approvedBy !== null) {
-          <p class="muted">Calculating again replaces this approved run at once. It cannot be undone.</p>
+        @if (run.corrects !== null && run.approvedBy === null) {
+          <p>This is a correction of <a routerLink="/pay-run" [queryParams]="{ id: run.corrects }">the approved run</a>. That run stands until you approve this one.</p>
+        }
+        @if (run.correction !== null) {
+          <p>A <a routerLink="/pay-run" [queryParams]="{ id: run.correction }">correction of this run</a> is waiting. This run stands until that one is approved.</p>
+        }
+        @if (now.view.differences; as differences) {
+          <h2>What differs from the run it corrects</h2>
+          @if (differences.length) {
+            <p>If that run has been paid, pay only what is still to pay.</p>
+            <div class="wide">
+              <table class="rows">
+                <thead>
+                  <tr>
+                    <th scope="col">Person</th>
+                    <th scope="col" class="amount">Gross</th>
+                    <th scope="col" class="amount">PAYE</th>
+                    <th scope="col" class="amount">KiwiSaver</th>
+                    <th scope="col" class="amount">Other deductions</th>
+                    <th scope="col" class="amount">Net</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (person of differences; track person.employmentId) {
+                    <tr>
+                      <th scope="row">{{ person.name }} <span class="muted">{{ person.role }}</span></th>
+                      <td class="amount">{{ difference(person.gross) }}</td>
+                      <td class="amount">{{ difference(person.paye) }}</td>
+                      <td class="amount">{{ difference(person.kiwisaver) }}</td>
+                      <td class="amount">{{ difference(person.other) }}</td>
+                      <td class="amount">{{ difference(person.net) }}</td>
+                    </tr>
+                    @if (settling(person.name, person.net); as said) {
+                      <tr>
+                        <td colspan="6">{{ said }}</td>
+                      </tr>
+                    }
+                  }
+                </tbody>
+              </table>
+            </div>
+          } @else {
+            <p>Nobody’s pay differs from that run.</p>
+          }
         }
         <p class="actions">
           @if (run.mayApprove) {
             <button class="go" type="button" [disabled]="now.busy" (click)="store.approve()">Approve this run</button>
           }
-          @if (!run.replaced) {
-            <button type="button" [disabled]="now.busy" (click)="calculateAgain()">Calculate again and replace this run</button>
+          @if (!run.replaced && run.approvedBy === null) {
+            <button type="button" [disabled]="now.busy" (click)="calculateAgain()">Calculate again</button>
+          }
+          @if (!run.replaced && run.approvedBy !== null && run.correction === null) {
+            <button type="button" [disabled]="now.busy" (click)="ask.showModal()">Calculate a correction</button>
+          }
+          @if (run.corrects !== null && run.approvedBy === null) {
+            <button type="button" [disabled]="now.busy" (click)="throwAway(run.corrects)">Throw this correction away</button>
           }
           <button type="button" (click)="print()">Print payslips</button>
         </p>
+        <dialog #ask aria-labelledby="ask">
+          <p id="ask">Make a correction of this approved run? The approved run stands until you approve the correction.</p>
+          <form method="dialog" class="actions">
+            <button autofocus>Cancel</button>
+            <button class="go" (click)="calculateAgain()">Make the correction</button>
+          </form>
+        </dialog>
       </div>
       @for (pay of now.view.pays; track pay.employmentId) {
         @let slip = pay.payslip;
@@ -139,6 +194,18 @@ import { belowMinimum, changedSaid, money, paidWithoutOvertime, standingOf, work
       flex-direction: column;
       gap: var(--s2);
     }
+    .wide {
+      overflow-x: auto;
+    }
+    dialog {
+      border: 1px solid var(--line);
+      border-radius: var(--radius-sheet);
+      max-width: 26rem;
+      padding: var(--s4);
+    }
+    dialog p {
+      margin-top: 0;
+    }
     .actions {
       display: flex;
       flex-wrap: wrap;
@@ -172,6 +239,9 @@ export class RunComponent {
   protected readonly hours = worked;
   protected readonly standing = standingOf;
   protected readonly changed = changedSaid;
+  protected readonly bringUpToDate = bringUpToDate;
+  protected readonly difference = changeSaid;
+  protected readonly settling = settlingSaid;
   readonly #router = inject(Router);
   readonly #year = new Date().getFullYear();
 
@@ -185,6 +255,10 @@ export class RunComponent {
   protected async calculateAgain(): Promise<void> {
     const made = await this.store.calculateAgain();
     if (made) await this.#router.navigate(['/pay-run'], { queryParams: { id: made } });
+  }
+
+  protected async throwAway(corrected: string): Promise<void> {
+    if (await this.store.throwAway()) await this.#router.navigate(['/pay-run'], { queryParams: { id: corrected } });
   }
 
   protected print(): void {

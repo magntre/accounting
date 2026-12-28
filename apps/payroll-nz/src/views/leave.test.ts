@@ -67,7 +67,7 @@ test('only the period’s leave is shown, sensitive leave never to a clerk, and 
 test('leave names the runs whose records changed, and whom', () => {
   const employmentId = viewing.employments[0]!.id;
   const changed = [{ employmentId, hours: false, leave: true, rate: false, added: false }];
-  const runs = [{ id: 'r', from: '2027-05-03', to: '2027-05-09', changed }];
+  const runs = [{ id: 'r', from: '2027-05-03', to: '2027-05-09', approved: true, changed }];
   const [shown] = leavePage({ ...viewing, day: day('2027-05-05'), records: [], runs }).outOfDate;
   assert.deepEqual([shown!.id, shown!.changed.map(({ what }) => what)], ['r', [['leave']]]);
 });

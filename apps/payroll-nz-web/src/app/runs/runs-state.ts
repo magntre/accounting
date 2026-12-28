@@ -49,10 +49,16 @@ export class RunStore extends PayStore<Run> {
     if (now.kind === 'ready') await this.send(() => this.#api.approveRun(now.view.run.id));
   }
 
+  async throwAway(): Promise<boolean> {
+    const now = this.state();
+    if (now.kind !== 'ready') return false;
+    return (await this.send(() => this.#api.throwAwayRun(now.view.run.id), 'leave')) !== undefined;
+  }
+
   async calculateAgain(): Promise<string | undefined> {
     const now = this.state();
     if (now.kind !== 'ready') return undefined;
-    return (await this.send(() => this.#api.calculate(again(now.view.run))))?.made;
+    return (await this.send(() => this.#api.calculate(again(now.view.run)), 'leave'))?.made;
   }
 
   protected read(id: string | undefined) {

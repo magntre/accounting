@@ -4,6 +4,7 @@ import type { CalculatedPay } from '../../../../libs/payroll-nz/src/nz/calc/pay-
 import type { Money } from '../../../../libs/payroll-nz/src/run/money.ts';
 import { dollars } from '../compare.ts';
 import { decimalOf } from '../records/cells.ts';
+import { replacedRun } from '../runs/standing.ts';
 import { readBack } from '../runs/stored.ts';
 
 const text = (value: Row[string] | undefined) => (value as string | null) ?? '';
@@ -91,7 +92,7 @@ export const plainFiles: PlainFile[] = [
       ['period to', 'Its last day.'],
       ...who,
       ['approved', 'yes or no.'],
-      ['replaced', 'yes when a later calculation of the period took its place.'],
+      ['replaced', 'yes when a later calculation of the period took its place. An approved run keeps its place until a correction is approved.'],
       ['gross', 'Dollars, before deductions.'],
       ['PAYE', 'Income tax and earners’ levy.'],
       ['student loan', 'Student loan repayment.'],
@@ -105,8 +106,7 @@ export const plainFiles: PlainFile[] = [
     values: [],
     query: `SELECT r.pay_date::text AS date, r.period_from::text AS "from", r.period_to::text AS "to", e.code, e.name, m.role,
         CASE WHEN a.run_id IS NULL THEN 'no' ELSE 'yes' END AS approved,
-        CASE WHEN EXISTS (SELECT FROM pay_runs n WHERE n.tenant_id = r.tenant_id AND n.replaces = r.id)
-          THEN 'yes' ELSE 'no' END AS replaced, t.pay::text AS pay, array_to_string(t.alternative_dates, ' ') AS alternative
+        CASE WHEN ${replacedRun('r')} THEN 'yes' ELSE 'no' END AS replaced, t.pay::text AS pay, array_to_string(t.alternative_dates, ' ') AS alternative
       FROM pay_run_pays t JOIN pay_runs r ON r.tenant_id = t.tenant_id AND r.id = t.run_id
       LEFT JOIN pay_run_approvals a ON a.tenant_id = r.tenant_id AND a.run_id = r.id ${ofEmployment}
       WHERE t.tenant_id = $1 ORDER BY r.pay_date, r.period_from, r.calculated_at, e.code, m.role, r.id, m.id`,

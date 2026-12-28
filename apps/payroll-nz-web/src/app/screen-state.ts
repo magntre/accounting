@@ -31,7 +31,7 @@ export abstract class ScreenStore<View, Held extends object> {
     if (now.kind === 'ready') this.#state.set({ ...now, ...part });
   }
 
-  protected async send<Made>(act: () => Promise<Made>): Promise<{ made: Made } | undefined> {
+  protected async send<Made>(act: () => Promise<Made>, then: 'stay' | 'leave' = 'stay'): Promise<{ made: Made } | undefined> {
     const now = this.#state();
     if (now.kind !== 'ready' || now.busy) return undefined;
     this.#state.set({ ...now, problem: '', busy: true });
@@ -39,7 +39,7 @@ export abstract class ScreenStore<View, Held extends object> {
     try {
       const made = await act();
       if (key !== this.#key) return undefined;
-      await this.#refresh({ ...this.blank(), problem: '' });
+      if (then === 'stay') await this.#refresh({ ...this.blank(), problem: '' });
       return { made };
     } catch (error) {
       if (!(error instanceof ApiError)) throw error;
