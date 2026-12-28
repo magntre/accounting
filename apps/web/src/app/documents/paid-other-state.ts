@@ -4,7 +4,7 @@ import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
 import { ApiError, type Api } from '../api.ts';
 import { typedAmount } from '../bank/parts-draft.ts';
 import { choices, type JournalChoices } from '../journals/journals-api.ts';
-import { payOther, planOtherPayment, planRefundPayment, refundInvoice, takeBackPayment, undoCreditNote, type Kind } from './documents-api.ts';
+import { payOther, planOtherPayment, planRefundPayment, refundInvoice, takeBackPayment, bookLeftOutPayment, undoCreditNote, type Kind } from './documents-api.ts';
 import { booksNeedSentence, openingGstSentence } from '../missing-role-texts.ts';
 import { decimalsFor } from './draft-view.ts';
 
@@ -133,6 +133,25 @@ export function notUndone(error: ApiError, year: number, credits: readonly { id:
     locked: 'The books are closed on the day of this credit note. The reversal',
     unsure: 'It may not have been undone. Press the button again: it is only undone once.',
   }, later ? { later_credit: `Undo credit note ${later.number} first: it was entered after this one.` } : creditWords);
+}
+
+const leftOutWords: Record<string, string> = {
+  not_left_out: 'This payment is not left out any more. Load the page again.',
+  overpaid: 'That is more than this invoice still owes, so it stays left out.',
+  unknown_gateway: 'No account is chosen for the gateway it came through. Choose one in the settings, then press again.',
+  no_rate: 'There is no exchange rate for that day. Add the rate in Settings, Exchange rates.',
+  payment_id_in_use: 'A payment with this id is booked already, so this one stays left out.',
+  before_opening_unmatched: 'It was paid before these books start, so it cannot be booked here.',
+  fee_not_supported: 'A payment with a fee cannot be booked yet.',
+  not_booked: 'The invoice itself is not in the books yet.',
+};
+
+export function notBookedAfterAll(error: ApiError, year: number) {
+  return stopped(error, year, {
+    done: 'The payment was not booked.',
+    locked: 'The books are closed on the day of this payment. It',
+    unsure: 'It may not have been booked. Press the button again: it is only booked once.',
+  }, leftOutWords);
 }
 
 class Sends {
@@ -321,6 +340,12 @@ export class RefundStore extends PaidOtherStore {
 export class UndoCreditStore extends Sends {
   send(document: string, credit: string, year: number, kind: Kind, credits: readonly { id: string; number: string }[]): Promise<'done' | 'here'> {
     return this.attempt((bookOn) => undoCreditNote(this.api, kind, document, credit, bookOn), (error) => notUndone(error, year, credits));
+  }
+}
+
+export class BookLeftOutStore extends Sends {
+  send(document: string, payment: string, year: number): Promise<'done' | 'here'> {
+    return this.attempt((bookOn) => bookLeftOutPayment(this.api, document, payment, bookOn), (error) => notBookedAfterAll(error, year));
   }
 }
 

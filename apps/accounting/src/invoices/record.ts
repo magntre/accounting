@@ -128,7 +128,7 @@ function rateColumns(rate: Stored | undefined): (string | null)[] {
   return rate ? [rate.quoted, rate.quote, rate.date, rate.source] : [null, null, null, null];
 }
 
-async function standingOf(client: PoolClient, tenant: string, sourceId: string): Promise<Standing | undefined> {
+export async function standingOf(client: PoolClient, tenant: string, sourceId: string): Promise<Standing | undefined> {
   const { rows } = await client.query<{
     id: string;
     currency: string;

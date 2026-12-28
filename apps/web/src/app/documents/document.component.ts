@@ -17,6 +17,7 @@ import { RefundComponent } from './refund.component.ts';
 import { TaxInvoiceComponent } from './tax-invoice.component.ts';
 import { claimedWhen } from './tax-invoice-state.ts';
 import { TakeBackComponent } from './take-back.component.ts';
+import { BookLeftOutComponent } from './book-left-out.component.ts';
 import { NotHeldComponent } from './not-held.component.ts';
 import { UndoCreditComponent } from './undo-credit.component.ts';
 import { SetOffComponent } from './set-off.component.ts';
@@ -30,7 +31,7 @@ const lookAgainAfter = [1000, 2000, 4000, 8000, 16000];
 
 @Component({
   selector: 'app-document',
-  imports: [FilePanelComponent, FilesLinkComponent, NotHeldComponent, NoticeComponent, PageComponent, PaidOtherComponent, RefundComponent, RouterLink, SetOffComponent, TakeBackComponent, TaxInvoiceComponent, UndoCreditComponent, VoidBillComponent, WriteOffComponent],
+  imports: [FilePanelComponent, FilesLinkComponent, NotHeldComponent, NoticeComponent, PageComponent, PaidOtherComponent, RefundComponent, RouterLink, SetOffComponent, TakeBackComponent, BookLeftOutComponent, TaxInvoiceComponent, UndoCreditComponent, VoidBillComponent, WriteOffComponent],
   template: `
     @let shown = view();
     <app-page [heading]="shown?.title ?? words.one">
@@ -152,8 +153,13 @@ const lookAgainAfter = [1000, 2000, 4000, 8000, 16000];
             } @else {
               <p class="muted">No payments yet.</p>
             }
-            @for (said of shown.paymentsLeftOut; track $index) {
-              <p class="muted left-out">{{ said }}</p>
+            @for (left of shown.paymentsLeftOut; track left.payment) {
+              <div class="left-out">
+                <p class="muted">{{ left.said }}</p>
+                @if (mayBookLeftOut()) {
+                  <app-book-left-out [document]="id()" [payment]="left.payment" [amount]="left.amount" (done)="changedNow()" />
+                }
+              </div>
             }
             @if (shown.left; as left) {
               <dl class="totals">
@@ -371,6 +377,7 @@ export class DocumentComponent {
     return !bill.voided && mayDiscard(permissions) && decimalsFor(bill.currency, now.session) !== null;
   });
 
+  protected readonly mayBookLeftOut = computed(() => this.document.hasValue() && this.document.value().actions.includes('book_left_out'));
   protected readonly mayTakeBack = computed(() => this.document.hasValue() && this.document.value().actions.includes('undo_payment'));
 
   protected readonly mayUndoCredit = computed(() => this.document.hasValue() && this.document.value().actions.includes('undo_credit'));

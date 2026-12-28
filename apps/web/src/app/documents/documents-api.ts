@@ -142,9 +142,13 @@ export async function oneDocument(api: Api, kind: Kind, id: string): Promise<Doc
   const heldOn = body.taxInvoice?.heldOn;
   if (body.taxInvoice !== undefined && !(heldOn === null || (text(heldOn) && !Number.isNaN(Date.parse(heldOn))))) throw badAnswer();
   const leftOut = (each: Partial<NonNullable<DocumentDetail['paymentsLeftOut']>[number]> | null) =>
-    [each?.date, each?.by, each?.note].every(text) && text(each!.at) && !Number.isNaN(Date.parse(each!.at)) && isMoney(each!.amount);
+    [each?.payment, each?.date, each?.by, each?.note].every(text) && text(each!.at) && !Number.isNaN(Date.parse(each!.at)) && isMoney(each!.amount);
   if (body.paymentsLeftOut !== undefined && !(Array.isArray(body.paymentsLeftOut) && body.paymentsLeftOut.every(leftOut))) throw badAnswer();
   return body as DocumentDetail;
+}
+
+export async function bookLeftOutPayment(api: Api, id: string, payment: string, bookOn?: string): Promise<void> {
+  await api.post(`${atBill(routes.salesInvoiceLeftOutBook, id)}${onDay(bookOn)}`, { payment });
 }
 
 export async function voidBill(api: Api, id: string, asked: { reason: string; bookOn?: string }): Promise<void> {

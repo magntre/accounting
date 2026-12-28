@@ -242,6 +242,35 @@ test('a bill is paid from other money and taken back by keyboard', async ({ page
   await expect(page.getByText('No payments yet.')).toBeVisible();
 });
 
+test.describe('a payment left out', () => {
+  test.use({ expectedProblems: [/^console: .*status of 400/] });
+
+  test('a payment left out is booked after all by keyboard', async ({ page }) => {
+    let left = [{ payment: 'p1', amount: money('5000'), date: '2026-07-03', by: 'Robin Vale', at: '2026-07-05T01:00:00Z', note: 'paid twice' }];
+    await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
+    await page.route(`**/api/sales/invoices/${invoice.id}`, (route) => route.fulfill({ json: { ...detail, paymentsLeftOut: left, actions: ['book_left_out'] } }));
+    await page.route(`**/api/sales/invoices/${invoice.id}/left-out/book*`, (route) => {
+      if (!route.request().url().includes('bookOn')) {
+        return route.fulfill({ status: 400, json: { error: { code: 'refused', details: [{ code: 'book_on', value: '2026-07-16' }] } } });
+      }
+      left = [];
+      return route.fulfill({ json: { booked: true } });
+    });
+    await page.goto(`/sales/invoices/${invoice.id}`);
+
+    await expect(page.getByText('was left out by')).toBeVisible();
+    await page.getByRole('button', { name: 'Book it after all' }).press('Enter');
+    await expect(page.getByRole('button', { name: 'Leave it out' })).toBeFocused();
+    await page.getByRole('button', { name: 'Book it', exact: true }).press('Enter');
+    await expect(page.getByText('the first open day')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Leave it out' })).toBeFocused();
+    const sent = page.waitForRequest('**/left-out/book?bookOn=2026-07-16');
+    await page.getByRole('button', { name: 'Book it on 16 Jul' }).press('Enter');
+    expect((await sent).postDataJSON()).toEqual({ payment: 'p1' });
+    await expect(page.getByText('was left out by')).toHaveCount(0);
+  });
+});
+
 test('a supplier’s credit is set off against another bill by keyboard', async ({ page }) => {
   const other = '1f0c0000-0000-4000-8000-000000000031';
   let used = false;

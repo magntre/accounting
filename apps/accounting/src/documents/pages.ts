@@ -11,7 +11,7 @@ import { creditedOn, creditsHeld, creditUndone } from './credited.ts';
 import { creditable, owedBack, standing } from './credits.ts';
 import { historyOf } from './history.ts';
 import { billsToSetOff } from './set-off.ts';
-import { addDocumentFiles, recordSupply, removeDocumentFiles, readFiles, undoCodings, voidBills, type Permission, readContacts, writeBillCredits, writeCredits, writeOffBillTax, payBills } from '../web/permissions.ts';
+import { addDocumentFiles, recordSupply, removeDocumentFiles, readFiles, undoCodings, voidBills, type Permission, readContacts, writeBillCredits, writeCredits, writeOffBillTax, payBills, releaseHeldInvoice } from '../web/permissions.ts';
 import type { Kind } from './items.ts';
 import { adjustedBy } from '../tax/adjustment.ts';
 import { writeOffStands } from '../tax/written-off.ts';
@@ -300,13 +300,14 @@ export async function documentDetail(
       voided,
       ...(invoiceHeld && { taxInvoice: { heldOn } }),
       ...(leftOut.length && {
-        paymentsLeftOut: leftOut.map(({ amount, date, by, at, note }) => ({ amount: money(amount), date, by, at: at.toISOString(), note })),
+        paymentsLeftOut: leftOut.map(({ payment, amount, date, by, at, note }) => ({ payment, amount: money(amount), date, by, at: at.toISOString(), note })),
       }),
       actions: voided
         ? may(voidBills) && settled && rebookable(voided.booking) ? ['void'] : []
         : [
           ...actionsOf(may, payments.filter((payment) => !payment.taxHeld && !payment.adjustedBy), { wanted: supplyWanted, withdrawable: supplyWithdrawable }, filed, approved && booking.state !== 'pending' && !paidNow && !credited, credit, !!standingNow && owedBack(standingNow)),
           ...writeOffActions(writeOffs.values()),
+          ...(leftOut.length && may(releaseHeldInvoice) ? ['book_left_out' as const] : []),
           ...(may(crediting) && credits.some(({ booked }) => booked === 'booked') ? ['undo_credit' as const] : []),
         ],
     };

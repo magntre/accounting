@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Inject, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query, Req } from '@nestjs/common';
 import {
   routes,
   type HeldDismissed,
@@ -6,10 +6,11 @@ import {
   type HeldReleased,
   type HeldRequest,
 } from '../../../../libs/api/src/routes.ts';
-import { Database } from '../database/database.ts';
+import { Database, isTenant as isUuid } from '../database/database.ts';
 import { dayAfter } from '../dates.ts';
 import type { RateSettings } from '../fx/settings.ts';
 import { dismissHeld, listHeld, releaseHeld } from '../invoices/held.ts';
+import { bookLeftOut } from '../invoices/left-out.ts';
 import type { Reads } from '../reports/trial-balance.ts';
 import { decimalsOf } from '../money.ts';
 import { ApiError, rejected } from './errors.ts';
@@ -87,6 +88,26 @@ export class HeldController {
     if (result.outcome === 'STALE') return { outcome: 'stale', reason: null };
     if ('matched' in result) return { outcome: 'matched', reason: null, customer: result.matched! };
     return { outcome: 'released', reason: null };
+  }
+
+  @Post(routes.salesInvoiceLeftOutBook)
+  @HttpCode(200)
+  @Needs(releaseHeldInvoice)
+  async bookLeftOut(
+    @Req() request: SignedInRequest,
+    @Param('id') id: string,
+    @Query() query: Record<string, unknown>,
+    @Body() body: unknown,
+  ): Promise<{ booked: true }> {
+    if (Buffer.isBuffer(body)) throw new ApiError('unsupported_media_type');
+    const { payment } = (body ?? {}) as { payment?: unknown };
+    if (!isUuid(id) || typeof payment !== 'string' || payment.length > 400) throw new ApiError('bad_request');
+    const { tenant, user } = request.session!;
+    const late = await requestedLate(this.#database, this.#ledger, tenant, query.bookOn);
+    const result = await bookLeftOut(this.#database, tenant, id, payment, { by: user, now: new Date() }, this.#maxAgeDays, late);
+    if (result === undefined) throw new ApiError('not_found');
+    if (result !== true) throw rejected(result);
+    return { booked: true };
   }
 
   @Post(routes.heldDismiss)
