@@ -129,6 +129,10 @@ account lists 50; put those right and compare again to see the rest.
 A day on which one line on one side equals several on the other is counted as
 the same, and the page says how many such days there were.
 
+When a payment moves GST from your unpaid GST account to your GST account and
+you hold the two as one, the move comes to nothing and is not listed, unless
+their file shows both halves of it.
+
 ## The GST return
 
 Once for each return period, under GST return lower on the same page, choose the

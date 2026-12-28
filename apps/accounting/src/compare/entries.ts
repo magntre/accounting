@@ -80,9 +80,28 @@ function cancelled<Kind extends Entry>(entries: Set<Kind>, key: (entry: Kind) =>
   }
 }
 
+const dayAndNet = ({ code, day, net }: Entry) => `${code} ${day} ${net}`;
+
+function withoutMoves(theirs: Set<Theirs>, ours: Set<Ours>): void {
+  const moves = [...Map.groupBy(ours, ({ entryId, code }) => `${entryId} ${code}`).values()].filter((lines) => lines.length > 1 && total(lines) === 0n);
+  const moving = new Set(moves.flat());
+  const spare = new Map<string, number>();
+  const count = (entry: Entry, by: number) => spare.set(dayAndNet(entry), (spare.get(dayAndNet(entry)) ?? 0) + by);
+  for (const entry of theirs) count(entry, 1);
+  for (const entry of ours) if (!moving.has(entry)) count(entry, -1);
+  for (const lines of moves) {
+    const theyShowIt = [...Map.groupBy(lines, dayAndNet)].every(([name, same]) => (spare.get(name) ?? 0) >= same.length);
+    for (const line of lines) {
+      if (theyShowIt) count(line, -1);
+      else ours.delete(line);
+    }
+  }
+}
+
 export function pairEntries(theirs: Theirs[], ours: Ours[], end: string): Paired {
   const byDay = (a: Entry & { row?: number }, b: Entry & { row?: number }) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0) || (a.row ?? 0) - (b.row ?? 0);
   const left = { theirs: new Set([...theirs].sort(byDay)), ours: new Set([...ours].sort(byDay)) };
+  withoutMoves(left.theirs, left.ours);
   const items: Item[] = [];
   let daysSummed = 0;
   const groups = (key: (entry: Entry) => string | undefined, among: Ours[]) => {
@@ -125,7 +144,7 @@ export function pairEntries(theirs: Theirs[], ours: Ours[], end: string): Paired
     return given && numbers.has(given) ? given : undefined;
   };
 
-  pass(({ code, day, net }) => `${code} ${day} ${net}`, inTurn);
+  pass(dayAndNet, inTurn);
   summed((entry) => {
     const reference = referenceOf(entry);
     return reference === undefined ? undefined : `${entry.code} ${entry.day} ${reference}`;
