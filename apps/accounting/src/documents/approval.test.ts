@@ -13,6 +13,7 @@ const context: BillContext = {
     { id: 'gear', code: '710', role: null, bank: false },
     { id: 'bank', code: '100', role: null, bank: true },
     { id: 'owing', code: '800', role: 'payable', bank: false },
+    { id: 'billed', code: '201', role: 'sales', bank: false },
   ],
   settingsAt: (day) =>
     day < '2026-05-01'
@@ -53,6 +54,12 @@ const problems = (fields: BillDraftFields, supplyInfo: 'held' | null = 'held') =
   assert.ok('refused' in result, JSON.stringify(fields));
   return result.refused.map(({ code, row, column }) => [code, row ?? 0, column]);
 };
+
+test('a bill line may go to the account for sales, as to any account without a role', () => {
+  const { entry } = booked(bill({ lines: [line({ account: '201' })] }));
+  assert.deepEqual(entry.lines[0], { account: 'billed', side: 'debit', amount: 10000n });
+  assert.deepEqual(problems(bill({ lines: [line({ account: '800' })] })), [['account', 1, 'account']]);
+});
 
 test('a bill debits its accounts net and the pending tax, and credits what is owed', () => {
   const { entry, lines } = booked(bill({ lines: [line({ tax: '1501' }), line({ account: '710', amount: '-2300', description: 'returned' })] }));
