@@ -71,6 +71,23 @@ test('a left out invoice says that nothing is owed on it, and who left it out', 
   assert.equal(shown.leftOut, 'Left out on 5 Jul by Sam Example: sold in error');
 });
 
+test('a document with nothing owing says whether it was paid, credited or both', () => {
+  const settled = (paid: string, credited: string) => {
+    const each = { paid: money(paid), credited: money(credited), owing: money('0') };
+    return [documentView({ ...detail, ...each }, 'sales', books).owed, documentLine(row('b', each), 'sales', books).over];
+  };
+  assert.deepEqual(settled('23000', '0'), ['Paid in full, 230.00 NZD.', '']);
+  assert.deepEqual(settled('0', '23000'), ['Credited in full, 230.00 NZD.', 'Credited in full']);
+  assert.deepEqual(settled('4000', '19000'), ['Nothing left to pay: 40.00 NZD paid, 190.00 NZD credited.', 'Paid and credited']);
+});
+
+test('a total names its currency once', () => {
+  const home = documentView(detail, 'sales', books);
+  assert.deepEqual([home.totalName, home.total, home.namedTotal], ['Total NZD', '230.00', '230.00 NZD']);
+  const foreign = documentView({ ...detail, currency: 'USD', total: money('23000', 'USD') }, 'sales', books);
+  assert.deepEqual([foreign.totalName, foreign.total, foreign.namedTotal], ['Total', '230.00 USD', '230.00 USD']);
+});
+
 test('a document page says what is still owed, in the words of its side', () => {
   const shown = documentView(detail, 'sales', books);
   assert.equal(shown.title, 'Invoice A Harbour Cafe');
@@ -237,7 +254,7 @@ test('what the address asks for is read with care', () => {
 test('an empty list says what was looked for', () => {
   assert.equal(emptyList('sales', { show: 'open', search: '' }, false), 'No open invoices.');
   assert.equal(emptyList('purchases', { show: 'all', search: '' }, true), 'No bills found yet. Show more looks further back.');
-  assert.equal(emptyList('sales', { show: 'paid', search: 'x' }, false), 'No paid invoice with that in its number or customer name.');
+  assert.equal(emptyList('sales', { show: 'paid', search: 'x' }, false), 'No settled invoice with that in its number or customer name.');
   assert.equal(emptyList('purchases', { show: 'all', search: 'x' }, true), 'No bill found yet with that in its number or supplier name.');
 });
 

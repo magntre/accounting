@@ -134,7 +134,7 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
             </app-notice>
           }
           @if (lock.unlocked()) {
-            <button type="submit" class="go" [disabled]="step.kind === 'sending' || !store.balanced()">{{ step.kind !== 'checked' ? 'Check journal' : step.plan.moved ? 'Book on ' + day(step.plan.moved.bookedOn) : 'Write journal' }}</button>
+            <button type="submit" class="go" [disabled]="step.kind === 'sending'">{{ step.kind !== 'checked' ? 'Check journal' : step.plan.moved ? 'Book on ' + day(step.plan.moved.bookedOn) : 'Write journal' }}</button>
           }
         </form>
       }
@@ -271,13 +271,13 @@ export class WriteJournalComponent implements OnInit {
 
   protected async go(): Promise<void> {
     const { date, reason } = this.store.draft();
-    if (date && !reason.trim()) return this.focus('input[name=reason]');
     const written = await this.store.send();
     if (written) {
       await this.#router.navigate(['/settings/journals', written.id]);
       return;
     }
     if (!date) return this.focus('input[name=date]');
+    if (!reason.trim()) return this.focus('input[name=reason]');
     if (this.store.step().kind !== 'locked') return;
     await this.unlock()?.refresh();
     this.focus('app-unlock input');

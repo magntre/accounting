@@ -2,7 +2,7 @@ import { signal } from '@angular/core';
 import { ApiError, type Api } from '../api.ts';
 import { askedAgain, difference, emptyLine, copied, codesFor, proposed, request, totals, typedSide, type DraftLine, type Side } from './journal-draft.ts';
 import { checkJournal, choices, journal, writeJournal, type Journal, type JournalChoices, type JournalPlan } from './journals-api.ts';
-import { chooseDate, problems, readAgain } from './journals-texts.ts';
+import { chooseDate, giveReason, problems, readAgain, writeAmounts } from './journals-texts.ts';
 
 export type Draft = { readonly date: string; readonly reason: string; readonly lines: readonly DraftLine[] };
 
@@ -151,7 +151,14 @@ export class WriteStore {
       this.#step.set({ kind: 'failed', words: [chooseDate] });
       return undefined;
     }
-    if (!this.balanced()) return undefined;
+    if (!reason.trim()) {
+      this.#step.set({ kind: 'failed', words: [giveReason] });
+      return undefined;
+    }
+    if (!this.balanced()) {
+      if (!this.short()) this.#step.set({ kind: 'failed', words: [writeAmounts] });
+      return undefined;
+    }
     if (date !== this.#dated) {
       await this.#choose(date);
       if (this.#dated === date) this.#step.set({ kind: 'failed', words: [readAgain] });

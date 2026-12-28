@@ -47,3 +47,12 @@ test('a saved account is read back, and a lost answer counts when the books hold
   assert.equal(await store.save('wages', '825'), false);
   assert.equal(store.saving().kind, 'failed');
 });
+
+test('saving with no account chosen sends nothing and says so until one is picked', async () => {
+  const api = { post: async () => assert.fail('nothing is sent') } as unknown as Api;
+  const store = new PayAccountsStore(api);
+  assert.equal(await store.save('wages', null), false);
+  assert.deepEqual(store.saving(), { kind: 'unchosen', role: 'wages' });
+  store.chosen();
+  assert.deepEqual(store.saving(), { kind: 'idle' });
+});

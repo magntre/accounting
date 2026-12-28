@@ -8,8 +8,8 @@ import { chart } from '../books/books-api.ts';
 import { today } from '../reports/report-texts.ts';
 import { API, SESSION } from '../services.ts';
 import { ApproveDraftComponent } from './approve.component.ts';
-import { draftView, mayApprove, mayDiscard } from './draft-view.ts';
-import { discardDraft, oneDraft } from './drafts-api.ts';
+import { draftView, goneDraft, mayApprove, mayDiscard } from './draft-view.ts';
+import { becameOfDraft, discardDraft, oneDraft } from './drafts-api.ts';
 import { documentsProblem } from './documents-view.ts';
 import { FilePanelComponent } from './file-panel.component.ts';
 import { FilesLinkComponent } from './files-link.component.ts';
@@ -20,14 +20,26 @@ import { pageFiles } from './files-parts.ts';
   imports: [ApproveDraftComponent, FilePanelComponent, FilesLinkComponent, NoticeComponent, PageComponent, RouterLink],
   template: `
     @let shown = view();
-    <app-page [heading]="shown?.title ?? 'Draft bill'">
+    <app-page [heading]="shown?.title ?? gone()?.title ?? 'Draft bill'">
       <a back routerLink="/purchases/bills" [queryParams]="{ show: 'drafts' }"><span aria-hidden="true">‹</span> Drafts</a>
-      <p say class="muted">Not in the books until it is approved.</p>
+      @if (!gone()) {
+        <p say class="muted">Not in the books until it is approved.</p>
+      }
       @if (draft.isLoading()) {
         <p class="muted" role="status">Loading…</p>
       } @else if (failure(); as error) {
         @if (error.status === 404) {
-          <app-notice>This is no longer a draft: it was approved or discarded. <a routerLink="/purchases/bills" [queryParams]="{ show: 'all' }">All bills</a></app-notice>
+          @if (gone(); as ended) {
+            <app-notice>
+              {{ ended.said }}
+              @if (ended.approved) {
+                <a [routerLink]="['/purchases/bills', id()]">Open the bill</a>
+              }
+            </app-notice>
+            <p><a routerLink="/purchases/bills" [queryParams]="{ show: 'all' }">All bills</a></p>
+          } @else {
+            <p class="muted" role="status">Loading…</p>
+          }
         } @else {
           <app-notice wrong>
             {{ problem(error) }}
@@ -181,6 +193,13 @@ export class DraftComponent {
     const error = this.draft.error();
     return error instanceof ApiError ? error : error && badAnswer();
   });
+
+  readonly #became = resource({
+    params: () => (this.failure()?.status === 404 ? this.id() : undefined),
+    loader: ({ params }) => becameOfDraft(this.#api, params),
+  });
+
+  protected readonly gone = computed(() => (this.failure()?.status === 404 && this.#became.hasValue() ? goneDraft(this.#became.value()) : undefined));
 
   protected readonly view = computed(() => {
     const now = this.#session.state();

@@ -28,6 +28,8 @@ export function stateWords({ state, undo, refusal }: Journal): { words: string; 
 }
 
 export const chooseDate = 'Choose a date.';
+export const giveReason = 'Write the reason for this journal.';
+export const writeAmounts = 'Write what is debited and what is credited first.';
 export const readAgain = 'The accounts and GST codes were read again for this date. Look them over, then press the button again.';
 
 const faults: Record<string, string> = {

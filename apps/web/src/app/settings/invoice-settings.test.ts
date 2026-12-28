@@ -51,3 +51,9 @@ test('saved settings show as stored, and a failed save keeps what was typed', as
   assert.equal(store.saving().kind, 'failed');
   assert.equal(store.changed(), true);
 });
+
+test('what is plainly no email address is said before anything is sent', () => {
+  assert.equal(typedSettings({ ...text, email: 'not an address' }), 'This does not look like an email address.');
+  assert.equal((typedSettings({ ...text, email: ' a@b ' }) as { email: string }).email, ' a@b ');
+  assert.equal(settingsProblem(new ApiError(422, 'refused', '', [{ code: 'email_form' }])), 'This does not look like an email address.');
+});

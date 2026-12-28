@@ -103,6 +103,10 @@ export class UnpaidTypedComponent implements OnInit {
     this.#focus('h2');
   }
 
+  date(): string {
+    return this.store.item().date;
+  }
+
   lineNumbers(): readonly number[] {
     return lineNumbers(this.store.item());
   }

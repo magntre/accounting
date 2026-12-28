@@ -50,12 +50,12 @@ test('an invoice opens from its row by keyboard, to its lines and payments', asy
   await page.clock.setFixedTime(new Date('2026-08-10T02:00:00Z'));
   await page.goto('/sales/invoices');
 
-  await page.getByRole('link', { name: 'Paid' }).press('Enter');
-  await expect(page.getByText('No paid invoices.')).toBeVisible();
+  await page.getByRole('link', { name: 'Settled' }).press('Enter');
+  await expect(page.getByText('No settled invoices.')).toBeVisible();
   await page.getByRole('searchbox', { name: 'Number or customer' }).fill('1042');
   await page.getByRole('searchbox').press('Enter');
   await expect(page).toHaveURL('/sales/invoices?show=paid&search=1042');
-  await expect(page.getByText('No paid invoice with that in its number or customer name.')).toBeVisible();
+  await expect(page.getByText('No settled invoice with that in its number or customer name.')).toBeVisible();
   await page.getByRole('link', { name: 'Open' }).press('Enter');
   await expect(page).toHaveURL('/sales/invoices?search=1042');
   await expect(page.getByText('No open invoice with that in its number or customer name.')).toBeVisible();

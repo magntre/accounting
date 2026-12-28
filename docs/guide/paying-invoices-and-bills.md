@@ -108,7 +108,7 @@ A photo is kept as it is, with anything it says about where it was taken.
 ## What is still owed
 
 **Sales**, then **Invoices**, lists the sales invoices still owed, and
-**Purchases**, then **Bills**, the bills still to pay. **Paid** and **All** show
+**Purchases**, then **Bills**, the bills still to pay. **Settled** and **All** show
 the others, and the search box finds one by its number or by the customer's or
 supplier's name among those shown. Choose one to open its page: what is still
 owed, its lines, the payments made against it and the rest of what is known

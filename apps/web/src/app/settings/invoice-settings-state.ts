@@ -12,6 +12,7 @@ export type SettingsSave = { readonly kind: 'idle' | 'saving' | 'saved' } | { re
 const refusals: Record<string, string> = {
   addressLines: 'An address is at most 6 lines of 200 characters.',
   email: 'The email is at most 254 characters.',
+  email_form: 'This does not look like an email address.',
   phone: 'The phone number is at most 50 characters.',
   website: 'The website is at most 200 characters.',
   prefix: 'The start of the number is up to 20 letters, digits, dots, slashes or hyphens, without spaces.',
@@ -33,6 +34,8 @@ export function settingsText({ addressLines, dueDays, ...rest }: InvoiceSettings
 export function typedSettings({ address, dueDays, ...rest }: SettingsText): InvoiceSettings | string {
   const addressLines = address.split('\n').map((line) => line.trim()).filter(Boolean);
   if (addressLines.length > 6) return refusals['addressLines']!;
+  const email = rest.email.trim();
+  if (email && !/^[^\s@]+@[^\s@]+$/.test(email)) return refusals['email_form']!;
   if (!/^\d{1,3}$/.test(dueDays.trim()) || Number(dueDays) > 365) return refusals['dueDays']!;
   return { ...rest, addressLines, dueDays: Number(dueDays) };
 }

@@ -1,8 +1,10 @@
 import type { BillDraft, BillDraftRequest, BillDraftDetail, BillDraftFields, BillDraftLine, BillDraftList, BillDraftListed, BillPlan, InvoiceDraftLine, Money } from '../../../../../libs/api/src/routes.ts';
 import { routes } from '../../../../../libs/api/src/routes.ts';
 import { badAnswer } from '../../../../../libs/web/src/api.ts';
-import type { Api } from '../api.ts';
+import { ApiError, type Api } from '../api.ts';
 import { isMoved } from '../moved-words.ts';
+import { oneDocument } from './documents-api.ts';
+import type { Became } from './draft-view.ts';
 
 export type { BillDraft, BillDraftDetail, BillDraftList, BillDraftListed, BillPlan };
 
@@ -50,6 +52,15 @@ export async function oneDraft(api: Api, id: string): Promise<BillDraftDetail> {
   const body = (await api.get(path(routes.purchaseDraft, id))) as Partial<BillDraftDetail> | undefined;
   if (!isDraft(body) || typeof body!.repeated !== 'boolean') throw badAnswer();
   return body as BillDraftDetail;
+}
+
+export async function becameOfDraft(api: Api, id: string): Promise<Became> {
+  try {
+    await oneDocument(api, 'purchases', id);
+    return 'approved';
+  } catch (error) {
+    return error instanceof ApiError && error.status === 404 ? 'discarded' : null;
+  }
 }
 
 export async function createDraft(api: Api, id: string, fields: BillDraftFields): Promise<void> {

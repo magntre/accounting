@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ApiError, type Api } from '../api.ts';
-import { chooseDate, readAgain } from './journals-texts.ts';
+import { chooseDate, giveReason, readAgain, writeAmounts } from './journals-texts.ts';
 import { taxWords, WriteStore } from './write-state.ts';
 
 const choices = { registered: false, taxCodes: [], accounts: [{ code: '6100', name: 'Rent', type: 'expense', role: null }] };
@@ -139,6 +139,7 @@ test('a date whose accounts were not read is read again before anything is sent'
   store.account(0, '6100');
   store.amount(0, 'debit', '1');
   store.account(1, '6100');
+  store.reason('Accrual');
   down = true;
   await store.date('2026-03-30');
   down = false;
@@ -226,4 +227,24 @@ test('writing a refused journal again names it, so its refused line is taken off
   await store.send();
   await store.send();
   assert.deepEqual(sent.slice(-2), ['/api/journals?dryRun=true&replaces=old', '/api/journals?replaces=old']);
+});
+
+test('checking a journal with no reason or no amounts says what is missing and sends nothing', async () => {
+  const { api, sent } = stand(() => choices);
+  const store = new WriteStore(api, () => 2, 'new-id');
+  await store.load('2026-03-31');
+  const loaded = sent.length;
+  const said = async () => {
+    assert.equal(await store.send(), undefined);
+    const step = store.step();
+    return step.kind === 'failed' && step.words;
+  };
+  assert.deepEqual(await said(), [giveReason]);
+  store.reason('Accrual');
+  assert.deepEqual(await said(), [writeAmounts]);
+  store.account(0, '6100');
+  store.amount(0, 'debit', '1');
+  assert.equal(await store.send(), undefined);
+  assert.notEqual(store.short(), '');
+  assert.equal(sent.length, loaded);
 });

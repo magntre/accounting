@@ -184,7 +184,7 @@ A bill that should not have been approved is voided. It is not removed.
 2. Under **Why is it void?**, write the reason. It is kept with the bill.
 3. Choose **Void this bill**.
 
-The bill is then no longer owed. It leaves **Open** and **Paid** and shows as
+The bill is then no longer owed. It leaves **Open** and **Settled** and shows as
 **Void** under **All**, with its reason on its page. Its reversal is booked on
 the bill's date, or, for a bill that was booked on a later day because the books
 were closed, on that day, which the page names. It cannot be undone: if the bill was right after all,
