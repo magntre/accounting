@@ -24,7 +24,7 @@ export type Refusal =
   | 'NOT_STANDING';
 
 export type Standing = {
-  run: Pick<Link, 'lines' | 'posting'>;
+  run: Pick<Link, 'lines' | 'posting'> & Partial<Pick<Link, 'reversal'>>;
   target: ReturnType<typeof reversalTarget>;
   superseded: boolean;
   waits: boolean;
@@ -47,7 +47,7 @@ export function answerOf({ run, target, superseded, waits, beforeOpening }: Stan
   return { state: 'HELD', reason: beforeOpening ? 'BEFORE_OPENING' : 'UNMAPPED_ROLE' };
 }
 
-const openingHolds = (opened: string | undefined, payDate: string, lines: number) =>
+export const openingHolds = (opened: string | undefined, payDate: string, lines: number) =>
   lines > 0 && opened !== undefined && payDate <= opened;
 
 export function notPosted({ run, target }: Standing): string | undefined {
@@ -87,7 +87,7 @@ async function queue(client: PoolClient, tenant: string, run: PayRun): Promise<v
   }
 }
 
-async function standingsOf(client: PoolClient, tenant: string, runs: { id: string; beforeOpening: boolean }[]): Promise<Standing[]> {
+export async function standingsOf(client: PoolClient, tenant: string, runs: { id: string; beforeOpening: boolean }[]): Promise<Standing[]> {
   const ids = runs.map(({ id }) => id);
   const chains = await chainsOf(client, tenant, ids);
   const replaced = await superseded(client, tenant, ids);

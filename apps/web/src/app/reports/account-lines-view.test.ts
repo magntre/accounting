@@ -124,3 +124,9 @@ test('every kind of entry the server books has words', () => {
   assert.ok(kinds.length > 10);
   assert.deepEqual(kinds.filter((kind) => accountLinesView(page([line({ kind })])).rows[0]!.what.startsWith('Entry')), []);
 });
+
+test('the lines of a pay run and of its reversal lead to the run, for someone who may read runs', () => {
+  const lines = page([line({ key: 'acc:pay-run/2026-09' }), line({ key: 'acc:pay-run/2026-09/void' }), line({ key: 'acc:journal/x' })]);
+  assert.deepEqual(accountLinesView(lines, true).rows.map(({ payRun }) => payRun), ['2026-09', '2026-09', undefined]);
+  assert.deepEqual(accountLinesView(lines).rows.map(({ payRun }) => payRun), [undefined, undefined, undefined]);
+});

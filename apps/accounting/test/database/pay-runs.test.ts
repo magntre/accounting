@@ -16,6 +16,7 @@ import { postingStore, type Posting } from '../../src/outbox/store.ts';
 import { setInUse } from '../../src/books/account-use.ts';
 import { payCandidates, payRoles, setPayAccount } from '../../src/pay-runs/accounts.ts';
 import { readPayRun, type PayRun, type PayRunRequest } from '../../src/pay-runs/run.ts';
+import { payRunDetail, payRunList } from '../../src/pay-runs/read.ts';
 import { takePayRun, unbookedRuns } from '../../src/pay-runs/take.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
@@ -232,6 +233,28 @@ test('a booked run is reversed before its correction is sent', async () => {
   await book('d');
   assert.deepEqual(await fix('d', 'b', '250'), { state: 'BOOKED', reason: '', bookedDate: dated, reversalDate: dated });
   assert.deepEqual(await fix('b', 'a', '200'), { state: 'BOOKED', reason: '', bookedDate: dated });
+});
+
+test('the page of a run shows its totals, its entry and the runs around it, to its own tenant only', async () => {
+  const detail = (id: string, tenant = fixing) => payRunDetail(server, tenant, id);
+  const nzd = (amount: string) => ({ amount, currency: 'NZD' });
+  const booked = (await detail('d'))!;
+  assert.deepEqual(
+    [booked.state, booked.bookedDate, booked.cost, booked.replaces?.id, booked.replacedBy, booked.lines.map(({ role }) => role)],
+    ['booked', dated, nzd('250'), 'b', [], ['wages', 'net_pay_payable']],
+  );
+  assert.deepEqual(booked.entry?.map(({ code, side, amount }) => [code, side, amount.amount]), [['477', 'debit', '250'], ['814', 'credit', '250']]);
+  const reversed = (await detail('b'))!;
+  assert.deepEqual([reversed.state, reversed.reversedDate, reversed.replacedBy.map(({ id }) => id)], ['reversed', dated, ['d']]);
+  const never = (await detail('a'))!;
+  assert.deepEqual([never.state, never.entry, never.bookedDate], ['replaced', null, null]);
+  assert.equal(await detail('d', mine), undefined);
+  assert.equal(await detail('nothing'), undefined);
+  const others = (await payRunList(server, mine)).runs.map(({ id }) => id);
+  assert.ok(others.length > 0 && !others.includes('b') && !others.includes('d'));
+  const list = await payRunList(server, fixing);
+  assert.equal(list.total, list.runs.length);
+  assert.deepEqual(list.runs.filter(({ id }) => id === 'b' || id === 'd').map(({ id, state }) => [id, state]), [['d', 'booked'], ['b', 'reversed']]);
 });
 
 test('a correction of a run already sent waits for its answer', async () => {

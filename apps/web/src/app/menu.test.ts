@@ -7,7 +7,7 @@ import { listedAt, menu, sectionAt, visibleMenu } from './menu.ts';
 test('every page sits under its section, once, with a permission', () => {
   const paths = menu.flatMap((section) => section.pages.map((page) => page.path));
   assert.equal(new Set(paths).size, paths.length);
-  const own: Record<string, string> = { 'settings/journals': 'journals.read', 'settings/report-lines': 'reports.lines.read', 'settings/close': 'books.closes.read', 'settings/gst': 'tax.registration.read', 'settings/unpaid': 'opening.items.add', 'settings/rates': 'rates.read', 'settings/gateways': 'gateways.read', 'settings/payroll': 'payroll.accounts.read', 'tax/account': 'tax.returns.read', 'reports/compare': 'reports.compare.read', 'reports/currency-position': 'reports.fx_position.read', 'reports/year-end': 'reports.year_end.read' };
+  const own: Record<string, string> = { 'settings/journals': 'journals.read', 'settings/report-lines': 'reports.lines.read', 'settings/close': 'books.closes.read', 'settings/gst': 'tax.registration.read', 'settings/unpaid': 'opening.items.add', 'settings/rates': 'rates.read', 'settings/gateways': 'gateways.read', 'settings/payroll': 'payroll.accounts.read', 'settings/pay-runs': 'payroll.runs.read', 'tax/account': 'tax.returns.read', 'reports/compare': 'reports.compare.read', 'reports/currency-position': 'reports.fx_position.read', 'reports/year-end': 'reports.year_end.read' };
   for (const permission of Object.values(own)) assert.ok((shownPermissions as readonly string[]).includes(permission), permission);
   for (const section of menu) {
     assert.ok(section.pages.length > 0, section.id);
@@ -44,6 +44,7 @@ test('a page outside the second row marks the one it was reached from', () => {
   assert.equal(listedAt('/purchases/bills/9f?from=list'), 'purchases/bills');
   assert.equal(listedAt('/purchases/bills'), 'purchases/bills');
   assert.equal(listedAt('/settings/journals/9f'), 'settings/journals');
+  assert.equal(listedAt('/settings/pay-runs/2026-09'), 'settings/pay-runs');
   assert.equal(listedAt('/settings/journals/new?from=9f'), 'settings/journals');
 });
 

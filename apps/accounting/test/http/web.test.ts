@@ -427,6 +427,8 @@ test('every route is listed with its permission', () => {
     ['POST /api/tax/returns/preview', 'tax.returns.read'],
     ['GET /api/payroll/accounts', 'payroll.accounts.read'],
     ['GET /api/payroll/runs/unbooked', 'payroll.runs.read'],
+    ['GET /api/payroll/runs', 'payroll.runs.read'],
+    ['GET /api/payroll/runs/:id', 'payroll.runs.read'],
     ['POST /api/payroll/accounts', 'payroll.accounts.update'],
     ['GET /api/menu/figures', 'menu.read'],
     ['GET /api/postings/refused', 'postings.read'],

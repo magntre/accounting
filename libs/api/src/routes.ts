@@ -155,6 +155,8 @@ export const routes = {
   accountRoles: 'api/accounts/roles',
   payrollAccounts: 'api/payroll/accounts',
   payrollUnbooked: 'api/payroll/runs/unbooked',
+  payrollRuns: 'api/payroll/runs',
+  payrollRun: 'api/payroll/runs/:id',
 } as const;
 
 export const shownPermissions = [
@@ -1375,6 +1377,23 @@ export type MenuFigures = {
   payRuns?: { held: number; notBooked: number; refused?: number };
   openingGst?: boolean;
   gstReturn?: (TaxPeriod & { days: number }) | null;
+};
+
+export type PayRunState = 'booked' | 'reversed' | 'replaced' | 'cancels' | 'on_the_way' | 'refused' | 'conflicted' | 'held_account' | 'held_opening';
+
+export type PayRunRef = { id: string; payDate: string };
+
+export type PayRunSummary = PayRunRef & { state: PayRunState; cost: Money; decimals: number };
+
+export type PayRunList = { runs: PayRunSummary[]; total: number };
+
+export type PayRunDetail = PayRunSummary & {
+  bookedDate: string | null;
+  reversedDate: string | null;
+  lines: { role: PayrollRole; amount: Money; dueDate: string | null }[];
+  entry: { code: string | null; name: string; side: 'debit' | 'credit'; amount: Money }[] | null;
+  replaces: PayRunRef | null;
+  replacedBy: PayRunRef[];
 };
 
 export type RefusedStep = 'journal' | 'invoice' | 'invoice_credit' | 'bill_credit' | 'payment' | 'bill' | 'rounding' | 'pay_run';

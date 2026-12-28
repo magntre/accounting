@@ -20,6 +20,8 @@ const kinds: Record<string, string> = {
 };
 const documentKinds: Record<string, string> = { invoice: 'Invoice', bill: 'Bill' };
 
+const payRunOf = (key: string) => /^acc:pay-run\/([^/]+)(\/void)?$/.exec(key)?.[1];
+
 const currencyOf = (sides: { debit: Money | null; credit: Money | null }) => (sides.debit ?? sides.credit)?.currency;
 
 function whatOf({ kind, description, key }: AccountLine): string {
@@ -29,7 +31,7 @@ function whatOf({ kind, description, key }: AccountLine): string {
 
 const documentsOf = ({ documents }: AccountLine) => documents.map(({ kind, number, party }) => `${numbered(documentKinds[kind] ?? kind, number)}, ${party}`).join('; ');
 
-export function accountLinesView(page: AccountLinesPage) {
+export function accountLinesView(page: AccountLinesPage, readsRuns = false) {
   const balances = [...(page.balanceBefore ?? []), ...(page.balanceAtEnd ?? [])];
   const amounted = [...page.lines, ...balances];
   const currencies = [...new Set(amounted.map(currencyOf).filter((code) => code !== undefined))];
@@ -59,6 +61,7 @@ export function accountLinesView(page: AccountLinesPage) {
     rows: page.lines.map((line) => ({
       date: formatDay(line.date, 0),
       what: whatOf(line),
+      payRun: readsRuns ? payRunOf(line.key) : undefined,
       documents: documentsOf(line),
       debit: shown(line, 'debit'),
       credit: shown(line, 'credit'),
