@@ -1,6 +1,7 @@
 import type { PoolClient } from 'pg';
 import type { OpeningGstView } from '../../../../libs/api/src/routes.ts';
 import type { AccountRole } from '../../../../libs/api/src/account-roles.ts';
+import { closedThrough } from '../books/closes.ts';
 import { insertOpening, lockPostings, openingDate, type OpeningLine } from '../books/opening-balances.ts';
 import type { Database } from '../database/database.ts';
 import { refused, type Refused } from '../refusal.ts';
@@ -9,7 +10,7 @@ import type { Actor } from '../users/events.ts';
 
 type Held = { role: AccountRole; id: string; code: string };
 export type OpeningGst = { date: string; currency: string; carried: bigint; held: bigint; difference: bigint };
-export type Move = OpeningGst & { from: string; to: string; lines: OpeningLine[] };
+export type Move = OpeningGst & { from: string; to: string; lines: OpeningLine[]; closed?: string };
 
 const atTheStart = `NOT EXISTS (SELECT FROM bill_drafts b
     WHERE b.tenant_id = d.tenant_id AND b.id = d.id AND b.approved_at IS NOT NULL)
@@ -69,8 +70,8 @@ export async function openingGstView(database: Database, tenant: string): Promis
   if (!move) return null;
   if ('refused' in move) return { needs: move.refused[0]!.value! };
   const money = (amount: bigint) => ({ amount: String(amount), currency: move.currency });
-  const { date, from, to } = move;
-  return { date, from, to, carried: money(move.carried), held: money(move.held), difference: money(move.difference) };
+  const { date, from, to, closed } = move;
+  return { date, from, to, ...(closed && { closed }), carried: money(move.carried), held: money(move.held), difference: money(move.difference) };
 }
 
 export function moveOf(found: OpeningGst, accounts: Held[]): Move | Refused {
@@ -93,7 +94,16 @@ async function judged(client: PoolClient, tenant: string): Promise<Move | Refuse
     `SELECT role, id, code FROM accounts WHERE tenant_id = $1 AND role IN ('tax', 'tax_pending')`,
     [tenant],
   );
-  return moveOf(found, rows);
+  const move = moveOf(found, rows);
+  if ('refused' in move) return move;
+  const closed = await closedThrough(client, tenant);
+  return closed >= move.date ? { ...move, closed } : move;
+}
+
+export function shutOut({ date, closed }: Move): Refused | undefined {
+  if (!closed) return undefined;
+  const message = `the books are closed through ${closed} and the move is dated ${date}: reopen them to before that day in Settings, Close the books, then book it`;
+  return refused({ code: 'closed_books', message, value: closed });
 }
 
 export async function planOpeningGst(database: Database, tenant: string): Promise<Move | Refused | undefined> {
@@ -106,6 +116,8 @@ export async function saveOpeningGst(database: Database, tenant: string, seen: b
     const move = await judged(client, tenant);
     if (move && 'refused' in move) return move;
     if (!move) return refused({ code: 'settled', message: 'there is nothing left to move' });
+    const shut = shutOut(move);
+    if (shut) return shut;
     if (move.difference !== seen) {
       return refused({ code: 'difference', message: 'the difference is not the one that was shown: look again' });
     }
