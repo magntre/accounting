@@ -9,7 +9,9 @@ import { readDelivery, type Delivery, type DeliveryRequest } from './delivery.ts
 import type { IntakeReason, Verdict } from './intake.ts';
 import { NoRoleAccount, recordSale } from './record.ts';
 import { latestDate } from './service.ts';
-import { keepDelivery, lockInvoice } from './store.ts';
+import { lockInvoice } from './lock.ts';
+import { keepDelivery } from './store.ts';
+import { bookUnbookedSale, unbookedSale } from './unbooked.ts';
 
 export type Held = {
   invoiceId: string;
@@ -41,6 +43,32 @@ const heldDeliveries = `FROM sent_invoices s
 
 const notHeld = refused({ code: 'not_held', message: 'this invoice has nothing held' });
 const heldChanged = refused({ code: 'held_changed', message: 'another delivery is held now: list it again' });
+
+const onlyBooked = refused({ code: 'not_booked', message: 'this invoice is taken but not booked: it can only be booked' });
+
+async function isAccepted(client: PoolClient, tenant: string, invoiceId: string, content: string): Promise<boolean> {
+  const { rowCount } = await client.query(
+    `SELECT FROM sent_invoices WHERE tenant_id = $1 AND source_id = $2 AND accepted->>'hash' = $3`,
+    [tenant, invoiceId, content],
+  );
+  return !!rowCount;
+}
+
+async function heldAs(client: PoolClient, tenant: string, invoiceId: string, reason: IntakeReason): Promise<Verdict> {
+  await client.query('UPDATE sent_invoices SET held_reason = $3 WHERE tenant_id = $1 AND source_id = $2', [
+    tenant,
+    invoiceId,
+    reason,
+  ]);
+  return { outcome: 'HELD', reason, repeat: false };
+}
+
+async function clearHeld(client: PoolClient, tenant: string, invoiceId: string): Promise<void> {
+  await client.query(
+    'UPDATE sent_invoices SET held_hash = NULL, held_reason = NULL, held_envelope = NULL WHERE tenant_id = $1 AND source_id = $2',
+    [tenant, invoiceId],
+  );
+}
 
 async function itemOf(
   client: PoolClient,
@@ -162,8 +190,23 @@ export async function releaseHeld(
     const item = await itemOf(client, tenant, invoiceId, by.now);
     if (!item) return notHeld;
     if (item.content !== content) return heldChanged;
+    const unbooked = await unbookedSale(client, tenant, invoiceId);
+    const sale = item.reason === 'PERIOD_CLOSED' || item.reason === 'LEDGER_REFUSED' ? unbooked : undefined;
+    await client.query('SAVEPOINT release');
+    if (sale && !(await bookUnbookedSale(client, tenant, invoiceId, sale, late))) {
+      return heldAs(client, tenant, invoiceId, 'PERIOD_CLOSED');
+    }
+    if (sale && (await isAccepted(client, tenant, invoiceId, content))) {
+      await resolve(client, tenant, item, 'released', note, by);
+      await clearHeld(client, tenant, invoiceId);
+      return { outcome: 'UNCHANGED' as const };
+    }
     const book = (within: PoolClient, sent: Delivery, payments: string[]) => recordSale(within, tenant, sent, payments, maxAgeDays, late);
     const verdict = await keepDelivery(client, tenant, item.caller, item.delivery, item.body, book, { again: true });
+    if (sale && verdict.outcome === 'HELD') {
+      await client.query('ROLLBACK TO SAVEPOINT release');
+      return heldAs(client, tenant, invoiceId, verdict.reason);
+    }
     if (verdict.outcome === 'ACCEPTED' || verdict.outcome === 'UNCHANGED') {
       await resolve(client, tenant, item, 'released', note, by);
     }
@@ -190,6 +233,9 @@ export async function dismissHeld(
       const item = await itemOf(client, tenant, invoiceId, by.now);
       if (!item) return notHeld;
       if (item.content !== content) return heldChanged;
+      if ((await unbookedSale(client, tenant, invoiceId)) && (await isAccepted(client, tenant, invoiceId, content))) {
+        return onlyBooked;
+      }
       await resolve(client, tenant, item, 'dismissed', note, by);
       return true as const;
     })

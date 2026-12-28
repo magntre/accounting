@@ -4,6 +4,7 @@ import type { Database } from '../database/database.ts';
 import { claimPayRunPosting, payRunPrefix, retireReplaced } from '../pay-runs/chain.ts';
 import { closedThrough, laterLock } from '../books/closes.ts';
 import { requeueLocked } from '../pay-runs/locked.ts';
+import { holdUnbookedSales, waitsForItsSale } from '../invoices/unbooked.ts';
 
 export type State = 'pending' | 'booked' | 'refused' | 'conflicted';
 export type Posting = {
@@ -25,6 +26,7 @@ export type PostingStore = {
   openAccount: (account: string, ledgerAccount: string) => Promise<void>;
   claim: (posting: Posting, lockedThrough: () => Promise<string>) => Promise<boolean | Settled>;
   settle: (posting: string, outcome: Settled) => Promise<Posting>;
+  holdUnbooked: () => Promise<void>;
 };
 
 const columns = `p.id, p.external_id AS key, p.posting_date::text AS date, p.state, p.entry_id AS "entryId",
@@ -48,7 +50,7 @@ export function postingStore(database: Database, tenant: string): PostingStore {
   return {
     postings: ({ state } = {}) =>
       query<Posting>(
-        `SELECT ${columns} WHERE p.tenant_id = $1 AND ($2::text IS NULL OR p.state = $2) ORDER BY p.created_at, p.after_posting_id IS NOT NULL, p.id`,
+        `SELECT ${columns} WHERE p.tenant_id = $1 AND ($2::text IS NULL OR p.state = $2) ORDER BY p.created_at, p.kind = 'payment', p.after_posting_id IS NOT NULL, p.id`,
         [state ?? null],
       ),
     lines: (posting) =>
@@ -68,6 +70,8 @@ export function postingStore(database: Database, tenant: string): PostingStore {
     claim: async ({ id, key, date, reverses }, lockedThrough) => {
       const refusal = (closed: string) => ({ state: 'refused' as const, refusal: `PERIOD_LOCKED through ${closed}` });
       if (!key.startsWith(payRunPrefix)) {
+        const waits = await query(`SELECT FROM postings p WHERE p.tenant_id = $1 AND p.id = $2 AND ${waitsForItsSale('p')}`, [id]);
+        if (waits.length) return false;
         const closed = await database.withTenant(tenant, (client) => closedThrough(client, tenant));
         return date <= closed ? refusal(closed) : true;
       }
@@ -101,6 +105,7 @@ export function postingStore(database: Database, tenant: string): PostingStore {
         }
         return now!;
       }),
+    holdUnbooked: () => holdUnbookedSales(database, tenant),
   };
 }
 

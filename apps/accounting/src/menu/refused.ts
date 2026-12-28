@@ -59,6 +59,7 @@ const names: Record<string, string> = {
 };
 
 const again: Record<string, string> = {
+  invoice: 'Book it on the Held invoices page.',
   opening: 'Book the opening balances again.',
   bank: 'Code the bank line again.',
   journal: 'Enter the journal again.',

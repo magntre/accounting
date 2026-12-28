@@ -3,6 +3,8 @@ import type { PoolClient } from 'pg';
 import { keepContact } from './contacts.ts';
 import type { Delivery } from './delivery.ts';
 import { judgeDelivery, type BookReason, type Kept, type Verdict } from './intake.ts';
+import { lockInvoice } from './lock.ts';
+import { holdSale, unbookedSale } from './unbooked.ts';
 
 export type Book = (client: PoolClient, delivery: Delivery, payments: string[]) => Promise<BookReason | undefined>;
 
@@ -27,10 +29,6 @@ type Row = {
   dismissed: Kept['dismissed'] | null;
   dueDate: string | null;
 };
-
-export async function lockInvoice(client: PoolClient, tenant: string, invoiceId: string): Promise<void> {
-  await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`invoice ${tenant} ${invoiceId}`]);
-}
 
 async function readKept(client: PoolClient, tenant: string, invoiceId: string): Promise<Kept> {
   await lockInvoice(client, tenant, invoiceId);
@@ -67,7 +65,8 @@ export async function keepDelivery(
 ): Promise<Verdict> {
   const { invoiceId, contact } = delivery;
   const kept = await readKept(client, tenant, invoiceId);
-  let verdict = judgeDelivery(again ? { ...kept, held: undefined } : kept, delivery);
+  const bookingHeld = kept.held !== undefined && kept.held.hash === kept.accepted?.hash;
+  let verdict = judgeDelivery(again || bookingHeld ? { ...kept, held: undefined } : kept, delivery);
   if (contact && verdict.outcome !== 'STALE') await keepContact(client, tenant, contact);
   if (verdict.outcome === 'ACCEPTED') {
     await client.query('SAVEPOINT booking');
@@ -110,5 +109,9 @@ export async function keepDelivery(
       caller,
     ],
   );
+  if (!again && (verdict.outcome === 'ACCEPTED' || verdict.outcome === 'UNCHANGED')) {
+    const unbooked = await unbookedSale(client, tenant, invoiceId);
+    if (unbooked) await holdSale(client, tenant, invoiceId, unbooked.reason);
+  }
   return verdict;
 }

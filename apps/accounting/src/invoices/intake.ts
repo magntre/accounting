@@ -1,6 +1,6 @@
 import type { Content, Delivery, HeldReason } from './delivery.ts';
 
-export type BookReason = 'BAD_VALUE' | 'NUMBER_IN_USE' | 'PAYMENT_ID_IN_USE' | 'UNKNOWN_GATEWAY' | 'NO_RATE' | 'BEFORE_OPENING_UNMATCHED' | 'PERIOD_CLOSED';
+export type BookReason = 'BAD_VALUE' | 'NUMBER_IN_USE' | 'PAYMENT_ID_IN_USE' | 'UNKNOWN_GATEWAY' | 'NO_RATE' | 'BEFORE_OPENING_UNMATCHED' | 'PERIOD_CLOSED' | 'LEDGER_REFUSED';
 export type IntakeReason = HeldReason | BookReason | 'PAYMENT_REMOVED' | 'CHANGED';
 
 export type Kept = {

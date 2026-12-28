@@ -85,6 +85,16 @@ test('a missing grant or record stops at once and leaves the posting pending', a
   }
 });
 
+test('invoices whose sale the ledger refused are held once the postings have been sent', async () => {
+  const { delivery, postings } = fake();
+  const seen: string[] = [];
+  delivery.store.holdUnbooked = async () => {
+    seen.push(...postings.map(({ state }) => state));
+  };
+  await deliverPending(delivery);
+  assert.deepEqual(seen, ['booked']);
+});
+
 test('verify tells an entry that differs in any field', async () => {
   const changes: ((entry: Entry) => void)[] = [
     (entry) => (entry.external_id = 'other'),

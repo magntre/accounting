@@ -139,10 +139,16 @@ arrived: dismiss the held one. The reason codes are those of the
 books, and nothing of the delivery is booked. Release it with `--book-on` set to
 the first open day, or reopen the books first. The entries are booked on that day
 and keep their own day, and so does the GST. A release reads the ledger's lock, so
-`held release` needs the ledger settings. A sent entry refused as
-`PERIOD_LOCKED` before this reason existed shows in `books outbox list` with a key
-starting `acc:inv/` or `acc:pay/`; nothing books it again yet. A lock set only in
-the ledger is not seen when a delivery arrives.
+`held release` needs the ledger settings. A lock set only in the ledger is not seen
+when a delivery arrives.
+
+An invoice whose own entry the ledger refused is held too, though its delivery was
+answered as accepted: as `PERIOD_CLOSED` for a lock and `LEDGER_REFUSED` for any
+other refusal. The sender's answers do not change. Nothing is booked against the
+invoice in the ledger until it is released: a payment of it waits, unsent. Releasing it books the
+entry again, on the first open day where its day is closed, and the waiting
+payments with it. It cannot be dismissed, only released. A payment refused before invoices were held this way shows in
+`books outbox list` with a key starting `acc:pay/`; nothing books it again yet.
 
 The browser API offers the same three:
 

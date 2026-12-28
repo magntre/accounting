@@ -23,6 +23,7 @@ const reasons: Record<string, string> = {
   PAYMENT_REMOVED: 'A payment already booked is no longer on it. The books still hold the first version.',
   CHANGED: 'It was changed after it was booked. The books still hold the first version.',
   PERIOD_CLOSED: 'It is dated in a closed period.',
+  LEDGER_REFUSED: 'The ledger did not take its entry. Nothing is booked against it until it is booked. Press Try to book it once the cause is put right.',
 };
 
 export const reasonWords = (reason: string): string => (Object.hasOwn(reasons, reason) ? reasons[reason]! : `The books do not take it (${reason}).`);
@@ -48,6 +49,7 @@ export const noteProblem = (note: string): string | null => (note === '' || note
 export function decideProblem(error: ApiError): string {
   if (error.details.some(({ code }) => code === 'note')) return 'A note is 1 to 500 characters on one line.';
   const role = error.details.find(({ code }) => code === 'no_role');
+  if (error.details.some(({ code }) => code === 'not_booked')) return 'It was not dismissed: it is taken but not booked, so it can only be booked.';
   if (role) return `It was not booked: ${booksNeed(role.value)}, then try again.`;
   if (error.status === 403) return 'You are not allowed to decide on held invoices.';
   if (error.retryable) return 'It is not known whether that was saved. Press the button again: an invoice is never booked twice.';
