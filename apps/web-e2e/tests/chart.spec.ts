@@ -73,4 +73,5 @@ test('moving a paid gateway code waits for a yes', async ({ page }) => {
   await save.press('Enter');
   await page.getByRole('button', { name: 'Yes, save it' }).press('Enter');
   await expect.poll(() => sent).toEqual([{ gateway: 'card', currency: 'NZD', code: '620' }]);
+  await expect(page.getByRole('row', { name: /^card NZD/ })).toBeFocused();
 });
