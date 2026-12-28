@@ -40,6 +40,14 @@ test('an unknown command or argument is refused before anything connects', async
   }
 });
 
+test('a command of two words reaches the database', async () => {
+  for (const what of ['position', 'check']) {
+    const { output, lines } = capture();
+    assert.equal(await run(['fx', what, '--tenant', 'a', '--date', '2026-03-31'], {}, output, unused), exit.failed);
+    assert.deepEqual(lines, ['must not connect']);
+  }
+});
+
 test('a missing setting is refused input, and an unprotected connection is warned about', async () => {
   const { output, lines } = capture();
   const env = { ACCOUNTING_INSECURE_DATABASE_CONNECTION: '1' };

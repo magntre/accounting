@@ -8,9 +8,29 @@ This version handles the payments basis only. It is not tax advice. See
 [Inland Revenue](https://www.ird.govt.nz/gst) for the rules, and check the
 figures with your accountant if you are unsure.
 
+## Returns filed in your old system
+
+If you filed GST somewhere else before these books, record that once, at
+**Returns filed in the old system** on the GST return page. It is at the right on
+a wide window and below the return on a narrow one.
+
+1. Choose the last period you filed there, at **Filed in the old system up to and
+   including**.
+2. Press **Record as filed there…**. It says which periods that covers and which
+   return is next. If these books already hold entries in those periods, it says
+   how many and their GST: they will be in no return here, so they must be in the
+   return you filed in the old system. If one was not, cancel and choose an
+   earlier period.
+3. Press **Record**.
+
+No figures are stored for those periods. Every booking up to the last one has to
+be in the ledger first. Only periods that began by the day of your opening
+balances are offered. **Once recorded this cannot be taken back.** You need
+the right to record a return.
+
 ## Before you look
 
-- The person who runs the server has recorded your GST registration.
+- Your GST registration is recorded, on [Settings, then GST](first-setup.md#gst-registration).
 - The bank lines of the period are [coded](coding-bank-lines.md).
 
 ## See a return

@@ -3,7 +3,7 @@ import { Router, RouterLink } from '@angular/router';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { BusinessNameComponent } from '../reports/business-name.component.ts';
 import { ReportStore } from '../reports/report-state.ts';
-import { today } from '../reports/report-texts.ts';
+import { today, worthRetrying } from '../reports/report-texts.ts';
 import { API, SESSION } from '../services.ts';
 import { AmendmentComponent } from './amendment.component.ts';
 import { filedProblem, filedView } from './filed-view.ts';
@@ -33,11 +33,13 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
               <app-notice wrong>
                 {{ problem(now.error) }}
                 <app-chart-link [said]="problem(now.error)" />
-                @if (now.error.requestId) {
+                @if (now.error.requestId && worthRetrying(now.error)) {
                   Reference: {{ now.error.requestId }}
                 }
               </app-notice>
-              <p><button type="button" (click)="store.load(id())">Try again</button></p>
+              @if (worthRetrying(now.error)) {
+                <p><button type="button" (click)="store.load(id())">Try again</button></p>
+              }
             }
             @case ('ready') {
               @if (shown(); as view) {
@@ -92,6 +94,7 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
   `,
 })
 export class FiledReturnComponent implements OnChanges {
+  protected readonly worthRetrying = worthRetrying;
   readonly id = input.required<string>();
   readonly #api = inject(API);
   readonly #session = inject(SESSION);

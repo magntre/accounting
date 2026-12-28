@@ -12,9 +12,6 @@ Ask them to:
    enter both. If they leave the balance date out, 31 March is used.
 2. Add you as a user. This gives them a one-time code for your first
    [sign-in](signing-in.md).
-3. If you are registered for GST, record the registration in the books: the date
-   it starts, how often you file and in which month a period ends. This version
-   handles the payments basis only, which means GST counts when money is paid.
 
 The commands they use are in the [operator guide](../operator/commands.md).
 
@@ -24,10 +21,11 @@ After signing in, open **Overview**, then **Summary**. Until set-up is complete 
 lists your first steps at the top and shows which are done:
 
 1. [Import a chart of accounts](chart-of-accounts.md).
-2. [Enter opening balances](opening-balances.md).
-3. Add a bank account, under **Bank**, then **Accounts**.
+2. [Say whether you are registered for GST](#gst-registration).
+3. [Enter opening balances](opening-balances.md).
+4. Add a bank account, under **Bank**, then **Accounts**.
 
-When all three are done, the list goes away.
+When all four are done, the list goes away.
 
 Below it the Summary has these parts, side by side on a wide window:
 
@@ -54,9 +52,38 @@ another.
 The top of every page shows the name of your business, once the person running
 the server has recorded it.
 
-If you are registered for GST, also tell the person running the server which
-account in your chart holds GST. They record that after you have imported the
-chart.
+## GST registration
+
+This only records it here. Registering is done with Inland Revenue.
+
+Open **Settings**, then **GST**. If you are not registered, press **Not
+registered for GST**. You can still record a registration there later.
+
+If you are registered, press **Registered for GST…** and give the date your
+registration started, how often you file and, for periods of two or six months, a
+month a period ends in. The periods have to end on your balance date. This version
+handles the payments basis only, which means GST counts when money is paid.
+If you are registered and do not say so, GST is missing from every return.
+
+Give the real date, even if it is years ago. An invoice or bill dated before it
+takes no GST, so GST on one still unpaid would reach no return, and the date
+cannot be moved earlier afterwards. Periods you filed before these books are then
+recorded at [Returns filed in your old
+system](gst-return.md#returns-filed-in-your-old-system).
+
+Record this before you code bank lines or enter journals. What was in the books
+before carries no GST and stays so: [take a coded line back](undoing-coding.md)
+and code it again to count its GST.
+
+The books keep GST on unpaid invoices and bills on an account of its own. If your
+chart already has one, choose it first on **Settings**, then **Chart of
+accounts**, under **Accounts the books need**. Otherwise the account `GSTUNPAID`
+is added.
+
+Once saved, a registration cannot be taken back. A change of how often you file is
+recorded by the person running the server.
+
+Say there, too, which account in your chart holds GST.
 
 If invoices or bills are still unpaid on your opening date, give that person the
 list once you have entered the opening balances. They load it, so that a bank

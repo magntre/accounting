@@ -55,7 +55,7 @@ test('a refusal is said in words, and an unknown outcome of an undo says where t
   assert.match(problems(new ApiError(400, 'refused', 'r', [{ code: 'conflicted' }]), 'undo')[0]!, /^Nothing was undone/);
   assert.match(problems(new ApiError(500, 'internal', 'abc'), 'read')[0]!, /Reference: abc/);
   assert.match(problems(new ApiError(0, 'unreachable', ''), 'read')[0]!, /not answering/);
-  assert.deepEqual(problems(new ApiError(403, 'forbidden', ''), 'undo'), ['You are not allowed to do this.']);
+  assert.deepEqual(problems(new ApiError(403, 'forbidden', ''), 'undo'), ['You are not allowed to do this. Ask an owner of the books.']);
   assert.deepEqual(problems(new ApiError(429, 'too_many_requests', ''), 'read'), ['Too many tries. Wait a minute.']);
   assert.match(problems(new ApiError(503, 'unavailable', ''), 'undo')[0]!, /Load the page again/);
   assert.match(problems(new ApiError(400, 'bad_request', 'abc'), 'undo')[0]!, /Reference: abc/);

@@ -1,5 +1,5 @@
 import type { PoolClient } from 'pg';
-import { refusalReason, unnamedRefusal } from '../../../../libs/api/src/refusals.ts';
+import { codeToTell, refusalReason, unnamedRefusal } from '../../../../libs/api/src/refusals.ts';
 import type { RefusedBookings } from '../../../../libs/api/src/routes.ts';
 import { decimalsOf } from '../money.ts';
 import { payRunPrefix } from '../pay-runs/chain.ts';
@@ -78,7 +78,7 @@ export function whatOf({ kind, reversal, line, journal, run, from, to, number, p
   const name = names[kind] ?? kind;
   const credit = `Credit note on ${ofBill ? 'bill' : 'invoice'}`;
   const about = { payment: 'Payment for invoice', credit, paid_other: 'Payment of bill', set_off: 'Set-off on bill', refund: 'Refund of invoice' }[kind] ?? name;
-  const invoice = number === null ? name : `${about} ${number}, ${party}`;
+  const invoice = number === null ? name : `${about} ${number || 'with no number'}, ${party}`;
   const what = line
     ? `${names.bank}: ${line}`
     : journal
@@ -133,7 +133,7 @@ export function explain({ kind, state, refusal }: Pick<Stopped, 'kind' | 'state'
     ? `The period is closed through ${inWords(locked)}.`
     : refusal?.startsWith('ALREADY_REVERSED')
       ? 'The entry was already reversed in the ledger.'
-      : said === unnamedRefusal ? 'The ledger did not take it.' : `The ledger did not take it: ${said}.`;
+      : said === unnamedRefusal ? ['The ledger did not take it.', codeToTell(refusal)].filter(Boolean).join(' ') : `The ledger did not take it: ${said}.`;
   return { reason, action: again[kind] ?? 'Ask your operator: nothing is booked for it.' };
 }
 

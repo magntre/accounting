@@ -58,7 +58,7 @@ export function closedNote(report: Closing & { final?: boolean }, end?: string):
   return report.closedThrough && !inTitle ? closedWords(report.closedThrough) : '';
 }
 
-const hopeless = ['date', 'range', 'before_opening', 'opening_split', 'no_balance_date', 'no_books', 'no_account', 'too_large', 'too_many_months', 'too_large_for_months', 'no_months_in_imported_year'];
+const hopeless = ['date', 'range', 'before_opening', 'opening_split', 'no_balance_date', 'no_books', 'no_account', 'too_large', 'too_many_months', 'too_large_for_months', 'no_months_in_imported_year', 'no_role'];
 
 export function worthRetrying(error: ApiError): boolean {
   return error.status !== 403 && error.code !== 'reports_not_set_up' && !error.details.some(({ code }) => hopeless.includes(code));
@@ -75,7 +75,7 @@ export function unsettledNotes({ count, postings }: Unsettled, where = 'these fi
     const rest = count - refused - differing;
     const least = all ? '' : 'At least ';
     const faults = [
-      refused ? `${least}${bookings(refused)} refused by the ledger ${be(refused)} not in ${where}.` : '',
+      refused ? `${least}${bookings(refused)} refused by the ledger ${be(refused)} not in ${where}. See Refused bookings, from Summary.` : '',
       differing ? `${least}${bookings(differing)} ${differing === 1 ? 'differs' : 'differ'} from what the ledger already holds. Check the books before entering ${differing === 1 ? 'it' : 'them'} again.` : '',
     ];
     return {

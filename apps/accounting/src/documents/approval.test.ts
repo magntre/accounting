@@ -95,7 +95,6 @@ test('what a bill lacks is said at once, field by field', () => {
   const empty = bill({ supplier: ' ', number: null, date: null, currency: 'GBP', lines: [] });
   assert.deepEqual(problems(empty), [
     ['supplier', 0, 'supplier'],
-    ['number', 0, 'number'],
     ['date', 0, 'date'],
     ['not-built', 0, 'currency'],
     ['lines', 0, 'lines'],
@@ -114,6 +113,14 @@ test('what a bill lacks is said at once, field by field', () => {
   ]);
   assert.deepEqual(problems(bill(), null), [['supply_info', 0, 'supplyInfo']]);
   assert.deepEqual(problems(bill({ lines: [line(), line({ amount: '-11500' })] })), [['total', 0, 'lines']]);
+});
+
+test('a bill may have no number', () => {
+  for (const number of [null, '  ']) {
+    const result = bookBill('b-1', bill({ number }), 'held', context);
+    assert.ok(!('refused' in result));
+    assert.equal(result.number, '');
+  }
 });
 
 const rate = { currency: 'USD', date: '2026-06-01', quoted: '0.6', quote: 'foreign_per_home' as const, source: 'typed' };

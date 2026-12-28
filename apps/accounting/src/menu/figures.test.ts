@@ -34,7 +34,7 @@ test('a refused or conflicting booking says why and what can be done', () => {
     'Ask your operator: nothing is booked for it.',
   ]);
   assert.equal(said('journal', 'refused', 'UNBALANCED')[0], 'The ledger did not take it: its debits and credits are not equal.');
-  assert.equal(said('journal', 'refused', 'SOMETHING_NEW')[0], 'The ledger did not take it.');
+  assert.equal(said('journal', 'refused', 'SOMETHING_NEW')[0], 'The ledger did not take it. Tell the person who runs the server this code: SOMETHING_NEW.');
   assert.match(said('bank', 'conflicted', null).join(' '), /different entry[^]*compare the books/);
 });
 
@@ -53,6 +53,7 @@ test('a refused booking is named by what it is about', () => {
       named({ kind: 'return', reversal: true, from: '2026-01-01', to: '2026-02-28' }),
       named({ kind: 'invoice', reversal: true, number: 'INV-7', party: 'Harbour Cafe' }),
       named({ kind: 'opening' }),
+      named({ kind: 'bill', number: '', party: 'Market Stall' }),
     ],
     [
       'Invoice INV-7, Harbour Cafe',
@@ -65,6 +66,7 @@ test('a refused booking is named by what it is about', () => {
       'Reversal of GST return, 1 Jan 2026 to 28 Feb 2026',
       'Reversal of invoice INV-7, Harbour Cafe',
       'Opening balances',
+      'Bill with no number, Market Stall',
     ],
   );
 });

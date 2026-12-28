@@ -31,7 +31,7 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
           <app-notice wrong>The accounts could not be loaded.</app-notice>
           <div><button type="button" (click)="store.load()">Try again</button></div>
         } @else if (!accounts.accounts.length) {
-          <app-notice>There is no gateway clearing account yet. Whoever runs the server gives an asset account that role.</app-notice>
+          <app-notice>There is no account yet for money a payment service holds for you. Ask the person who runs the server.</app-notice>
         } @else {
           <label>
             Out of which account?

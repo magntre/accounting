@@ -22,7 +22,7 @@ export type GeneralLedgerLine = {
   key: string;
   description: string;
   contact: string;
-  documents: { kind: string; number: string; party: string }[];
+  documents: { id: string; kind: string; number: string; party: string }[];
   note: string;
   side: LedgerLine['side'];
   amount: string;

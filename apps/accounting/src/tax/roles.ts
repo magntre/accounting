@@ -70,3 +70,14 @@ export async function chosenRoles(database: Database, tenant: string): Promise<{
   const codes = new Map(rows.map(({ role, code }) => [role, code]));
   return (Object.keys(accountRoles) as AccountRole[]).map((role) => ({ role, code: codes.get(role) ?? null }));
 }
+
+export async function usedCodes(database: Database, tenant: string): Promise<string[]> {
+  const { rows } = await database.withTenant(tenant, (client) =>
+    client.query<{ code: string }>(
+      `SELECT a.code FROM accounts a WHERE a.tenant_id = $1
+       AND EXISTS (SELECT FROM posting_lines l WHERE l.tenant_id = a.tenant_id AND l.account_id = a.id)`,
+      [tenant],
+    ),
+  );
+  return rows.map(({ code }) => code);
+}

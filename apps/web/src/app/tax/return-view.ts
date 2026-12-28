@@ -1,4 +1,4 @@
-import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
+import { formatDay, formatFigure, numbered } from '../../../../../libs/web/src/format.ts';
 import { reportProblem, unsettledNotes } from '../reports/report-texts.ts';
 import type { ApiError } from '../api.ts';
 import type { Money, TaxReturnItem, TaxReturnPreview } from '../../../../../libs/api/src/routes.ts';
@@ -17,7 +17,7 @@ export function entryOf(item: Counted, decimals: number, taxOnly = false): Entry
   return {
     id: item.id,
     date: formatDay(item.date, 0),
-    what: document ? `${document.kind} ${document.number}, ${document.party}` : (item.description ?? 'Entry'),
+    what: document ? `${numbered(document.kind, document.number)}, ${document.party}` : (item.description ?? 'Entry'),
     kind: `${codeLabels[code] ?? code}${original ? `. Late, from the period ending ${formatDay(original, 0)}` : ''}`,
     amount: formatFigure(taxOnly ? item.tax.amount : item.gross.amount, decimals),
     ...(!document && account && line && { line: { account, line, show: 'all' as const } }),
@@ -76,7 +76,7 @@ export function returnView(report: TaxReturnPreview, decimals: number, today: st
       },
       {
         title: `${counted(unfiled.count, 'entry', 'entries')} from earlier periods not recorded as filed`,
-        help: 'They are not in this return. Show the period each one is dated in and record its return. For a period filed before these books, whoever runs the server can mark it as filed elsewhere.',
+        help: 'They are not in this return. Show the period each one is dated in and record its return. Periods filed before these books are recorded here under Returns filed in the old system.',
         entries: unfiled.items.map((item) => entry(item)),
         total: unfiled.count,
       },
@@ -100,10 +100,10 @@ export function returnView(report: TaxReturnPreview, decimals: number, today: st
 
 export function returnProblem(error: ApiError): string {
   const refused = (given: string) => error.details.some(({ code }) => code === given);
-  if (refused('not-registered')) return 'The business is not registered for GST, so there is no return. Whoever runs the server records the registration.';
+  if (refused('not-registered')) return 'The business is not registered for GST, so there is no return. Record the registration under Settings, GST.';
   if (refused('filed')) return 'A return for this period is already recorded. It is listed under Recorded returns.';
   if (refused('period')) return 'No GST period ends on that day. Choose the last day of a period, or leave the date empty for the latest one.';
   if (refused('not-built')) return 'This return cannot be worked out here yet: something in the GST registration, or the currency, is not built. Whoever runs the server has the registration.';
-  if (refused('unknown-tax-code')) return 'An entry has a tax code this return does not know.';
+  if (refused('unknown-tax-code')) return 'An entry has a tax code this return does not know. Ask the person who runs the server.';
   return reportProblem(error);
 }

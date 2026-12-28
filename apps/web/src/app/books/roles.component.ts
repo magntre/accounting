@@ -1,10 +1,10 @@
-import { Component, inject, input, signal } from '@angular/core';
+import { afterNextRender, Component, ElementRef, inject, Injector, input, signal } from '@angular/core';
 import type { AccountRole } from '../../../../../libs/api/src/account-roles.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { API } from '../services.ts';
-import type { Account } from './books-api.ts';
+import type { Account, RoleChoice } from './books-api.ts';
 import { RolesStore } from './roles-state.ts';
-import { eligible, roleLabel, saveProblem } from './roles-texts.ts';
+import { eligible, forGood, forGoodWords, missingRole, roleLabel, saveProblem } from './roles-texts.ts';
 
 @Component({
   selector: 'app-chart-roles',
@@ -12,7 +12,8 @@ import { eligible, roleLabel, saveProblem } from './roles-texts.ts';
   template: `
     @let now = store.roles();
     @let step = store.saving();
-    <h2>Accounts the books need</h2>
+    <details #panel [open]="opened() ?? missing(now)" (toggle)="opened.set(panel.open)">
+    <summary>Accounts the books need</summary>
     <p class="muted">The books book some things by themselves. Say which account each of these goes to.</p>
     @if (now.kind === 'loading') {
       <p class="muted" role="status">Loading…</p>
@@ -24,7 +25,7 @@ import { eligible, roleLabel, saveProblem } from './roles-texts.ts';
       <p><button type="button" (click)="store.load()">Try again</button></p>
     } @else {
       @for (each of now.roles; track each.role) {
-        <form (submit)="save($event, each.role, chosen.value)">
+        <form (submit)="save($event, each, chosen.value, now.used)">
           <label>
             {{ label(each.role) }}
             <select #chosen (change)="pick(each.role, chosen.value)">
@@ -36,7 +37,14 @@ import { eligible, roleLabel, saveProblem } from './roles-texts.ts';
               }
             </select>
           </label>
-          <button type="submit" [attr.aria-label]="'Save ' + label(each.role)" [disabled]="step.kind === 'saving' && step.role !== each.role">Save</button>
+          <button #saveButton type="submit" [attr.aria-label]="'Save ' + label(each.role)" [disabled]="step.kind === 'saving' && step.role !== each.role">Save</button>
+          @if (asking(); as asked) {
+            @if (asked.role === each.role) {
+              <app-notice>{{ warning(asked.code, accounts()) }}</app-notice>
+              <button type="button" (click)="saveButton.focus(); choose(each.role, asked.code)">Yes, choose it</button>
+              <button class="no" type="button" (click)="saveButton.focus(); asking.set(undefined)">No</button>
+            }
+          }
           @if (step.kind !== 'idle' && step.role === each.role) {
             @switch (step.kind) {
               @case ('saving') {
@@ -53,6 +61,7 @@ import { eligible, roleLabel, saveProblem } from './roles-texts.ts';
         </form>
       }
     }
+    </details>
   `,
   styles: `
     form {
@@ -69,27 +78,48 @@ import { eligible, roleLabel, saveProblem } from './roles-texts.ts';
     p {
       margin: 0 0 var(--s3);
     }
+    summary {
+      min-height: var(--control);
+      margin-bottom: var(--s3);
+      cursor: pointer;
+      color: var(--act);
+    }
   `,
 })
 export class ChartRolesComponent {
+  readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
+  readonly #injector = inject(Injector);
   readonly accounts = input.required<readonly Account[]>();
   protected readonly store = new RolesStore(inject(API));
   protected readonly picked = signal<Partial<Record<AccountRole, string>>>({});
   protected readonly label = roleLabel;
   protected readonly options = eligible;
   protected readonly problem = saveProblem;
+  protected readonly missing = missingRole;
+  protected readonly warning = forGoodWords;
+  protected readonly opened = signal<boolean | undefined>(undefined);
+  protected readonly asking = signal<{ role: AccountRole; code: string } | undefined>(undefined);
 
   constructor() {
     void this.store.load();
   }
 
   protected pick(role: AccountRole, code: string): void {
+    this.asking.set(undefined);
     this.picked.update((picked) => ({ ...picked, [role]: code }));
   }
 
-  protected async save(event: Event, role: AccountRole, code: string): Promise<void> {
+  protected async save(event: Event, { role, code: current }: RoleChoice, code: string, used: readonly string[]): Promise<void> {
     event.preventDefault();
-    if (!code || !(await this.store.choose(role, code))) return;
+    if (!code) return;
+    if (!forGood(role, code, current, used)) return this.choose(role, code);
+    this.asking.set({ role, code });
+    afterNextRender(() => this.#host.nativeElement.querySelector<HTMLElement>('.no')?.focus(), { injector: this.#injector });
+  }
+
+  protected async choose(role: AccountRole, code: string): Promise<void> {
+    this.asking.set(undefined);
+    if (!(await this.store.choose(role, code))) return;
     if (this.store.saving().kind === 'failed') return;
     this.picked.update((picked) => ({ ...picked, [role]: undefined }));
   }

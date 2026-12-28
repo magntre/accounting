@@ -40,7 +40,7 @@ press **File columns** beside the account.
 
 ## US dollar and euro accounts
 
-Only the person who runs the server can add one. Its files are brought in like
+When adding the account, choose **USD** or **EUR** under **Currency**. Its files are brought in like
 any other, and its lines are [coded](coding-bank-lines.md#a-line-of-a-us-dollar-or-euro-account)
 in its own currency. Its
 [opening balance](opening-balances.md#money-in-us-dollars-or-euros) is entered in

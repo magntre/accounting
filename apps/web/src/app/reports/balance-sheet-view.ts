@@ -19,12 +19,12 @@ export function balanceSheetView(report: BalanceSheet, compare: boolean) {
     : 'The accounts were read one by one, so press Show to read it again.';
   const day = (date: string) => formatDay(date, 0);
   const warnings = [
-    off && !unsure ? 'Assets less liabilities and equity should come to nothing, and do not. The books are wrong, or an account of the ledger is not in the chart.' : '',
+    off && !unsure ? 'Assets less liabilities and equity should come to nothing, and do not. The books are wrong, or an account of the ledger is not in the chart. Ask the person who runs the server.' : '',
     report.changedWhileReading && !unsure ? 'Something was booked while this was read. Press Show to read it again.' : '',
     unsettledNotes(report.unsettled).refused,
   ];
   const notes = [
-    unsure ? `Assets less liabilities and equity do not come to nothing. ${again} If the difference stays, the books are wrong, or an account of the ledger is not in the chart.` : '',
+    unsure ? `Assets less liabilities and equity do not come to nothing. ${again} If the difference stays, the books are wrong, or an account of the ledger is not in the chart. Ask the person who runs the server.` : '',
     unsettledNotes(report.unsettled).waiting,
     closedNote(report, report.date),
     report.comparedWith ? `Compared with ${day(report.comparedWith)}.` : compare ? 'The books have no earlier balance date to compare with.' : '',

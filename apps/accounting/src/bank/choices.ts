@@ -30,7 +30,7 @@ async function documentsFor(
        GROUP BY d.tenant_id, d.id) open
      WHERE CASE kind WHEN 'invoice' THEN outstanding ELSE -outstanding END * sign($3::bigint) > 0
        AND (NOT $5 OR outstanding > 0)
-     ORDER BY NOT $5 AND abs(outstanding) <> abs($3::bigint), date, party, number LIMIT $4`,
+     ORDER BY NOT $5 AND abs(outstanding) <> abs($3::bigint), date, party, number, id LIMIT $4`,
     [tenant, currency, String(amount), mostDocuments, abroad],
   );
   return rows.map(({ outstanding, currency, ...document }) => ({ ...document, outstanding: { amount: outstanding, currency } }));
@@ -38,7 +38,7 @@ async function documentsFor(
 
 async function billedFor(client: PoolClient, tenant: string, line: string, { amount, currency }: Offered, home: string): Promise<NonNullable<CodingChoices['billed']>> {
   if (amount <= 0n) return [];
-  const { rows } = await client.query<{ number: string; party: string; total: string; currency: string; account: string | null }>(
+  const { rows } = await client.query<{ number: string; party: string; total: string; currency: string; account: string | null; used: boolean }>(
     `WITH newest AS (
        SELECT tenant_id, id, number, party, currency, document_date FROM documents
        WHERE tenant_id = $1 AND kind = 'invoice' AND removed_at IS NULL AND source_id IS NOT NULL AND (currency = $3 OR $3 = $7)
@@ -51,17 +51,23 @@ async function billedFor(client: PoolClient, tenant: string, line: string, { amo
          WHERE tenant_id = $1 AND line_id = $4 ORDER BY number DESC LIMIT 1)) = 0,
          d.currency <> $3 OR sum(l.gross) <> $2, d.document_date DESC, d.number DESC
        LIMIT $5)
-     SELECT d.number, d.party, d.total::text AS total, d.currency, coalesce(
-       (SELECT a.code FROM invoice_payments i
+     SELECT number, party, total::text AS total, currency, used IS NOT NULL AS used, coalesce(used,
+       (SELECT min(code) FROM accounts WHERE tenant_id = $1 AND role = 'gateway_clearing' HAVING count(*) = 1)) AS account
+     FROM (SELECT d.*, (SELECT a.code FROM invoice_payments i
           JOIN posting_lines p ON p.tenant_id = i.tenant_id AND p.posting_id = i.posting_id AND p.side = 'debit'
           JOIN accounts a ON a.tenant_id = p.tenant_id AND a.id = p.account_id AND a.role = 'gateway_clearing'
         WHERE i.tenant_id = d.tenant_id AND i.document_id = d.id AND payment_not_refused(i)
-        ORDER BY i.paid_on DESC, a.code LIMIT 1),
-       (SELECT min(code) FROM accounts WHERE tenant_id = $1 AND role = 'gateway_clearing' HAVING count(*) = 1)) AS account
-     FROM named d`,
+        ORDER BY i.paid_on DESC, a.code LIMIT 1) AS used
+       FROM named d) n`,
     [tenant, String(amount), currency, line, mostDocuments, mostSearched, home],
   );
-  return rows.map(({ number, party, total, currency, account }) => ({ number, party, total: { amount: total, currency }, ...(account !== null && { account }) }));
+  return rows.map(({ number, party, total, currency, account, used }) => ({
+    number,
+    party,
+    total: { amount: total, currency },
+    ...(account !== null && { account }),
+    ...(used && { usedBefore: true as const }),
+  }));
 }
 
 async function heldAbroad(client: PoolClient, tenant: string) {

@@ -1,5 +1,5 @@
 import type { ErrorDetail } from '../../../../../libs/web/src/errors.ts';
-import { formatFigure } from '../../../../../libs/web/src/format.ts';
+import { apart, calledBy, formatFigure } from '../../../../../libs/web/src/format.ts';
 import type { ApiError } from '../api.ts';
 import type { BillPlan } from './drafts-api.ts';
 import { booksNeedSentence } from '../missing-role-texts.ts';
@@ -17,11 +17,11 @@ const words: Readonly<Record<string, readonly [whole: string, line?: string]>> =
   supplier: ['The draft names no supplier.'],
   number: ['The draft has no bill number.'],
   date: ['The draft has no bill date.'],
-  before_opening: ['The bill is dated on or before the opening date of the books. An unpaid older bill is entered as an open item.'],
+  before_opening: ['The bill is dated on or before the opening date of the books. An unpaid older bill is loaded with your opening balances: ask the person who runs the server.'],
   due_date: ['The due date is before the bill date.'],
   lines: ['The draft has no lines.'],
   total: ['A bill must total more than zero.'],
-  bill_exists: ['This supplier already has a bill with this number.'],
+  bill_exists: ['This supplier already has a bill with this number. Open it under Bills, and change the number only if this is a different bill.'],
   supply_info: ['Say whether you hold the tax invoice.'],
   account: ['A line has no account a bill can use.', 'has no account a bill can use.'],
   amount: ['A line has no amount.', 'has no amount, or an amount of zero.'],
@@ -44,6 +44,11 @@ const likely: Readonly<Record<string, string>> = {
   likely_bill: 'This supplier has another bill for the same amount.',
 };
 
+function twice(found: readonly { code: string; value?: string; on?: string; text: string }[]): Twice[] {
+  const bills = apart(found.map(({ on }) => (on ? calledBy('bill', '', on, new Date().getFullYear()) : '')));
+  return found.map(({ code, value, on, text }, at) => ({ text: on ? `${text.slice(0, -1)}: ${bills[at]}.` : text, ...(code === 'likely_bill' && { bill: value }) }));
+}
+
 function sentence({ code, row, column, value }: ErrorDetail, { currency, dated }: Looked): string {
   if (code === 'no_role' || code === 'no_chart') return booksNeedSentence(value);
   if (code === 'no_rate') return `There is no exchange rate for ${currency} on ${dated}. An owner adds the rates.`;
@@ -61,7 +66,7 @@ export function notApproved(error: ApiError, looked: Looked): NotApproved {
   if (error.details.length) {
     const asks = ({ code }: ErrorDetail) => Object.hasOwn(likely, code);
     if (error.details.every(asks)) {
-      return { ...nothing, twice: error.details.map(({ code, value }) => ({ text: likely[code]!, ...(code === 'likely_bill' && { bill: value }) })) };
+      return { ...nothing, twice: twice(error.details.map((detail) => ({ ...detail, text: likely[detail.code]! }))) };
     }
     const said = [...new Set(error.details.filter((detail) => !asks(detail)).map((detail) => sentence(detail, looked)))];
     return { ...nothing, said, ...(error.details.some(({ code }) => code === 'no_rate') && { unrated: true as const }) };
@@ -74,7 +79,7 @@ export function notApproved(error: ApiError, looked: Looked): NotApproved {
 }
 
 export const warned = (warnings: BillPlan['warnings']): Twice[] =>
-  warnings.map(({ code, value, message }) => ({ text: Object.hasOwn(likely, code) ? likely[code]! : message, ...(code === 'likely_bill' && { bill: value }) }));
+  twice(warnings.map((warning) => ({ ...warning, text: Object.hasOwn(likely, warning.code) ? likely[warning.code]! : warning.message })));
 
 export const lockChanged = (error: ApiError) => error.details.some(({ code }) => code === 'period_locked' || code === 'book_on');
 

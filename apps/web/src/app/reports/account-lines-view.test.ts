@@ -86,13 +86,13 @@ test('only a refused booking is a fault; waiting ones are said calmly', () => {
   const posting = (state: 'pending' | 'refused' | 'conflicted') => ({ key: 'k', date: '2026-03-30', state, refusal: null });
   assert.deepEqual(unsettledNotes({ count: 1, postings: [posting('pending')] }), { refused: '', waiting: '1 booking is still on the way to the ledger and not in these figures yet.' });
   assert.deepEqual(unsettledNotes({ count: 3, postings: [posting('refused'), posting('pending'), posting('pending')] }), {
-    refused: '1 booking refused by the ledger is not in these figures.',
+    refused: '1 booking refused by the ledger is not in these figures. See Refused bookings, from Summary.',
     waiting: '2 more bookings are still on the way to the ledger and not in these figures yet.',
   });
   assert.match(unsettledNotes({ count: 101, postings: [posting('pending')] }).refused, /^101 bookings are not in these figures/);
   assert.equal(
     unsettledNotes({ count: 200, postings: [posting('conflicted'), posting('refused')] }).refused,
-    'At least 1 booking refused by the ledger is not in these figures. At least 1 booking differs from what the ledger already holds. Check the books before entering it again.',
+    'At least 1 booking refused by the ledger is not in these figures. See Refused bookings, from Summary. At least 1 booking differs from what the ledger already holds. Check the books before entering it again.',
   );
   assert.deepEqual(unsettledNotes({ count: 2, postings: [posting('conflicted'), posting('conflicted')] }), {
     refused: '2 bookings differ from what the ledger already holds. Check the books before entering them again.',

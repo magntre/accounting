@@ -38,6 +38,6 @@ export function notAdded(error: ApiError): string {
   const said = error.details.flatMap(({ code }) => words[code] ?? []);
   if (said.length) return [...new Set(said)].join(' ');
   if (error.status === 403) return 'You are not allowed to add rates.';
-  if (error.retryable) return 'It may not have been added. Press Add again: the same rate is not added twice.';
-  return 'It could not be added.';
+  if (error.retryable) return 'It may not have been added. Press Add rate again: the same rate is not added twice.';
+  return 'It could not be added. Check the rate and its day, then press Add rate.';
 }

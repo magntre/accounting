@@ -20,6 +20,8 @@ export const routes = {
   accountsImport: 'api/accounts/import',
   opening: 'api/opening',
   openingGst: 'api/opening/gst',
+  taxRegistration: 'api/tax/registration',
+  taxNotRegistered: 'api/tax/not-registered',
   waitingPostings: 'api/postings/waiting',
   refusedPostings: 'api/postings/refused',
   menuFigures: 'api/menu/figures',
@@ -110,6 +112,7 @@ export const routes = {
   closePlan: 'api/books/closes/plan',
   closeReopen: 'api/books/closes/reopen',
   taxReturns: 'api/tax/returns',
+  taxElsewhere: 'api/tax/filed-elsewhere',
   taxReturn: 'api/tax/returns/:id',
   taxReturnExport: 'api/tax/returns/:id/export',
   taxReturnUntaken: 'api/tax/returns/:id/untaken',
@@ -150,6 +153,8 @@ export const shownPermissions = [
   'bills.supply_info.record',
   'documents.files.add',
   'documents.files.remove',
+  'tax.registration.read',
+  'tax.registration.record', 'tax.registration.decline',
   'tax.returns.read',
   'tax.returns.export',
   'tax.returns.file',
@@ -431,7 +436,7 @@ export type CodingChoices = {
   accounts: { code: string; name: string; type: string; role: string | null; last?: LastTax; holds?: string[] }[];
   documents: { id: string; kind: 'invoice' | 'bill'; number: string; party: string; date: string; outstanding: Money }[];
   foreignDocuments?: CodingChoices['documents'];
-  billed?: { number: string; party: string; total: Money; account?: string }[];
+  billed?: { number: string; party: string; total: Money; account?: string; usedBefore?: true }[];
   again?: { account: string; tax?: string; reason?: string; date: string; text: string };
   last: { account?: string; tax?: string; reason?: string; contact: { id: string; name: string } | null } | null;
 };
@@ -782,13 +787,22 @@ export type HeldInvoice = {
   total: Money | null;
   decimals: number | null;
   reason: string;
+  alike: string[];
 };
 
-export type HeldInvoices = { invoices: HeldInvoice[]; next: string | null; openDay: string | null };
+export type LeftInvoice = Pick<HeldInvoice, 'number' | 'customer' | 'date' | 'total' | 'decimals'>;
+
+export type HeldInvoices = {
+  invoices: HeldInvoice[];
+  next: string | null;
+  openDay: string | null;
+  startDay: string | null;
+  leftOut: { count: number; invoices: LeftInvoice[] };
+};
 
 export type HeldRequest = { invoice: string; content: string; note: string; bookOn?: string };
 
-export type HeldReleased = { outcome: 'released' | 'held' | 'stale'; reason: string | null };
+export type HeldReleased = { outcome: 'released' | 'matched' | 'held' | 'stale'; reason: string | null };
 
 export type HeldDismissed = { dismissed: true };
 
@@ -848,6 +862,11 @@ export type TaxOutcomePlan = { moved?: Moved; rounded?: true };
 
 export type TaxReturns = { returns: TaxReturnRecord[]; next: TaxPeriod | null };
 
+export type TaxElsewherePeriod = TaxPeriod & { entries: number; gst: Money };
+export type TaxElsewhere = { periods: TaxElsewherePeriod[]; next: TaxPeriod | null };
+
+export type TaxElsewhereRequest = { through: string };
+
 export type TaxReturnPreview = {
   id: string;
   late: { period: TaxPeriod; items: TaxLateItem[] }[];
@@ -866,7 +885,7 @@ export type TaxReturnPreview = {
   unsettled: Unsettled;
 };
 
-export type AccountRoles = { roles: { role: AccountRole; code: string | null }[] };
+export type AccountRoles = { roles: { role: AccountRole; code: string | null }[]; used: string[] };
 export type AccountRoleChosen = { changed: boolean };
 
 export type PayrollRole =
@@ -1009,7 +1028,7 @@ export type BillRepeatList = { repeats: BillRepeat[] };
 export type BillApproved = { id: string };
 
 export const billApprovalRefusals = [
-  'supplier', 'number', 'date', 'before_opening', 'due_date', 'lines', 'total', 'bill_exists',
+  'supplier', 'date', 'before_opening', 'due_date', 'lines', 'total', 'bill_exists',
   'supply_info', 'account', 'amount', 'not-registered', 'tax_code', 'unknown-tax-code', 'tax-reason', 'tax_amount',
   'not-built', 'filing-months', 'month', 'no_chart', 'no_books', 'no_role', 'no_rate', 'too_large',
   'likely_coded', 'likely_bill', 'period_locked', 'book_on',
@@ -1023,7 +1042,7 @@ export type BillPlan = {
   contact: { id: string | null; name: string };
   entry: EntryLineView[];
   tax: { row: number; code: string; net: Money; tax: Money; gross: Money }[];
-  warnings: { code: string; value: string; message: string }[];
+  warnings: { code: string; value: string; message: string; on?: string }[];
   moved?: Moved;
 };
 
@@ -1058,7 +1077,7 @@ export type CreditPlan = {
   entries: { account: { code: string; name: string }; side: 'debit' | 'credit'; amount: Money }[];
   gross: Money;
   tax: Money;
-  warnings: { code: string; value: string; message: string }[];
+  warnings: { code: string; value: string; message: string; on?: string }[];
   moved?: Moved;
 };
 
@@ -1125,7 +1144,7 @@ export type DocumentDetail = DocumentRow & {
     writeOffs?: TaxWriteOffs;
   })[];
   credits: (DocumentCredit & { writeOffs?: TaxWriteOffs })[];
-  setOffs?: { bill: string; number: string; owed: Money }[];
+  setOffs?: { bill: string; number: string; date: string; owed: Money }[];
   booking: { state: 'booked' | 'pending' | 'refused' | 'none'; refusal: string | null };
   bookedOn?: string;
   taxInvoice?: { heldOn: string | null };
@@ -1159,6 +1178,14 @@ export type RefusedBookings = { total: number; bookings: RefusedBooking[] };
 
 export type SummaryWidget = { id: string; column: 1 | 2; hidden: boolean };
 export type SummaryLayout = { widgets: SummaryWidget[] | null };
+
+export type TaxRegistrationRequest = { from: string; filingMonths: string; cycleEndMonth: string };
+
+export type TaxRegistrationState = {
+  history: { from: string; basis: string; filingMonths: number; cycleEndMonth: number }[];
+  declined: boolean;
+  unpaidAccount: { code: string; name: string } | null;
+};
 
 export type BooksCloses = {
   closedThrough: string | null;

@@ -17,7 +17,7 @@ const words: Words = {
   unbalanced: 'Debits and credits of the file differ. Check the columns chosen.',
   unknown_code: 'An account chosen is no longer in the chart.',
   before_opening: 'The date is before the books start.',
-  no_balance_date: 'The books have no balance date. Set it first.',
+  no_balance_date: 'The books have no balance date. Ask the person who runs the server.',
   no_retained: 'There are profits of earlier years. Choose our account for them, and match theirs to it.',
   foreign_profit: 'An income or expense account holds a foreign currency, which cannot be compared.',
   no_rate: 'A foreign balance has no exchange rate for that day.',

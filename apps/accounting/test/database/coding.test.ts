@@ -459,7 +459,8 @@ test('a line that pays a bill stores what it paid and what fell due, until it is
   const clearing = randomUUID();
   await inTenant(`INSERT INTO accounts (tenant_id, id, code, name, type, role)
     VALUES ('${mine}', '${clearing}', 'CLEARING', 'x', 'asset', 'gateway_clearing')`);
-  assert.equal((await choices(received)).billed?.[0].account, 'CLEARING');
+  const supposed = (await choices(received)).billed![0]!;
+  assert.deepEqual([supposed.account, supposed.usedBefore], ['CLEARING', undefined]);
   const [other, taken] = [randomUUID(), randomUUID()];
   await inTenant(`INSERT INTO accounts (tenant_id, id, code, name, type, role)
     VALUES ('${mine}', '${other}', 'CLEARING2', 'x', 'asset', 'gateway_clearing')`);
@@ -489,7 +490,8 @@ test('a line that pays a bill stores what it paid and what fell due, until it is
   await inTenant(`INSERT INTO invoice_payments (tenant_id, gateway, payment_id, document_id, posting_id, paid_on, amount)
     VALUES ('${mine}', 'g', 'p2', '${sent}', '${refused}', '2025-04-03', 100)`);
   await settle(refused, 'refused');
-  assert.equal((await choices(received)).billed?.[0].account, 'CLEARING2');
+  const known = (await choices(received)).billed![0]!;
+  assert.deepEqual([known.account, known.usedBefore], ['CLEARING2', true]);
   const [posting, note] = [randomUUID(), randomUUID()];
   await inTenant(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date)
     VALUES ('${mine}', '${posting}', 'credit', 'acc:credit/test/1', '2025-04-02')`);

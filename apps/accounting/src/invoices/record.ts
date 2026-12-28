@@ -41,6 +41,15 @@ export class NoRoleAccount extends Error {
   }
 }
 
+export class NotBookable extends Error {
+  readonly code: 'paid_before_opening' | 'gst_before_books';
+
+  constructor(code: NotBookable['code'], message: string) {
+    super(message);
+    this.code = code;
+  }
+}
+
 async function ratesOn(client: PoolClient, tenant: string, { currency, dates, maxAgeDays }: Needed) {
   const rates = new Map<string, Stored>();
   for (const date of new Set(dates)) {
@@ -275,10 +284,15 @@ async function create(
   sale: Sale,
   maxAgeDays: number,
   dated: Dated,
+  taxWithPayment = false,
 ): Promise<BookReason | undefined> {
   const supplied = suppliedOn(sale);
   const dates = [supplied, ...sale.payments.map(({ date }) => date)];
   const books = await booksOn(client, tenant, sale.date, { currency: sale.currency, dates, maxAgeDays });
+  const taxed = taxWithPayment && sale.lines.some(({ tax }) => tax !== 0n);
+  if (taxed && books.settings?.basis !== 'payments') {
+    throw new NotBookable('gst_before_books', 'its GST would belong to a period before these books, as the GST basis for its date is not the payments basis');
+  }
   const booking = bookInvoice(sourceId, sale, books);
   if ('reason' in booking) return booking.reason;
   const open = await client.query(
@@ -339,6 +353,11 @@ async function numberTaken(client: PoolClient, tenant: string, sourceId: string,
   return !!rowCount;
 }
 
+export const untouched = `NOT EXISTS (SELECT FROM allocations a
+    JOIN bank_matches m ON m.tenant_id = a.tenant_id AND m.id = a.match_id AND m.released_at IS NULL
+    WHERE a.tenant_id = d.tenant_id AND a.document_id = d.id)
+  AND NOT EXISTS (SELECT FROM (${creditsOf}) n WHERE n.tenant_id = d.tenant_id AND n.document_id = d.id)`;
+
 async function attach(
   client: PoolClient,
   tenant: string,
@@ -350,11 +369,7 @@ async function attach(
   const { rows } = await client.query<{ id: string }>(
     `SELECT d.id FROM documents d JOIN document_lines l ON l.tenant_id = d.tenant_id AND l.document_id = d.id
      WHERE d.tenant_id = $1 AND d.kind = 'invoice' AND d.number = $2 AND d.currency = $3
-       AND d.source_id IS NULL AND d.removed_at IS NULL
-       AND NOT EXISTS (SELECT FROM allocations a
-         JOIN bank_matches m ON m.tenant_id = a.tenant_id AND m.id = a.match_id AND m.released_at IS NULL
-         WHERE a.tenant_id = d.tenant_id AND a.document_id = d.id)
-       AND NOT EXISTS (SELECT FROM (${creditsOf}) n WHERE n.tenant_id = d.tenant_id AND n.document_id = d.id)
+       AND d.source_id IS NULL AND d.removed_at IS NULL AND ${untouched}
      GROUP BY d.tenant_id, d.id HAVING sum(l.gross) = $4`,
     [tenant, sale.number, sale.currency, String(open)],
   );
@@ -373,10 +388,11 @@ export async function recordSale(
   payments: string[],
   maxAgeDays: number,
   { lockedThrough = '', bookOn }: Late = {},
+  matched?: () => void,
 ): Promise<BookReason | undefined> {
   if (!contact || !sale) throw new Error('only a delivery that is not held is booked');
   await lockPostings(client, tenant);
-  const closed = laterLock(await closedThrough(client, tenant), lockedThrough);
+  let closed = laterLock(await closedThrough(client, tenant), lockedThrough);
   let unnamed = false;
   const dated: Dated = (entry) => {
     if (entry.date > closed) return [entry, null];
@@ -400,8 +416,14 @@ export async function recordSale(
       ]);
       return undefined;
     }
-    const reason = await attach(client, tenant, invoiceId, contact, sale, open);
-    if (reason) return reason;
+    const unmatched = await attach(client, tenant, invoiceId, contact, sale, open);
+    if (unmatched) {
+      closed = laterLock(closed, openedOn);
+      if (bookOn !== dayAfter(closed)) return unmatched;
+      if (before.length) throw new NotBookable('paid_before_opening', 'part of it was paid before these books start: enter what is still owing as an open invoice');
+      return create(client, tenant, invoiceId, contact, { ...sale, payments: added }, maxAgeDays, dated, true);
+    }
+    matched?.();
     added = added.filter(({ date }) => date > openedOn);
     standing = await standingOf(client, tenant, invoiceId);
   } else if (openedOn && added.some(({ date }) => date <= openedOn)) {

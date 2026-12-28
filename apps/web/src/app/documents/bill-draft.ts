@@ -69,7 +69,7 @@ export const started = (text: BillText) => [text.supplier.trim(), text.number.tr
 const listed = (words: readonly string[]) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`);
 
 export function stillNeeded(text: BillText, choices: Choices, decimals: number): string[] {
-  const needed = [!text.supplier.trim() && 'the supplier', !text.number.trim() && 'the bill number', !text.date && 'the bill date'].filter((word) => word !== false);
+  const needed = [!text.supplier.trim() && 'the supplier', !text.date && 'the bill date'].filter((word) => word !== false);
   const lines = text.lines.filter(filled);
   if (!lines.length) return [...needed, 'a line with an account and an amount'];
   for (const [index, line] of text.lines.entries()) {

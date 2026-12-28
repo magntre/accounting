@@ -28,7 +28,7 @@ export type Annotation = { readonly contact?: { readonly name: string }; readonl
 const isDocument = (document: CodingChoices['documents'][number]) => texts(document, ['id', 'kind', 'number', 'party']) && isMoney(document.outstanding);
 
 const isBilled = (invoice: NonNullable<CodingChoices['billed']>[number]) =>
-  texts(invoice, ['number', 'party']) && isMoney(invoice.total) && (invoice.account === undefined || typeof invoice.account === 'string');
+  texts(invoice, ['number', 'party']) && isMoney(invoice.total) && (invoice.account === undefined || typeof invoice.account === 'string') && (invoice.usedBefore === undefined || invoice.usedBefore === true);
 
 export async function codingChoices(api: Api, line: string): Promise<CodingChoices> {
   const body = (await api.get(linePath(routes.codingChoices, line))) as CodingChoices | undefined;

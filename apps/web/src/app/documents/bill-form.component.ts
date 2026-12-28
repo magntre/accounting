@@ -46,7 +46,7 @@ import { mayApprove, mayDiscard } from './draft-view.ts';
                   <option [value]="name"></option>
                 }
               </datalist>
-              <label>Bill number <input #number name="number" maxlength="50" autocomplete="off" [value]="text.number" (input)="store.change({ number: number.value })" /></label>
+              <label>Bill number, if there is one <input #number name="number" maxlength="50" autocomplete="off" [value]="text.number" (input)="store.change({ number: number.value })" /></label>
               <label>Bill date <input #date name="date" type="date" [value]="text.date" (change)="store.date(date.value)" /></label>
               <label>Due date, if any <input #due name="dueDate" type="date" [value]="text.dueDate" (change)="store.change({ dueDate: due.value })" /></label>
               <label>
@@ -66,7 +66,7 @@ import { mayApprove, mayDiscard } from './draft-view.ts';
             }
             @if (store.last(); as last) {
               <p>
-                <button type="button" class="quiet" data-last (click)="store.useLast()">Use what bill {{ last.number }} used: account {{ last.account }}{{ codes.registered ? ' and its GST code' : '' }}</button>
+                <button type="button" class="quiet" data-last (click)="store.useLast()">Use what {{ last.number ? 'bill ' + last.number : 'the last bill' }} used: account {{ last.account }}{{ codes.registered ? ' and its GST code' : '' }}</button>
               </p>
             }
             <app-bill-lines [lines]="text.lines" [choices]="codes" (changed)="store.line($event.key, $event.change)" (added)="addLine()" (removed)="removeLine($event)" />

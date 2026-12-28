@@ -31,6 +31,7 @@ compose exec -T -u postgres postgres psql -q -v ON_ERROR_STOP=1 -f - < "$here/pa
 compose stop web
 step "migrating the database" migrate
 step "checking the database" payroll check
+step "keeping the journals of approved runs" payroll journal keep --tenant "$(cat "$PAYROLL_HOME/tenant")"
 
 if [ -f "$web" ]; then
   compose up --detach web
