@@ -3,6 +3,7 @@ import type { PayRunDetail, PayRunList, PayRunRef, PayRunState, PayRunSummary } 
 import { openingDate } from '../books/opening-balances.ts';
 import type { Database } from '../database/database.ts';
 import { decimalsOf } from '../money.ts';
+import { namingColumns, namingOf, type NamingRow } from './naming.ts';
 import { payRoles, type PayRole } from './accounts.ts';
 import { debitRoles } from './run.ts';
 import { answerOf, notPosted, standingsOf, type Standing, openingHolds } from './take.ts';
@@ -22,9 +23,9 @@ export function stateOf(standing: Standing): PayRunState {
   return failed === 'CONFLICTED' ? 'conflicted' : 'refused';
 }
 
-type Row = { id: string; payDate: string; currency: string; replaces: string | null; lines: number; cost: string };
+type Row = NamingRow & { id: string; payDate: string; replaces: string | null; lines: number; cost: string };
 
-const runColumns = `r.id, r.pay_date::text AS "payDate", r.currency, r.replaces,
+const runColumns = `r.id, r.pay_date::text AS "payDate", r.currency, r.replaces, ${namingColumns('r')},
   (SELECT count(*)::int FROM pay_run_lines l WHERE l.tenant_id = r.tenant_id AND l.run_id = r.id) AS lines,
   (SELECT coalesce(sum(l.amount), 0)::text FROM pay_run_lines l
    WHERE l.tenant_id = r.tenant_id AND l.run_id = r.id AND l.role = ANY($2)) AS cost`;
@@ -38,12 +39,13 @@ async function standings(client: PoolClient, tenant: string, rows: Row[]): Promi
   );
 }
 
-const summary = ({ id, payDate, currency, cost }: Row, standing: Standing): PayRunSummary => ({
-  id,
-  payDate,
+const summary = (row: Row, standing: Standing): PayRunSummary => ({
+  id: row.id,
+  payDate: row.payDate,
+  ...namingOf(row),
   state: stateOf(standing),
-  cost: { amount: cost, currency },
-  decimals: decimalsOf(currency),
+  cost: { amount: row.cost, currency: row.currency },
+  decimals: decimalsOf(row.currency),
 });
 
 export async function payRunList(database: Database, tenant: string): Promise<PayRunList> {
@@ -81,13 +83,13 @@ export async function payRunDetail(database: Database, tenant: string, id: strin
           [tenant, booked.id],
         )
       : undefined;
-    const related = await client.query<PayRunRef & { earlier: boolean }>(
-      `SELECT id, pay_date::text AS "payDate", id IS NOT DISTINCT FROM $3 AS earlier FROM pay_runs
-       WHERE tenant_id = $1 AND (id = $3 OR replaces = $2) ORDER BY pay_date, id`,
+    const related = await client.query<NamingRow & { id: string; payDate: string; earlier: boolean }>(
+      `SELECT r.id, r.pay_date::text AS "payDate", r.currency, ${namingColumns('r')}, r.id IS NOT DISTINCT FROM $3 AS earlier FROM pay_runs r
+       WHERE r.tenant_id = $1 AND (r.id = $3 OR r.replaces = $2) ORDER BY r.pay_date, r.id`,
       [tenant, id, row.replaces],
     );
     const refs = (earlier: boolean) =>
-      related.rows.filter((ref) => ref.earlier === earlier).map(({ id: other, payDate }) => ({ id: other, payDate }));
+      related.rows.filter((ref) => ref.earlier === earlier).map((ref): PayRunRef => ({ id: ref.id, payDate: ref.payDate, ...namingOf(ref) }));
     return {
       ...summary(row, standing!),
       bookedDate: booked?.date ?? null,

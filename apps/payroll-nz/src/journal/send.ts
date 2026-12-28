@@ -58,8 +58,8 @@ const sentAs = (run: string, { id }: Posting) => ({ run, ...(id !== run && { id 
 
 async function queued(client: PoolClient, tenant: string, { run, posting, replaces }: Due): Promise<{ run: string; posting: Posting }> {
   if (posting) return { run, posting };
-  const { rows: runs } = await client.query<{ payDate: string }>(
-    'SELECT pay_date::text AS "payDate" FROM pay_runs WHERE tenant_id = $1 AND id = $2',
+  const { rows: runs } = await client.query<{ payDate: string; from: string; to: string }>(
+    'SELECT pay_date::text AS "payDate", period_from::text AS "from", period_to::text AS "to" FROM pay_runs WHERE tenant_id = $1 AND id = $2',
     [tenant, run],
   );
   const { rows } = await client.query<{ lines: Posting['lines'] }>(
@@ -71,7 +71,7 @@ async function queued(client: PoolClient, tenant: string, { run, posting, replac
     'SELECT journal_id AS id FROM pay_run_journal_ids WHERE tenant_id = $1 AND run_id = $2 ORDER BY number DESC LIMIT 1',
     [tenant, run],
   );
-  const made = postingOf({ id: given.rows[0]?.id ?? run, payDate: runs[0]!.payDate }, rows[0].lines, replaces);
+  const made = postingOf({ ...runs[0]!, id: given.rows[0]?.id ?? run }, rows[0].lines, replaces);
   await client.query('INSERT INTO pay_run_postings (tenant_id, run_id, posting) VALUES ($1, $2, $3)', [
     tenant,
     run,

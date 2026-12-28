@@ -12,6 +12,8 @@ message PostPayRunRequest {
   string currency = 3;
   repeated PayLine lines = 4;
   optional string replaces = 5;
+  optional string period_from = 6;
+  optional string period_to = 7;
 }
 
 message PostPayRunResponse {

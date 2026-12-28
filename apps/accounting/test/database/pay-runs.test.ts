@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { seenReasons } from '../../src/compare/reasons.ts';
 import { after, before, test } from 'node:test';
 import pg from 'pg';
 import { saveOpening, type Opening } from '../../src/books/opening-balances.ts';
@@ -332,7 +333,7 @@ test('nothing takes over while the ledger has refused the reversal it needs', as
   const store = postingStore(server, fixing);
   const reversal = (await store.postings({ state: 'pending' })).find((one) => one.key === 'acc:pay-run/n/void')!;
   await store.settle(reversal.id, { state: 'refused', refusal: 'UNKNOWN_ACCOUNT' });
-  assert.ok((await server.withTenant(fixing, (client) => listRefused(client, fixing))).bookings.map(({ what }) => what).includes('Reversal of pay run paid 15 Jul 2026'));
+  assert.ok((await server.withTenant(fixing, (client) => listRefused(client, fixing))).bookings.map(({ what }) => what).includes('Reversal of pay run paid 15 Jul 2026, 1.00 NZD'));
   assert.deepEqual(await fix('p', 'o', '300'), saved);
   assert.ok(!(await store.postings({ state: 'pending' })).some((one) => one.key === 'acc:pay-run/p'));
   const sent = await deliverable();
@@ -360,6 +361,12 @@ test('a correction of a run locked since is booked on the first open day', async
     bookedDate: '2026-08-01',
     reversalDate: '2026-08-01',
   });
+  const moved = [{ date: '2026-08-01', trueDate: '2026-07-15' }];
+  assert.deepEqual([await postingOf('q/void'), await postingOf('r')], [moved, moved]);
+  const seen = await server.withTenant(fixing, (client) => seenReasons(client, fixing, '2026-07-31', 'NZD', '2026-04-01'));
+  const ids = await inTenant(`SELECT id FROM postings WHERE external_id IN ('acc:pay-run/q/void', 'acc:pay-run/r') AND state = 'booked'`, fixing);
+  const later = seen.filter(({ what, key }) => what === 'later' && ids.some(({ id }) => id === key));
+  assert.deepEqual([...new Set(later.map(({ of }) => of))].sort(), ['pay_run entry of 2026-07-15', 'reversal entry of 2026-07-15']);
 });
 
 test('a correction dated in the lock, of a run dated after it, reverses nothing', async () => {
@@ -523,4 +530,29 @@ test('a run dated in closed books waits for a person, and a correction is booked
   await close(2, "'2026-07-15'", 'NULL');
   assert.deepEqual(await fix('open', null, '100'), saved);
   assert.deepEqual(await onePass(), ['open booked']);
+});
+
+test('a run keeps the period it first came with, and is not refused when sent again with one', async () => {
+  const period = { period_from: '2026-07-01', period_to: '2026-07-14' };
+  const first = await take('without-period');
+  assert.deepEqual(await take('without-period', period), first);
+  const kept = await take('with-period', period);
+  assert.ok('state' in kept);
+  assert.deepEqual(await take('with-period'), kept);
+  assert.deepEqual(await take('with-period', { period_from: '2026-07-02', period_to: '2026-07-15' }), kept);
+  await take('same-period', period);
+  const named = async (id: string) => {
+    const { period, correction, tellingTotal } = (await payRunDetail(server, mine, id))!;
+    return { period, correction, total: tellingTotal?.amount ?? null };
+  };
+  assert.deepEqual(
+    [await named('without-period'), await named('with-period')],
+    [
+      { period: null, correction: false, total: '100000' },
+      { period: { from: '2026-07-01', to: '2026-07-14' }, correction: false, total: '100000' },
+    ],
+  );
+  await take('corrects', { ...period, replaces: 'with-period' });
+  const [original, correction] = [await named('with-period'), await named('corrects')];
+  assert.deepEqual([original.correction, original.total, correction.correction, correction.total], [false, '100000', true, null]);
 });

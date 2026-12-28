@@ -1,5 +1,5 @@
 import { formatDay } from '../../../../../libs/web/src/format.ts';
-import type { Money, NewYearEndVersion, YearEnd, YearEndPage } from '../../../../../libs/api/src/routes.ts';
+import type { Money, NewYearEndVersion, YearEnd, YearEndChange, YearEndPage } from '../../../../../libs/api/src/routes.ts';
 import type { ApiError } from '../api.ts';
 import { holdingLines } from '../tax/return-view.ts';
 import { figure, today } from './report-texts.ts';
@@ -35,27 +35,39 @@ export function keptView(report: YearEndPage, timeZone: string, now: string) {
   const decimals = report.decimals ?? 0;
   const shown = (money: Money | null, nothing: string) => (money ? figure(money, decimals) : nothing);
   const on = (at: string) => formatDay(today(timeZone, new Date(at)), 0);
-  const { versions, final, changed, holding } = report.kept;
+  const { versions, final, changed, moved, holding } = report.kept;
   const counting = versions.find(({ id }) => id === final);
   const failed = report.checks
     .filter(({ difference }) => difference.amount !== '0')
     .map(({ key, difference }) => `The check of ${checked[key]} is out by ${shown(difference, '')}: that is kept with the figures.`);
-  return {
-    to: report.to,
-    since: counting && changed.length ? `Changed since it was marked final on ${on(counting.at)}.` : '',
-    unchanged: counting && !changed.length ? `No box has changed since it was marked final on ${on(counting.at)}.` : '',
-    changed: changed.map((box) => ({
+  const boxes = (list: YearEndChange[], figures: (box: YearEndChange) => string) =>
+    list.map((box) => ({
       box: box.box,
-      name: box.name,
-      then: shown(box.then, 'Not filled'),
-      now: shown(box.now, 'Not filled'),
+      said: `Box ${box.box}, ${box.name}: ${figures(box)}`,
       accounts: box.accounts.map((account) => ({
         code: account.code,
         name: [account.code, account.name].filter(Boolean).join(' '),
         then: shown(account.then, 'None'),
         now: shown(account.now, 'None'),
       })),
-    })),
+    }));
+  const inside = `${moved.length === 1 ? 'box' : 'boxes'} ${new Intl.ListFormat('en-NZ').format(moved.map(({ box }) => box))}`;
+  const lists = [
+    {
+      said: counting && `Changed since it was marked final on ${on(counting.at)}.`,
+      wrong: true,
+      boxes: boxes(changed, (box) => `then ${shown(box.then, 'Not filled')}, now ${shown(box.now, 'Not filled')}`),
+    },
+    {
+      said: changed.length ? `The accounts inside ${inside} have also changed, with no change to the figure:` : `But these accounts inside ${inside} have changed:`,
+      wrong: false,
+      boxes: boxes(moved, (box) => `${shown(box.now, 'Not filled')}, as it was`),
+    },
+  ];
+  return {
+    to: report.to,
+    unchanged: counting && !changed.length ? `No box has changed since it was marked final on ${on(counting.at)}.` : '',
+    lists: counting ? lists.filter((list) => list.boxes.length) : [],
     blocked: blocked(report, now),
     holding: report.to < now ? holdingLines(holding) : [],
     refused: holding.some(({ state }) => state === 'refused'),

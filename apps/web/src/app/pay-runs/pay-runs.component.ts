@@ -6,7 +6,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { journalSession } from '../journals/session.ts';
 import { API } from '../services.ts';
 import { payRuns } from './pay-runs-api.ts';
-import { money, sharedDates, shortStates } from './pay-runs-texts.ts';
+import { listNote, money, shortStates } from './pay-runs-texts.ts';
 
 @Component({
   selector: 'app-pay-runs',
@@ -40,7 +40,7 @@ import { money, sharedDates, shortStates } from './pay-runs-texts.ts';
             <tbody>
               @for (run of list.runs; track run.id) {
                 <tr>
-                  <td><a [routerLink]="['/purchases/pay-runs', run.id]">{{ day(run.payDate) }}</a>@if (shared(list.runs).has(run.payDate)) {<div class="muted">{{ run.id }}</div>}</td>
+                  <td><a [routerLink]="['/purchases/pay-runs', run.id]">{{ day(run.payDate) }}</a>@if (under(run); as line) {<div class="muted">{{ line }}</div>}</td>
                   <td>{{ states[run.state] }}</td>
                   <td class="amount">{{ money(run.cost, run.decimals) }}</td>
                 </tr>
@@ -55,7 +55,7 @@ import { money, sharedDates, shortStates } from './pay-runs-texts.ts';
 export class PayRunsComponent {
   readonly #api = inject(API);
   protected readonly session = journalSession();
-  protected readonly shared = sharedDates;
+  protected readonly under = listNote;
   protected readonly found = resource({ loader: () => payRuns(this.#api) });
   protected readonly states = shortStates;
   protected readonly money = money;
