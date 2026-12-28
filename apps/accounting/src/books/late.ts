@@ -1,5 +1,5 @@
 import type { PoolClient } from 'pg';
-import type { Moved } from '../../../../libs/api/src/routes.ts';
+import type { Money, Moved } from '../../../../libs/api/src/routes.ts';
 import { exit, refuse, type Output, type Services } from '../command.ts';
 import type { Database } from '../database/database.ts';
 import { today } from '../dates.ts';
@@ -71,6 +71,18 @@ export async function movedPlan(
     const gst = gstDay === undefined ? undefined : await gstPeriod(client, tenant, gstDay);
     return { bookedOn: booking.date, ...(years && { years }), ...(gst && { gst }) };
   });
+}
+
+export async function documentMoved(
+  database: Database,
+  tenant: string,
+  { date, trueDate }: Booking & { trueDate: string },
+  result: boolean,
+  tax: readonly { tax: Money }[],
+): Promise<Moved> {
+  const taxed = tax.some((line) => line.tax.amount !== '0');
+  const { gst, ...moved } = await movedPlan(database, tenant, { date, trueDate }, result, taxed ? trueDate : undefined);
+  return gst?.filed ? { ...moved, gst: { ...gst, whenPaid: true } } : moved;
 }
 
 export async function roundingMoved(

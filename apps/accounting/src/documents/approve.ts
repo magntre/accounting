@@ -2,7 +2,7 @@ import type { PoolClient } from 'pg';
 import type { BillApprovalRefusal, BillApproved, BillDraft, BillPlan } from '../../../../libs/api/src/routes.ts';
 import { accountsOf } from '../bank/coding.ts';
 import { bookingDay, dayToName, type Late } from '../books/first-open-day.ts';
-import { movedPlan } from '../books/late.ts';
+import { documentMoved } from '../books/late.ts';
 import type { SupplyInfo } from '../bank/parts.ts';
 import { lockPostings, openingDate } from '../books/opening-balances.ts';
 import type { Send } from '../books/submit-opening.ts';
@@ -174,7 +174,7 @@ export async function planApproval(
   const { plan, result } = found;
   const bookedOn = dayToName(plan.date, { lockedThrough });
   if (!bookedOn) return plan;
-  return { ...plan, moved: await movedPlan(database, tenant, { date: bookedOn, trueDate: plan.date }, result, undefined) };
+  return { ...plan, moved: await documentMoved(database, tenant, { date: bookedOn, trueDate: plan.date }, result, plan.tax) };
 }
 
 export async function approveDraft(
