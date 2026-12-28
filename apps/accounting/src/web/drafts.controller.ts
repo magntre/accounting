@@ -12,7 +12,7 @@ import { sendPending } from './books.controller.ts';
 import { ApiError, rejected } from './errors.ts';
 import { Needs } from './needs.ts';
 import { requestedLate } from './late.ts';
-import { approveDrafts, readPurchases, writeDrafts } from './permissions.ts';
+import { approveDrafts, readPurchases, writeDrafts, allowed, readFiles } from './permissions.ts';
 import { ratesConfigured } from './rates.controller.ts';
 import { ledgerReads } from './reports.controller.ts';
 import type { SignedInRequest } from './session.controller.ts';
@@ -66,7 +66,8 @@ export class DraftsController {
   @Needs(readPurchases)
   async list(@Req() request: SignedInRequest, @Query('after') after: unknown): Promise<BillDraftList> {
     if (after !== undefined && (typeof after !== 'string' || !isUuid(after))) throw new ApiError('bad_request');
-    return listDrafts(this.#database, request.session!.tenant, after);
+    const { tenant, role } = request.session!;
+    return listDrafts(this.#database, tenant, after, allowed(role, readFiles));
   }
 
   @Get(routes.purchaseDraft)

@@ -133,6 +133,13 @@ test('a file is attached to a draft, and no more once it is discarded', async ()
   const draft = { kind: 'draft', id } as const;
   assert.deepEqual(await attachFile(server, mine, added.id, draft, context), { changed: true });
   assert.deepEqual((await linkedFiles(server, mine, draft))!.map((file) => file.id), [added.id]);
+  const second = await addFile(server, mine, { name: 'appendix.pdf', content: Buffer.from('%PDF-1.7\na second page') }, 100, context);
+  assert.ok('id' in second);
+  await attachFile(server, mine, second.id, draft, { ...context, now: new Date('2027-04-03T00:00:00Z') });
+  const named = async (fileNames?: boolean) => (await listDrafts(server, mine, undefined, fileNames)).drafts.find((each) => each.id === id)!.file;
+  assert.deepEqual([await named(true), await named()], ['bill.pdf', null]);
+  await detachFile(server, mine, added.id, draft, context);
+  assert.equal(await named(true), 'appendix.pdf');
   assert.equal(await linkedFiles(server, theirs, draft), undefined);
   assert.deepEqual(await attachFile(server, theirs, added.id, draft, context), { refused: 'unknown_file' });
   const other = await addFile(server, theirs, { name: 'bill.pdf', content: Buffer.from('%PDF-1.7\nanother bill') }, 100, context);

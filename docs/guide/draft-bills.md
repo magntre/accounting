@@ -35,7 +35,9 @@ charges New Zealand GST.
 
 1. Choose **Purchases**, then **Bills**.
 2. Choose **Drafts**.
-3. Choose the supplier's name to open a draft.
+3. If your role lets you see files, a draft with a file shows the file's name
+   under the supplier, or the first file's name when it has several.
+4. Choose the supplier's name to open a draft.
 
 The draft page shows the lines, their total and what else has been filled in. A
 draft can be unfinished, so the page says where something is missing.
