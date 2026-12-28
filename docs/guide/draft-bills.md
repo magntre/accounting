@@ -163,6 +163,19 @@ made within about an hour. A stopped one cannot be changed. One in a currency
 other than your books' own, NZD, EUR or USD is changed by the person who runs the
 server, with the [`bills` commands](../operator/commands.md).
 
+## Adding a bill number later
+
+An approved bill that was entered without a number can be given one, for example
+when the supplier's invoice arrives after the receipt.
+
+1. Open the bill and choose **Add the bill number**, under **About this bill**.
+2. Write the number and choose **Add the number**.
+
+A number is added once and cannot be changed, so check it against the paper. It
+is refused if another bill of the supplier has it. Nothing is booked, and the
+bill's history says who added it. You see the button only if your role lets you
+approve bills. A voided bill takes no number.
+
 ## Voiding an approved bill
 
 A bill that should not have been approved is voided. It is not removed.
