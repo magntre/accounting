@@ -99,6 +99,12 @@ export const pageRoutes: Routes = [
     loadComponent: () => import('./documents/invoice-form.component.ts').then((file) => file.InvoiceFormComponent),
   })),
   {
+    path: 'sales/invoices/drafts/:id/approve',
+    title: titled('Approve invoice'),
+    data: { kind: 'sales' },
+    loadComponent: () => import('./documents/invoice-approve.component.ts').then((file) => file.InvoiceApproveComponent),
+  },
+  {
     path: 'sales/invoices/:id',
     title: titled('Invoice'),
     data: { kind: 'sales' },

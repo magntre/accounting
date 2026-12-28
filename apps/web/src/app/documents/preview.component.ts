@@ -35,6 +35,9 @@ import type { BillPlan } from './drafts-api.ts';
             @if (found.bill) {
               <a [routerLink]="['/purchases/bills', found.bill]">Open that bill</a>
             }
+            @if (found.invoice) {
+              <a [routerLink]="['/sales/invoices', found.invoice]">Open that invoice</a>
+            }
           </p>
         }
       }
@@ -77,6 +80,7 @@ import type { BillPlan } from './drafts-api.ts';
   `,
 })
 export class PreviewComponent {
+  readonly selling = input(false);
   readonly preview = input.required<Preview>();
   readonly currency = input.required<string | null>();
   readonly refused = input.required<boolean>();
@@ -105,7 +109,8 @@ export class PreviewComponent {
   protected booked({ date, dueDate, contact, moved }: BillPlan): string {
     const due = dueDate === null ? '' : `, due ${formatDay(dueDate, this.#year())}`;
     const added = contact.id === null ? ', who is added to contacts' : '';
-    return `Booked on ${formatDay(moved?.bookedOn ?? date, this.#year())}${due}. Supplier ${contact.name}${added}.`;
+    const party = this.selling() ? 'Customer' : 'Supplier';
+    return `Booked on ${formatDay(moved?.bookedOn ?? date, this.#year())}${due}. ${party} ${contact.name}${added}.`;
   }
 
   protected rateText(rate: NonNullable<BillPlan['rate']>): string {

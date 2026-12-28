@@ -1,17 +1,17 @@
 import type { ErrorDetail } from '../../../../../libs/web/src/errors.ts';
-import { apart, calledBy, formatFigure } from '../../../../../libs/web/src/format.ts';
+import { apart, calledBy, formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
 import type { ApiError } from '../api.ts';
 import type { BillPlan } from './drafts-api.ts';
 import { booksNeedSentence } from '../missing-role-texts.ts';
 
-export type Twice = { text: string; bill?: string };
+export type Twice = { text: string; bill?: string; invoice?: string };
 export type NotApproved = { changed: boolean; said: string[]; twice: Twice[]; unrated?: true };
-export type Looked = { readonly currency: string | null; readonly dated: string };
-export type Preview =
+export type Looked = { readonly currency: string | null; readonly dated: string; readonly invoice?: true };
+export type Preview<Plan extends BillPlan = BillPlan> =
   | { readonly kind: 'asking' | 'changed' }
   | { readonly kind: 'failed'; readonly reference: string }
   | { readonly kind: 'refused'; readonly said: string[]; readonly unrated?: true }
-  | { readonly kind: 'ready'; readonly plan: BillPlan };
+  | { readonly kind: 'ready'; readonly plan: Plan };
 
 const words: Readonly<Record<string, readonly [whole: string, line?: string]>> = {
   supplier: ['The draft names no supplier.'],
@@ -40,23 +40,41 @@ const words: Readonly<Record<string, readonly [whole: string, line?: string]>> =
   month: ['The GST settings cannot be used on the bill date. Ask the person who runs the server.'],
 };
 
+const invoiceWords: typeof words = {
+  customer: ['The draft names no customer.'],
+  date: ['The draft has no invoice date.'],
+  before_opening: ['The invoice is dated on or before the opening date of the books. An unpaid older invoice is loaded with your opening balances: ask the person who runs the server.'],
+  due_date: ['The due date is before the invoice date.'],
+  total: ['An invoice must total more than zero.'],
+  buyer_contact: ['A tax invoice this large shows the customer\u2019s address or email. Add one to the customer under Contacts.'],
+  account: ['A line has no account an invoice can use.', 'has no account an invoice can use.'],
+  'not-registered': ['The business is not registered for tax on the invoice date.', 'has a GST code or tax, but the business is not registered for tax on the invoice date.'],
+  tax_code: ['A line needs a GST code for a sale.', 'needs a GST code for a sale.'],
+  'unknown-tax-code': ['A line needs a GST code for a sale.', 'needs a GST code for a sale.'],
+  'tax-reason': ['A line has a GST code that needs a reason, which cannot be given yet.', 'has a GST code that needs a reason, which cannot be given yet.'],
+  'not-built': ['Only an invoice in the currency of your books can be approved.', 'has a kind of tax that cannot be booked yet.'],
+  'filing-months': ['The GST settings cannot be used on the invoice date. Ask the person who runs the server.'],
+  month: ['The GST settings cannot be used on the invoice date. Ask the person who runs the server.'],
+};
+
 const likely: Readonly<Record<string, string>> = {
+  likely_invoice: 'This customer has another invoice for the same amount.',
   likely_coded: 'A bank line around this date is already coded as a purchase of the same amount.',
   likely_bill: 'This supplier has another bill for the same amount.',
 };
 
 function twice(found: readonly { code: string; value?: string; on?: string; text: string }[]): Twice[] {
-  const bills = apart(found.map(({ on }) => (on ? calledBy('bill', '', on, new Date().getFullYear()) : '')));
-  return found.map(({ code, value, on, text }, at) => ({ text: on ? `${text.slice(0, -1)}: ${bills[at]}.` : text, ...(code === 'likely_bill' && { bill: value }) }));
+  const bills = apart(found.map(({ code, on }) => (on ? calledBy('bill', '', on, new Date().getFullYear()) : '')));
+  return found.map(({ code, value, on, text }, at) => ({ text: !on ? text : code === 'likely_invoice' ? `${text.slice(0, -1)}, dated ${formatDay(on, new Date().getFullYear())}.` : `${text.slice(0, -1)}: ${bills[at]}.`, ...(code === 'likely_bill' && { bill: value }), ...(code === 'likely_invoice' && { invoice: value }) }));
 }
 
-function sentence({ code, row, column, value }: ErrorDetail, { currency, dated }: Looked): string {
+function sentence({ code, row, column, value }: ErrorDetail, { currency, dated, invoice }: Looked): string {
   if (code === 'no_role' || code === 'no_chart') return booksNeedSentence(value);
   if (code === 'no_rate') return `There is no exchange rate for ${currency} on ${dated}. Add the rate in Settings, Exchange rates.`;
-  if (code === 'not-built' && column === 'currency') {
+  if (code === 'not-built' && column === 'currency' && !invoice) {
     return `A bill in ${currency} cannot be booked. Bills in EUR, USD and the currency of your books can.`;
   }
-  const known = Object.hasOwn(words, code) ? words[code] : undefined;
+  const known = invoice && Object.hasOwn(invoiceWords, code) ? invoiceWords[code] : Object.hasOwn(words, code) ? words[code] : undefined;
   if (!known) return row ? `Line ${row} could not be accepted.` : 'This could not be accepted.';
   const [whole, line] = known;
   return row && line ? `Line ${row} ${line}` : whole;
@@ -74,8 +92,8 @@ export function notApproved(error: ApiError, looked: Looked): NotApproved {
   }
   if (error.code === 'conflict') return { ...nothing, changed: true };
   if (error.code === 'too_large') return { ...nothing, said: [words['too_large']![0]] };
-  if (error.status === 403) return { ...nothing, said: ['You are not allowed to approve bills.'] };
-  if (error.retryable) return { ...nothing, said: ['It may not have been approved. Press Approve again: a bill is only booked once.'] };
+  if (error.status === 403) return { ...nothing, said: [`You are not allowed to approve ${looked.invoice ? 'invoices' : 'bills'}.`] };
+  if (error.retryable) return { ...nothing, said: [`It may not have been approved. Press Approve again: ${looked.invoice ? 'an invoice' : 'a bill'} is only booked once.`] };
   return { ...nothing, said: ['It could not be approved. Nothing was booked.'] };
 }
 
@@ -87,7 +105,7 @@ export const lockChanged = (error: ApiError) => error.details.some(({ code }) =>
 export const rateToAdd = (unrated: boolean, { currency, date }: { currency: string | null; date: string | null }, mayRead: boolean) =>
   unrated && mayRead ? { currency, date } : null;
 
-export function unplanned(error: ApiError, looked: Looked): Preview {
+export function unplanned(error: ApiError, looked: Looked): Exclude<Preview, { kind: 'ready' }> {
   if (!error.details.length && error.code === 'conflict') return { kind: 'changed' };
   if (!error.details.length && error.code !== 'too_large' && error.status !== 403) return { kind: 'failed', reference: error.requestId };
   const { said, unrated } = notApproved(error, looked);

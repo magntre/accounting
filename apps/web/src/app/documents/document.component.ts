@@ -72,6 +72,9 @@ const lookAgainAfter = [1000, 2000, 4000, 8000, 16000];
         @if (shown.leftOut) {
           <app-notice>{{ shown.leftOut }}</app-notice>
         }
+        @if (document.value()?.raisedHere && !shown.voided) {
+          <app-notice>This invoice cannot be printed here yet.</app-notice>
+        }
         @if (shown.voided; as voided) {
           <app-notice>
             Why it is void: {{ voided.reason }}
