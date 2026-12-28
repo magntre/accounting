@@ -132,6 +132,8 @@ export const routes = {
   yearEndExport: 'api/reports/year-end/export',
   yearEndLines: 'api/reports/year-end/lines',
   yearEndLineRemovals: 'api/reports/year-end/lines/remove',
+  yearEndVersions: 'api/reports/year-end/versions',
+  yearEndTakeBacks: 'api/reports/year-end/versions/take-back',
   fxPosition: 'api/fx/position',
   fxPositionExport: 'api/fx/position/export',
   heldInvoices: 'api/invoices/held',
@@ -213,6 +215,7 @@ export const shownPermissions = [
   'reports.year_end.read',
   'reports.year_end.export',
   'reports.year_end.update',
+  'reports.year_end.finalise',
   'reports.balance_sheet.export',
   'reports.fx_position.read',
   'reports.fx_position.export',
@@ -842,6 +845,22 @@ export type YearEnd = {
   unsettled: Unsettled;
   closedThrough: string | null;
 };
+
+export type YearEndVersion = { id: string; at: string; by: string; note: string | null; takenBack: { at: string; by: string } | null };
+
+export type NewYearEndVersion = { id: string; to: string; note?: string };
+
+export type YearEndFigureChange = { then: Money | null; now: Money | null };
+
+export type YearEndChange = YearEndFigureChange & {
+  box: string;
+  name: string;
+  accounts: (YearEndFigureChange & { code: string; name: string })[];
+};
+
+export type YearEndKept = { versions: YearEndVersion[]; final: string | null; changed: YearEndChange[]; holding: Holding[] };
+
+export type YearEndPage = YearEnd & { kept: YearEndKept };
 
 export type ContactRow = { id: string; name: string; email: string; fromSender: boolean };
 
