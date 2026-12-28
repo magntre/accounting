@@ -2,7 +2,7 @@ import { Readable } from 'node:stream';
 import { Body, Controller, Get, Headers, HttpCode, Inject, Param, Post, Req, Res, StreamableFile } from '@nestjs/common';
 import { fileNameHeader, routes, type FileAdded, type FileStorage, type LineFiles, type WaitingReceipts } from '../../../../libs/api/src/routes.ts';
 import { Database } from '../database/database.ts';
-import { addFile, detachFile, fileParts, findFile, linkedFiles, usedBytes, useReceipt, waitingReceipts, type Target } from '../files/store.ts';
+import { addFile, detachFile, fileParts, findFile, keepReceipt, linkedFiles, usedBytes, useReceipt, waitingReceipts, type Target } from '../files/store.ts';
 import { file } from './books.controller.ts';
 import { ApiError } from './errors.ts';
 import { Needs } from './needs.ts';
@@ -120,6 +120,17 @@ export class FilesController {
   @Needs(removeLineFiles)
   remove(@Req() request: SignedInRequest, @Param('line') line: string, @Param('file') id: string): Promise<object> {
     return this.#remove(request, onLine(line), id);
+  }
+
+  @Post(routes.bankLineFileKeep)
+  @HttpCode(200)
+  @Needs(removeLineFiles)
+  async keep(@Req() request: SignedInRequest, @Param('line') line: string, @Param('file') id: string): Promise<object> {
+    const { tenant, user, role } = request.session!;
+    if (!allowed(role, writeDrafts)) throw new ApiError('forbidden');
+    const done = await keepReceipt(this.#database, tenant, id, line, { by: { user }, now: new Date() });
+    if (done !== 'kept') throw new ApiError(done === 'unknown_target' ? 'not_found' : 'conflict');
+    return {};
   }
 
   @Get(routes.purchaseDraftFiles)
