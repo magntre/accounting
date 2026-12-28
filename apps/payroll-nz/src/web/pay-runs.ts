@@ -6,7 +6,7 @@ import { ApiError } from '../../../../libs/signin/src/web/errors.ts';
 import type { Role } from '../access/permissions.ts';
 import { periodEnd } from '../runs/assemble.ts';
 import { listRuns, readRun } from '../runs/read.ts';
-import { approveRun, calculateRun, type Calculation } from '../runs/store.ts';
+import { approveRun, calculateRun, throwAwayCorrection, type Calculation } from '../runs/store.ts';
 import { runPage, runsPage } from '../views/pay-runs.ts';
 import { viewingOf } from '../views/store.ts';
 import { asked, date, done, fields, flag, frequency, id } from './asked.ts';
@@ -64,6 +64,14 @@ export function payRunRoutes(database: Database): Record<string, Route> {
       needs: 'pay.approve',
       act: async (request, response, session) => {
         worked(await approveRun(database, session, id(fields(request.body)['id'])));
+        response.statusCode = 204;
+        response.end();
+      },
+    },
+    'POST /api/pay-runs/discards': {
+      needs: 'pay.run',
+      act: async (request, response, session) => {
+        worked(await throwAwayCorrection(database, session, id(fields(request.body)['id'])));
         response.statusCode = 204;
         response.end();
       },

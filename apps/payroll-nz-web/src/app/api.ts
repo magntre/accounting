@@ -80,4 +80,8 @@ export class Api extends BrowserApi {
   async approveRun(id: string): Promise<void> {
     await this.post('/api/pay-runs/approvals', { id });
   }
+
+  async throwAwayRun(id: string): Promise<void> {
+    await this.post('/api/pay-runs/discards', { id });
+  }
 }

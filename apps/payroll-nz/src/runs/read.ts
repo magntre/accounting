@@ -1,3 +1,4 @@
+import type { PoolClient } from 'pg';
 import type { Database } from '../../../../libs/database/src/database.ts';
 import type { CalendarDate } from '../../../../libs/payroll-nz/src/run/dates.ts';
 import type { Paid } from './assemble.ts';
@@ -5,6 +6,7 @@ import type { PayFrequency } from '../../../../libs/payroll-nz/src/nz/rules/paye
 import { refused, type Refused } from '../../../../libs/signin/src/refused.ts';
 import { notAllowed, type Actor } from '../access/actor.ts';
 import { changedSince, runsOver, type Change } from './changed.ts';
+import { correctionOf, replacedRun } from './standing.ts';
 import { readBack } from './stored.ts';
 
 export type StoredRun = {
@@ -15,6 +17,8 @@ export type StoredRun = {
   readonly payDate: CalendarDate;
   readonly replaces: string | null;
   readonly replaced: boolean;
+  readonly corrects: string | null;
+  readonly correction: string | null;
   readonly calculatedBy: string;
   readonly approvedBy: string | null;
   readonly withoutHours: readonly string[];
@@ -22,17 +26,35 @@ export type StoredRun = {
   readonly grossCents: string;
   readonly netCents: string;
   readonly changed: readonly Change[];
+  readonly inCorrection: boolean;
 };
 
 export type StoredPay = { readonly employmentId: string; readonly pay: Paid; readonly alternativeDates: readonly string[] };
 
 const total = (field: 'gross' | 'net') => `coalesce(sum((p.pay->'${field}'->'minor'->>'$bigint')::numeric), 0)::text`;
 
+type Stored = Omit<StoredRun, 'changed' | 'inCorrection'>;
+
+async function withChanges<Run extends { readonly id: string; readonly correction: string | null }>(
+  client: PoolClient,
+  tenant: string,
+  runs: readonly Run[],
+) {
+  const changed = await changedSince(client, tenant, runs.flatMap(({ id, correction }) => (correction === null ? [id] : [id, correction])));
+  return runs.map((run) => ({
+    ...run,
+    changed: changed.get(run.id) ?? [],
+    inCorrection: run.correction !== null && !changed.has(run.correction),
+  }));
+}
+
 const newest = 'ORDER BY r.period_to DESC, r.calculated_at DESC, r.id DESC';
 
 const runs = (from: string) => `SELECT r.id, r.pay_cycle AS frequency, r.period_from::text AS "from", r.period_to::text AS "to",
     r.pay_date::text AS "payDate", r.replaces,
-    EXISTS (SELECT FROM pay_runs n WHERE n.tenant_id = r.tenant_id AND n.replaces = r.id) AS replaced,
+    ${replacedRun('r')} AS replaced,
+    (SELECT w.run_id FROM pay_run_approvals w WHERE w.tenant_id = r.tenant_id AND w.run_id = r.replaces) AS corrects,
+    ${correctionOf('r')} AS correction,
     r.calculated_by AS "calculatedBy", a.approved_by AS "approvedBy", r.without_hours::text[] AS "withoutHours",
     count(p.employment_id)::int AS paid, ${total('gross')} AS "grossCents", ${total('net')} AS "netCents"
   FROM ${from} r
@@ -55,10 +77,9 @@ export function listRuns(
       (SELECT b.period_to, b.calculated_at, b.id FROM pay_runs b WHERE b.tenant_id = $1 AND b.id = $3)`;
     const listed = `(SELECT * FROM pay_runs r WHERE r.tenant_id = $1 ${before ? older : ''} ${newest} LIMIT $2)`;
     const values = [actor.tenant, size + 1, ...(before ? [before] : [])];
-    const { rows } = await client.query<Omit<StoredRun, 'changed'>>(`${runs(listed)} ${grouped}, r.period_to, r.calculated_at ${newest}`, values);
+    const { rows } = await client.query<Stored>(`${runs(listed)} ${grouped}, r.period_to, r.calculated_at ${newest}`, values);
     const shown = rows.slice(0, size);
-    const changed = await changedSince(client, actor.tenant, shown.map(({ id }) => id));
-    return { runs: shown.map((run) => ({ ...run, changed: changed.get(run.id) ?? [] })), next: rows.length > size ? shown.at(-1)!.id : null };
+    return { runs: await withChanges(client, actor.tenant, shown), next: rows.length > size ? shown.at(-1)!.id : null };
   });
 }
 
@@ -66,18 +87,30 @@ export function readRun(
   database: Database,
   actor: Actor,
   id: string,
-): Promise<{ readonly run: StoredRun; readonly pays: readonly StoredPay[]; readonly employerName: string | null; readonly idInUse: boolean } | Refused> {
+): Promise<
+  | {
+      readonly run: StoredRun;
+      readonly pays: readonly StoredPay[];
+      readonly corrected: readonly StoredPay[];
+      readonly employerName: string | null;
+      readonly idInUse: boolean;
+    }
+  | Refused
+> {
   return database.withTenant(actor.tenant, async (client) => {
     const forbidden = await notAllowed(client, actor, 'pay.read');
     if (forbidden) return forbidden;
-    const { rows } = await client.query<Omit<StoredRun, 'changed'>>(`${runs('pay_runs')} AND r.id = $2 ${grouped}`, [actor.tenant, id]);
+    const { rows } = await client.query<Stored>(`${runs('pay_runs')} AND r.id = $2 ${grouped}`, [actor.tenant, id]);
     const [run] = rows;
     if (!run) return refused('unknown_run', 'there is no such run');
-    const pays = await client.query<{ employmentId: string; pay: string; alternativeDates: string[] }>(
-      `SELECT employment_id AS "employmentId", pay::text AS pay, alternative_dates::text[] AS "alternativeDates"
-       FROM pay_run_pays WHERE tenant_id = $1 AND run_id = $2`,
-      [actor.tenant, id],
-    );
+    const paysOf = async (runId: string) => {
+      const { rows: stored } = await client.query<{ employmentId: string; pay: string; alternativeDates: string[] }>(
+        `SELECT employment_id AS "employmentId", pay::text AS pay, alternative_dates::text[] AS "alternativeDates"
+         FROM pay_run_pays WHERE tenant_id = $1 AND run_id = $2`,
+        [actor.tenant, runId],
+      );
+      return stored.map(({ pay, ...rest }) => ({ ...rest, pay: readBack<Paid>(pay) }));
+    };
     const named = await client.query<{ employerName: string | null; idInUse: boolean }>(
       `SELECT r.employer_name AS "employerName", coalesce((
          SELECT n.state = 'NOT_SAVED' AND n.reason = 'ID_IN_USE' FROM pay_run_posting_answers n
@@ -88,20 +121,30 @@ export function readRun(
       [actor.tenant, id],
     );
     return {
-      run: { ...run, changed: (await changedSince(client, actor.tenant, [id])).get(id) ?? [] },
-      pays: pays.rows.map(({ pay, ...rest }) => ({ ...rest, pay: readBack<Paid>(pay) })),
+      run: (await withChanges(client, actor.tenant, [run]))[0]!,
+      pays: await paysOf(id),
+      corrected: run.corrects === null ? [] : await paysOf(run.corrects),
       ...named.rows[0]!,
     };
   });
 }
 
-export type ChangedRun = { readonly id: string; readonly from: string; readonly to: string; readonly changed: readonly Change[] };
+export type ChangedRun = {
+  readonly id: string;
+  readonly from: string;
+  readonly to: string;
+  readonly approved: boolean;
+  readonly correction: string | null;
+  readonly inCorrection: boolean;
+  readonly changed: readonly Change[];
+};
 
 export function changedRuns(database: Database, actor: Actor, { from, to }: { readonly from: string; readonly to: string }): Promise<readonly ChangedRun[]> {
   return database.withTenant(actor.tenant, async (client) => {
     if (await notAllowed(client, actor, 'pay.read')) return [];
-    const over = await runsOver(client, actor.tenant, from, to);
-    const changed = await changedSince(client, actor.tenant, over.map(({ id }) => id));
-    return over.flatMap((run) => (changed.has(run.id) ? [{ ...run, changed: changed.get(run.id)! }] : []));
+    const over = await withChanges(client, actor.tenant, await runsOver(client, actor.tenant, from, to));
+    const changed = over.filter((run) => run.changed.length);
+    const told = new Set(changed.map(({ correction }) => correction));
+    return changed.filter(({ id }) => !told.has(id));
   });
 }

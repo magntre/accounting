@@ -12,13 +12,14 @@ import { refusedOwnEntry } from '../days/rules.ts';
 import { assembleRun, type Assembled, type RunRequest } from './assemble.ts';
 import { runFacts } from './facts.ts';
 import { refusedCover, type Earlier } from './rules.ts';
+import { draftCorrection, replacedRun } from './standing.ts';
 import { readBack, written } from './stored.ts';
 
 export type Calculation = RunRequest & { readonly replaces?: string };
 
 export type Calculated = { readonly id: string; readonly withoutHours: readonly string[] };
 
-const notReplaced = 'NOT EXISTS (SELECT FROM pay_runs n WHERE n.tenant_id = r.tenant_id AND n.replaces = r.id)';
+const notReplaced = `NOT ${replacedRun('r')}`;
 
 async function assembled(
   client: PoolClient,
@@ -36,13 +37,52 @@ async function assembled(
 async function earlierRuns(client: PoolClient, tenant: string, { from, to, replaces }: Calculation): Promise<Earlier[]> {
   const { rows } = await client.query<Earlier>(
     `SELECT r.id, r.pay_cycle AS frequency, r.period_from::text AS "from", r.period_to::text AS "to",
-       NOT ${notReplaced} AS replaced,
+       ${replacedRun('r')} AS replaced,
        ARRAY(SELECT p.employment_id::text FROM pay_run_pays p WHERE p.tenant_id = r.tenant_id AND p.run_id = r.id) AS paid
      FROM pay_runs r
-     WHERE r.tenant_id = $1 AND (r.id = $4 OR (r.period_from <= $3 AND r.period_to >= $2 AND ${notReplaced}))`,
+     WHERE r.tenant_id = $1 AND (r.id = $4 OR (r.period_from <= $3 AND r.period_to >= $2 AND ${notReplaced}
+       AND NOT coalesce(r.replaces = $4 AND ${draftCorrection('r')}, false)))`,
     [tenant, from, to, replaces ?? null],
   );
   return rows;
+}
+
+async function correctedBy(client: PoolClient, tenant: string, id: string | undefined): Promise<string | undefined> {
+  if (id === undefined) return undefined;
+  const { rows } = await client.query<{ replaces: string }>(
+    `SELECT r.replaces FROM pay_runs r WHERE r.tenant_id = $1 AND r.id = $2 AND ${draftCorrection('r')}`,
+    [tenant, id],
+  );
+  return rows[0]?.replaces ?? id;
+}
+
+async function draftsOf(client: PoolClient, tenant: string, corrected: string): Promise<string[]> {
+  const { rows } = await client.query<{ id: string }>(
+    `SELECT r.id FROM pay_runs r WHERE r.tenant_id = $1 AND r.replaces = $2 AND ${draftCorrection('r')}`,
+    [tenant, corrected],
+  );
+  return rows.map(({ id }) => id);
+}
+
+async function throwAway(client: PoolClient, tenant: string, corrected: string): Promise<boolean> {
+  const drafts = await draftsOf(client, tenant, corrected);
+  await client.query('DELETE FROM pay_run_pays WHERE tenant_id = $1 AND run_id = ANY($2)', [tenant, drafts]);
+  await client.query('DELETE FROM pay_runs WHERE tenant_id = $1 AND id = ANY($2)', [tenant, drafts]);
+  return drafts.length > 0;
+}
+
+export function throwAwayCorrection(database: Database, actor: Actor, id: string): Promise<Refused | undefined> {
+  const { tenant } = actor;
+  return database.withTenant(tenant, async (client) => {
+    await locked(client, tenant);
+    const notMine = await notAllowed(client, actor, 'pay.run');
+    if (notMine) return notMine;
+    const corrected = await correctedBy(client, tenant, id);
+    if (corrected === id || !(await throwAway(client, tenant, corrected!))) {
+      return refused('not_a_draft', 'only a correction that is not approved can be thrown away: look again');
+    }
+    return undefined;
+  });
 }
 
 export function calculateRun(database: Database, actor: Actor, request: Calculation, on?: CalendarDate): Promise<Calculated | Refused> {
@@ -54,10 +94,16 @@ export function calculateRun(database: Database, actor: Actor, request: Calculat
     const run = await assembled(client, tenant, request, on);
     if ('refused' in run) return run;
     const paid = run.pays.map(({ employmentId }) => employmentId);
-    const cover = refusedCover({ ...request, paid }, await earlierRuns(client, tenant, request));
+    const replaces = await correctedBy(client, tenant, request.replaces);
+    const asked = { ...request, ...(replaces !== undefined && { replaces }) };
+    const cover = refusedCover({ ...asked, paid }, await earlierRuns(client, tenant, asked));
     if (cover) return cover;
+    if (replaces !== undefined && replaces !== request.replaces) await throwAway(client, tenant, replaces);
+    else if (replaces !== undefined && (await draftsOf(client, tenant, replaces)).length) {
+      return refused('not_current', 'a correction of this run is already waiting: open it');
+    }
     const id = randomUUID();
-    const { frequency, from, to, payDate, replaces } = request;
+    const { frequency, from, to, payDate } = request;
     await client.query(
       `INSERT INTO pay_runs (tenant_id, id, pay_cycle, period_from, period_to, pay_date, replaces, without_hours, calculated_on,
          calculated_by, employer_name)

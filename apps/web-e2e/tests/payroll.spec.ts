@@ -25,11 +25,16 @@ test('hours are entered and approved, and a pay run of them is calculated', asyn
   await expect(page.getByRole('row', { name: 'Gross pay' }).getByRole('cell')).toHaveText('$240.00');
   await expect(page.getByText('pay date 12 Aug').first()).toBeVisible();
   await expect(page.getByText('Not final: do not give this out. This run is not approved.')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Calculate again and replace this run' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Calculate again' })).toBeVisible();
   expect(await accessibilityFaults(page)).toEqual([]);
 
   await page.getByRole('button', { name: 'Approve this run' }).click();
-  await expect(page.getByText('Calculating again replaces this approved run at once. It cannot be undone.')).toBeVisible();
+  await page.getByRole('button', { name: 'Calculate a correction' }).click();
+  await expect(page.getByRole('dialog')).toContainText('The approved run stands until you approve the correction.');
+  await expect(page.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Calculate a correction' })).toBeVisible();
   await page.getByRole('link', { name: 'All pay runs' }).click();
   await expect(page.getByRole('cell', { name: 'Approved' })).toBeVisible();
 });

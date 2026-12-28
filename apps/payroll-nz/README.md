@@ -333,6 +333,7 @@ under way, for up to `PAYROLL_NZ_WEB_REQUEST_SECONDS`, 30 unless set.
 | `GET api/pay-run?id=` | the run, the employer’s name when it was calculated (`employerName`, or `null`), a payslip for each employment it pays and whom it leaves out |
 | `POST api/pay-runs` with `{"frequency","from","payDate","anniversaryDayInPeriod"}` | 201 `{"id"}` |
 | `POST api/pay-runs/approvals` with `{"id"}` | 204 |
+| `POST api/pay-runs/discards` with `{"id"}` of a correction not yet approved | 204: the correction is removed |
 
 Without `day` it is today where the employer is. `before` takes the `next` of the
 last answer and gives the older runs; `next` is `null` when there are none. A date is `YYYY-MM-DD`.
@@ -352,11 +353,13 @@ need an owner. Money is `{"currency","minor"}` with the cents as a string. The
 last day of a period follows from `frequency` and `from`.
 `anniversaryDayInPeriod` is `true` when the regional anniversary day of anyone
 paid falls in the period, which a run does not work out yet and so refuses.
-`"replaces"` names the run a new one corrects. A run that cannot be worked out is refused
+`"replaces"` names the run a new one corrects. Naming an approved run makes a correction
+waiting beside it, and is refused as `not_current` while one is waiting already. To work a
+waiting correction out again, name the correction: the new one takes its place. A run that cannot be worked out is refused
 as `not_worked_out`, with each reason in the `value` of its detail. A pay run
 is also refused as `already_paid`, `unknown_run`, `not_current`,
-`other_period` or `would_drop` when calculated, and as `not_waiting`, `changed`
-or `own_entry` when approved. Neither call changes anything when sent again:
+`other_period` or `would_drop` when calculated, as `not_waiting`, `changed`
+or `own_entry` when approved, and as `not_a_draft` when thrown away. None of these calls changes anything when sent again:
 `GET api/pay-runs` shows whether the first one took.
 
 The `agreement` of the `GET` has `id`, `agreedOn`, `recordedBy` and `recordedAt`, and `replaces` is its `id`. A `POST`
@@ -614,13 +617,17 @@ and where no terms are on record for its start.
 
 A run is calculated and approved by owners, on the web pages; no command does.
 It is stored with each pay as worked
-out and the hours and unpaid leave it was worked out from, and is never changed or
-removed.
+out and the hours and unpaid leave it was worked out from, and is never changed.
+It is never removed either, except a correction of an approved run that is not
+approved yet: that draft is removed when it is thrown away or calculated again.
 
 - Nobody is paid twice for days that another run covers.
 - A correction is a new run, for the same pay cycle and period, that names the
   one it replaces. It has to pay everyone the old one paid. It holds the whole
   pay for the period, not the difference from the old one.
+- An approved run is replaced only when its correction is approved. Until then it
+  is the run for those days: the correction counts in no later average and no
+  journal is made of it.
 - A run is approved only as long as working it out again, as on the day it was
   calculated, gives the same pay. If hours, leave, terms or declarations have
   changed, it is calculated again.

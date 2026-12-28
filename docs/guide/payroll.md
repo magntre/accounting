@@ -169,9 +169,23 @@ list of pay runs, and the Hours and Leave pages over those days say so, and for
 whom. They also name someone added after the run was calculated who has hours or
 leave in its period. A change still waiting for approval counts. The note goes when the records are as the run used them
 again. It does not watch tax codes, declarations or answers about working days,
-so do not rely on it for those. To pay the change, open the run
-and press **Calculate again and replace this run**. The new run replaces the old one, which is kept. This
-happens at once, also to an approved run, and cannot be undone.
+so do not rely on it for those.
+
+To work out the change, open the run.
+
+- **A run that is not approved.** Press **Calculate again**. The new run takes its
+  place at once.
+- **An approved run.** Press **Calculate a correction**, then **Make the
+  correction**. The correction is made beside the approved run, which stays in
+  force, on the payslips and in the books, until the correction is approved. The
+  correction shows for each person what differs.
+  **Throw this correction away** removes it and leaves the approved run as it was.
+
+**Still to pay** is what to pay a person on top of what the approved run gave
+them. **Paid too much** is shown only. It is not taken off a later pay. Agree
+with the person how it is paid back. Until it is paid back, or you have agreed
+with the person that it will be, it still counts as pay for tax. If this pay has
+been paid, approve the correction only once one of the two is so.
 
 **Print payslips** prints one payslip to a page, or saves them as a PDF from the
 print window. Hand them out yourself: nothing is sent by email.

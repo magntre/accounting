@@ -27,7 +27,7 @@ import { keepMissingJournals, recordLost } from '../../src/journal/store.ts';
 import type { Answer, Posting } from '../../src/journal/posting.ts';
 import { entries } from './export-zip.ts';
 import { changedRuns, listRuns, readRun } from '../../src/runs/read.ts';
-import { approveRun, calculateRun } from '../../src/runs/store.ts';
+import { approveRun, calculateRun, throwAwayCorrection } from '../../src/runs/store.ts';
 import { runFacts } from '../../src/runs/facts.ts';
 import { averageOf } from '../../src/runs/past.ts';
 import { holidayPayAgreement, recordHolidayPayAgreement } from '../../src/holiday-pay-agreements/store.ts';
@@ -761,6 +761,7 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   assert.ok('id' in initial, JSON.stringify(initial));
   assert.deepEqual(initial.withoutHours, [idle]);
   const run = initial.id;
+  await assert.rejects(put('DELETE FROM pay_run_pays WHERE tenant_id = $1 AND run_id = $2', run), /is not allowed/);
   const stranger = { tenant: theirs, user: id() };
   await all(server, theirs, `INSERT INTO users (tenant_id, id, name, role) VALUES ($1, $2, 'Tama', 'owner')`, [theirs, stranger.user]);
   assert.equal(refusal(await approveRun(server, stranger, run)), 'not_waiting');
@@ -786,7 +787,23 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   await approved('2027-03-01', restored, 700);
   const corrected = await calculated({ replaces: again });
   assert.equal(await approveRun(server, two!, corrected), undefined);
+  await assert.rejects(put('DELETE FROM pay_run_pays WHERE tenant_id = $1 AND run_id = $2', corrected), /is not allowed/);
   assert.deepEqual([await changed(again), await changed(corrected)], [[], []], 'a replaced run is not watched');
+  const stands = async (of: string) => {
+    const shown = await readRun(server, one!, of);
+    return 'run' in shown ? [shown.run.replaced, shown.run.corrects, shown.run.correction] : shown.refused[0]!.code;
+  };
+  const draft = await calculated({ replaces: corrected });
+  assert.deepEqual([await stands(corrected), await stands(draft)], [[false, again, draft], [false, corrected, null]]);
+  assert.equal(refusal(await calculateRun(server, two!, request, today)), 'already_paid');
+  assert.equal(refusal(await calculateRun(server, one!, { ...request, replaces: corrected }, today)), 'not_current');
+  assert.equal(refusal(await throwAwayCorrection(server, stranger, draft)), 'not_a_draft');
+  const redrafted = await calculated({ replaces: draft });
+  assert.deepEqual([await stands(draft), await stands(redrafted), await stands(corrected)], ['unknown_run', [false, corrected, null], [false, again, redrafted]]);
+  assert.equal(refusal(await throwAwayCorrection(server, one!, corrected)), 'not_a_draft');
+  assert.equal(refusal(await throwAwayCorrection(server, asClerk!, redrafted)), 'not_allowed');
+  assert.equal(await throwAwayCorrection(server, one!, redrafted), undefined);
+  assert.deepEqual([await stands(redrafted), await stands(corrected)], ['unknown_run', [false, again, null]]);
   const leave = async (hundredths: number, replaces?: string) => {
     const record = id();
     await put(`INSERT INTO leave (tenant_id, id, employment_id, taken_on, replaces, kind, hours_hundredths, entered_by)
@@ -851,6 +868,19 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   assert.deepEqual(await overWeek(one, '2027-03-07', '2027-03-13'), [corrected]);
   assert.deepEqual(await overWeek(one, '2027-03-08', '2027-03-14'), []);
   assert.deepEqual([await overWeek(asClerk, '2027-03-01', '2027-03-07'), await overWeek(stranger, '2027-03-01', '2027-03-07')], [[], []]);
+  const noted = async () =>
+    (await changedRuns(server, one!, { from: '2027-03-01', to: '2027-03-07' })).map((of) => [of.id, of.correction, of.inCorrection]);
+  assert.deepEqual(await noted(), [[corrected, null, false]]);
+  const waiting = await calculated({ replaces: corrected });
+  assert.deepEqual(await noted(), [[corrected, waiting, true]]);
+  const opened = await readRun(server, one!, corrected);
+  assert.ok('run' in opened && opened.run.inCorrection, 'its page says so too');
+  const afterChange = await listRuns(server, one!);
+  assert.ok(typeof afterChange !== 'string' && 'runs' in afterChange && afterChange.runs.find((run) => run.id === corrected)?.inCorrection, 'and the list');
+  const late = await workedBy(porter, 600, cancelled[0]);
+  assert.deepEqual(await noted(), [[corrected, waiting, false]], 'the correction is not told of beside its run');
+  assert.equal(await throwAwayCorrection(server, one!, waiting), undefined);
+  assert.equal(await approveHours(server, one!, [await workedBy(porter, 0, late)]), undefined);
   assert.deepEqual(
     await all(server, tenant, `SELECT r.replaces, p.pay->'gross'->'minor'->>'$bigint' AS gross, a.own_entry AS own
       FROM pay_runs r JOIN pay_run_pays p ON p.run_id = r.id LEFT JOIN pay_run_approvals a ON a.run_id = r.id
@@ -942,7 +972,9 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   await assert.rejects(all(server, tenant, "INSERT INTO employer_names (tenant_id, name) VALUES ($1, 'Other')", [theirs]), /row-level security/);
   assert.equal((await ran(['setup', '--tenant', tenant, '--time-zone', 'UTC', '--name', 'Refused Ltd'])).status, 2);
   assert.deepEqual(await all(server, tenant, "SELECT FROM employer_names WHERE name = 'Refused Ltd'"), []);
+  assert.deepEqual([await stands(corrected), await stands(later)], [[false, again, later], [false, corrected, null]]);
   assert.equal(await approveRun(server, two!, later), undefined);
+  assert.deepEqual([await stands(corrected), await stands(later)], [[true, again, null], [false, corrected, null]]);
   const answered = await sendJournals(server, tenant, answering('HELD'), ({ run }) => told.push(run));
   assert.deepEqual([answered.map(({ run }) => run), told], [[later], [later]]);
   assert.deepEqual([posted.at(-1)!.id, posted.at(-1)!.replaces], [numbered(3), numbered(2)]);
@@ -1149,7 +1181,8 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   assert.deepEqual([earliest!.paidOn, earliest!.extraCents], ['2027-03-10', 0n]);
   for (const table of ['pay_runs', 'pay_run_pays', 'pay_run_approvals', 'pay_run_postings', 'pay_run_posting_answers']) {
     assert.equal(await count(theirs, table), 0);
-    await assert.rejects(all(server, tenant, `DELETE FROM ${table}`), /permission denied/);
+    const refusedDelete = table === 'pay_runs' || table === 'pay_run_pays' ? /is not allowed/ : /permission denied/;
+    await assert.rejects(all(server, tenant, `DELETE FROM ${table}`), refusedDelete);
     await assert.rejects(all(owner, tenant, `UPDATE ${table} SET tenant_id = tenant_id`), /is not allowed/);
     await assert.rejects(all(owner, tenant, `DELETE FROM ${table}`), /is not allowed/);
     await assert.rejects(all(owner, tenant, `TRUNCATE ${table} CASCADE`), /is not allowed/);
