@@ -19,7 +19,7 @@ test('an invoice falls due 14 days after its date, over a month and a year', () 
 });
 
 test('what was typed is sent as a sales draft, and refused in the words of an invoice', () => {
-  assert.deepEqual(invoiceFields(typed, 'NZD', 2, true), {
+  assert.deepEqual(invoiceFields(typed, 'NZD', 2, true, ''), {
     customer: 'Harbour Cafe',
     date: '2026-12-20',
     dueDate: '2027-01-03',
@@ -28,9 +28,9 @@ test('what was typed is sent as a sales draft, and refused in the words of an in
     note: null,
     lines: [{ description: 'Painting', account: '4000', amount: '11500', taxCode: 'standard_sale', tax: null }],
   });
-  assert.equal(invoiceFields({ ...typed, dueDate: '2026-12-19' }, 'NZD', 2, true), 'The due date is before the invoice date.');
+  assert.equal(invoiceFields({ ...typed, dueDate: '2026-12-19' }, 'NZD', 2, true, ''), 'The due date is before the invoice date.');
   const nothing = { ...typed, customer: '', date: '', lines: [{ ...line, description: '', account: '', taxCode: '', amount: '' }] };
-  assert.equal(invoiceFields(nothing, 'NZD', 2, true), 'Write something on the invoice first.');
+  assert.equal(invoiceFields(nothing, 'NZD', 2, true, ''), 'Write something on the invoice first.');
   assert.equal(invoiceProblem({ status: 403 } as Parameters<typeof invoiceProblem>[0]), 'You are not allowed to write invoices.');
 });
 
@@ -116,7 +116,7 @@ test('the due date follows the invoice date until it is written by hand', async 
 });
 
 test('books without GST send no code, and a draft discarded meanwhile is said', async () => {
-  const unregistered = invoiceFields(typed, 'NZD', 2, false) as { lines: { taxCode: string | null }[] };
+  const unregistered = invoiceFields(typed, 'NZD', 2, false, '') as { lines: { taxCode: string | null }[] };
   assert.equal(unregistered.lines[0]!.taxCode, null);
   const { api } = server(() => [404, {}]);
   const store = await opened(api);
@@ -242,11 +242,45 @@ test('a code that needs a reason is told apart at the line', () => {
 
 test('the reason for zero rating is sent with its line and dropped when the code changes', () => {
   const zero = changedLine(changedLine(line, { taxCode: 'zero_sale' }), { taxReason: 'exported_goods' });
-  const sent = invoiceFields({ ...typed, lines: [zero] }, 'NZD', 2, true) as InvoiceDraftFields;
+  const sent = invoiceFields({ ...typed, lines: [zero] }, 'NZD', 2, true, '') as InvoiceDraftFields;
   assert.equal(sent.lines[0]!.taxReason, 'exported_goods');
   assert.equal(changedLine(zero, { amount: '2.00' }).taxReason, 'exported_goods');
   const other = changedLine(zero, { taxCode: 'standard_sale' });
   assert.equal(other.taxReason, '');
-  assert.ok(!('taxReason' in (invoiceFields({ ...typed, lines: [other] }, 'NZD', 2, true) as InvoiceDraftFields).lines[0]!));
+  assert.ok(!('taxReason' in (invoiceFields({ ...typed, lines: [other] }, 'NZD', 2, true, '') as InvoiceDraftFields).lines[0]!));
   assert.equal(textOf({ ...saved, supplier: null, number: null, lines: [...sent.lines] }, 'NZD', 2).lines[0]!.taxReason, 'exported_goods');
+});
+
+test('a new line starts with the sales account, and a line with only that is not sent', async () => {
+  const sales = { ...offered, accounts: [{ code: '4100', role: null }, { code: '4000', role: 'sales' }] };
+  const sent: Sent[] = [];
+  const api = new Api(async (path, init) => {
+    if (init?.method === 'POST') sent.push({ path: String(path), body: JSON.parse(String(init.body)) });
+    return new Response(JSON.stringify(String(path).includes('choices') ? sales : saved), { headers: { 'content-type': 'application/json' } });
+  });
+  const store = new InvoiceFormStore(api);
+  await store.load(books);
+  const second = store.addLine();
+  assert.deepEqual(store.text().lines.map((each) => each.account), ['4000', '4000']);
+  assert.equal(store.changed(), true);
+  store.line(second, { account: '4100' });
+  store.line(1, { amount: '115' });
+  store.addLine();
+  await store.save();
+  const lines = sent[0]!.body['lines'] as { account: string | null; amount: string | null }[];
+  assert.deepEqual(lines.map((each) => [each.account, each.amount]), [['4000', '11500'], ['4100', null]]);
+});
+
+test('an invoice nobody has written on is unchanged, though its line has an account', async () => {
+  const sales = { ...offered, accounts: [{ code: '4000', role: 'sales' }] };
+  const sent: unknown[] = [];
+  const store = new InvoiceFormStore(new Api(async (_, init) => {
+    if (init?.method === 'POST') sent.push(JSON.parse(String(init.body)).lines);
+    return new Response(JSON.stringify(sales), { headers: { 'content-type': 'application/json' } });
+  }));
+  await store.load(books);
+  assert.equal(store.changed(), false);
+  assert.equal(store.text().lines[0]!.account, '4000');
+  await store.save();
+  assert.deepEqual(sent, [[]]);
 });
