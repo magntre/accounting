@@ -27,6 +27,9 @@ export type Annotation = { readonly contact?: { readonly name: string }; readonl
 
 const isDocument = (document: CodingChoices['documents'][number]) => texts(document, ['id', 'kind', 'number', 'party']) && isMoney(document.outstanding);
 
+const isBilled = (invoice: NonNullable<CodingChoices['billed']>[number]) =>
+  texts(invoice, ['number', 'party']) && isMoney(invoice.total) && (invoice.account === undefined || typeof invoice.account === 'string');
+
 export async function codingChoices(api: Api, line: string): Promise<CodingChoices> {
   const body = (await api.get(linePath(routes.codingChoices, line))) as CodingChoices | undefined;
   const whole =
@@ -35,7 +38,8 @@ export async function codingChoices(api: Api, line: string): Promise<CodingChoic
     all(body.accounts, (account) => texts(account, ['code', 'name']) && (account.last === undefined || texts(account.last, ['tax', 'date', 'text'])) && (account.holds === undefined || (Array.isArray(account.holds) && account.holds.every((each) => typeof each === 'string')))) &&
     (body.again === undefined || texts(body.again, ['account', 'date', 'text'])) &&
     all(body.documents, isDocument) &&
-    (body.foreignDocuments === undefined || all(body.foreignDocuments, isDocument));
+    (body.foreignDocuments === undefined || all(body.foreignDocuments, isDocument)) &&
+    (body.billed === undefined || all(body.billed, isBilled));
   if (!whole) throw badAnswer();
   return body;
 }

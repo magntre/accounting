@@ -11,6 +11,7 @@ import { asksSupplyInfo, nameable } from './parts.ts';
 type Document = Omit<CodingChoices['documents'][number], 'outstanding'> & { outstanding: string };
 
 const mostDocuments = 200;
+const mostSearched = 1000;
 
 type Offered = { amount: bigint; currency: string; abroad?: boolean };
 
@@ -33,6 +34,34 @@ async function documentsFor(
     [tenant, currency, String(amount), mostDocuments, abroad],
   );
   return rows.map(({ outstanding, currency, ...document }) => ({ ...document, outstanding: { amount: outstanding, currency } }));
+}
+
+async function billedFor(client: PoolClient, tenant: string, line: string, { amount, currency }: Offered, home: string): Promise<NonNullable<CodingChoices['billed']>> {
+  if (amount <= 0n) return [];
+  const { rows } = await client.query<{ number: string; party: string; total: string; currency: string; account: string | null }>(
+    `WITH newest AS (
+       SELECT tenant_id, id, number, party, currency, document_date FROM documents
+       WHERE tenant_id = $1 AND kind = 'invoice' AND removed_at IS NULL AND source_id IS NOT NULL AND (currency = $3 OR $3 = $7)
+       ORDER BY document_date DESC, id DESC LIMIT $6),
+     named AS (
+       SELECT d.tenant_id, d.id, d.number, d.party, d.currency, sum(l.gross) AS total
+       FROM newest d JOIN document_lines l ON l.tenant_id = d.tenant_id AND l.document_id = d.id
+       GROUP BY d.tenant_id, d.id, d.number, d.party, d.currency, d.document_date
+       ORDER BY position(lower(d.number) in (SELECT lower(description) FROM bank_line_versions
+         WHERE tenant_id = $1 AND line_id = $4 ORDER BY number DESC LIMIT 1)) = 0,
+         d.currency <> $3 OR sum(l.gross) <> $2, d.document_date DESC, d.number DESC
+       LIMIT $5)
+     SELECT d.number, d.party, d.total::text AS total, d.currency, coalesce(
+       (SELECT a.code FROM invoice_payments i
+          JOIN posting_lines p ON p.tenant_id = i.tenant_id AND p.posting_id = i.posting_id AND p.side = 'debit'
+          JOIN accounts a ON a.tenant_id = p.tenant_id AND a.id = p.account_id AND a.role = 'gateway_clearing'
+        WHERE i.tenant_id = d.tenant_id AND i.document_id = d.id AND payment_not_refused(i)
+        ORDER BY i.paid_on DESC, a.code LIMIT 1),
+       (SELECT min(code) FROM accounts WHERE tenant_id = $1 AND role = 'gateway_clearing' HAVING count(*) = 1)) AS account
+     FROM named d`,
+    [tenant, String(amount), currency, line, mostDocuments, mostSearched, home],
+  );
+  return rows.map(({ number, party, total, currency, account }) => ({ number, party, total: { amount: total, currency }, ...(account !== null && { account }) }));
 }
 
 async function heldAbroad(client: PoolClient, tenant: string) {
@@ -223,6 +252,7 @@ export async function codingChoices(database: Database, tenant: string, id: stri
     const last = tax.settings ? await lastTaxes(client, tenant, id) : new Map<string, LastTax>();
     const held = line.currency === line.home && offered.amount > 0n ? await heldAbroad(client, tenant) : [];
     const holds = (code: string) => held.filter((each) => each.code === code).map(({ currency }) => currency);
+    const billed = await billedFor(client, tenant, id, offered, line.home);
     const again = await codedBefore(client, tenant, id);
     return {
       registered: tax.settings !== undefined,
@@ -233,6 +263,7 @@ export async function codingChoices(database: Database, tenant: string, id: stri
       }),
       documents: await documentsFor(client, tenant, offered),
       ...(foreignDocuments.length ? { foreignDocuments } : {}),
+      ...(billed.length ? { billed } : {}),
       ...(again && { again }),
       last: await lastCoding(client, tenant, id),
     };

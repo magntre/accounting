@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fitting, found, options, payWords } from './find.ts';
+import { billedNote, fitting, found, options, payWords } from './find.ts';
 
 const open = (id: string, number: string, amount: string) => ({
   id,
@@ -59,4 +59,23 @@ test('money to give back is named so, not open', () => {
 
 test('the button on a line that one document fits names what it matches, not a payment', () => {
   assert.deepEqual([payWords('bill'), payWords('invoice')], ['Match this bill', 'Match this invoice']);
+});
+
+test('an invoice the billing system sent is named, with the clearing account to code its money to', () => {
+  const invoice = (number: string, amount: string, currency = 'NZD') => ({ number, party: 'Buyer', total: { amount, currency }, account: '6100' });
+  const sent = { ...choices, billed: [invoice('S-1', '4600'), invoice('S-2', '4600'), invoice('S-3', '100'), invoice('S-4', '4600', 'USD')] };
+  const line = (amount: bigint, text = 'Transfer') => ({ amount, currency: 'NZD', text });
+  const empty = [{ find: '', pays: undefined }];
+  const byNumber = billedNote(sent, line(5n, 'Paid s-3'), empty);
+  assert.equal(byNumber?.words, 'Invoice S-3 Buyer was sent by your billing system. It is paid through the clearing account 6100 Rent: code this money there, not as a sale.');
+  assert.equal(byNumber?.account?.code, '6100');
+  const bySize = billedNote(sent, line(4600n), empty)!.words;
+  assert.match(bySize, /^This line is the amount of Invoice S-1 Buyer \(and 1 more\), which your billing system sent\./);
+  assert.match(bySize, /if this money is for it, code it there, not as a sale\.$/);
+  assert.equal(billedNote(sent, line(5n, 'S-3'), [{ find: 'INV-4', pays: { document: 'a' } }])?.account, undefined, 'a chosen document is not replaced');
+  assert.match(billedNote(sent, line(5n), [{ find: 'S-4', pays: undefined }])!.words, /^Invoice S-4 Buyer was sent/);
+  assert.equal(billedNote(sent, line(100n), empty), undefined, 'an open document of that amount goes first');
+  assert.equal(billedNote(sent, line(4600n), [{ find: '6100 Rent', pays: { account: '6100' } }]), undefined);
+  const unknown = billedNote({ ...sent, billed: [{ ...invoice('S-9', '7'), account: undefined }] }, line(7n), empty);
+  assert.deepEqual([unknown?.account, unknown?.words.includes("your billing system's clearing account")], [undefined, true]);
 });
