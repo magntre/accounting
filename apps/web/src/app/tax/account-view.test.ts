@@ -129,6 +129,14 @@ test('books without a GST account, or with too much in it, are told what to do',
   assert.equal(problem(409, 'no_books'), reportProblem(new ApiError(409, 'refused', '', [{ code: 'no_books' }])));
 });
 
+test('two recorded returns for one period say which is the amendment', () => {
+  const [first] = check.returns;
+  assert.deepEqual(accountCheckView({ ...check, returns: [first!, first!] }).returns.map(({ amendment }) => amendment), [
+    'Superseded by the amendment below; this amount still counts.',
+    'Amendment: the difference from the return above.',
+  ]);
+});
+
 test('an answer that is not the check asked for is not shown', async () => {
   const answer = (body: unknown) => taxAccountCheck({ get: async () => body } as unknown as Api, check.date);
   assert.equal((await answer(check)).date, check.date);

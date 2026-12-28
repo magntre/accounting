@@ -1,5 +1,5 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query, Req } from '@nestjs/common';
-import { routes, type InvoiceApproved, type InvoiceDraft, type InvoiceDraftList, type InvoicePlan, type InvoiceSettings } from '../../../../libs/api/src/routes.ts';
+import { routes, type InvoiceApproved, type InvoiceBuyer, type InvoiceDraft, type InvoiceDraftList, type InvoicePlan, type InvoiceSettings } from '../../../../libs/api/src/routes.ts';
 import type { Send } from '../books/submit-opening.ts';
 import { Database, isTenant as isUuid } from '../database/database.ts';
 import { approveInvoice, planInvoice } from '../documents/approve-invoice.ts';
@@ -32,9 +32,17 @@ function requested(body: unknown) {
 
 function approval(body: unknown) {
   if (Buffer.isBuffer(body)) throw new ApiError('unsupported_media_type');
-  const { revision, bookOn } = (body ?? {}) as Partial<Record<'revision' | 'bookOn', unknown>>;
+  const { revision, bookOn, buyer } = (body ?? {}) as Partial<Record<'revision' | 'bookOn' | 'buyer', unknown>>;
   if (typeof revision !== 'number' || !Number.isInteger(revision)) throw new ApiError('bad_request');
-  return { revision, bookOn: bookOn ?? undefined };
+  return { revision, bookOn: bookOn ?? undefined, buyer: boughtBy(buyer) };
+}
+
+function boughtBy(given: unknown): InvoiceBuyer | undefined {
+  if (given === undefined || given === null) return undefined;
+  if (typeof given !== 'object' || Array.isArray(given)) throw new ApiError('bad_request');
+  const { email = '', addressLines = [] } = given as Partial<Record<keyof InvoiceBuyer, unknown>>;
+  if (typeof email !== 'string' || !Array.isArray(addressLines) || !addressLines.every((line) => typeof line === 'string')) throw new ApiError('bad_request');
+  return { email, addressLines };
 }
 
 @Controller()
@@ -89,9 +97,9 @@ export class InvoiceDraftsController {
   @Needs(approveSalesDrafts)
   async plan(@Req() request: SignedInRequest, @Param('id') id: string, @Body() body: unknown): Promise<InvoicePlan> {
     const { tenant } = request.session!;
-    const { revision } = approval(body);
+    const { bookOn: _ignored, ...asked } = approval(body);
     const { lockedThrough } = await requestedLate(this.#database, this.#ledger, tenant, undefined);
-    const planned = await planInvoice(this.#database, tenant, { id, revision }, { lockedThrough });
+    const planned = await planInvoice(this.#database, tenant, { id, ...asked }, { lockedThrough });
     if ('stale' in planned) throw new ApiError(planned.stale === 'unknown' ? 'not_found' : 'conflict');
     if ('refused' in planned) throw rejected(planned);
     return planned;
@@ -101,10 +109,10 @@ export class InvoiceDraftsController {
   @HttpCode(200)
   @Needs(approveSalesDrafts)
   async approve(@Req() request: SignedInRequest, @Param('id') id: string, @Body() body: unknown): Promise<InvoiceApproved> {
-    const { revision, bookOn } = approval(body);
+    const { bookOn, ...asked } = approval(body);
     const { tenant } = request.session!;
     const late = await requestedLate(this.#database, this.#ledger, tenant, bookOn);
-    const approved = await approveInvoice(this.#database, this.#send, tenant, { id, revision, ...late }, context(request));
+    const approved = await approveInvoice(this.#database, this.#send, tenant, { id, ...asked, ...late }, context(request));
     if ('stale' in approved) throw new ApiError(approved.stale === 'unknown' ? 'not_found' : 'conflict');
     if ('refused' in approved) throw rejected(approved);
     return approved;

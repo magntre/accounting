@@ -201,6 +201,35 @@ test('an invoice is approved at the revision shown, with the number and the day 
   ]);
 });
 
+test('a customer with no address or email is asked for one where the invoice is approved, and it is sent along', async () => {
+  const posted: Sent[] = [];
+  const refusal = (value?: string) => [400, { error: { code: 'refused', message: 'refused', requestId: 'r', details: [{ code: 'buyer_contact', column: 'customer', ...(value && { value }) }] } }] as const;
+  const answered = (sender?: string) => new InvoiceApproveStore(new Api(async (path, init) => {
+    let [status, body]: readonly [number, unknown] = [200, saved];
+    if (init?.method === 'POST') {
+      const sent = { path: String(path), body: JSON.parse(String(init.body)) as Record<string, unknown> };
+      posted.push(sent);
+      [status, body] = !sent.body['buyer'] ? refusal(sender) : sent.path.endsWith('plan') ? [200, planned] : [200, { id: 'd', number: 'INV-0003' }];
+    }
+    return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+  }), 'd', () => '20 Dec');
+  const store = answered();
+  await store.load();
+  assert.deepEqual([store.asked(), store.plan(), store.buyer()], [true, undefined, undefined]);
+  store.typeEmail(' ');
+  store.typeAddress(' 1 High Street \n\nTown ');
+  await store.again();
+  assert.equal(store.asked(), true);
+  assert.equal(await store.approve(), 'd');
+  const buyer = { email: '', addressLines: ['1 High Street', 'Town'] };
+  assert.deepEqual(posted.slice(1).map(({ body }) => body['buyer']), [buyer, buyer]);
+  const sender = answered('from_sender');
+  await sender.load();
+  assert.equal(sender.asked(), false);
+  const preview = sender.preview();
+  assert.deepEqual(preview.kind === 'refused' && preview.said, ['A tax invoice this large shows the customer\u2019s address or email. This customer comes from another system: add one there, then approve.']);
+});
+
 test('a second invoice for the same amount is warned of by its date, with a way to it', () => {
   const found = warned([{ code: 'likely_invoice', value: 'i1', message: 'm', on: `${new Date().getFullYear()}-07-02` }]);
   assert.deepEqual(found, [{ text: 'This customer has another invoice for the same amount, dated 2 Jul.', invoice: 'i1' }]);
@@ -245,7 +274,7 @@ test('a refused approval is said in the words of an invoice', async () => {
   await store.load();
   assert.equal(await store.approve(), undefined);
   assert.deepEqual(store.refusal()?.said, [
-    'A tax invoice this large shows the customer\u2019s address or email. Add one to the customer under Contacts.',
+    'A tax invoice this large shows the customer\u2019s address or email. Give one below.',
     'Line 2 is zero-rated and does not say why. Choose the reason on the line.',
     'Only an invoice in the currency of your books can be approved.',
   ]);

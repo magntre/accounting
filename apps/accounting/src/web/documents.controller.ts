@@ -10,7 +10,7 @@ import type { Kind } from '../documents/items.ts';
 import { documentDetail, documentList } from '../documents/pages.ts';
 import { payOther, planOtherPayment, planRefund, readOtherPayment, refundThroughGateway, undoOtherPayment, undoRefund } from '../documents/paid-other.ts';
 import { planSetOff, readSetOff, setOff } from '../documents/set-off.ts';
-import { voidDocument, type VoidKind } from '../documents/void.ts';
+import { voidDocument, type VoidKind, withClosedReversalDay } from '../documents/void.ts';
 import { numberBill } from '../documents/number-bill.ts';
 import { isBillNumber } from '../documents/drafts.ts';
 import { readWriteOff, undoWriteOff, writeOffTax } from '../tax/write-off.ts';
@@ -385,6 +385,6 @@ export class DocumentsController {
     const { tenant, role } = request.session!;
     const found = await documentDetail(this.#database, tenant, kind, id, (permission) => allowed(role, permission));
     if (!found) throw new ApiError('not_found');
-    return found;
+    return withClosedReversalDay(this.#database, tenant, found);
   }
 }

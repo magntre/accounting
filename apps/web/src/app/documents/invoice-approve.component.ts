@@ -60,6 +60,20 @@ import { PreviewComponent } from './preview.component.ts';
             }
           }
         }
+        @if (store.asked()) {
+          <form aria-label="Customer's address or email" novalidate (submit)="look($event)">
+            <div class="fields">
+              <label>Customer’s email <input name="email" inputmode="email" maxlength="254" autocomplete="off" [value]="store.email()" (input)="typed('email', $event)" /></label>
+              <label class="wide">Or their address <textarea name="address" rows="3" autocomplete="off" [value]="store.address()" (input)="typed('address', $event)"></textarea></label>
+            </div>
+            <button type="submit">Continue</button>
+          </form>
+          @if (store.plan(); as plan) {
+            @if (store.buyer()) {
+              <p>{{ keptWords(plan.contact) }}</p>
+            }
+          }
+        }
         <div class="bar">
           <button type="button" class="go" [disabled]="store.sending() || !store.plan()" (click)="approve()">{{ label() }}</button>
           <a [routerLink]="['/sales/invoices/drafts', id]">Change it</a>
@@ -73,6 +87,15 @@ import { PreviewComponent } from './preview.component.ts';
     }
     app-notice span {
       display: block;
+    }
+    form {
+      display: grid;
+      gap: var(--s3);
+      justify-items: start;
+      margin-bottom: var(--s3);
+    }
+    form .fields {
+      justify-self: stretch;
     }
     app-notice,
     app-preview {
@@ -102,6 +125,21 @@ export class InvoiceApproveComponent implements OnInit {
     const moved = this.store.plan()?.moved;
     return moved ? `Approve, booked on ${movedDay(moved.bookedOn)}` : 'Approve';
   });
+
+  protected keptWords({ id, name }: { id: string | null; name: string }): string {
+    return id === null ? `Approving adds ${name} to Contacts with this.` : `Approving saves this on ${name} under Contacts, which has no address or email yet.`;
+  }
+
+  protected typed(field: 'email' | 'address', event: Event): void {
+    const { value } = event.target as HTMLInputElement | HTMLTextAreaElement;
+    if (field === 'email') this.store.typeEmail(value);
+    else this.store.typeAddress(value);
+  }
+
+  protected look(event: Event): void {
+    event.preventDefault();
+    void this.store.again();
+  }
 
   ngOnInit(): void {
     if (this.may()) void this.store.load();

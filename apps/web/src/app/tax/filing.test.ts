@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Api, ApiError } from '../api.ts';
 import { FilingStore } from './filing-state.ts';
-import { dayAfter, filingOf, filingProblem, problemWords, recordView, standingOf } from './filing-view.ts';
+import { dayAfter, filingOf, filingProblem, problemWords, recordView, standingOf, recordViews } from './filing-view.ts';
 import { boxNumbers, taxReturns } from './return-api.ts';
 import { returnProblem } from './return-view.ts';
 import type { TaxReturnRecord } from '../../../../../libs/api/src/routes.ts';
@@ -202,4 +202,18 @@ test('a refusal for a changed lock asks for the preview again', async () => {
 
 test('the day the preview named is sent with the filing', () => {
   assert.deepEqual(filingOf('p', '2026-03-05', '', '', '2026-04-01'), { previewId: 'p', filedOn: '2026-03-05', bookOn: '2026-04-01' });
+});
+
+test('an amended period says which return is the amendment, what it changes and which one it replaces', () => {
+  const record = (version: number, state: 'filed' | 'accepted' | 'declined' | 'requested', toPay: string) => ({
+    id: String(version), period: { start: '2026-11-01', end: '2026-11-30' }, version, state, boxes: Object.fromEntries(['5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15'].map((box) => [box, { amount: box === '15' ? toPay : '0', currency: 'NZD' }])),
+    changeOnly: false, filedOn: '2026-12-05', requestedOn: '2026-12-09', decidedOn: '2026-12-10', reference: null, note: null,
+  });
+  const states = (...records: ReturnType<typeof record>[]) => recordViews(records, 2).map(({ state }) => state);
+  assert.deepEqual(states(record(2, 'accepted', '149100'), record(1, 'filed', '17543')), [
+    'Amendment accepted 10 Dec 2026: 1,315.57 more to pay than before',
+    'Filed 5 Dec 2026, superseded by an amendment',
+  ]);
+  assert.deepEqual(states(record(2, 'requested', '10000'), record(1, 'filed', '17543')), ['Amendment requested 9 Dec 2026: 75.43 less to pay than before', 'Filed 5 Dec 2026']);
+  assert.deepEqual(states(record(2, 'declined', '10000'), record(1, 'filed', '17543')), ['Amendment declined 10 Dec 2026', 'Filed 5 Dec 2026']);
 });

@@ -1941,6 +1941,9 @@ test('a draft invoice is refused for a body or a cursor of another shape', async
   const approval = `/api/sales/drafts/${randomUUID()}/approve`;
   assert.equal(await post('sale-approve-text', approval, { revision: '1' }), 400);
   assert.equal(await post('sale-approve-day', approval, { revision: 1, bookOn: 'soon' }), 400);
+  for (const [index, buyer] of ['a@b.example', [], { email: 7 }, { addressLines: 'Quay' }, { addressLines: [7] }].entries()) {
+    assert.equal(await post(`sale-approve-buyer-${index}`, approval, { revision: 1, buyer }), 400);
+  }
   assert.equal(await post('sale-approve-none', approval, { revision: 1 }), 404);
   assert.equal(await post('sale-plan-none', `${approval}/plan`, { revision: 1 }), 404);
 });

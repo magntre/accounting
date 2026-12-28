@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { InvoiceDraftLine, InvoiceDraftFields } from '../../../../libs/api/src/routes.ts';
 import { countries } from '../countries/countries.ts';
-import { bookSale, type SaleContext } from './sales.ts';
+import { bookSale, readBuyer, type SaleContext, type Reach } from './sales.ts';
+import type { Refused } from '../refusal.ts';
 
 const context: SaleContext = {
   currency: 'NZD',
@@ -41,14 +42,16 @@ const sale = (given: Partial<InvoiceDraftFields> = {}): InvoiceDraftFields => ({
   ...given,
 });
 
-const booked = (fields: InvoiceDraftFields, reachable = false, given = context) => {
-  const result = bookSale('d1', fields, reachable, given);
+const nobody = { has: false, sender: false, given: false };
+
+const booked = (fields: InvoiceDraftFields, reach: Partial<Reach> = {}, given = context) => {
+  const result = bookSale('d1', fields, { ...nobody, ...reach }, given);
   assert.ok(!('refused' in result));
   return result;
 };
 
 const problems = (fields: InvoiceDraftFields, given = context) => {
-  const result = bookSale('d1', fields, false, given);
+  const result = bookSale('d1', fields, nobody, given);
   assert.ok('refused' in result, JSON.stringify(fields));
   return result.refused.map(({ code, row, column }) => [code, row ?? 0, column]);
 };
@@ -81,7 +84,7 @@ test('GST typed by hand is taken within a cent of the calculation, and a purchas
 
 test('a business not registered for GST bills without it', () => {
   const unregistered = { ...context, settingsAt: () => undefined };
-  assert.deepEqual(booked(sale({ lines: [line({ taxCode: null })] }), false, unregistered).entry.lines.map(({ amount }) => amount), [10000n, 10000n]);
+  assert.deepEqual(booked(sale({ lines: [line({ taxCode: null })] }), {}, unregistered).entry.lines.map(({ amount }) => amount), [10000n, 10000n]);
   assert.deepEqual(problems(sale(), unregistered), [['not-registered', 1, 'taxCode']]);
   assert.deepEqual(problems(sale({ lines: [line({ taxCode: null, taxReason: 'land' })] }), unregistered), [['not-registered', 1, 'taxCode']]);
 });
@@ -91,7 +94,22 @@ test('over $1,000 a registered business needs an address or email of the custome
   const over = sale({ lines: [line({ amount: '100001' })] });
   assert.equal(booked(just).total, 100000n);
   assert.deepEqual(problems(over), [['buyer_contact', 0, 'customer']]);
-  assert.equal(booked(over, true).total, 100001n);
+  assert.equal(booked(over, { has: true }).total, 100001n);
+  assert.deepEqual([booked(over, { given: true }).showsBuyerContact, booked(just, { given: true }).showsBuyerContact], [true, false]);
+  const refusal = (reach: Partial<Reach>) => (bookSale('d1', over, { ...nobody, ...reach }, context) as Refused).refused.map(({ code, value }) => [code, value]);
+  assert.deepEqual(refusal({ sender: true, given: true }), [['buyer_contact', 'from_sender']]);
+  assert.deepEqual(refusal({}), [['buyer_contact', undefined]]);
+  assert.equal(booked(over, { sender: true, has: true }).total, 100001n);
+});
+
+test('the address or email given at approval is checked as the settings and contacts check them', () => {
+  const read = (email: string, addressLines: string[] = []) => readBuyer({ email, addressLines });
+  assert.deepEqual(read(' a@b ', [' 1 High Street ', ' ', 'Town']), { email: 'a@b', addressLines: ['1 High Street', 'Town'] });
+  assert.deepEqual(read(' ', ['', ' ']), undefined);
+  const code = (result: ReturnType<typeof readBuyer>) => result && 'refused' in result && result.refused[0]!.code;
+  assert.deepEqual(['nobody', 'a b@c', '@c', `${'a'.repeat(254)}@c`].map((email) => code(read(email))), Array(4).fill('email_form'));
+  assert.equal(code(read('', Array(7).fill('line'))), 'address_lines');
+  assert.equal(code(read('', ['a'.repeat(201)])), 'address_lines');
 });
 
 test('what the header lacks is named', () => {
@@ -112,7 +130,7 @@ test('IR375 page 36, Brent: on the invoice basis an invoice of $115 is $15 of GS
     settingsAt: () => ({ registered: true, basis: 'invoice', filingMonths: 2, cycleEndMonth: 3, balanceMonth: 3, rounding: 'per_line' }),
     control: { receivable: 'owed', taxPending: 'pending', tax: 'gst' },
   };
-  const result = bookSale('d1', sale({ date: '2026-10-26', dueDate: null, lines: [line({ amount: '11500' })] }), false, invoiced);
+  const result = bookSale('d1', sale({ date: '2026-10-26', dueDate: null, lines: [line({ amount: '11500' })] }), nobody, invoiced);
   assert.ok(!('refused' in result));
   assert.equal(result.taxDue, 'issued');
   assert.equal(result.date, '2026-10-26');
@@ -129,7 +147,7 @@ test('on the hybrid basis the GST of a typed invoice is due at issue', () => {
     settingsAt: () => ({ registered: true, basis: 'hybrid', filingMonths: 2, cycleEndMonth: 3, balanceMonth: 3, rounding: 'per_line' }),
     control: { receivable: 'owed', taxPending: 'pending', tax: 'gst' },
   };
-  const result = bookSale('d1', sale({ lines: [line({ amount: '11500' })] }), false, hybrid);
+  const result = bookSale('d1', sale({ lines: [line({ amount: '11500' })] }), nobody, hybrid);
   assert.ok(!('refused' in result));
   assert.equal(result.taxDue, 'issued');
 });

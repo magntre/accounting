@@ -62,6 +62,7 @@ export class VoidDocumentComponent {
   readonly total = input.required<string>();
   readonly day = input.required<string>();
   readonly bookedOn = input('');
+  readonly voidOn = input('');
   readonly kept = input('');
   readonly unbooked = input(false);
   readonly done = output();
@@ -79,7 +80,7 @@ export class VoidDocumentComponent {
     return now.kind === 'signed-in' ? Number(today(now.session.timeZone).slice(0, 4)) : 0;
   });
   protected readonly openDay = computed(() => {
-    const day = this.store.stopped()?.openDay;
+    const day = this.store.stopped()?.openDay ?? this.voidOn();
     return day ? formatDay(day, this.#year()) : '';
   });
 
@@ -96,7 +97,7 @@ export class VoidDocumentComponent {
   protected async send(event: Event): Promise<void> {
     event.preventDefault();
     const before = this.openDay();
-    if ((await this.store.send(this.kind(), this.id(), this.#year(), this.kept())) === 'done') return this.done.emit();
+    if ((await this.store.send(this.kind(), this.id(), this.#year(), this.kept(), this.voidOn())) === 'done') return this.done.emit();
     if (this.openDay() && this.openDay() !== before) focusAfterRender(this.#host.nativeElement, '[data-keep]', this.#injector);
   }
 }
