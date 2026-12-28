@@ -781,13 +781,22 @@ export type HeldInvoice = {
   total: Money | null;
   decimals: number | null;
   reason: string;
+  alike: string[];
 };
 
-export type HeldInvoices = { invoices: HeldInvoice[]; next: string | null; openDay: string | null };
+export type LeftInvoice = Pick<HeldInvoice, 'number' | 'customer' | 'date' | 'total' | 'decimals'>;
+
+export type HeldInvoices = {
+  invoices: HeldInvoice[];
+  next: string | null;
+  openDay: string | null;
+  startDay: string | null;
+  leftOut: { count: number; invoices: LeftInvoice[] };
+};
 
 export type HeldRequest = { invoice: string; content: string; note: string; bookOn?: string };
 
-export type HeldReleased = { outcome: 'released' | 'held' | 'stale'; reason: string | null };
+export type HeldReleased = { outcome: 'released' | 'matched' | 'held' | 'stale'; reason: string | null };
 
 export type HeldDismissed = { dismissed: true };
 
