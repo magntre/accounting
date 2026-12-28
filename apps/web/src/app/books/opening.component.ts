@@ -4,7 +4,8 @@ import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts
 import { API, SESSION } from '../services.ts';
 import { OpeningLinesComponent } from './opening-lines.component.ts';
 import { OpeningStore } from './opening-state.ts';
-import { difference, entryWords, mayEnter, neverSent, problem, rowProblem, stateWords } from './opening-texts.ts';
+import { difference, entryWords, gstMove, gstProblem, mayEnter, neverSent, problem, rowProblem, stateWords } from './opening-texts.ts';
+import { booksNeedSentence } from '../missing-role-texts.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { ChartLinkComponent } from '../chart-link.component.ts';
 
@@ -66,6 +67,27 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
             <button type="submit" [disabled]="busy">Check file</button>
           </form>
         }
+        @let settling = store.settling();
+        @if (now.gst; as gst) {
+          <section aria-label="GST on unpaid invoices and bills">
+            <h2>GST on unpaid invoices and bills</h2>
+            @if ('needs' in gst) {
+              <app-notice wrong>{{ needs(gst.needs) }} <app-chart-link [said]="needs(gst.needs)" /></app-notice>
+            } @else {
+              @let words = gstMove(gst, now.names, decimals());
+              <p>{{ words.found }}</p>
+              <p>{{ words.move }}</p>
+              <p class="muted">The GST here counts each invoice and bill in full. The GST account check takes off what was paid on them by that day.</p>
+              <p class="muted">Check first that every unpaid invoice and bill is entered. A booked entry cannot be changed.</p>
+              <button class="go" type="button" [disabled]="settling.kind === 'sending'" (click)="store.settle(gst.difference.amount)">{{ words.button }}</button>
+            }
+          </section>
+        }
+        @if (settling.kind === 'failed') {
+          <app-notice wrong>{{ gstProblem(settling.error) }}</app-notice>
+        } @else if (settling.kind === 'done' && !now.gst) {
+          <app-notice>Moved. These invoices and bills can be paid and credited.</app-notice>
+        }
         <div class="outcome" tabindex="-1">
           @switch (step.kind) {
             @case ('checking') {
@@ -102,6 +124,7 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
   `,
   styles: `
     form,
+    section,
     .outcome {
       display: flex;
       flex-direction: column;
@@ -125,6 +148,9 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
 export class OpeningComponent {
   protected readonly store = new OpeningStore(inject(API));
   protected readonly stateWords = stateWords;
+  protected readonly gstMove = gstMove;
+  protected readonly gstProblem = gstProblem;
+  protected readonly needs = booksNeedSentence;
   protected readonly entryWords = entryWords;
   protected readonly mayEnter = mayEnter;
   protected readonly neverSent = neverSent;

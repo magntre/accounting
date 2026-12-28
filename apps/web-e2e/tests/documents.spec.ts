@@ -600,6 +600,7 @@ test('GST of a paid bill is written off, undone and then claimed by keyboard', a
     json: {
       ...detail,
       actions: held ? ['withdraw_supply_information'] : ['supply_information'],
+      ...(held && { taxInvoice: { heldOn: null } }),
       payments: [{
         date: '2026-07-10', amount: money('11500'), from: 'other', booked: 'booked', bankLine: null, refusal: null,
         writeOffs: written

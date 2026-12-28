@@ -91,8 +91,8 @@ bill,B-31,Example Supplier,2026-03-20,400,standard_purchase,230.00,30.00,held
 | `date` | The document's own date, not after the opening date. |
 | `account` | A code of the chart, not of a bank account and without a role. |
 | `code` | A tax code from `tax show`. Empty before GST registration. |
-| `gross` | The line's amount with its tax. |
-| `tax` | The document's own tax figure. |
+| `gross` | The line's amount with its tax. For a document paid in part before the opening date, what was still unpaid of it. |
+| `tax` | The document's own tax figure. For one paid in part before the opening date, the tax in what was still unpaid. |
 | `supply_info` | On a bill line with tax, `held` or `not_held`: whether its tax invoice is held. Empty on every other line. |
 
 - A line may be negative, such as a discount, but a document totals more than zero.

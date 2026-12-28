@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { OpeningEntry, OpeningPlan } from './books-api.ts';
-import { difference, entryWords, lineCount, lineFigures, mayEnter, rowProblem, stateWords } from './opening-texts.ts';
+import { difference, entryWords, gstMove, lineCount, lineFigures, mayEnter, rowProblem, stateWords } from './opening-texts.ts';
 
 const owed = (amount: string) => ({ difference: { amount, currency: 'NZD' } }) as OpeningPlan;
 const entry = (state: OpeningEntry['state'], reversed = false) => ({ state, reversed }) as OpeningEntry;
@@ -56,4 +56,15 @@ test('a wrong home value is not worded as a wrong debit or credit', () => {
   assert.match(rowProblem({ code: 'bad_amount', row: 3, column: 'home_value' }), /^Row 3, home_value: A row with a foreign amount needs its worth here/);
   assert.match(rowProblem({ code: 'bad_amount', row: 3, column: 'debit' }), /^Row 3, debit: Enter an amount/);
   assert.match(rowProblem({ code: 'field_count', row: 3 }), /as many fields as the first row/);
+});
+
+test('the move of unpaid GST says what is carried, what is held and where it goes', () => {
+  const money = (amount: string) => ({ amount, currency: 'NZD' });
+  const names = new Map([['820', 'GST'], ['835', 'GST unpaid']]);
+  const words = gstMove({ date: '2026-03-31', from: '820', to: '835', carried: money('1500'), held: money('0'), difference: money('1500') }, names, 2);
+  assert.equal(words.found, 'The unpaid invoices and bills carry GST of 15.00 to pay. The opening balances hold 0.00 on 835 GST unpaid. Until this is settled, those with GST cannot be paid or credited.');
+  assert.equal(words.move, 'Move 15.00 from 820 GST to 835 GST unpaid, as at the end of 31 Mar 2026. The total of the two accounts does not change.');
+  assert.equal(words.button, 'Move 15.00');
+  const back = gstMove({ date: '2026-03-31', from: '835', to: '820', carried: money('-600'), held: money('0'), difference: money('-600') }, names, 2);
+  assert.match(back.found, /GST of 6\.00 to claim\. The opening balances hold 0\.00 on 835 GST unpaid\./);
 });

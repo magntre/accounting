@@ -5,7 +5,7 @@ import type { CreditNoteFields, CreditPlan, CreditPlanFields } from '../../../..
 import { bookingDay, onFirstOpenDay, type Booking, type Late } from '../books/first-open-day.ts';
 import { movedPlan } from '../books/late.ts';
 import { lockPostings, openingDate } from '../books/opening-balances.ts';
-import { unsettledItems } from './opening-gst.ts';
+import { atTheStart, unsettledItems } from './opening-gst.ts';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
 import { isDate, today } from '../dates.ts';
 import { share as carriedShare } from '../fx/carried.ts';
@@ -25,7 +25,7 @@ import { latestSupply, supplyInfoNow } from '../tax/supply.ts';
 export type CreditableLine = { account: string; code: string; tax: bigint; gross: bigint; creditedTax: bigint; creditedGross: bigint; dueGross: bigint; dueTax: bigint; unheld: boolean; written: boolean; pending: boolean; home?: Home };
 export type Home = Record<'tax' | 'gross' | 'creditedTax' | 'creditedGross' | 'dueGross' | 'dueTax', bigint>;
 export type Credited = 'invoice' | 'bill';
-export type Creditable = { of: Credited; currency: string; home: string; date: string; paid: bigint; released: bigint; lines: CreditableLine[] };
+export type Creditable = { of: Credited; currency: string; home: string; date: string; paid: bigint; released: bigint; lines: CreditableLine[]; openItem: boolean };
 export type Amounts = { net: bigint; tax: bigint; gross: bigint };
 export type CreditedLine = Amounts & { line: number; account: string; excess: bigint; home?: Amounts };
 
@@ -37,7 +37,7 @@ const total = (amounts: bigint[]) => amounts.reduce((sum, amount) => sum + amoun
 
 export function judgeCredit(
   wanted: { line: number; gross: bigint }[],
-  { of, currency, home, date, paid, released, lines }: Creditable,
+  { of, currency, home, date, paid, released, lines, openItem }: Creditable,
   { date: creditDate, received, openedOn, today, spread }: Given,
 ): CreditedLine[] | Refused {
   const no = (code: string, message: string, line?: number, most?: bigint) =>
@@ -73,6 +73,10 @@ export function judgeCredit(
         { code: 'credit_discount', message, row: line, value: String(room.left) },
         { code: 'discount', message, value: String(room.discount) },
       );
+    }
+    if (openItem && gross > held.gross && held.gross > 0n) {
+      const message = `line ${line} takes a credit of at most ${formatAmount(most, currency)}: the rest was paid before the books started here, so code its refund from the bank line`;
+      return no('credit_opening', message, line, most);
     }
     if (gross <= 0n || gross > most) {
       const message = `line ${line} takes a credit of at most ${formatAmount(most, currency)}`;
@@ -269,11 +273,11 @@ const collected = `payment_not_refused(i)
     WHERE r.tenant_id = i.tenant_id AND r.reverses_posting_id = i.posting_id AND r.state = 'booked')`;
 
 export async function standing(client: PoolClient, tenant: string, document: string, of: Credited): Promise<Creditable | Refused | undefined> {
-  const { rows } = await client.query<Record<'currency' | 'home' | 'date' | 'paid' | 'fromBank' | 'fromSender' | 'unvalued', string> & Record<'openItem' | 'unbooked', boolean>>(
+  const { rows } = await client.query<Record<'currency' | 'home' | 'date' | 'paid' | 'fromBank' | 'fromSender' | 'unvalued', string> & Record<'openingDay' | 'unbooked', boolean>>(
     `SELECT d.currency, b.home_currency AS home, d.document_date::text AS date,
-       d.kind = 'bill' AND NOT EXISTS (SELECT FROM bill_drafts a
-         WHERE a.tenant_id = d.tenant_id AND a.id = d.id AND a.approved_at IS NOT NULL) AS "openItem",
-       d.kind = 'bill' AND NOT EXISTS (SELECT FROM postings k
+       ${atTheStart} AS "openingDay",
+       d.kind = 'bill' AND EXISTS (SELECT FROM bill_drafts a
+         WHERE a.tenant_id = d.tenant_id AND a.id = d.id AND a.approved_at IS NOT NULL) AND NOT EXISTS (SELECT FROM postings k
          WHERE k.tenant_id = d.tenant_id AND k.external_id = $4 AND k.state IN ('pending', 'booked')) AS unbooked,
        (SELECT coalesce(sum(a.home_released), 0) FROM allocations a
           JOIN bank_matches m ON m.tenant_id = a.tenant_id AND m.id = a.match_id AND m.released_at IS NULL
@@ -292,7 +296,6 @@ export async function standing(client: PoolClient, tenant: string, document: str
     [tenant, document, of, billKey(document)],
   );
   if (!rows.length) return undefined;
-  if (rows[0]!.openItem) return refused({ code: 'open_item', message: 'a credit note is taken only on a bill approved here' });
   if (rows[0]!.unbooked) return refused({ code: 'not_booked', message: 'the books do not hold this bill: see how its booking stands' });
   if ((await unsettledItems(client, tenant, [document])).length) return refused(openingGstRefusal);
   const lines = await client.query<Record<'account' | 'code' | 'tax' | 'gross' | 'creditedTax' | 'creditedGross' | 'dueGross' | 'dueTax', string>
@@ -328,7 +331,8 @@ export async function standing(client: PoolClient, tenant: string, document: str
      WHERE l.tenant_id = $1 AND l.document_id = $2 ORDER BY l.position`,
     [tenant, document],
   );
-  const { currency, home, date, paid, fromBank, fromSender, unvalued } = rows[0]!;
+  const { currency, home, date, paid, fromBank, fromSender, unvalued, openingDay } = rows[0]!;
+  const opened = await openingDate(client, tenant);
   const whole = (column: 'gross' | 'homeGross') => total(lines.rows.map((line) => BigInt(line[column] ?? '0')));
   const released = BigInt(fromBank) + BigInt(fromSender) + carriedShare(whole('homeGross'), BigInt(unvalued), whole('gross') || 1n);
   return {
@@ -338,6 +342,7 @@ export async function standing(client: PoolClient, tenant: string, document: str
     home,
     date,
     paid: BigInt(paid),
+    openItem: openingDay && opened !== undefined && date <= opened,
     lines: lines.rows.map((line) => ({
       account: line.account,
       code: line.code,

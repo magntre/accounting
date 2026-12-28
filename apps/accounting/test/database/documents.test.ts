@@ -7,7 +7,10 @@ import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import { openDocuments } from '../../src/bank/coding.ts';
 import { planReversal, saveReversal } from '../../src/books/reversal.ts';
-import { planCredit } from '../../src/documents/credits.ts';
+import { addCredit, planCredit } from '../../src/documents/credits.ts';
+import { documentDetail } from '../../src/documents/pages.ts';
+import { payOther } from '../../src/documents/paid-other.ts';
+import { taxReturnPreview } from '../../src/tax/returns.ts';
 import { menuFigures } from '../../src/menu/figures.ts';
 import { exit } from '../../src/command.ts';
 import { documentCommands } from '../../src/document-commands.ts';
@@ -403,4 +406,105 @@ test('the opening move and the GST account check count the same open items', asy
   assert.deepEqual(await both(), { carried: 1500n, waiting: [] });
   await inTenant(`UPDATE accounts SET role = NULL WHERE tenant_id = '${fresh}' AND role = 'tax_pending'`, fresh);
   assert.deepEqual(await openingGstView(server, fresh), { needs: 'tax_pending' });
+});
+
+test('a credit note on an open bill comes off the cost and the unpaid GST, and later payments claim what is left', async () => {
+  const fresh = randomUUID();
+  const [gst, payable, costs, owner, clearing, opening] = Array.from({ length: 6 }, () => randomUUID());
+  await inTenant(`INSERT INTO books VALUES ('${fresh}', 'third-ledger', 'NZ', 'NZD', 'Pacific/Auckland')`, fresh);
+  await inTenant(`INSERT INTO balance_dates (tenant_id, starts_on, month) VALUES ('${fresh}', '1900-01-01', 3)`, fresh);
+  await inTenant(`INSERT INTO accounts (tenant_id, id, code, name, type, role) VALUES
+    ('${fresh}', '${gst}', '820', 'GST', 'liability', 'tax'),
+    ('${fresh}', '${payable}', '800', 'Owing', 'liability', 'payable'),
+    ('${fresh}', '${costs}', '400', 'Costs', 'expense', NULL),
+    ('${fresh}', '${owner}', '900', 'Owner', 'equity', NULL),
+    ('${fresh}', '${clearing}', '860', 'Clearing', 'liability', 'fx_clearing')`, fresh);
+  assert.equal(await setTax(server, fresh, given, who), true);
+  await inTenant(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date)
+      VALUES ('${fresh}', '${opening}', 'opening', 'acc:opening/1', '2025-03-31');
+    INSERT INTO posting_lines (tenant_id, posting_id, position, account_id, side, amount, currency)
+      VALUES ('${fresh}', '${opening}', 1, '${costs}', 'debit', 51000, 'NZD'),
+        ('${fresh}', '${opening}', 2, '${gst}', 'debit', 6000, 'NZD'),
+        ('${fresh}', '${opening}', 3, '${payable}', 'credit', 57000, 'NZD'),
+        ('${fresh}', '${opening}', 4, '${clearing}', 'debit', 11500, 'USD'),
+        ('${fresh}', '${opening}', 5, '${payable}', 'credit', 11500, 'USD'),
+        ('${fresh}', '${opening}', 6, '${costs}', 'debit', 20000, 'NZD'),
+        ('${fresh}', '${opening}', 7, '${clearing}', 'credit', 20000, 'NZD')`, fresh);
+  const bill = (number: string, gross: string, tax: string, code: string, supplyInfo: string, rest = ',,') =>
+    `bill,${number},Supplier,2025-03-01,400,${code},${gross},${tax},${supplyInfo},${rest}`;
+  const items = [
+    'kind,number,party,date,account,code,gross,tax,supply_info,due_date,currency,home_value',
+    bill('early', '115.00', '15.00', 'standard_purchase', 'held'),
+    bill('part', '115.00', '15.00', 'standard_purchase', 'held'),
+    bill('unheld', '115.00', '15.00', 'standard_purchase', 'not_held'),
+    bill('full', '115.00', '15.00', 'standard_purchase', 'held'),
+    bill('plain', '110.00', '0.00', 'zero_purchase', ''),
+    bill('usd', '115.00', '15.00', 'standard_purchase', 'held', ',USD,200.00'),
+  ].join('\n');
+  const saved = await saveItems(server, fresh, Buffer.from(items), who);
+  assert.ok(!('refused' in saved), JSON.stringify(saved, (_, value) => typeof value === 'bigint' ? String(value) : value));
+  const ids = new Map((await listItems(server, fresh)).map((item) => [item.number, item.id]));
+  const given1 = { by: { operator: 'Olive' }, now: new Date('2025-06-01T00:00:00Z') };
+  const credit = (number: string, gross: string) => addCredit(server, fresh, 'bill', ids.get(number)!,
+    { id: randomUUID(), number: `CN-${number}-${gross}`, date: '2025-04-01', received: undefined, reason: 'Returned', lines: [{ line: 1, gross }] }, given1);
+  const refusal = async (answer: ReturnType<typeof credit>) => {
+    const result = await answer;
+    return result && typeof result !== 'string' && 'refused' in result ? [result.refused[0].code, result.refused[0].value] : result;
+  };
+  assert.deepEqual(await refusal(credit('early', '2300')), ['opening_gst', undefined]);
+  const move = await planOpeningGst(server, fresh);
+  assert.ok(move && !('refused' in move));
+  assert.equal(typeof (await saveOpeningGst(server, fresh, move.difference, { operator: 'tester' })), 'string');
+
+  const book = () => inTenant(`UPDATE postings SET state = 'booked', entry_id = id::text WHERE state = 'pending'`, fresh);
+  const entries = async (number: string) => (await inTenant(`SELECT a.code, l.side, l.amount::int, l.currency FROM credit_notes c
+    JOIN posting_lines l ON l.tenant_id = c.tenant_id AND l.posting_id = c.posting_id
+    JOIN accounts a ON a.tenant_id = l.tenant_id AND a.id = l.account_id
+    WHERE c.document_id = '${ids.get(number)}' ORDER BY l.position`, fresh))
+    .map(({ code, side, amount, currency }) => `${side} ${code} ${amount} ${currency}`);
+  const box = async () => {
+    const preview = await taxReturnPreview(server, fresh, { periodEnd: '2025-09-30' }, given1.now);
+    assert.ok(!('refused' in preview), JSON.stringify(preview));
+    return ['11', '9'].map((each) => BigInt(preview.boxes[each]!.amount));
+  };
+  const pay = async (number: string, amount: string) => {
+    const paid = await payOther(server, null, fresh, ids.get(number)!, { id: randomUUID(), date: '2025-04-02', account: '900', amount }, given1);
+    assert.ok(paid && 'id' in paid, JSON.stringify(paid));
+    await book();
+  };
+  const owing = async (number: string) => (await documentDetail(server, fresh, 'bill', ids.get(number)!, () => true))!.owing.amount;
+
+  assert.equal(await credit('early', '2300'), 'saved');
+  await book();
+  assert.deepEqual(await entries('early'), ['debit 800 2300 NZD', 'credit 400 2000 NZD', 'credit GSTUNPAID 300 NZD']);
+  assert.deepEqual([await box(), await owing('early')], [[0n, 0n], '9200']);
+  assert.deepEqual(await refusal(credit('early', '11501')), ['credit_opening', '9200']);
+  await pay('early', '9200');
+  assert.deepEqual([await box(), await owing('early')], [[9200n, 0n], '0']);
+
+  await pay('part', '4600');
+  assert.equal(await credit('part', '9200'), 'saved');
+  await book();
+  assert.deepEqual(await box(), [13800n, 300n]);
+
+  await pay('unheld', '4600');
+  assert.equal(await credit('unheld', '9200'), 'saved');
+  await book();
+  assert.deepEqual(await box(), [13800n, 300n]);
+
+  assert.equal(await credit('full', '11500'), 'saved');
+  await book();
+  assert.deepEqual(await entries('full'), ['debit 800 11500 NZD', 'credit 400 10000 NZD', 'credit GSTUNPAID 1500 NZD']);
+  assert.equal(await owing('full'), '0');
+
+  assert.equal(await credit('plain', '1100'), 'saved');
+  await book();
+  assert.deepEqual(await entries('plain'), ['debit 800 1100 NZD', 'credit 400 1100 NZD']);
+
+  assert.equal(await credit('usd', '2300'), 'saved');
+  await book();
+  assert.deepEqual(await entries('usd'), ['debit 800 2300 USD', 'credit 860 2300 USD', 'debit 860 4000 NZD', 'credit 400 3478 NZD', 'credit GSTUNPAID 522 NZD']);
+  const left = await server.withTenant(fresh, async (client) => String((await unpaidTax(client, fresh, '2025-06-01'))
+    .filter(({ number }) => number === 'full').reduce((sum, { tax }) => sum + tax, 0n)));
+  assert.equal(left, '0');
 });

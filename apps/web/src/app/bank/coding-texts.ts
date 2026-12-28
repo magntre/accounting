@@ -3,7 +3,7 @@ import type { AppliedRate } from '../../../../../libs/api/src/routes.ts';
 import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
 import type { CodingChoices } from './coding-api.ts';
 import { foreignDecimals, type Entered, type Unfinished } from './parts-draft.ts';
-import { booksNeed } from '../missing-role-texts.ts';
+import { booksNeed, openingGstWords } from '../missing-role-texts.ts';
 
 type Words = (code: string, row?: number) => string | undefined;
 
@@ -45,6 +45,7 @@ const faults: Record<string, string> = {
   bad_amount: 'this is not an amount that can be used',
   outstanding: 'this does not fit what is still owed on the document',
   paid_already: 'this document is paid already',
+  opening_gst: openingGstWords,
   sum: 'the parts do not add up to the line',
   'tax-reason': 'choose the reason that goes with this tax code',
   supply_info: 'for a purchase with tax, say whether the tax invoice is held, or on money coming back whether you claimed its GST',

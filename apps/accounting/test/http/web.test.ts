@@ -1783,7 +1783,7 @@ test('a credit note on a bill that is not read or not there is refused, and is l
   const kinds: unknown[] = [];
   const watched = {
     query: async (text: string, values?: unknown[]) => {
-      if (text.includes('AS "openItem"')) kinds.push(values![2]);
+      if (text.includes('AS "openingDay"')) kinds.push(values![2]);
       return client.query(text, values);
     },
   };
