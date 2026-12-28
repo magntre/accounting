@@ -17,6 +17,7 @@ export const loadOrder = [
   'bill_repeats',
   'bill_drafts',
   'invoice_drafts',
+  'invoice_settings',
   'deliveries',
   'documents',
   'files',

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { invoiceSettings, setInvoiceSettings, usualSettings } from '../../src/documents/invoice-settings.ts';
 import { unheldAmong } from '../../src/documents/unheld.ts';
 import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
@@ -1832,6 +1833,16 @@ test('typed invoices are numbered without a gap, never taken over by a billing o
   assert.equal('number' in skipped && skipped.number, 'INV-0006');
   await inTenant("UPDATE sent_invoices SET unbooked_number = NULL WHERE source_id = 'b0'");
 
+  const settings = { ...usualSettings, addressLines: ['12 Sample Street'], prefix: 'JOB-' };
+  await setInvoiceSettings(server, tenant, settings, context);
+  await setInvoiceSettings(server, tenant, settings, context);
+  assert.deepEqual(await invoiceSettings(server, tenant), settings);
+  assert.deepEqual(await invoiceSettings(server, randomUUID()), usualSettings);
+  const prefixed = await planInvoice(server, tenant, fifth, { lockedThrough: '2026-07-18' });
+  assert.equal('number' in prefixed && prefixed.number, 'JOB-0005');
+  assert.deepEqual(await inTenant("SELECT count(*)::int AS saved FROM events WHERE action = 'invoice_settings_set'"), [{ saved: 1 }]);
+  await setInvoiceSettings(server, tenant, usualSettings, context);
+
   const number = (approved[0] as { number: string }).number;
   assert.deepEqual(await send('b1', number, [], billed), { outcome: 'HELD', reason: 'NUMBER_IN_USE' });
   assert.deepEqual(await inTenant(`SELECT source_id FROM documents WHERE id = '${first.id}'`), [{ source_id: null }]);
@@ -1939,6 +1950,13 @@ test('typed invoices are numbered without a gap, never taken over by a billing o
   await createInvoiceDraft(server, tenant, zero, readInvoiceFields({ customer: 'Example Ltd', date: '2026-07-20', lines: abroad })!, context);
   assert.ok('number' in (await approve({ id: zero, revision: 1 })));
   assert.deepEqual(await inTenant(`SELECT code, reason, tax::text FROM tax_rows WHERE document_id = '${zero}'`), [{ code: 'zero_sale', reason: 'exported_goods', tax: '0' }]);
+  await setInvoiceSettings(server, tenant, { ...usualSettings, prefix: 'JOB-' }, context);
+  const renamed = await typed('210');
+  const given = await approve(renamed);
+  assert.ok('number' in given);
+  assert.match(given.number, /^JOB-\d{4}$/);
+  assert.deepEqual(await inTenant(`SELECT number FROM documents WHERE id = '${renamed.id}'`), [{ number: given.number }]);
+  await setInvoiceSettings(server, tenant, usualSettings, context);
 });
 
 test('a typed invoice paid from the bank and credited moves its GST, and a refund takes it out of the return', async () => {

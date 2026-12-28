@@ -48,6 +48,7 @@ export const exportedTables = [
   'identities',
   'invoice_drafts',
   'invoice_payments',
+  'invoice_settings',
   'journals',
   'money_movements',
   'pay_run_lines',
