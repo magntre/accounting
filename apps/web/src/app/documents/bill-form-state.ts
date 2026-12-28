@@ -56,7 +56,7 @@ export class BillFormStore extends DraftFormStore<BillText, BillDraftFields> {
     if (!name) return;
     try {
       const { documents } = await documentPage(this.api, 'purchases', null, { show: 'all', search: name });
-      const row = documents.find(({ party }) => same(party, name));
+      const row = documents.find(({ party, isVoid }) => !isVoid && same(party, name));
       if (!row) return;
       const line = (await oneDocument(this.api, 'purchases', row.id)).lines[0];
       if (asked === this.#looked && line) this.#last.set({ number: row.number, account: line.account.code, accountName: line.account.name ?? '', taxCode: line.taxCode ?? '' });

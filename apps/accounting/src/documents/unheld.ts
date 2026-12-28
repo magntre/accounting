@@ -19,8 +19,11 @@ export const notInBooks = (d: string) => `((${d}.kind = 'bill' AND ${approvedFro
     JOIN postings k ON k.tenant_id = v.tenant_id AND k.external_id = v.sale_key
     WHERE v.tenant_id = ${d}.tenant_id AND v.source_id = ${d}.source_id), false))`;
 
+export const hasVoid = (d: string) => `EXISTS (SELECT FROM document_voids o
+    WHERE o.tenant_id = ${d}.tenant_id AND o.document_id = ${d}.id)`;
+
 export const voidRefused = (d: string) => `(${d}.removed_at IS NOT NULL
-  AND EXISTS (SELECT FROM document_voids o WHERE o.tenant_id = ${d}.tenant_id AND o.document_id = ${d}.id)
+  AND ${hasVoid(d)}
   AND (SELECT bool_and(k.state IN ('refused', 'conflicted') AND coalesce(k.refusal, '') NOT LIKE 'ALREADY_REVERSED%')
     FROM ${postingsByKey('k', `${d}.tenant_id`, `${ownKey(d)} || '/void'`)}) IS TRUE)`;
 

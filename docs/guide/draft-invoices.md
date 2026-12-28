@@ -53,8 +53,9 @@ An approved invoice can be voided while nothing is paid on it. It is not removed
 2. Under **Why is it void?**, write the reason. It is kept with the invoice.
 3. Choose **Void this invoice**.
 
-The invoice is then no longer owed to you, leaves the lists of invoices, and its
-reversal is booked on the invoice's date, or on the first open day, which the
+The invoice is then no longer owed to you. It leaves **Open** and **Paid** and
+shows as **Void** under **All**, so its number is accounted for. Its reversal
+is booked on the invoice's date, or on the first open day, which the
 button then names, when the books are closed on that date. Its number is not used again. It cannot
 be undone. You only see the button if your role lets you void invoices.
 

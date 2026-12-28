@@ -28,7 +28,7 @@ const everyDate = '9999-12-31';
 
 export type Held = Stored & { sent: boolean; credited: string };
 
-export function shown({ id, number, party, date, dueDate, sent, currency, total, paid, credited, notBooked, leftOut, unheld, voidRefused }: Held): DocumentRow {
+export function shown({ id, number, party, date, dueDate, sent, currency, total, paid, credited, notBooked, leftOut, unheld, voidRefused, isVoid }: Held): DocumentRow {
   const money = (amount: bigint): Money => ({ amount: String(amount), currency });
   return {
     id,
@@ -42,11 +42,12 @@ export function shown({ id, number, party, date, dueDate, sent, currency, total,
     total: money(BigInt(total)),
     paid: money(BigInt(paid)),
     credited: money(BigInt(credited)),
-    owing: money(leftOut ? 0n : (unheld ? 0n : BigInt(total)) - BigInt(credited) - BigInt(paid)),
+    owing: money(leftOut || isVoid ? 0n : (unheld ? 0n : BigInt(total)) - BigInt(credited) - BigInt(paid)),
     notBooked: money(BigInt(notBooked)),
     ...(leftOut && { leftOut: true as const }),
     ...(unheld && { unheld: true as const }),
     ...(voidRefused && { voidRefused: true as const }),
+    ...(isVoid && { isVoid: true as const }),
   };
 }
 
@@ -66,7 +67,7 @@ export async function documentList(
   const found: Held[] = [];
   let looked = 0;
   while (looked < Math.min(rows.length, most) && found.length < size) {
-    if (show === 'all' || (!rows[looked].leftOut && rows[looked].open === (show === 'open'))) found.push(rows[looked]);
+    if (show === 'all' || (!rows[looked].leftOut && !rows[looked].isVoid && rows[looked].open === (show === 'open'))) found.push(rows[looked]);
     looked += 1;
   }
   return { documents: found.map(shown), next: looked < rows.length ? cursorOf(rows[looked - 1]) : null };

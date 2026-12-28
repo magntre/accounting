@@ -472,7 +472,9 @@ test('a voided bill is reversed once, stays readable with the reason, and frees 
   assert.deepEqual([gone.voided, gone.owing.amount, gone.actions], [
     { at: context.now.toISOString(), reason: 'wrong supplier', booking: { state: 'pending', refusal: null } }, '0', [],
   ]);
-  assert.ok(!(await documentList(server, mine, 'bill', { show: 'all' })).documents.some((bill) => bill.id === id));
+  const listedAs = async (show: 'open' | 'paid' | 'all') =>
+    (await documentList(server, mine, 'bill', { show })).documents.filter((bill) => bill.id === id).map(({ isVoid, owing }) => [isVoid, owing.amount]);
+  assert.deepEqual([await listedAs('all'), await listedAs('open'), await listedAs('paid')], [[[true, '0']], [], []]);
   const listedOpen = async (bill: string) =>
     (await documentList(server, mine, 'bill')).documents.filter((row) => row.id === bill).map((row) => [row.owing.amount, row.voidRefused, row.unheld]);
   const owedRows = (bill: string) =>

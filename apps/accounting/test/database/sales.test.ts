@@ -1905,6 +1905,9 @@ test('typed invoices are numbered without a gap, never taken over by a billing o
   const reversal = open.bookings.find(({ key }) => key === `acc:inv/${waiting.id}/1/void`);
   assert.deepEqual([reversal?.action, reversal?.invoice], ['Void the invoice again.', waiting.id]);
   assert.deepEqual(await actions(), ['void']);
+  const rowsOf = async (id: string, show: 'open' | 'paid' | 'all') =>
+    (await documentList(server, tenant, 'invoice', { show })).documents.filter((row) => row.id === id).map(({ isVoid, voidRefused, owing }) => [isVoid, voidRefused, owing.amount]);
+  assert.deepEqual(await rowsOf(waiting.id, 'all'), [[undefined, true, '11500']]);
   assert.equal((await documentDetail(server, tenant, 'invoice', waiting.id, () => true))!.voidRefused, true);
   assert.deepEqual(await voiding(), { id: waiting.id });
   const dropped = await typed('210');
@@ -1914,6 +1917,7 @@ test('typed invoices are numbered without a gap, never taken over by a billing o
   assert.equal(await listedSale(), true);
   assert.deepEqual(await voidDocument(server, null, tenant, { kind: 'invoice', id: dropped.id, reason: 'entered twice' }, context), { id: dropped.id });
   assert.equal(await listedSale(), false);
+  assert.deepEqual([await rowsOf(dropped.id, 'all'), await rowsOf(dropped.id, 'open'), await rowsOf(dropped.id, 'paid')], [[[true, undefined, '0']], [], []]);
   const next = await approve(await typed('210'));
   assert.ok('number' in gone && 'number' in next && gone.number !== next.number);
 });

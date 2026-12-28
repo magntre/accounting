@@ -132,6 +132,10 @@ test('the due column says the day, and the days overdue apart from it', () => {
   assert.deepEqual(column(null), ['No due date', '']);
 });
 
+test('a voided document says so in place of anything owed', () => {
+  assert.equal(documentLine(row('a', { isVoid: true, owing: money('0') }), 'sales', books).over, 'Void');
+});
+
 test('another currency is named, unknown decimals are not guessed, and a payment not in the books is said', () => {
   const shown = documentLine(row('a', { owing: money('-500', 'AUD'), notBooked: money('11500') }), 'sales', books);
   assert.equal(shown.owing, '−5.00 AUD');

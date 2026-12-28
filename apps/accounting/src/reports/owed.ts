@@ -9,7 +9,7 @@ import { billBookedAfter, bookedLater, lateRows, type LateRow } from './booked-l
 import { books } from './reports.ts';
 import { readRows, type ChartAccount, type Read, type Reads } from './trial-balance.ts';
 import { dealtWith } from '../menu/dealt.ts';
-import { inForce, notInBooks, voidRefused } from '../documents/unheld.ts';
+import { inForce, notInBooks, hasVoid, voidRefused } from '../documents/unheld.ts';
 
 export const ages: readonly AgeKey[] = ['notDue', 'to30', 'to60', 'to90', 'over90'];
 
@@ -27,6 +27,7 @@ export type Stored = {
   leftOut?: boolean;
   unheld?: boolean;
   voidRefused?: boolean;
+  isVoid?: boolean;
   refusedTotal?: string | null;
 };
 
@@ -154,7 +155,8 @@ const sums = `sum(amount) FILTER (WHERE booked) AS amount, sum(amount) FILTER (W
   bool_or(NOT booked AND NOT refused) AS waiting`;
 
 const listed = `d.id, d.kind, d.number, d.party, d.document_date::text AS date, coalesce(s.due_date, d.due_date)::text AS "dueDate",
-    d.currency, d.removed_at IS NOT NULL AND NOT void.refused AS "leftOut", void.refused AS "voidRefused", sale.unheld`;
+    d.currency, d.removed_at IS NOT NULL AND NOT void.refused AND NOT void.listed AS "leftOut", void.refused AS "voidRefused",
+    void.listed AND NOT void.refused AS "isVoid", sale.unheld`;
 
 const sentBy = `LEFT JOIN sent_invoices s ON s.tenant_id = d.tenant_id AND s.source_id = d.source_id`;
 
@@ -165,7 +167,7 @@ const standing = (documents: string) => `SELECT ${listed}, d.source_id IS NOT NU
       AND (sale.unheld OR line.total - credit.total <> coalesce(paid.amount, 0) OR paid.waiting IS TRUE) AS open
   FROM (${documents}) d
   ${sentBy}
-  CROSS JOIN LATERAL (SELECT ${voidRefused('d')} AS refused) void
+  CROSS JOIN LATERAL (SELECT ${voidRefused('d')} AS refused, ${hasVoid('d')} AS listed) void
   CROSS JOIN LATERAL (SELECT ${notInBooks('d')} AS unheld) sale
   CROSS JOIN LATERAL (SELECT sum(l.gross) AS total FROM document_lines l
     WHERE l.tenant_id = d.tenant_id AND l.document_id = d.id) line
@@ -194,12 +196,16 @@ const held = (where: string) => inForce(`document_date <= $2 AND ${where}`);
 
 const newest = 'ORDER BY document_date DESC, id DESC LIMIT $6';
 
-const listable = inForce(`document_date <= $2 AND kind = $3
+const asked = `document_date <= $2 AND kind = $3
       AND (document_date, id) < (coalesce($4::date, 'infinity'), coalesce($5::uuid, 'ffffffff-ffff-ffff-ffff-ffffffffffff'))
       AND ($7::text IS NULL OR strpos(${sameName('number')}, lower($7)) > 0
         OR strpos(${sameName('party')}, lower($7)) > 0
         OR contact_id IN (SELECT c.id FROM contacts c
-          WHERE c.tenant_id = $1 AND strpos(${sameName('c.name')}, lower($7)) > 0))`, '(removed_at IS NULL OR source_id IS NOT NULL)', newest);
+          WHERE c.tenant_id = $1 AND strpos(${sameName('c.name')}, lower($7)) > 0))`;
+
+const listable = `(SELECT * FROM documents WHERE tenant_id = $1 AND (removed_at IS NULL OR source_id IS NOT NULL) AND ${asked} ${newest})
+  UNION ALL (SELECT * FROM documents WHERE tenant_id = $1 AND source_id IS NULL AND removed_at IS NOT NULL
+    AND id IN (SELECT document_id FROM document_voids WHERE tenant_id = $1) AND ${asked} ${newest})`;
 
 export const openPage = standing(`SELECT * FROM (${listable}) listable ${newest}`);
 
