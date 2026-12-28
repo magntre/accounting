@@ -1,4 +1,4 @@
-import type { ApiError } from '../api.ts';
+import { unanswered, type ApiError } from '../api.ts';
 import type { Account } from '../books/books-api.ts';
 import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
 import { today } from '../reports/report-texts.ts';
@@ -55,7 +55,7 @@ export function saveProblem(error: ApiError, doing: 'added' | 'saved'): string {
   if (error.status === 404) return 'That account is no longer there. Reload the page.';
   const said = error.details.map(({ code }) => (Object.hasOwn(refusals, code) ? refusals[code] : 'This could not be accepted.'));
   if (said.length) return `Nothing was ${doing}. ${said.join(' ')}`;
-  if (error.status === 0 || error.status >= 500) return `We could not tell whether it was ${doing}. Look at the list before doing it again.`;
+  if (unanswered(error)) return `We could not tell whether it was ${doing}. Look at the list before doing it again.`;
   return `Nothing was ${doing}. Try again.`;
 }
 

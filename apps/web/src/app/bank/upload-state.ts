@@ -1,5 +1,5 @@
 import { signal } from '@angular/core';
-import type { Api, ApiError } from '../api.ts';
+import { unanswered, type Api, type ApiError } from '../api.ts';
 import { failure, readFile } from '../books/books-api.ts';
 import { bankAccounts, type BankAccount } from './bank-api.ts';
 import { bankUpload, type BankUpload } from './upload-api.ts';
@@ -16,12 +16,20 @@ export type UploadState =
   | { readonly kind: 'checking' }
   | ({ readonly kind: 'checked' } & Checked)
   | ({ readonly kind: 'taking' } & Checked)
+  | { readonly kind: 'arrived' }
   | { readonly kind: 'taken'; readonly result: BankUpload; readonly shown: readonly number[] }
   | { readonly kind: 'failed'; readonly step: 'check' | 'take'; readonly error: ApiError };
 
 const takenRows = ({ lines }: BankUpload, add: ReadonlySet<number>) => lines.filter((line) => line.verdict === 'new' || add.has(line.row)).map((line) => line.row);
 
 export const taking = (result: BankUpload, add: ReadonlySet<number>) => takenRows(result, add).length;
+
+function arrived({ result, add }: Checked, again: BankUpload): boolean {
+  const taken = new Set(takenRows(result, add));
+  const unseen = result.lines.filter((line) => taken.has(line.row) && line.verdict !== 'stored').map((line) => line.row);
+  const stored = new Set(again.lines.filter((line) => line.verdict === 'stored').map((line) => line.row));
+  return unseen.length > 0 && unseen.every((row) => stored.has(row));
+}
 
 export class UploadStore {
   readonly #api: Api;
@@ -100,7 +108,12 @@ export class UploadStore {
       const result = await bankUpload(this.#api, account, checked.file, add, false);
       if (turn === this.#turn) this.#upload.set({ kind: 'taken', result, shown });
     } catch (error) {
-      if (turn === this.#turn) this.#upload.set({ kind: 'failed', step, error: failure(error) });
+      if (turn !== this.#turn) return;
+      const failed = failure(error);
+      this.#upload.set({ kind: 'failed', step, error: failed });
+      if (step !== 'take' || !unanswered(failed)) return;
+      const again = await bankUpload(this.#api, account, checked.file, [], true).catch(() => undefined);
+      if (turn === this.#turn && again && arrived(checked, again)) this.#upload.set({ kind: 'arrived' });
     }
   }
 

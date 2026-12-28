@@ -145,3 +145,20 @@ test('a removal answered after another account was chosen says nothing there', a
   await answer({ removed: 3 });
   assert.equal(store.removal().kind, 'idle');
 });
+
+test('a removal whose answer was lost is said as done once the upload reads as removed', async () => {
+  for (const [removedAt, kind] of [['2026-03-14T00:00:00Z', 'removed'], [null, 'failed']] as const) {
+    let sent = false;
+    const store = new UploadsStore(
+      api((path, init) => {
+        if (init.method === 'GET') return json({ uploads: [{ ...entry, removedAt: sent ? removedAt : null }], next: null });
+        sent = true;
+        return json({ error: { code: 'internal' } }, 500);
+      }),
+    );
+    await store.show('a');
+    store.ask('u1');
+    await store.remove();
+    assert.equal(store.removal().kind, kind);
+  }
+});

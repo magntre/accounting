@@ -1,5 +1,5 @@
 import { signal } from '@angular/core';
-import { ApiError, type Api } from '../api.ts';
+import { ApiError, unanswered, type Api } from '../api.ts';
 import { closePlan, closes, closeThrough, reopen, type BooksClosePlan, type BooksCloses } from './close-api.ts';
 import { closeProblem, day } from './close-texts.ts';
 
@@ -75,7 +75,7 @@ export class CloseStore {
   async close(code: string): Promise<boolean> {
     const step = this.#step();
     if (step.kind !== 'planned' || step.plan.pending) return false;
-    return this.#send(code, `The books are now closed through ${day(step.through)}.`, (typed) => closeThrough(this.#api, step.through, typed));
+    return this.#send(code, `The books are now closed through ${day(step.through)}.`, (typed) => closeThrough(this.#api, step.through, typed), step.through);
   }
 
   async reopen(through: string | null, code: string): Promise<boolean> {
@@ -86,10 +86,15 @@ export class CloseStore {
       return false;
     }
     const said = through ? `The books are now closed through ${day(through)} only.` : 'The books are open again, except for days the ledger itself keeps closed.';
-    return this.#send(code, said, (typed) => reopen(this.#api, through, typed));
+    return this.#send(code, said, (typed) => reopen(this.#api, through, typed), through);
   }
 
-  async #send(code: string, said: string, change: (code: string) => Promise<void>): Promise<boolean> {
+  #closed(): string | null | undefined {
+    const now = this.#state();
+    return now.kind === 'ready' ? now.closedThrough : undefined;
+  }
+
+  async #send(code: string, said: string, change: (code: string) => Promise<void>, asked: string | null): Promise<boolean> {
     if (this.#busy()) return false;
     const typed = code.replace(/\s/g, '');
     if (!typed) {
@@ -99,6 +104,7 @@ export class CloseStore {
     const turn = this.#turn;
     this.#busy.set(true);
     this.#problem.set('');
+    const before = this.#closed();
     try {
       await change(typed);
       await this.load();
@@ -108,6 +114,11 @@ export class CloseStore {
     } catch (error) {
       if (!(error instanceof ApiError)) throw error;
       await this.load();
+      if (unanswered(error) && before !== asked && this.#closed() === asked) {
+        this.#step.set(choosing);
+        this.#said.set(said);
+        return true;
+      }
       const now = this.#state();
       if (this.#step().kind === 'reopening' && now.kind === 'ready' && !now.closedThrough) this.#step.set(choosing);
       const step = this.#step();

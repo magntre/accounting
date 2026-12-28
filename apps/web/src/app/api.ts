@@ -6,6 +6,8 @@ export { ApiError, type Provider, type Send } from '../../../../libs/web/src/api
 
 export type Session = Pick<SessionView, 'user' | 'businessName' | 'currency' | 'decimals' | 'timeZone'> & Partial<Pick<SessionView, 'permissions'>>;
 
+export const unanswered = ({ status }: { readonly status: number }) => status === 0 || status >= 500;
+
 const attaching = 360_000;
 
 export class Api extends BrowserApi {

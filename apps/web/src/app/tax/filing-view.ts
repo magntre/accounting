@@ -1,6 +1,6 @@
 import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
 import { boxes } from './nz-boxes.ts';
-import type { ApiError } from '../api.ts';
+import { unanswered, type ApiError } from '../api.ts';
 import type { TaxReturnFiling, TaxReturnRecord, TaxReturns } from '../../../../../libs/api/src/routes.ts';
 import { booksNeedSentence } from '../missing-role-texts.ts';
 
@@ -33,7 +33,7 @@ export function filingProblem(error: ApiError): string {
   if (known) return refusals[known.code]!;
   if (error.status === 403) return 'You are not allowed to record a return.';
   if (error.status === 401) return 'Sign in again, then record it.';
-  if (error.status === 0 || error.status >= 500) return 'No clear answer, so it may or may not be recorded. Press Record as filed again: a period is only recorded once.';
+  if (unanswered(error)) return 'No clear answer, so it may or may not be recorded. Press Record as filed again: a period is only recorded once.';
   return 'The return was not recorded. Show the period again and look at it before you record it.';
 }
 
@@ -55,7 +55,7 @@ export function amendmentProblem(error: ApiError): string {
   if (known) return amendmentRefusals[known.code]!;
   if (error.status === 403) return 'You are not allowed to do this with a return.';
   if (error.status === 401) return 'Sign in again, then try again.';
-  if (error.status === 0 || error.status >= 500) return 'No clear answer, so it may or may not be recorded. Try again: it is only recorded once.';
+  if (unanswered(error)) return 'No clear answer, so it may or may not be recorded. Try again: it is only recorded once.';
   return 'That was not done.';
 }
 

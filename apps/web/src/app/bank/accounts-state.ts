@@ -1,5 +1,5 @@
 import { signal } from '@angular/core';
-import { ApiError, type Api } from '../api.ts';
+import { ApiError, unanswered, type Api } from '../api.ts';
 import { chart, failure, type Account } from '../books/books-api.ts';
 import { accountViews, addAccount, balances, readMapping, saveMapping, type BankAccountView, type BankBalance, type BankMapping, type NewBankAccountRequest } from './accounts-api.ts';
 
@@ -76,14 +76,21 @@ export class AccountsStore {
   }
 
   add(account: NewBankAccountRequest): Promise<void> {
-    return this.#send('added', () => addAccount(this.#api, account), `Added ${account.label}.`);
+    const had = this.#list().kind === 'ready' ? new Set(this.#listed().map(({ id }) => id)) : undefined;
+    const arrived = () => !!had && this.#listed().some(({ id, code, label }) => !had.has(id) && code === account.code && label === account.label);
+    return this.#send('added', () => addAccount(this.#api, account), `Added ${account.label}.`, arrived);
   }
 
   change(id: string, mapping: BankMapping): Promise<void> {
     return this.#send('saved', () => saveMapping(this.#api, id, mapping), 'Saved the columns of its files.');
   }
 
-  async #send(doing: 'added' | 'saved', send: () => Promise<void>, words: string): Promise<void> {
+  #listed(): readonly BankAccountView[] {
+    const now = this.#list();
+    return now.kind === 'ready' ? now.accounts : [];
+  }
+
+  async #send(doing: 'added' | 'saved', send: () => Promise<void>, words: string, arrived = () => false): Promise<void> {
     if (this.#save().kind === 'sending') return;
     const form = this.#form();
     this.#save.set({ kind: 'sending' });
@@ -95,5 +102,9 @@ export class AccountsStore {
       this.#save.set({ kind: 'failed', doing, error: failure(error) });
     }
     await this.load();
+    const save = this.#save();
+    if (save.kind !== 'failed' || !unanswered(save.error) || !arrived()) return;
+    if (this.#form() === form) this.#form.set({ kind: 'closed' });
+    this.#save.set({ kind: 'done', words });
   }
 }

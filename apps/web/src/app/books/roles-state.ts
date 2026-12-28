@@ -1,5 +1,5 @@
 import { signal } from '@angular/core';
-import type { ApiError, Api } from '../api.ts';
+import { unanswered, type Api, type ApiError } from '../api.ts';
 import { failure, readRoles, saveRole, type RoleChoice } from './books-api.ts';
 
 export type RolesState = { readonly kind: 'loading' } | { readonly kind: 'failed'; readonly error: ApiError } | { readonly kind: 'ready'; readonly roles: readonly RoleChoice[]; readonly used: readonly string[] };
@@ -36,6 +36,9 @@ export class RolesStore {
       outcome = { kind: 'failed', role, error: failure(error) };
     }
     await this.#read();
+    const read = this.#roles();
+    const held = read.kind === 'ready' && read.roles.some((each) => each.role === role && each.code === code);
+    if (outcome.kind === 'failed' && unanswered(outcome.error) && held) outcome = { kind: 'saved', role };
     this.#save.set(outcome);
     return true;
   }
