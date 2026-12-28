@@ -21,6 +21,7 @@ export const routes = {
   accountsImport: 'api/accounts/import',
   opening: 'api/opening',
   openingGst: 'api/opening/gst',
+  openingGstBack: 'api/opening/gst/undo',
   openingItems: 'api/opening/items',
   openingItem: 'api/opening/items/:id',
   taxRegistration: 'api/tax/registration',
@@ -303,11 +304,28 @@ export type OpeningEntry = {
   lines: OpeningLine[];
 };
 
+export const gstSources = ['tax', 'opening_balances'] as const;
+
+export type GstSource = (typeof gstSources)[number];
+
+export const isGstSource = (value: unknown): value is GstSource => gstSources.some((source) => source === value);
+
 export type OpeningGstView =
   | { needs: string }
-  | { date: string; from: string; to: string; carried: Money; held: Money; difference: Money; closed?: string };
+  | {
+      date: string;
+      carried: Money;
+      held: Money;
+      difference: Money;
+      tax: { code: string; balance: Money; opened: boolean };
+      unpaid: string;
+      opening: { code: string; balance: Money };
+      closed?: string;
+    };
 
-export type Opening = { opening: OpeningEntry | null; sends: boolean; gst?: OpeningGstView | null };
+export type OpeningGstMoved = { key: string; date: string; from: string; to: string; amount: Money; closed?: string };
+
+export type Opening = { opening: OpeningEntry | null; sends: boolean; gst?: OpeningGstView | null; moved?: OpeningGstMoved };
 
 export type ItemSide = {
   side: 'receivable' | 'payable';
