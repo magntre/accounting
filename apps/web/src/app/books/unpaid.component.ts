@@ -29,6 +29,15 @@ import { documents, found, problem, rowProblem, sideRows } from './unpaid-texts.
           <a download="unpaid.csv" href="data:text/csv,kind,number,party,date,account,code,gross,tax,supply_info%0A">Download it as a template</a>.
           Checking changes nothing.
         </p>
+        <p class="muted">
+          For due dates, US dollars or euros, the first row goes on with <code>due_date,currency,home_value</code>. The home value is what the
+          amount was worth in New Zealand dollars in your old books.
+          <a
+            download="unpaid-usd.csv"
+            href="data:text/csv,kind,number,party,date,account,code,gross,tax,supply_info,due_date,currency,home_value%0Ainvoice,INV-8,Example%20Customer,2026-03-12,200,zero_sale,1000.00,,,2026-04-12,USD,1650.00%0A"
+            >Download a template with one US dollar invoice as an example</a
+          >; replace its row with yours.
+        </p>
         <button type="submit" [disabled]="busy">Check file</button>
       </form>
       <div #outcome class="outcome" tabindex="-1">
@@ -39,11 +48,11 @@ import { documents, found, problem, rowProblem, sideRows } from './unpaid-texts.
           @case ('checked') {
             <app-notice>{{ found(step.result) }} Nothing is saved yet.</app-notice>
             <table class="rows fit">
-              <caption class="muted">The whole file beside the opening balances</caption>
+              <caption class="muted">This file and what is saved already, beside the opening balances</caption>
               <thead>
                 <tr>
                   <th scope="col"></th>
-                  <th scope="col" class="money">In the file</th>
+                  <th scope="col" class="money">With this file</th>
                   <th scope="col" class="money">Opening balances</th>
                   <th scope="col" class="money">Difference</th>
                 </tr>

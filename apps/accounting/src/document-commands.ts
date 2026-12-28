@@ -18,7 +18,7 @@ function describe({ added, known, contacts, totals, opening, currency }: Planned
     ['tax pending', 'taxPending'],
   ] as const) {
     const [total, balance] = [totals[key], opening[key]];
-    say(`${name}: file ${money(total)}, opening balances ${money(balance)}, difference ${money(total - balance)}`);
+    say(`${name}: with this file ${money(total)}, opening balances ${money(balance)}, difference ${money(total - balance)}`);
   }
   describeForeign({ totals, opening, currency }, say);
   if (totals.taxPending !== opening.taxPending) {
@@ -37,7 +37,7 @@ function describeForeign({ totals, opening, currency: home }: Pick<Planned, 'tot
         `${formatAmount(total[side], currency)} ${currency} carried at ${formatAmount(total[`${side}Home`], home)} ${home}`;
       const difference = formatAmount(file![side] - books![side], currency);
       const carried = formatAmount(file![`${side}Home`] - books![`${side}Home`], home);
-      say(`${side}: file ${figures(file!)}, opening balances ${figures(books!)}, difference ${difference} ${currency}, ${carried} ${home}`);
+      say(`${side}: with this file ${figures(file!)}, opening balances ${figures(books!)}, difference ${difference} ${currency}, ${carried} ${home}`);
     }
   }
 }
