@@ -12,7 +12,7 @@ import type { IntakeReason, Verdict } from './intake.ts';
 import { NoRoleAccount, NotBookable, recordSale, untouched } from './record.ts';
 import { latestDate } from './service.ts';
 import { lockInvoice } from './lock.ts';
-import { readSetAside, setAsidePayments, unbookedPayments } from './set-aside.ts';
+import { readBookedAfter, readSetAside, setAsidePayments, unbookedPayments } from './set-aside.ts';
 import { keepDelivery } from './store.ts';
 import { bookUnbookedSale, leftOut, unbookedSale } from './unbooked.ts';
 
@@ -97,7 +97,8 @@ async function itemOf(
   if (!rows[0]) return undefined;
   const { reason, content, body, caller } = rows[0];
   const request = JSON.parse(body) as DeliveryRequest;
-  const delivery = readDelivery(request, now, await latestDate(client, tenant, now), await readSetAside(client, tenant, invoiceId));
+  const setAside = await readSetAside(client, tenant, invoiceId);
+  const delivery = readDelivery(request, now, await latestDate(client, tenant, now), setAside, await readBookedAfter(client, tenant, invoiceId, setAside));
   if ('unreadable' in delivery) throw new Error('a held delivery cannot be read');
   return { delivery, body, caller, reason, content };
 }
@@ -105,7 +106,7 @@ async function itemOf(
 async function resolve(
   client: PoolClient,
   tenant: string,
-  { delivery, reason }: Item,
+  { delivery, reason, content }: Item,
   resolution: 'released' | 'dismissed' | 'left_out',
   note: string,
   { by, now }: By,
@@ -113,7 +114,7 @@ async function resolve(
   await client.query(
     `INSERT INTO held_resolutions (tenant_id, source_id, content_sha256, reason, resolution, note, by, at)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-    [tenant, delivery.invoiceId, delivery.content.hash, reason, resolution, note, by, now],
+    [tenant, delivery.invoiceId, content, reason, resolution, note, by, now],
   );
 }
 
@@ -122,13 +123,23 @@ async function leaveOutPayments(client: PoolClient, tenant: string, item: Item, 
   const request = JSON.parse(item.body) as DeliveryRequest;
   await setAsidePayments(client, tenant, invoiceId, request, note, by);
   const setAside = await readSetAside(client, tenant, invoiceId);
-  const rest = readDelivery(request, by.now, await latestDate(client, tenant, by.now), setAside);
-  if ('unreadable' in rest || rest.content.hash === item.content) return;
+  const bookedAfter = await readBookedAfter(client, tenant, invoiceId, setAside);
+  const rest = readDelivery(request, by.now, await latestDate(client, tenant, by.now), setAside, bookedAfter);
+  if ('unreadable' in rest) return;
+  if (rest.removed && item.reason !== 'PAYMENT_REMOVED') {
+    await client.query(`UPDATE sent_invoices SET held_hash = $3, held_reason = 'PAYMENT_REMOVED' WHERE tenant_id = $1 AND source_id = $2`, [
+      tenant,
+      invoiceId,
+      rest.content.hash,
+    ]);
+    return;
+  }
+  if (rest.content.hash === item.delivery.content.hash) return;
   const booked = await client.query(
     `SELECT FROM sent_invoices WHERE tenant_id = $1 AND source_id = $2 AND accepted->>'hash' = $3`,
     [tenant, invoiceId, rest.content.hash],
   );
-  if (!booked.rowCount) await resolve(client, tenant, { ...item, delivery: rest }, 'dismissed', note, by);
+  if (!booked.rowCount) await resolve(client, tenant, { ...item, delivery: rest, content: rest.content.hash }, 'dismissed', note, by);
 }
 
 function readableTotal(total: { amount: string; currency: string } | null): string | null {

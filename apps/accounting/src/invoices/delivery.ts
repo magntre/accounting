@@ -62,6 +62,7 @@ export type Delivery = {
   content: Content;
   held?: HeldReason;
   again?: string[];
+  removed?: true;
   sale?: Sale;
   dueDate?: string;
   unusableDueDate?: UnusableDueDate;
@@ -264,6 +265,7 @@ export function readDelivery(
   now: Date,
   latest: string,
   setAside: SetAside = {},
+  bookedAfter: readonly string[] = [],
 ): Delivery | { unreadable: true } {
   const { invoice } = whole;
   if (!invoice || !identifier.test(invoice.id)) return { unreadable: true };
@@ -272,9 +274,13 @@ export function readDelivery(
   const leftOut = whole.payments.filter(unchanged);
   const request = { ...whole, payments: whole.payments.filter((payment) => !unchanged(payment)) };
   const again = request.payments.filter((payment) => setAside[paymentKey(payment)]).map(({ id }) => id);
+  const given = new Set(whole.payments.map(paymentKey));
+  const gone = bookedAfter.filter((key) => !given.has(key)).sort();
+  const content = contentOf(request, invoice, number);
   const delivery = {
     invoiceId: invoice.id,
-    content: contentOf(request, invoice, number),
+    content: gone.length ? { ...content, hash: digest([content.hash, gone]) } : content,
+    ...(gone.length > 0 && { removed: true as const }),
     ...dueDateOf(invoice),
     ...(again.length > 0 && { again }),
   };

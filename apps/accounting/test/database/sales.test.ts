@@ -587,7 +587,13 @@ test('a payment left out is booked after all, on the day named, and its copies a
   assert.equal(await dismissHeld(server, tenant, 'rebooked', rest!.content, 'no account for it', by), true);
   assert.deepEqual((await listHeld(server, tenant)).invoices.filter(({ invoiceId }) => invoiceId === 'rebooked'), []);
   assert.deepEqual(await send('rebooked', 'INV-297', copy, billed), { outcome: 'UNCHANGED' });
-  assert.deepEqual(await send('rebooked', 'INV-297', [before], billed), { outcome: 'UNCHANGED' });
+  const removed = { outcome: 'HELD', reason: 'PAYMENT_REMOVED' };
+  assert.deepEqual(await send('rebooked', 'INV-297', [before], billed), removed);
+  const [without] = (await listHeld(server, tenant)).invoices.filter(({ invoiceId }) => invoiceId === 'rebooked');
+  assert.equal(await dismissHeld(server, tenant, 'rebooked', without!.content, 'it did happen', by), true);
+  assert.deepEqual(await send('rebooked', 'INV-297', [before], billed), removed);
+  assert.deepEqual((await listHeld(server, tenant)).invoices.filter(({ invoiceId }) => invoiceId === 'rebooked'), []);
+  assert.deepEqual(await send('rebooked', 'INV-297', copy, billed), { outcome: 'UNCHANGED' });
   assert.deepEqual(await book('reb-1'), ['not_left_out', undefined]);
   const made = await bookLeftOut(server, tenant, await id(), 'constructor', by, 4);
   assert.equal(made !== true && made?.refused[0]!.code, 'not_left_out');
@@ -597,15 +603,22 @@ test('a payment left out is booked after all, on the day named, and its copies a
   assert.equal(await dismissHeld(server, tenant, 'rebooked', over!.content, 'too much', by), true);
   assert.deepEqual(await book('reb-2'), ['overpaid', undefined]);
 
-  const terms = (amount: string) => [before, { ...payment('reb-4', amount), date: '2026-07-10' }];
+  const terms = (amount: string) => [before, paid[0]!, { ...payment('reb-4', amount), date: '2026-07-10' }];
   for (const amount of ['300', '200']) {
     assert.equal((await send('rebooked', 'INV-297', [...terms(amount), { ...payment('reb-5', '100'), gateway: 'never' }], billed)).outcome, 'HELD');
     const [next] = (await listHeld(server, tenant)).invoices.filter(({ invoiceId }) => invoiceId === 'rebooked');
     assert.equal(await dismissHeld(server, tenant, 'rebooked', next!.content, 'not yet', by), true);
   }
   await send('rebooked', 'INV-297', terms('300'), billed);
+  const lacking = [before, paid[0]!, { ...payment('reb-6', '100'), gateway: 'never', date: '2026-07-10' }];
+  assert.equal((await send('rebooked', 'INV-297', lacking, billed)).reason, 'UNKNOWN_GATEWAY');
   assert.equal(await bookLeftOut(server, tenant, await id(), JSON.stringify(['card', 'reb-4']), by, 4), true);
   assert.deepEqual(await inTenant(`SELECT amount::text FROM invoice_payments WHERE payment_id = 'reb-4'`), [{ amount: '200' }]);
+  const [older] = (await listHeld(server, tenant)).invoices.filter(({ invoiceId }) => invoiceId === 'rebooked');
+  assert.equal(await dismissHeld(server, tenant, 'rebooked', older!.content, 'not this one', by), true);
+  const [gone] = (await listHeld(server, tenant)).invoices.filter(({ invoiceId }) => invoiceId === 'rebooked');
+  assert.equal(gone!.reason, 'PAYMENT_REMOVED');
+  assert.deepEqual(await send('rebooked', 'INV-297', lacking, billed), removed);
 });
 
 test('the due date of the newest delivery taken is what is owed by, and one without takes it back', async () => {
