@@ -1,7 +1,7 @@
 import { firstDay, lastDay, type Amount, type Payment } from './steps.ts';
 
 export type Line = { net: bigint; tax: bigint; credited: bigint; credits: bigint };
-export type Invoice = { number: string; contact: number; day: string; lines: Line[]; paid: bigint };
+export type Invoice = { number: string; contact: number; day: string; lines: Line[]; paid: bigint; unbooked: boolean };
 
 const dayLength = 86_400_000;
 const sum = (amounts: bigint[]) => amounts.reduce((total, amount) => total + amount, 0n);

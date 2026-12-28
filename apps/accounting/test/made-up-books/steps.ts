@@ -7,7 +7,8 @@ export type Amount = { size: Size; hundredths: number };
 export type Payment = { day: number; amount: Amount };
 
 export type Step =
-  | { kind: 'invoice'; contact: number; day: number; nets: string[]; paid?: Payment[] }
+  | { kind: 'invoice'; contact: number; day: number; nets: string[]; paid?: Payment[]; refused?: true }
+  | { kind: 'release'; of: number; refused?: true }
   | { kind: 'pay'; of: number; payments: Payment[] }
   | { kind: 'repeat'; of: number }
   | { kind: 'late'; of: number; which: number }
@@ -29,13 +30,15 @@ export function madeUp(seed: number, count: number): Step[] {
   const payment = (): Payment => ({ day: next(1000), amount: amount() });
   const payments = () => Array.from({ length: next(5) ? 1 : 2 + next(2) }, payment);
   const net = () => String(next(4) ? 100 + next(500_000) : 4 + next(100));
+  const refused = () => (next(4) ? {} : { refused: true as const });
   const step = (): Step => {
     const of = next(1000);
     const chosen = next(100);
-    if (chosen < 25) {
+    if (chosen < 24) {
       const nets = Array.from({ length: 1 + next(3) }, net);
-      return { kind: 'invoice', contact: next(contacts.length), day: next(1000), nets, ...(!next(3) && { paid: payments() }) };
+      return { kind: 'invoice', contact: next(contacts.length), day: next(1000), nets, ...(!next(3) && { paid: payments() }), ...refused() };
     }
+    if (chosen < 32) return { kind: 'release', of, ...refused() };
     if (chosen < 60) return { kind: 'pay', of, payments: payments() };
     if (chosen < 68) return { kind: 'repeat', of };
     if (chosen < 75) return { kind: 'late', of, which: next(1000) };
