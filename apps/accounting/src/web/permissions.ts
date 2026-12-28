@@ -75,6 +75,8 @@ export const exportFxPosition = 'reports.fx_position.export';
 export const readHeld = 'invoices.held.read';
 export const releaseHeldInvoice = 'invoices.held.release';
 export const dismissHeldInvoice = 'invoices.held.dismiss';
+export const readGateways = 'gateways.read';
+export const changeGateways = 'gateways.update';
 export const readRates = 'rates.read';
 export const loadRates = 'rates.import';
 export const readTaxReturns = 'tax.returns.read';
@@ -173,6 +175,8 @@ const owner = [
   readHeld,
   releaseHeldInvoice,
   dismissHeldInvoice,
+  readGateways,
+  changeGateways,
   readRates,
   loadRates,
   readTaxReturns,

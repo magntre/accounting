@@ -98,7 +98,7 @@ GST on the payments basis falls due with each payment. Several shown together ca
 be booked with one press.
 
 For a sale the old system did count,
-[add it as an open invoice](../operator/open-items.md) in **Settings**, **Unpaid
+[add it as an open invoice](opening-balances.md#invoices-and-bills-not-paid-at-the-start) in **Settings**, **Unpaid
 invoices and bills**, with the same number and what was still owing on the opening
 day. Then press **Book it on** as above: its
 payment is taken against that invoice, also where it came through a payment

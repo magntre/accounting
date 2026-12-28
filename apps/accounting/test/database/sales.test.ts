@@ -14,6 +14,7 @@ import { saveCoding } from '../../src/bank/coding.ts';
 import { addCredit } from '../../src/documents/credits.ts';
 import { planRefund, refundThroughGateway, undoRefund } from '../../src/documents/paid-other.ts';
 import { listItems, removeItem } from '../../src/documents/open-items.ts';
+import { chooseGateway, gatewayOverview } from '../../src/invoices/gateways.ts';
 import { bookLeftOut } from '../../src/invoices/left-out.ts';
 import { dismissHeld, countHeld, leaveOutHeld, listHeld, releaseHeld } from '../../src/invoices/held.ts';
 import { heldCommands } from '../../src/held-commands.ts';
@@ -1715,4 +1716,44 @@ test('a sale dated before the books and paid after they start is booked in them 
   const spelt = (await listHeld(server, tenant)).invoices.find(({ invoiceId }) => invoiceId === 'spelt')!;
   const taken = await releaseHeld(server, tenant, 'spelt', spelt.content, 'checked', { by: 'test', now }, 4, { bookOn: '2026-07-02' });
   assert.ok('matched' in taken && taken.matched === 'Exampel Limited');
+});
+
+test('choosing an account for a gateway marks it and maps the code, or does neither', async () => {
+  await inTenant(`INSERT INTO accounts (tenant_id, id, code, name, type)
+    VALUES ('${tenant}', '${randomUUID()}', '627', 'Transfers', 'asset'), ('${tenant}', '${randomUUID()}', '628', 'Fees', 'expense')`);
+  const chooser = randomUUID();
+  await inTenant(`INSERT INTO users (tenant_id, id, name) VALUES ('${tenant}', '${chooser}', 'Sam')`);
+  const choose = (gateway: string, code: string) => chooseGateway(server, tenant, { gateway, currency: 'NZD', code }, { by: { user: chooser }, now });
+  const refused = await choose('transfer', '628');
+  assert.equal(typeof refused !== 'boolean' && refused.refused[0]!.code, 'role_type');
+  for (const [gateway, currency, refusal] of [['Bad Code', 'NZD', 'gateway'], ['transfer', 'GBP', 'currency']] as const) {
+    const answer = await chooseGateway(server, tenant, { gateway, currency, code: '627' }, { by: { user: chooser }, now });
+    assert.equal(typeof answer !== 'boolean' && answer.refused[0]!.code, refusal);
+  }
+  assert.deepEqual(await inTenant("SELECT role FROM accounts WHERE code = '627'"), [{ role: null }]);
+  assert.equal(await choose('transfer', '627'), true);
+  assert.equal(await choose('transfer', '627'), false);
+  const { gateways, accounts } = await gatewayOverview(server, tenant);
+  assert.deepEqual(gateways.filter(({ gateway, currency }) => currency === 'NZD' && ['card', 'transfer'].includes(gateway)), [
+    { gateway: 'card', currency: 'NZD', code: '620', paid: true },
+    { gateway: 'transfer', currency: 'NZD', code: '627', paid: false },
+  ]);
+  assert.equal(accounts.find(({ code }) => code === '627')?.clearing, true);
+  assert.equal(accounts.some(({ code }) => code === '628'), false);
+  for (const [side, amount, state] of [['debit', 5000, 'pending'], ['credit', 1200, 'pending'], ['debit', 700, 'refused'], ['debit', 900, 'conflicted']] as const) {
+    const posting = randomUUID();
+    await inTenant(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date)
+      VALUES ('${tenant}', '${posting}', 'journal', 'acc:journal/${posting}', '2026-07-09');
+      INSERT INTO posting_lines (tenant_id, posting_id, position, account_id, side, amount, currency)
+      SELECT '${tenant}', '${posting}', 1, id, '${side}', ${amount}, 'NZD' FROM accounts WHERE code = '627';
+      UPDATE postings SET state = '${state}' WHERE id = '${posting}'`);
+  }
+  assert.equal(await choose('transfer', '620'), true);
+  await chooseGateway(server, tenant, { gateway: 'card', currency: 'EUR', code: '627' }, { by: { user: chooser }, now });
+  const after = await gatewayOverview(server, tenant);
+  assert.deepEqual(after.accounts.find(({ code }) => code === '627')!.balances, [{ amount: '3800', currency: 'NZD', decimals: 2 }]);
+  assert.deepEqual(after.gateways.filter(({ gateway, currency }) => gateway === 'transfer' || currency === 'EUR'), [
+    { gateway: 'card', currency: 'EUR', code: '627', paid: false },
+    { gateway: 'transfer', currency: 'NZD', code: '620', paid: false },
+  ]);
 });

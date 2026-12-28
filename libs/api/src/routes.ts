@@ -110,6 +110,7 @@ export const routes = {
   heldRelease: 'api/invoices/held/release',
   heldDismiss: 'api/invoices/held/dismiss',
   heldLeaveOut: 'api/invoices/held/leave-out',
+  gateways: 'api/gateways',
   rates: 'api/rates',
   ratesImport: 'api/rates/import',
   journals: 'api/journals',
@@ -200,6 +201,8 @@ export const shownPermissions = [
   'payroll.accounts.update',
   'payroll.runs.read',
   'books.closes.read',
+  'gateways.read',
+  'gateways.update',
   'books.close',
 ] as const;
 
@@ -966,6 +969,12 @@ export type TaxReturnPreview = {
 
 export type AccountRoles = { roles: { role: AccountRole; code: string | null }[]; used: string[] };
 export type AccountRoleChosen = { changed: boolean };
+
+export type Gateways = {
+  gateways: { gateway: string; currency: string; code: string; paid: boolean }[];
+  accounts: { code: string; name: string; clearing: boolean; balances: { amount: string; currency: string; decimals: number }[] }[];
+};
+export type GatewayChosen = { changed: boolean };
 
 export type PayrollRole =
   | 'wages'

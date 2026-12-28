@@ -49,3 +49,28 @@ test('a role choice that cannot be undone waits for a yes', async ({ page }) => 
   await page.getByRole('button', { name: 'Yes, choose it' }).press('Enter');
   await expect.poll(() => sent).toEqual([{ role: 'tax', code: '2200' }]);
 });
+
+test('moving a paid gateway code waits for a yes', async ({ page }) => {
+  await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland', permissions: ['gateways.read', 'gateways.update'] } }));
+  const account = (code: string) => ({ code, name: `Clearing ${code}`, clearing: true, balances: [] });
+  const sent: unknown[] = [];
+  await page.route('**/api/gateways', (route) => {
+    if (route.request().method() === 'POST') sent.push(route.request().postDataJSON());
+    const books = { gateways: [{ gateway: 'card', currency: 'NZD', code: '610', paid: true }], accounts: [account('610'), account('620')] };
+    return route.fulfill({ json: route.request().method() === 'POST' ? { changed: true } : books });
+  });
+  await page.goto('/settings/gateways');
+  await page.getByLabel('Code the billing system sends').fill('card');
+  await page.getByLabel('Account').selectOption('620');
+  const save = page.getByRole('button', { name: 'Save', exact: true });
+  await save.press('Enter');
+  const no = page.getByRole('button', { name: 'No', exact: true });
+  await expect(no).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(no).toBeHidden();
+  await expect(save).toBeFocused();
+  expect(sent).toEqual([]);
+  await save.press('Enter');
+  await page.getByRole('button', { name: 'Yes, save it' }).press('Enter');
+  await expect.poll(() => sent).toEqual([{ gateway: 'card', currency: 'NZD', code: '620' }]);
+});

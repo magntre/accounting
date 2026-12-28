@@ -230,8 +230,9 @@ line.
 
 A payment a billing system reports will go to a clearing account, never
 straight to a bank account: the bank line that pays it out is coded to the same
-account. `gateways` says which account that is for each gateway code and
-currency:
+account. The owner chooses it for each gateway code and currency in **Settings**,
+**Payment gateways**, which also gives the account the role. The same is done with
+commands:
 
 ```sh
 books accounts role --tenant <tenant> --code 610 --role gateway_clearing
