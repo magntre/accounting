@@ -29,7 +29,7 @@ import { servedMethods } from '../../../../libs/platform-target/src/method-table
 import type { DeliveryRequest } from '../../src/invoices/delivery.ts';
 import { invoiceMethods, invoiceService } from '../../src/invoices/service.ts';
 import { documentDetail, documentList } from '../../src/documents/pages.ts';
-import { openOn } from '../../src/reports/owed.ts';
+import { openOn, paidAfter } from '../../src/reports/owed.ts';
 import { causeLinks } from '../../src/compare/answer.ts';
 import { journalSaid } from '../../src/reports/journal-file.ts';
 import type { JournalLine } from '../../src/reports/journal-walk.ts';
@@ -166,6 +166,8 @@ test('an invoice and its payments are recorded once, and a number or a payment i
   assert.deepEqual(await owing('2026-06-30'), []);
   assert.deepEqual(await owing('2026-07-08'), [['INV-1', '115000', '0']]);
   assert.deepEqual(await owing('2026-07-09'), []);
+  const paidLater = (date: string) => server.withTenant(tenant, async (client) => (await client.query(paidAfter, [tenant, date, [listed!.id]])).rows.map(({ day }) => day));
+  assert.deepEqual([await paidLater('2026-07-08'), await paidLater('2026-07-09')], [['2026-07-09'], []]);
   const posted = await inTenant(`SELECT p.kind, a.code, l.side, l.amount::int FROM postings p
     JOIN posting_lines l ON l.tenant_id = p.tenant_id AND l.posting_id = p.id
     JOIN accounts a ON a.tenant_id = l.tenant_id AND a.id = l.account_id
@@ -230,12 +232,14 @@ test('an invoice and its payments are recorded once, and a number or a payment i
     assert.deepEqual([paid, notBooked], sums);
     assert.deepEqual(await split(), [sums]);
   }
+  assert.deepEqual(await paidLater('2026-07-08'), []);
   const { documents } = await documentList(server, tenant, 'invoice');
   const row = documents.find(({ number }) => number === 'INV-1')!;
   assert.deepEqual([row.sent, row.total.amount, row.paid.amount, row.owing.amount, row.notBooked.amount], [true, '115000', '0', '115000', '115000']);
   const detail = (await documentDetail(server, tenant, 'invoice', row.id, () => true))!;
   const { payments } = detail;
   assert.equal(detail.contact!.country, 'NZ');
+  assert.equal(detail.raisedHere, undefined);
   assert.equal((await documentDetail(server, tenant, 'invoice', row.id, (permission) => permission !== 'contacts.read'))!.contact, null);
   assert.deepEqual(Object.fromEntries(Object.keys(row).map((key) => [key, detail[key as keyof typeof row]])), row);
   assert.deepEqual([detail.net.amount, detail.tax.amount, detail.booking.state, detail.actions], ['100000', '15000', 'pending', ['credit', 'add_file']]);
@@ -427,6 +431,15 @@ test('an invoice and its payments are recorded once, and a number or a payment i
     [['11100', 3, '11500', 1]],
   );
   assert.deepEqual(await owedSummary(server, tenant, (permission) => permission === 'sales.read', new Date('2026-08-01T00:00:00Z')), summary);
+  assert.equal((await send('i6', 'INV-6', [payment('p7', '100')])).outcome, 'ACCEPTED');
+  const [seventh] = await inTenant(`SELECT document_id, posting_id FROM invoice_payments WHERE payment_id = 'p7'`);
+  const paidOnSeventh = () => server.withTenant(tenant, async (client) => (await client.query(paidAfter, [tenant, '2026-07-08', [seventh!.document_id]])).rows.map(({ day }) => day));
+  assert.deepEqual(await paidOnSeventh(), ['2026-07-09']);
+  const undone = randomUUID();
+  await inTenant(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date, reverses_posting_id)
+    VALUES ('${tenant}', '${undone}', 'reversal', 'acc:test/${undone}', '2026-07-20', '${seventh!.posting_id}')`);
+  await postingStore(server, tenant).settle(undone, { state: 'booked', entryId: '8' });
+  assert.deepEqual(await paidOnSeventh(), []);
 });
 
 test('a held invoice is released once its cause is fixed, or dismissed', async () => {
@@ -1785,6 +1798,7 @@ test('typed invoices are numbered without a gap, never taken over by a billing o
   assert.deepEqual(approved.map((answer) => 'number' in answer && answer.number).sort().filter((number, index, all) => number !== all[index - 1]), ['INV-0001', 'INV-0002']);
   assert.deepEqual(approved[2], approved[0]);
   assert.deepEqual(await approve(first), approved[0]);
+  assert.equal((await documentDetail(server, tenant, 'invoice', first.id, () => true))!.raisedHere, true);
   assert.deepEqual(await planInvoice(server, tenant, first, {}), { stale: 'changed' });
   assert.equal((await listInvoiceDrafts(server, tenant)).drafts.some(({ id }) => id === first.id), false);
   await assert.rejects(inTenant(`UPDATE invoice_drafts SET note = 'x' WHERE id = '${first.id}'`), { code: 'P0001' });

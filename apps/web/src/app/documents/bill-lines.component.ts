@@ -1,5 +1,5 @@
 import { booleanAttribute, Component, computed, input, output } from '@angular/core';
-import { accountGroups, taxed, type Choices, type LineText } from './repeat-draft.ts';
+import { accountGroups, needsReason, taxed, type Choices, type LineText } from './repeat-draft.ts';
 
 @Component({
   selector: 'app-bill-lines',
@@ -35,6 +35,9 @@ import { accountGroups, taxed, type Choices, type LineText } from './repeat-draf
                   }
                 </select>
               </label>
+              @if (selling() && needsReason(choices().taxCodes, line.taxCode)) {
+                <p class="wide muted" role="status">This GST code needs a reason, which cannot be given yet. An invoice with it cannot be approved.</p>
+              }
             }
             <label>{{ saved() && choices().registered ? 'Amount with GST' : 'Amount' }} <input #amount class="figure" inputmode="decimal" autocomplete="off" [value]="line.amount" (input)="changed.emit({ key: line.key, change: { amount: amount.value } })" /></label>
             @if (saved(); as item) {
@@ -102,5 +105,6 @@ export class BillLinesComponent {
   readonly selling = input(false, { transform: booleanAttribute });
 
   protected readonly taxed = taxed;
+  protected readonly needsReason = needsReason;
   protected readonly groups = computed(() => accountGroups(this.choices().accounts, this.selling() || this.saved()?.kind === 'invoice'));
 }

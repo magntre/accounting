@@ -2,7 +2,7 @@ import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
 import type { CompareCause, CompareFound, CompareLine, CompareLink } from '../../../../../libs/api/src/routes.ts';
 import type { Comparison } from './compare-api.ts';
 
-export type Target = { readonly label: string; readonly path: string; readonly query?: Record<string, string> };
+export type Target = { readonly label: string; readonly path: string; readonly query?: Record<string, string>; readonly after?: string };
 
 const words: Record<CompareCause['what'], (of: string) => string> = {
   uncoded: () => 'Bank lines not coded',
@@ -12,6 +12,8 @@ const words: Record<CompareCause['what'], (of: string) => string> = {
   later: (of) => `${of} was booked after this date`,
   missing: (of) => `${of} is not in the other system`,
 };
+
+const perhapsMissing = (of: string) => `${of} may not be in the other system`;
 
 const size = (amount: string) => amount.replace('-', '');
 
@@ -62,7 +64,10 @@ function row(line: CompareLine, decimals: number, date: string, named: ReadonlyM
     unexplained: figure(unexplained),
     left: unexplained,
     foreign: line.foreign,
-    open: line.open.map(({ of, link }) => target(link, dated(of))),
+    open: line.open.map(({ of, link, paidOn }): Target => ({
+      ...target(link, dated(of)),
+      ...(paidOn && { after: `, with a payment on ${formatDay(paidOn, 0)}, after this day` }),
+    })),
   };
 }
 
@@ -77,12 +82,15 @@ export function comparisonView(answer: Comparison, accounts: readonly { code: st
   );
   const on = ({ code, amount, earlier }: CompareCause['on'][number]) => `${figure(size(amount))} on ${names.get(code) ?? code}${earlier ? " (as earlier years' profit)" : ''}`;
   const unexplainedOf = new Map(answer.differences.map((line, at) => [line.code, differences[at]!.left]));
+  const agrees = !answer.causes.length && !differences.length && !answer.unmatched.length;
+  const rounding = small.length ? ', apart from rounding of five cents or less' : '';
+  const smallTotal = small.reduce((all, { left }) => all + left, 0n);
   return {
-    agrees: !answer.causes.length && !differences.length && !small.length && !answer.unmatched.length,
+    agrees: agrees ? `The two agree${rounding}.` : '',
     waiting: answer.waiting ? `Bookings not in the ledger yet, and not counted: ${answer.waiting}` : '',
     monthColumn: answer.monthColumn,
     causes: answer.causes.map((cause) => ({
-      text: words[cause.what](dated(cause.found.map(({ of }) => of).filter(Boolean).join(' or '))),
+      text: (cause.perhaps ? perhapsMissing : words[cause.what])(dated(cause.found.map(({ of }) => of).filter(Boolean).join(' or '))),
       links: opened(cause.found),
       on: [
         ...cause.on.map(on),
@@ -91,7 +99,7 @@ export function comparisonView(answer: Comparison, accounts: readonly { code: st
     })),
     differences,
     small,
-    smallSum: small.length ? figure(small.reduce((all, { left }) => all + left, 0n)) : '',
+    smallSum: smallTotal ? figure(smallTotal) : '',
     unmatched: answer.unmatched.map(({ code, name, theirs }) => ({ account: [code, name].filter(Boolean).join(' '), theirs: figure(theirs) })),
     pairs: answer.pairs.map(([first, second]) => {
       const left = unexplainedOf.get(first) ?? 0n;

@@ -5,7 +5,7 @@ export const size = (amount: bigint) => (amount < 0n ? -amount : amount);
 
 export type Part = { line: string; amount: bigint; earlier?: true };
 export type Candidate = { what: What; key?: string; of: string; parts: Part[] };
-export type Cause = { what: What; found: { key?: string; of: string }[]; parts: Part[]; likely?: Part };
+export type Cause = { what: What; found: { key?: string; of: string }[]; parts: Part[]; likely?: Part; perhaps?: true };
 
 export function candidatesOf(seen: Seen[], lineOf: (reason: Seen) => string | undefined, moved: (reason: Seen) => boolean): Candidate[] {
   const candidates = new Map<string, Candidate>();
@@ -74,7 +74,23 @@ function likelyPlaces(causes: Cause[], left: Map<string, bigint>) {
   }
 }
 
-export function explain(candidates: Candidate[], left: Map<string, bigint>, controls: ReadonlySet<string>): Cause[] {
+function perhapsMissing(candidates: Candidate[], causes: Cause[], left: Map<string, bigint>, controls: ReadonlySet<string>, earning: ReadonlySet<string>): Cause[] {
+  const named = new Set(causes.flatMap(({ found }) => found.map(({ key }) => key)));
+  const spare = candidates.filter(({ what, key }) => what === 'missing' && !named.has(key));
+  const perhaps: Cause[] = [];
+  for (const line of earning) {
+    const rest = left.get(line) ?? 0n;
+    if (size(rest) <= cents) continue;
+    const [only, other] = spare.filter(({ parts }) => parts.some((part) => part.line === line && part.amount === rest));
+    if (!only || other || !only.parts.some(({ line: on }) => controls.has(on) && size(left.get(on) ?? 0n) > cents)) continue;
+    spare.splice(spare.indexOf(only), 1);
+    for (const part of only.parts) left.set(part.line, (left.get(part.line) ?? 0n) - part.amount);
+    perhaps.push({ what: 'missing', found: [{ key: only.key, of: only.of }], parts: only.parts, perhaps: true });
+  }
+  return perhaps;
+}
+
+export function explain(candidates: Candidate[], left: Map<string, bigint>, controls: ReadonlySet<string>, earning: ReadonlySet<string>): Cause[] {
   const known = takeOff(
     candidates.filter(({ what }) => what !== 'missing'),
     left,
@@ -87,5 +103,5 @@ export function explain(candidates: Candidate[], left: Map<string, bigint>, cont
   );
   const causes = [...known, ...missing];
   likelyPlaces(causes, left);
-  return causes;
+  return [...causes, ...perhapsMissing(candidates, causes, left, controls, earning)];
 }

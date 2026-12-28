@@ -16,7 +16,7 @@ const chart = [
 ].map(([code, type]) => ({ id: code, code, name: code, type, ledgerAccount: code, role: null, reportLine: null }));
 const march = { startsOn: '2000-01-01', balanceMonth: 3 };
 
-function database({ history = [march] as object[], opened = '', tenants = new Set<string>(), rates = [] as object[], wanted = [] as unknown[][], seen = [] as object[], asked = [] as unknown[][], documents = [] as object[], open = [] as unknown[][], whole = [] as object[], entries = [] as unknown[][] } = {}) {
+function database({ history = [march] as object[], opened = '', tenants = new Set<string>(), rates = [] as object[], wanted = [] as unknown[][], seen = [] as object[], asked = [] as unknown[][], documents = [] as object[], open = [] as unknown[][], whole = [] as object[], entries = [] as unknown[][], paidLater = [] as object[], paidAsked = [] as unknown[][] } = {}) {
   const answers: [RegExp, object[]][] = [
     [/^SELECT country/, [{ country: 'NZ' }]],
     [/^SELECT starts_on/, history],
@@ -27,6 +27,7 @@ function database({ history = [march] as object[], opened = '', tenants = new Se
     [/^SELECT external_id/, []],
     [/FROM rates/, rates],
     [/WHERE open\s+LIMIT/, documents],
+    [/min\(day\)/, paidLater],
     [/FROM bill_drafts/, []],
     [/^SELECT posting_date/, opened ? [{ date: opened }] : []],
     [/AS what/, seen],
@@ -37,6 +38,7 @@ function database({ history = [march] as object[], opened = '', tenants = new Se
     if (/FROM rates/.test(text)) wanted.push(values);
     if (/AS what/.test(text)) asked.push(values);
     if (/WHERE open\s+LIMIT/.test(text)) open.push(values);
+    if (/min\(day\)/.test(text)) paidAsked.push(values);
     if (/FROM documents d\s+CROSS JOIN LATERAL/.test(text)) entries.push(values);
     return { rows: answers.find(([asked]) => asked.test(text))![1] };
   };
@@ -116,10 +118,12 @@ test('what the books see is put under the account that differs', async () => {
 test('an open invoice of exactly what differs on what is owed is named, asked for the tenant and date', async () => {
   const documents = [{ id: 'i1', kind: 'invoice', number: 'S-1', date: '2027-05-10', currency: 'NZD', total: '100', paid: '0' }];
   const open: unknown[][] = [];
-  const found = await compared('Code,Value\n090,9.00\n200,-3.00\n960,-6.00\n', database({ documents, open }));
+  const paidAsked: unknown[][] = [];
+  const found = await compared('Code,Value\n090,9.00\n200,-3.00\n960,-6.00\n', database({ documents, open, paidAsked, paidLater: [{ id: 'i1', day: '2027-06-03' }] }));
+  assert.deepEqual(paidAsked, [['tenant', '2027-05-31', ['i1']]]);
   assert.ok(!('refused' in found));
   assert.deepEqual(open, [['tenant', '2027-05-31']]);
-  assert.deepEqual(found.differences[0]!.open, [{ of: 'invoice S-1 of 2027-05-10', link: { to: 'invoice', id: 'i1' } }]);
+  assert.deepEqual(found.differences[0]!.open, [{ of: 'invoice S-1 of 2027-05-10', link: { to: 'invoice', id: 'i1' }, paidOn: '2027-06-03' }]);
 });
 
 test('the booking of each unpaid open document is read, and one that fits is a cause', async () => {

@@ -23,6 +23,7 @@ export function figures(draft: Pick<BillDraft, 'currency' | 'lines'>, books: Dra
 export const mayApprove = (permissions: readonly string[] | undefined) => permissions?.includes('purchases.drafts.approve') ?? false;
 export const mayDiscard = (permissions: readonly string[] | undefined) => permissions?.includes('purchases.drafts.write') ?? false;
 
+export const mayApproveInvoices = (permissions: readonly string[] | undefined) => permissions?.includes('sales.drafts.approve') ?? false;
 export const mayDraftInvoices = (permissions: readonly string[] | undefined) => permissions?.includes('sales.drafts.write') ?? false;
 
 const dayIn = (books: Books) => (date: string | null) => (date === null ? 'Not given' : formatDay(date, Number(books.today.slice(0, 4))));

@@ -196,6 +196,29 @@ test('whole entries are taken off every account they touch, and what nobody can 
   ]);
 });
 
+test('our own extra invoice is named as perhaps theirs lacks it, when another difference hides it in what is owed', () => {
+  const sale = (key: string) => [
+    seen('missing', '620', 46000n, key, `invoice ${key}`),
+    seen('missing', '210', -40000n, key, `invoice ${key}`),
+    seen('missing', '825', -6000n, key, `invoice ${key}`),
+  ];
+  const booked = ours({ '100': 230000n, '620': -184000n, '210': -40000n, '825': -6000n });
+  const found = (given: Seen[]) => printed(compareBalances(books, 'NZD', booked, rows({}), mapping(), given) as Comparison);
+  assert.deepEqual(found(sale('S-9')).slice(0, 2), [
+    'causes found: 1',
+    '  invoice S-9 may not be in the other system: 460.00 on 620, 400.00 on 210, 60.00 on 825',
+  ]);
+  assert.equal(found(sale('S-9')).at(-1), '  not explained: -2300.00');
+  const unnamed = (at: Record<string, bigint>, given = sale('S-9')) =>
+    assert.ok(!printed(compareBalances(books, 'NZD', ours(at), rows({}), mapping(), given) as Comparison).some((said) => said.includes('may not be')));
+  unnamed({ '100': 230000n, '620': -184000n, '210': -40000n, '825': -6000n }, [...sale('S-9'), ...sale('S-10')]);
+  unnamed({ '210': -40000n, '440': 40000n });
+  unnamed({ '100': 190000n, '620': -184000n, '825': -6000n });
+  const split = [seen('missing', '620', 50000n, 'x', 'invoice X'), seen('missing', '210', -40000n, 'x', 'invoice X'), seen('missing', '440', -10000n, 'x', 'invoice X')];
+  const twice = compareBalances(books, 'NZD', ours({ '100': 260000n, '210': -40000n, '440': -20000n, '620': -200000n }), rows({}), mapping(), split) as Comparison;
+  assert.equal(printed(twice)[0], 'causes found: 1');
+});
+
 const net404 = (difference: bigint, given: Seen[]) => compareBalances(chart, 'NZD', ours({}), rows({ '404': -difference }), mapping({ retained: '960' }), given) as Comparison;
 
 test('an entry is a cause only when it brings every account it touches closer, without going past agreement', () => {
@@ -292,8 +315,9 @@ test('what is owed and left unexplained names each open document of exactly that
     document('invoice', 'S-3', '1955', '1'),
     document('invoice', 'S-4', '1955', '0', 'AUD'),
     document('bill', 'B-1', '75'),
-    document('bill', 'B-2', '575'),
+    { ...document('bill', 'B-2', '575'), paidOn: '2027-06-01' },
   ]);
+  assert.deepEqual([lines[0]!.open[0]!.paidOn, lines[1]!.open[0]!.paidOn], [undefined, '2027-06-01']);
   assert.deepEqual(lines.map(({ open }) => open.map(({ of }) => of)), [
     ['invoice S-1 of 2027-05-10', 'invoice S-2 of 2027-05-10'],
     ['bill B-2 of 2027-05-10'],

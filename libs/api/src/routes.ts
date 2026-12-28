@@ -44,6 +44,7 @@ export const routes = {
   bankBalances: 'api/bank/balances',
   bankMapping: 'api/bank/accounts/:id/mapping',
   bankLines: 'api/bank/accounts/:id/lines',
+  waitingTransfers: 'api/bank/transfers/waiting',
   codingChoices: 'api/bank/lines/:line/choices',
   codingPlan: 'api/bank/lines/:line/coding/plan',
   coding: 'api/bank/lines/:line/coding',
@@ -484,6 +485,7 @@ export type CodingPart =
       taken?: string;
       fee?: string;
       feeAccount?: string;
+      other?: string;
     }
   | { document: string; amount: string; settles?: string };
 
@@ -532,8 +534,30 @@ export type CodingChoices = {
   billed?: { id: string; number: string; party: string; total: Money; account?: string; usedBefore?: true; refundedFrom?: string }[];
   again?: CodedEarlier;
   alike?: CodedEarlier;
+  transfers?: TransferSuggestions;
   last: { account?: string; tax?: string; reason?: string; contact: { id: string; name: string } | null } | null;
 };
+
+export type TransferSuggestions = {
+  accounts: { code: string; name: string; currency: string }[];
+  waiting: { line: string; account: string; date: string }[];
+  coded: { line: string; account: string; date: string; coded: { code: string; name: string } }[];
+};
+
+export type WaitingTransfer = {
+  line: string;
+  date: string;
+  amount: Money;
+  from: { code: string; name: string };
+  to: { code: string; name: string };
+  missing:
+    | { kind: 'uncoded'; line: string; date: string }
+    | { kind: 'coded'; line: string; date: string; coded: { code: string; name: string } }
+    | { kind: 'not_taken_in'; upTo?: string }
+    | { kind: 'not_found' };
+};
+
+export type WaitingTransfers = { transfers: WaitingTransfer[] };
 
 export type CodingState = 'pending' | 'booked' | 'refused' | 'conflicted';
 
@@ -1325,6 +1349,7 @@ export type DocumentDetail = DocumentRow & {
   booking: { state: 'booked' | 'pending' | 'refused' | 'none'; refusal: string | null };
   bookedOn?: string;
   bookAgain?: string;
+  raisedHere?: true;
   leftOutBy?: { at: string; name: string; note: string };
   taxInvoice?: { heldOn: string | null };
   paymentsLeftOut?: { payment: string; amount: Money; date: string; by: string; at: string; note: string }[];
@@ -1432,8 +1457,8 @@ export type CompareLink =
   | { to: 'lines' | 'held' };
 export type CompareFound = { of: string | null; link: CompareLink | null };
 export type CompareAmount = { code: string; amount: string };
-export type CompareCause = { what: CompareCauseKind; found: CompareFound[]; on: (CompareAmount & { earlier?: true })[]; likely: CompareAmount | null };
-export type CompareLine = { code: string | null; name: string; theirs: string; ours: string; explained: string; foreign: boolean; open: { of: string; link: CompareLink }[] };
+export type CompareCause = { what: CompareCauseKind; found: CompareFound[]; on: (CompareAmount & { earlier?: true })[]; likely: CompareAmount | null; perhaps?: true };
+export type CompareLine = { code: string | null; name: string; theirs: string; ours: string; explained: string; foreign: boolean; open: { of: string; link: CompareLink; paidOn?: string }[] };
 export type Comparison = {
   date: string;
   currency: string;

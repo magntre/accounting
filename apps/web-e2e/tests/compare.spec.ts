@@ -21,7 +21,7 @@ const file = [
   'R9,Old rent,,99.97',
 ].join('\n');
 
-const line = (code: string, name: string, theirs: string, ours: string, explained: string, open: { of: string; link: { to: 'invoice' | 'bill'; id: string } }[] = []) => ({ code, name, theirs, ours, explained, foreign: false, open });
+const line = (code: string, name: string, theirs: string, ours: string, explained: string, open: { of: string; link: { to: 'invoice' | 'bill'; id: string }; paidOn?: string }[] = []) => ({ code, name, theirs, ours, explained, foreign: false, open });
 
 const lines = { account: { code: '1100', name: 'Accounts receivable', type: 'asset' }, from: '2026-03-01', to: '2026-03-31', balanceBefore: [], balanceAtEnd: [], changedWhileReading: false, lines: [], next: null, final: false, lockedThrough: '', unsettled: { count: 0, postings: [] } };
 
@@ -34,8 +34,9 @@ const answer = {
   causes: [
     { what: 'draft', found: [{ of: 'Rimu Supplies 17 of 2026-03-20', link: { to: 'draft', id: 'd1' } }], on: [{ code: '6100', amount: '10000' }], likely: null },
     { what: 'uncoded', found: [{ of: null, link: { to: 'lines' } }], on: [{ code: '1000', amount: '-2500' }], likely: { code: '6200', amount: '2500' } },
+    { what: 'missing', found: [{ of: 'invoice INV-1043 of 2026-03-12', link: { to: 'invoice', id: 'i2' } }], on: [{ code: '4000', amount: '-40000' }], likely: null, perhaps: true },
   ],
-  differences: [line('1100', 'Accounts receivable', '0', '23000', '0', [{ of: 'invoice INV-1042 of 2026-03-02', link: { to: 'invoice', id: 'i1' } }])],
+  differences: [line('1100', 'Accounts receivable', '0', '23000', '0', [{ of: 'invoice INV-1042 of 2026-03-02', link: { to: 'invoice', id: 'i1' }, paidOn: '2026-04-03' }])],
   small: [line('2200', 'GST', '-150003', '-150000', '0')],
   unmatched: [{ code: 'R9', name: 'Old rent', theirs: '-9997' }],
   pairs: [],
@@ -68,10 +69,12 @@ test('a trial balance of the old system is compared and its causes lead to their
   await chooser.selectOption('');
   expect(await accessibilityFaults(page)).toEqual([]);
   await page.getByRole('button', { name: 'Compare' }).click();
-  await expect(page.getByRole('link', { name: 'Open it' })).toHaveAttribute('href', '/purchases/bills/drafts/d1');
+  await expect(page.getByRole('listitem').filter({ hasText: 'Draft bill' }).getByRole('link', { name: 'Open it' })).toHaveAttribute('href', '/purchases/bills/drafts/d1');
   await expect(page.getByRole('row', { name: /1100 Accounts receivable/ })).toBeVisible();
   await expect(page.getByRole('link', { name: 'invoice INV-1042 of 2 Mar 2026' })).toHaveAttribute('href', '/sales/invoices/i1');
   await expect(page.getByLabel('Account code column')).toBeHidden();
+  await expect(page.getByText('invoice INV-1043 of 12 Mar 2026 may not be in the other system')).toBeVisible();
+  await expect(page.getByText(', with a payment on 3 Apr 2026, after this day')).toBeVisible();
   expect(await accessibilityFaults(page)).toEqual([]);
   await page.route('**/api/reports/account-lines?*', (route) => route.fulfill({ json: lines }));
   await page.getByRole('link', { name: '1100 Accounts receivable' }).click();

@@ -7,7 +7,7 @@ import { API, SESSION } from '../services.ts';
 import { typedTotal } from './bill-draft.ts';
 import { BillLinesComponent } from './bill-lines.component.ts';
 import { DraftForm } from './draft-form.ts';
-import { mayDraftInvoices } from './draft-view.ts';
+import { mayApproveInvoices, mayDraftInvoices } from './draft-view.ts';
 import { InvoiceFormStore } from './invoice-form-state.ts';
 
 @Component({
@@ -20,7 +20,7 @@ import { InvoiceFormStore } from './invoice-form-state.ts';
     @let saving = store.saving();
     <app-page [heading]="id ? 'Change a draft invoice' : 'New invoice'">
       <a back routerLink="/sales/invoices" [queryParams]="{ show: 'drafts' }"><span aria-hidden="true">‹</span> Drafts</a>
-      <p say class="muted">Saved as a draft. Nothing is in the books. It cannot be approved or printed yet.</p>
+      <p say class="muted">Saved as a draft. Nothing is in the books. It cannot be printed here yet.</p>
       @if (!mayWrite()) {
         <app-notice wrong>You are not allowed to write invoices.</app-notice>
       } @else if (now.kind === 'loading') {
@@ -58,6 +58,9 @@ import { InvoiceFormStore } from './invoice-form-state.ts';
           <div class="bar">
             <button class="go" type="submit" [disabled]="saving.kind === 'sending'">{{ id ? 'Save changes' : 'Save draft' }}</button>
             <a routerLink="/sales/invoices" [queryParams]="{ show: 'drafts' }">Cancel</a>
+            @if (id && mayApprove()) {
+              <a [routerLink]="['/sales/invoices/drafts', id, 'approve']">Approve…</a>
+            }
           </div>
         </form>
         @if (id) {
@@ -94,6 +97,11 @@ export class InvoiceFormComponent implements OnInit {
   protected readonly mayWrite = computed(() => {
     const now = this.#session.state();
     return now.kind === 'signed-in' && mayDraftInvoices(now.session.permissions);
+  });
+
+  protected readonly mayApprove = computed(() => {
+    const now = this.#session.state();
+    return now.kind === 'signed-in' && mayApproveInvoices(now.session.permissions);
   });
 
   protected readonly home = computed(() => {

@@ -298,6 +298,7 @@ test('every route is listed with its permission', () => {
     ['GET /api/bank/accounts/:id/uploads', 'bank.read'],
     ['POST /api/bank/uploads/:upload/remove', 'bank.file.remove'],
     ['POST /api/bank/lines/:line/excluded', 'bank.lines.exclude'],
+    ['GET /api/bank/transfers/waiting', 'bank.coding.read'],
     ['GET /api/bank/lines/:line/choices', 'bank.coding.read'],
     ['POST /api/bank/lines/:line/coding/plan', 'bank.coding.plan'],
     ['POST /api/bank/lines/:line/coding/proposal', 'bank.coding.prepare'],

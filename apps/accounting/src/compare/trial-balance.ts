@@ -6,7 +6,7 @@ import type { Rate } from '../fx/rate.ts';
 import { formatAmount } from '../money.ts';
 import { refused, refusedAll, type Refusal, type Refused } from '../refusal.ts';
 import { placedEverywhere } from '../reports/imported.ts';
-import { mostDocuments, openOn } from '../reports/owed.ts';
+import { mostDocuments, openOn, paidAfter } from '../reports/owed.ts';
 import { held, movement, type Net, type PlacedAccount } from '../reports/profit-and-loss.ts';
 import { books } from '../reports/reports.ts';
 import { foreignHeld, translate } from '../reports/translate.ts';
@@ -18,7 +18,7 @@ import { missingReasons, seenReasons, type Seen } from './reasons.ts';
 
 export type Ours = { at: Net; yearBefore: Net; unrealised: bigint; converted: string[] };
 export type Line = { code: string | null; name: string; theirs: bigint; ours: bigint; foreign: boolean; explained: bigint; open: CompareLine['open'] };
-export type Open = { id: string; kind: 'invoice' | 'bill'; number: string; party: string; date: string; currency: string; total: string; paid: string };
+export type Open = { id: string; kind: 'invoice' | 'bill'; number: string; party: string; date: string; currency: string; total: string; paid: string; paidOn?: string };
 export type Comparison = { causes: Cause[]; differences: Line[]; small: Line[]; unmatched: { code: string; name: string; theirs: bigint }[]; monthColumn: boolean };
 
 const profit = ({ type }: PlacedAccount) => type === 'income' || type === 'expense';
@@ -121,7 +121,8 @@ export function compareBalances(
   );
   const controls = new Set(chart.filter(({ role }) => role === 'receivable' || role === 'payable').map(({ code }) => lineAt(code)));
   const left = new Map(all.flatMap(({ code, theirs, ours: mine }) => (code === null ? [] : [[code, mine - theirs] as const])));
-  const causes = explain(candidates, left, controls);
+  const earning = new Set(earned.flatMap(({ code }) => (code === null ? [] : [code])));
+  const causes = explain(candidates, left, controls, earning);
   for (const line of all) {
     const rest = line.code === null ? undefined : left.get(line.code);
     if (rest !== undefined) line.explained = line.ours - line.theirs - rest;
@@ -148,7 +149,7 @@ export function openOfTheSame(chart: PlacedAccount[], currency: string, lines: L
     const wanted = unexplained(line) * sign;
     line.open = documents
       .filter((document) => document.kind === kind && document.currency === currency && BigInt(document.total) - BigInt(document.paid) === wanted)
-      .map(({ id, number, date }) => ({ of: `${kind} ${number} of ${date}`, link: { to: kind, id } }));
+      .map(({ id, number, date, paidOn }) => ({ of: `${kind} ${number} of ${date}`, link: { to: kind, id }, ...(paidOn && { paidOn }) }));
   }
 }
 
@@ -218,7 +219,10 @@ export async function compareTrialBalance(
   const yearFrom = yearStart(date, history);
   const { documents, seen } = await database.withTenant(tenant, async (client) => {
     const { rows } = await client.query<Open>(openOn, [tenant, date]);
-    const documents = rows.length > mostDocuments ? [] : rows;
+    const open = rows.length > mostDocuments ? [] : rows;
+    const later = await client.query<{ id: string; day: string }>(paidAfter, [tenant, date, open.map(({ id }) => id)]);
+    const paidOn = new Map(later.rows.map(({ id, day }) => [id, day]));
+    const documents = open.map((document) => ({ ...document, paidOn: paidOn.get(document.id) }));
     const known = await seenReasons(client, tenant, date, currency, yearFrom);
     return { documents, seen: [...known, ...(await missingReasons(client, tenant, date, currency, yearFrom, documents))] };
   });

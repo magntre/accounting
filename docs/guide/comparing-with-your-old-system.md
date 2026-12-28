@@ -57,7 +57,13 @@ says "as earlier years' profit" after it.
 One is named only when it brings every account it touches closer to agreeing.
 They are likely causes, not findings: the old system's entries are not read.
 On the page each cause links to the draft, invoice, bill, journal or bank line
-it names, and so does an open invoice or bill named under what is left over.
+it names, and so does an open invoice or bill named under what is left over. One
+that had money paid on it after the day says when.
+
+One of your own unpaid invoices or bills may be hidden in what is owed by
+another difference there. When what is owed differs, a sales or expense account is out by exactly
+its amount, and it is the only one that fits, the page says that it may not be in the
+other system.
 
 Then come the accounts still left over, with their figure, ours, ours less
 theirs and how much is not explained. Debits are positive. An account on one
@@ -75,7 +81,8 @@ while it stays open: after a reload, choose it again.
 
 What is left of five cents or less is listed apart with its sum. It often comes
 from tax rounded on each line in one system and on the whole invoice in the
-other.
+other. When nothing else differs, the page says that the two agree apart from
+rounding.
 
 If income and expense differ on nearly every account, check first that you
 picked the year to date.

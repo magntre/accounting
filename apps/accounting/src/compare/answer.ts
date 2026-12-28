@@ -67,8 +67,9 @@ export function comparisonAnswer({ date, currency, causes, differences, small, u
     decimals: decimalsOf(currency)!,
     waiting,
     monthColumn,
-    causes: causes.map(({ what, found, parts, likely }) => ({
+    causes: causes.map(({ what, found, parts, likely, perhaps }) => ({
       what,
+      ...(perhaps && { perhaps }),
       found: found.map(({ key, of }): CompareFound => ({ of: of ?? null, link: (key ? links.get(key) : elsewhere[what]) ?? null })),
       on: parts.map(({ line: code, amount, earlier }) => ({ code, amount: String(amount), ...(earlier && { earlier }) })),
       likely: likely ? { code: likely.line, amount: String(likely.amount) } : null,
