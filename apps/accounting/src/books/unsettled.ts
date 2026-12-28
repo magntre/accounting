@@ -5,7 +5,11 @@ const nextAttempt = `CASE WHEN p.kind IN ('bank', 'opening', 'paid_other', 'refu
 export const postingsWhere = (condition: string) => `(SELECT p.*, ${nextAttempt} AS next_id FROM postings p
     WHERE p.tenant_id = $1 AND ${condition} OFFSET 0) p`;
 
+const voidedBill = `p.state = 'refused' AND p.kind = 'bill' AND EXISTS (SELECT FROM document_voids o
+    WHERE o.tenant_id = $1 AND o.document_id = CASE WHEN p.kind = 'bill' THEN split_part(p.external_id, '/', 2)::uuid END)`;
+
 export const waitsForSomebody = `coalesce(p.refusal, '') NOT IN ('ABANDONED', 'REPLACED')
+    AND NOT (${voidedBill})
     AND (p.state = 'conflicted' OR NOT EXISTS (SELECT FROM bank_matches m
       JOIN bank_lines l ON l.tenant_id = m.tenant_id AND l.id = m.line_id
       WHERE m.tenant_id = $1 AND m.posting_id = p.id AND m.leg = 1

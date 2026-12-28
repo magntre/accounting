@@ -24,6 +24,7 @@ const words: Readonly<Record<string, readonly [whole: string, line?: string]>> =
   bill_exists: ['This supplier already has a bill with this number. Open it under Bills, and change the number only if this is a different bill.'],
   supply_info: ['Say whether you hold the tax invoice.'],
   account: ['A line has no account a bill can use.', 'has no account a bill can use.'],
+  account_stopped: ['A line names an account that is not in use.', 'names an account that is not in use.'],
   amount: ['A line has no amount.', 'has no amount, or an amount of zero.'],
   'not-registered': ['The business is not registered for tax on the bill date.', 'has a GST code or tax, but the business is not registered for tax on the bill date.'],
   tax_code: ['A line needs a GST code for a purchase.', 'needs a GST code for a purchase.'],

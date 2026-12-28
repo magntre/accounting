@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import pg from 'pg';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
+import { setInUse } from '../../src/books/account-use.ts';
 import { discardDraft, findDraft, listDrafts } from '../../src/documents/drafts.ts';
 import { postingCommands } from '../../src/posting-commands.ts';
 import { repeatCommands } from '../../src/repeat-commands.ts';
@@ -88,7 +89,15 @@ test('each due day makes one draft, however often it is asked, until the bill is
   assert.equal(await draftRepeats(server, theirs, on('2027-09-01')), 0);
   assert.deepEqual(await setRepeat(server, theirs, { id, revision: 2 }, fields, on('2027-06-01')), { refused: 'changed' });
   assert.equal(await stopRepeat(server, theirs, id, on('2027-09-01')), false);
+  await server.withTenant(mine, (client) =>
+    client.query(`INSERT INTO accounts (tenant_id, id, code, name, type) VALUES ($1, gen_random_uuid(), '400', 'Rent', 'expense')`, [mine]));
+  const holds = async () => {
+    const answer = await setInUse(server, mine, { code: '400', inUse: false, dryRun: true, ...on('2027-06-02') });
+    return 'refused' in answer && answer.refused[0].code;
+  };
+  assert.equal(await holds(), 'held_repeating');
   assert.equal(await stopRepeat(server, mine, id, on('2027-06-02')), true);
+  assert.equal(await holds(), 'held_bill_draft');
   assert.equal(await stopRepeat(server, mine, id, on('2027-06-02')), true);
   assert.equal(await draftRepeats(server, mine, on('2027-09-01')), 0);
   assert.equal((await drafted()).length, 5);

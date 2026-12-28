@@ -101,8 +101,8 @@ type DocumentRow = Omit<OpenDocument, 'paid' | 'released' | 'lines'> &
     dueHomeTax: string;
   };
 
-export const payableFromBank = `d.removed_at IS NULL AND d.source_id IS NULL AND NOT EXISTS (SELECT FROM ${postingsByKey('u', 'd.tenant_id', ownKey('d'))}
-  WHERE u.state IN ('refused', 'conflicted'))
+export const payableFromBank = `d.removed_at IS NULL AND d.source_id IS NULL
+  AND (SELECT bool_and(u.state IN ('refused', 'conflicted')) FROM ${postingsByKey('u', 'd.tenant_id', ownKey('d'))}) IS NOT TRUE
   AND NOT EXISTS (SELECT FROM credit_notes n
     JOIN postings r ON r.tenant_id = n.tenant_id AND r.reverses_posting_id = n.posting_id AND r.state = 'pending'
     WHERE n.tenant_id = d.tenant_id AND n.document_id = d.id)`;
@@ -181,7 +181,8 @@ export async function invoicesOpen(client: PoolClient, tenant: string) {
 export async function accountsOf(client: PoolClient, tenant: string) {
   const { rows } = await client.query<Account & { name: string; type: string }>(
     `SELECT a.id, a.code, a.name, a.type, a.role,
-       EXISTS (SELECT FROM bank_accounts b WHERE b.tenant_id = a.tenant_id AND b.account_id = a.id) AS bank
+       EXISTS (SELECT FROM bank_accounts b WHERE b.tenant_id = a.tenant_id AND b.account_id = a.id) AS bank,
+       a.stopped_at IS NOT NULL AS stopped
      FROM accounts a WHERE a.tenant_id = $1 ORDER BY a.code`,
     [tenant],
   );

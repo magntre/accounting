@@ -9,6 +9,7 @@ import { signedAmount } from './statement.ts';
 import { drawnFrom, type Covered } from '../fx/carried.ts';
 import { halfDown } from '../fx/rate.ts';
 import { missingRoles, noRole } from '../tax/missing-role.ts';
+import { accountCode, notInUse } from '../books/not-in-use.ts';
 
 export const mostParts = 50;
 export const partsBytes = 32 * 1024;
@@ -27,7 +28,7 @@ export type CodedPart = {
 };
 export type DocumentPart = { document: string; amount: string; settles?: string; account?: undefined; tax?: undefined };
 export type Part = CodedPart | DocumentPart;
-export type Account = { id: string; code: string; role: string | null; bank: boolean };
+export type Account = { id: string; code: string; role: string | null; bank: boolean; stopped?: boolean };
 export type Side = 'debit' | 'credit';
 export type EntryPart = { account: string; side: Side; amount: bigint; currency?: string };
 export type SupplyInfo = 'held' | 'not_held';
@@ -129,6 +130,7 @@ const coded = new Set(['tax', 'gateway_clearing']);
 export const nameable = (account: Account) => !accountProblem(account, 'outside', true);
 
 export function accountProblem(account: Account, tax: string | undefined, registered: boolean): string | undefined {
+  if (account.stopped) return notInUse;
   if (account.bank) return 'a part does not name a bank account: code a transfer to a transit account';
   if (account.role === 'opening_balances') return 'the opening balances account takes no coding';
   const { role } = account;
@@ -352,7 +354,7 @@ export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
         continue;
       }
       const unfit = account.role ? 'a fee goes to an account without a role' : accountProblem(account, payout.tax, false);
-      if (unfit) bad('feeAccount', 'account', unfit);
+      if (unfit) bad('feeAccount', accountCode(unfit), unfit);
       if (!feeHome) continue;
       const tax = judged(payout, -feeHome, feeHome, position);
       if (tax === undefined) continue;
@@ -443,7 +445,7 @@ export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
     const amount = signedAmount(part.amount, line.currency);
     if (!account) bad('account', 'unknown_account', 'no account has this code');
     const unfit = account && accountProblem(account, part.tax, settings !== undefined);
-    if (unfit) bad('account', 'account', unfit);
+    if (unfit) bad('account', accountCode(unfit), unfit);
     const taking = !drawn && account?.id === foreign?.drawn?.account && amount === foreign?.drawn?.amount;
     const fromGateway = taking ? foreign?.drawn : undefined;
     if (foreign && account?.role === 'gateway_clearing' && !fromGateway) {

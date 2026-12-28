@@ -1027,7 +1027,10 @@ test('a coding keeps who was paid and what for, through undo, and proposes them 
   assert.deepEqual([posted?.contact, posted?.note], ['Example Supplies', 'paper']);
   const original = await planReversal(server, mine, coded.key);
   assert.ok('kind' in original);
-  await settle((await saveReversal(server, mine, original)) as string, 'booked');
+  const reversal = (await saveReversal(server, mine, original)) as string;
+  await settle(reversal, 'booked');
+  const taken = (await postedByEntry(server, mine, [{ entry_id: reversal }])).get(reversal);
+  assert.deepEqual([taken?.contact, taken?.note, taken?.bankLineId], ['Example Supplies', 'paper', first]);
   assert.deepEqual(await choices(), proposal);
   assert.notEqual((await used())?.text, 'EXAMPLE SUPPLIES');
   await inTenant(`UPDATE contacts SET name = 'Renamed Supplies' WHERE id = '${id}'`);
@@ -1269,6 +1272,11 @@ test('a person confirms a proposal as it was shown or rejects it, and only while
     [whole(shown), whole(brief)].sort(),
   );
   const mineShown = listed.find(({ id }) => id === shown.proposal)!;
+  const use = (stopped: string) => inTenant(`UPDATE accounts SET stopped_at = ${stopped} WHERE code = '400'`);
+  await use('now()');
+  assert.equal(await confirm(shown), 'account_stopped');
+  assert.deepEqual((await waitingProposals(server, asked)).map(({ problems }) => problems.map((problem) => problem.code)), [['account_stopped'], ['account_stopped']]);
+  await use('NULL');
   assert.deepEqual([mineShown.assistant, mineShown.coding!.note, mineShown.line.id], [connection.assistant.client, 'replaced', first]);
   assert.deepEqual(await waitingProposals(server, { ...asked, user: randomUUID() }), []);
   assert.deepEqual(await waitingProposals(server, { ...asked, tenant: theirs }), []);

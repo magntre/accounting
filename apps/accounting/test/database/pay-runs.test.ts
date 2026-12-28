@@ -12,6 +12,7 @@ import { patient } from '../../src/outbox/attempt.ts';
 import { deliverPending } from '../../src/outbox/deliver.ts';
 import { listRefused } from '../../src/menu/refused.ts';
 import { postingStore, type Posting } from '../../src/outbox/store.ts';
+import { setInUse } from '../../src/books/account-use.ts';
 import { payCandidates, payRoles, setPayAccount } from '../../src/pay-runs/accounts.ts';
 import { readPayRun, type PayRun, type PayRunRequest } from '../../src/pay-runs/run.ts';
 import { takePayRun, unbookedRuns } from '../../src/pay-runs/take.ts';
@@ -102,12 +103,22 @@ test('a run is held until each of its roles has an account, then queued once whe
   assert.deepEqual(await take('run-1'), held);
   await setPayAccount(server, mine, { role: 'net_pay_payable', code: '814' }, who);
   assert.deepEqual(await queued(), []);
+  const holds = async (code: string) => {
+    const answer = await setInUse(server, mine, { code, inUse: false, dryRun: true, ...who });
+    return 'refused' in answer ? answer.refused[0].code : answer.changed;
+  };
+  assert.deepEqual([await holds('477'), await holds('478')], ['held_payroll', false]);
   const [bank, clearing] = [randomUUID(), randomUUID()];
   await inTenant(`INSERT INTO accounts (tenant_id, id, code, name, type, role) VALUES ('${mine}', '${bank}', '900', 'x', 'asset', NULL),
     ('${mine}', '${clearing}', '901', 'x', 'asset', 'gateway_clearing')`);
   await inTenant(`INSERT INTO bank_accounts (tenant_id, id, account_id, label, currency, first_date, mapping)
     VALUES ('${mine}', '${randomUUID()}', '${bank}', 'x', 'NZD', '2026-07-16', '{}')`);
   assert.deepEqual((await payCandidates(server, mine)).map(({ code }) => code), ['477', '478', '814']);
+  assert.deepEqual([await holds('900'), await holds('901')], ['held_bank', 'held_role']);
+  const use478 = (inUse: boolean) => setInUse(server, mine, { code: '478', inUse, dryRun: false, ...who });
+  await use478(false);
+  assert.deepEqual((await payCandidates(server, mine)).map(({ code }) => code), ['477', '814']);
+  await use478(true);
 
   assert.deepEqual(await take('run-1'), { state: 'SAVED', reason: '' });
   assert.deepEqual(await take('run-1'), { state: 'SAVED', reason: '' });

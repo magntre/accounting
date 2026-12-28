@@ -429,6 +429,11 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
     const item = stopped[at]!;
     const [found] = await inTenant("SELECT id AS posting FROM postings WHERE external_id = $1 AND state = 'refused' ORDER BY created_at DESC, id DESC LIMIT 1", [item.key]);
     const posting = found.posting as string;
+    if (dealt && item.what === 'payment' && !item.stops()) {
+      const kept = await mark(posting);
+      assert.equal(typeof kept === 'object' && kept.refused[0]!.code, 'still_owed', 'a payment still owed stays on the list');
+      return reach('still_owed');
+    }
     if (dealt) {
       assert.equal(await mark(posting), 'dealt', `${item.what} marked as dealt with`);
       stopped.splice(at, 1);

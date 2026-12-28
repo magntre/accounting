@@ -58,7 +58,8 @@ books users code --tenant "$tenant" --user <user id>
 ```
 
 `list` prints a line for each user: the id, `linked`, `unlinked` or `disabled`,
-the provider, the email the provider gave or `-`, and the name.
+the provider, the email the provider gave or `-`, and the name. In restored
+books the provider is `-` for a user who never signed in before the export.
 
 ### Removing access
 

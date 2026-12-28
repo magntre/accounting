@@ -38,6 +38,7 @@ export type Entered = {
   readonly reason: string;
   readonly supplyInfo: SupplyInfo | '';
   readonly amount: string;
+  readonly typed?: boolean;
   readonly settles: string;
   readonly payout: string;
   readonly taken: string;
@@ -67,6 +68,8 @@ export function paidOutChange(before: string, payout: string): Partial<Entered> 
   return { payout, ...(!home && { tax: '', reason: '', supplyInfo: '' }) };
 }
 
+export const typedFields = ['amount', 'settles', 'taken', 'fee'] as const;
+
 export function entered(amount: bigint, decimals: number): Entered {
   return { find: '', pays: undefined, tax: '', reason: '', supplyInfo: '', amount: wireAmount(amount, decimals), settles: '', payout: '', taken: '', fee: '', feeAccount: '' };
 }
@@ -80,12 +83,24 @@ function amounts(line: bigint, parts: readonly Entered[], decimals: number): (bi
 
 export function split(line: bigint, parts: readonly Entered[], decimals: number): readonly Entered[] {
   if (parts.length >= mostParts) return parts;
-  const left = remaining(line, amounts(line, parts, decimals)) ?? 0n;
-  return [...parts, entered(signedAs(line, left), decimals)];
+  return restInLast(line, [...parts, entered(0n, decimals)], decimals);
+}
+
+export function restInLast(line: bigint, parts: readonly Entered[], decimals: number): readonly Entered[] {
+  const last = parts.at(-1);
+  if (!last || last.typed) return parts;
+  const others = parts.slice(0, -1);
+  const left = remaining(line, amounts(line, others, decimals));
+  if (left === undefined) return parts;
+  const rest = signedAs(line, left);
+  return [...others, { ...last, amount: wireAmount(rest < 0n ? 0n : rest, decimals) }];
 }
 
 export function sent(line: bigint, parts: readonly Entered[], decimals: number, registered: boolean, holding: ReadonlySet<string> = new Set()): SentPart[] | Unfinished {
   const read = amounts(line, parts, decimals);
+  const rest = remaining(line, read);
+  const left = rest === undefined ? undefined : signedAs(line, rest);
+  if (parts.length > 1 && !parts.at(-1)?.typed && left !== undefined && left < 0n) return { left };
   const out: SentPart[] = [];
   for (const [index, { pays, tax, reason, supplyInfo, settles, payout, taken, fee, feeAccount }] of parts.entries()) {
     const row = index + 1;
@@ -129,6 +144,5 @@ export function sent(line: bigint, parts: readonly Entered[], decimals: number, 
     if (registered && tax === '') return { row, field: 'tax' };
     out.push({ ...base, ...taxed });
   }
-  const left = signedAs(line, remaining(line, read)!);
-  return left === 0n ? out : { left };
+  return left === 0n ? out : { left: left! };
 }

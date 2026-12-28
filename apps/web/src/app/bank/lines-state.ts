@@ -25,6 +25,11 @@ function failure(error: unknown): ApiError {
 
 const less = (count: number | null) => (count === null ? null : count - 1);
 
+export function nextToCode<Each>(lines: readonly Each[], from: number, codable: (line: Each) => boolean): number {
+  const below = lines.findIndex((line, at) => at >= from && codable(line));
+  return below < 0 ? lines.findLastIndex((line, at) => at < from && codable(line)) : below;
+}
+
 export class LinesStore {
   readonly #api: Api;
   readonly #state = signal<LinesState>({ kind: 'loading' });

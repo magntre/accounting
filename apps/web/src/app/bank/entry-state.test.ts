@@ -401,11 +401,11 @@ test('an account, tax code or reason no longer offered is not filled in', async 
   assert.deepEqual(await filled({ tax: 'zero_sale', reason: 'exported' }), [{ account: '4000' }, 'zero_sale', 'exported', 'go']);
 });
 
-test('a filled line asks first for the tax invoice where its tax code has one', async () => {
+test('a filled line asks first for the GST code where its tax code has a tax invoice to answer', async () => {
   const bought = { code: 'standard_purchase', direction: 'purchase', label: 'GST', supplyInfo: true, reasons: [] };
   const again = { account: '4000', tax: 'standard_purchase', date: '2026-02-01', text: 'RENT' };
   const { entry, ready } = await opened((path) => (path.endsWith('choices') ? [200, { ...choices, registered: true, taxCodes: [bought], again }] : undefined));
-  assert.equal(firstAsked(ready()), 'invoice');
+  assert.equal(firstAsked(ready()), 'tax');
   entry.change(0, { supplyInfo: 'held' });
   assert.equal(firstAsked(ready()), 'go');
 });
@@ -436,4 +436,19 @@ test('of two bills with no number for the same money, the second chosen is the o
   await entry.go();
   await entry.go();
   assert.deepEqual(sent.at(-1), ['/api/bank/lines/b/coding', { parts: [{ document: 'b2', amount: '-23.00' }], contact: { name: 'Market Stall' }, plan: 'seen' }]);
+});
+
+test('after a split the last part follows the others until an amount is typed in it', async () => {
+  const { entry, ready } = await opened(undefined, -13800n);
+  const amounts = () => ready().parts.map(({ amount }) => amount);
+  entry.split();
+  entry.change(0, { amount: '100' });
+  assert.deepEqual(amounts(), ['100', '38.00']);
+  entry.change(1, { amount: '30' });
+  entry.change(0, { amount: '90' });
+  assert.deepEqual(amounts(), ['90', '30']);
+  entry.split();
+  entry.change(2, { settles: '10' });
+  entry.change(0, { amount: '80' });
+  assert.deepEqual(amounts(), ['80', '30', '18.00']);
 });

@@ -7,9 +7,9 @@ import { chartRows, type ChartMapping, type Read } from './own-columns.ts';
 
 export const chartFile = { header: ['code', 'name', 'type'], maxBytes: 256 * 1024, maxRows: 500 };
 
-export type Imported = { added: number; renamed: number; unchanged: number; left?: number[]; unused?: string[] };
+export type Imported = { added: number; renamed: number; unchanged: number; left?: number[]; unused?: string[]; stopped?: number };
 
-type Account = { code: string; name: string; type: string };
+type Account = { code: string; name: string; type: string; stopped: boolean };
 
 const types = ['asset', 'liability', 'equity', 'income', 'expense'];
 
@@ -26,7 +26,7 @@ export async function importAccounts(
   return database.withTenant(tenant, async (client) => {
     const books = await client.query('SELECT 1 FROM books WHERE tenant_id = $1', [tenant]);
     if (!books.rows.length) return refused({ code: 'no_books', message: 'the books are not set up: run setup first' });
-    const { rows } = await client.query<Account>('SELECT code, name, type FROM accounts WHERE tenant_id = $1', [tenant]);
+    const { rows } = await client.query<Account>('SELECT code, name, type, stopped_at IS NOT NULL AS stopped FROM accounts WHERE tenant_id = $1', [tenant]);
     const known = new Map(rows.map((account) => [account.code, account]));
     for (const { row, fields } of file.rows) {
       const type = known.get(fields.code)?.type;
@@ -37,6 +37,8 @@ export async function importAccounts(
     if (problems.length) return refused(...problems.sort((a, b) => a.row! - b.row!));
     const done: Imported = { added: 0, renamed: 0, unchanged: 0 };
     if (mapping) Object.assign(done, { left: file.left, unused: file.unused });
+    const stopped = file.rows.filter(({ fields }) => known.get(fields.code)?.stopped).length;
+    if (stopped) done.stopped = stopped;
     for (const { fields } of file.rows) {
       const { code, name, type } = fields;
       const current = known.get(code);

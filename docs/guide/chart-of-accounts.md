@@ -70,3 +70,31 @@ says **By its use** and needs nothing from you.
 Import a file again. A new code is added, and a code you already have takes the
 new name. Accounts that are not in the file stay. The type of an account cannot
 change.
+
+## Stop using an account
+
+A chart brought in from another system often has accounts nobody uses any more.
+You can take them out of the lists where an account is picked. Nothing is
+deleted.
+
+1. Open **Settings**, then **Chart of accounts**.
+2. Press **Stop using** beside the account. If it has a balance, the question
+   says how much.
+3. Press **Stop using** again.
+
+The account moves under the closed heading **accounts not in use**, below the
+others. It is offered in no list, and takes no new entry from the screens, an
+assistant or a file. It stays in the reports and lists where it has figures, and
+what is already in the books stays as it is. A credit note, or an undo, of
+something booked to it is still booked to it, and so is an invoice, bill or
+credit note entered before, if the books refused it and you book it again.
+
+The page says why an account stays in use. Change that first:
+
+- it has a role, or it is a bank account;
+- money from a payment gateway, or a pay run, is booked to it;
+- a repeating bill names it;
+- a bill or an invoice not yet approved names it.
+
+**Use again** takes an account back. Importing a chart does not: the page says
+how many accounts in the file are not in use.

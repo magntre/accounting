@@ -14,8 +14,10 @@ test.beforeEach(async ({ page }) => {
   await standInReports(page);
   await standInTax(page);
   const enrolled = { setUp: true, enrolled: true, enrolWithoutCode: false, unlockedUntil: null, waitUntil: null, refusedCodes: null };
-  const refused = { posting: 'p', step: 'journal', key: 'invoice:1', date: '2026-02-20', what: 'Journal: Move bond to prepayments', amounts: [{ total: { amount: '23000', currency: 'NZD' }, decimals: 2 }], state: 'refused', reason: 'The period is closed through 2026-02-28.', action: 'Book it again, or mark it as dealt with if it is already entered.' };
-  await page.route('**/api/postings/refused', (route) => route.fulfill({ json: { total: 1, bookings: [refused] } }));
+  const refused = { posting: 'p', step: 'journal', key: 'invoice:1', date: '2026-02-20', what: 'Journal: Move bond to prepayments', amounts: [{ total: { amount: '23000', currency: 'NZD' }, decimals: 2 }], state: 'refused', reason: 'The period is closed through 2026-02-28.', action: 'Book it again, or mark it as dealt with if it is already entered.', canDeal: true };
+  const unpaid = { posting: 'q', step: 'payment', key: 'payment:1', date: '2026-02-21', what: 'Payment for invoice INV-1042, Harbour Cafe', amounts: [{ total: { amount: '34500', currency: 'NZD' }, decimals: 2 }], state: 'refused', reason: 'The period is closed through 2026-02-28.', action: 'Try to book it.' };
+  const refusedBill = { posting: 'r', step: 'bill', bill: 'b', key: 'bill:1', date: '2026-02-22', what: 'Bill S-88, Harbour Hardware', amounts: [{ total: { amount: '57500', currency: 'NZD' }, decimals: 2 }], state: 'refused', reason: 'The period is closed through 2026-02-28.', action: 'Book it again, or void the bill if it should not be in the books.' };
+  await page.route('**/api/postings/refused', (route) => route.fulfill({ json: { total: 3, bookings: [refused, unpaid, refusedBill] } }));
   await page.route('**/api/session/authenticator', (route) => route.fulfill({ json: enrolled }));
   const money = (amount: string) => ({ amount, currency: 'NZD' });
   const owed: DocumentRow = { id: 'a', number: 'INV-1042', party: 'Harbour Cafe', date: '2026-07-01', dueDate: '2026-07-20', sent: false, currency: 'NZD', decimals: 2, total: money('23000'), paid: money('0'), credited: money('0'), owing: money('23000'), notBooked: money('11500') };
@@ -88,6 +90,7 @@ for (const [name, path, heading, value] of [
       await expect(page.getByText(/^Loading/)).toHaveCount(0);
     };
     await shown();
+    if (name === 'overview-refused') await expect(page.getByRole('button', { name: 'Mark as dealt with' })).toHaveCount(1);
     await page.evaluate(() => document.fonts.ready);
     const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     const picture = async (look: string) => {

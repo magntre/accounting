@@ -1,5 +1,7 @@
 import type { ErrorDetail } from '../../../../../libs/api/src/errors.ts';
+import type { Balance } from '../../../../../libs/api/src/routes.ts';
 import type { ApiError } from '../api.ts';
+import { money } from '../documents/documents-view.ts';
 import type { Imported } from './books-api.ts';
 import { describe, fileProblem, type Words } from './file-texts.ts';
 
@@ -7,9 +9,39 @@ const count = (number: number, word: string) => `${number} ${word}${number === 1
 
 export const changes = ({ added, renamed }: Imported) => added + renamed;
 
-export const summary = ({ added, renamed, unchanged }: Imported) => `${count(added, 'new account')}, ${renamed} renamed, ${unchanged} unchanged.`;
+export const summary = ({ added, renamed, unchanged, stopped }: Imported) =>
+  `${count(added, 'new account')}, ${renamed} renamed, ${unchanged} unchanged.${stopped ? ` ${count(stopped, 'account')} in the file ${stopped === 1 ? 'is' : 'are'} not in use, and ${stopped === 1 ? 'stays' : 'stay'} so.` : ''}`;
 
 export const listCaption = (accounts: number) => `${count(accounts, 'account')}, by code`;
+
+export const stoppedHeading = (accounts: number) => `${count(accounts, 'account')} not in use`;
+
+export function stopQuestion({ code, name }: { code: string; name: string }, balances: Balance[], home: string): string {
+  const held = balances.map(({ amount, currency, decimals }) => {
+    const credit = amount.startsWith('-');
+    return `${money({ amount: credit ? amount.slice(1) : amount, currency }, decimals, home)}${currency === home ? ` ${home}` : ''} ${credit ? 'credit' : 'debit'}`;
+  });
+  const balance = held.length ? ` It has a balance of ${held.join(' and ')}.` : '';
+  return `Stop using ${code} ${name}?${balance} It is offered in no list, and stays in the reports where it has figures.`;
+}
+
+const holding: Readonly<Record<string, (value: string) => string>> = {
+  held_role: (role) => `it has the role "${role.replaceAll('_', ' ')}"`,
+  held_bank: () => 'it is a bank account',
+  held_gateway: (gateway) => `money from ${gateway} is booked to it`,
+  held_payroll: (role) => `pay runs book to it as "${role.replaceAll('_', ' ')}"`,
+  held_repeating: (supplier) => `a repeating bill of ${supplier} names it`,
+  held_bill_draft: () => 'a bill not yet approved names it',
+  held_invoice_draft: () => 'an invoice not yet approved names it',
+};
+
+export function useProblem(error: ApiError): string {
+  const detail = error.details[0];
+  if (detail && Object.hasOwn(holding, detail.code)) return `It stays in use: ${holding[detail.code]!(detail.value ?? '')}.`;
+  if (error.status === 403) return 'You are not allowed to change the chart.';
+  if (error.retryable) return 'We could not tell whether it was saved. Look at the list, then try again.';
+  return `It was not saved.${error.requestId && ` Reference: ${error.requestId}`}`;
+}
 
 export const importLabel = (result: Imported) => `Import ${count(changes(result), 'account')}`;
 

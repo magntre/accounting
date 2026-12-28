@@ -113,7 +113,9 @@ same way as a file.
 
 Lower on the page, **Saved already** lists what was unpaid at the start, both what
 you have entered and what your billing system sent, and puts it beside your
-opening balances. If a row is wrong, press **Remove** on it, then enter it
+opening balances. It shows 200 invoices and bills at a time, with a button for
+more. The figures above the list count them all, and printing includes them all.
+If a row is wrong, press **Remove** on it, then enter it
 again, by hand or from a file. **Enter it again** fills the form with what was
 removed, so you only change what was wrong. One with a payment on it, with a
 credit note, or that your
@@ -159,10 +161,20 @@ books settles it:
 
 1. Open **Settings**, then **Opening balances**.
 2. Check that every unpaid invoice and bill has been brought in.
-3. Read the two amounts, and which account the difference moves from and to.
+3. Answer whether the GST on them is already in the opening balance of your GST
+   account. Accounting programs usually keep the GST of unpaid invoices in the
+   GST account, so for figures brought over from one the answer is usually
+   **Yes, move it from there**. For a list written by hand it is usually **No,
+   take it from Opening balances**. The page shows what each answer leaves on the
+   accounts.
 4. Press the **Move** button, which names the amount.
 
-The entry is dated your opening day. It moves money between the two GST accounts
-only, so their total does not change. A booked entry cannot be changed. Where
-the books do not say which account is which, the page says what to set instead of
-showing the button.
+The entry is dated your opening day. **Yes** moves money between the two GST
+accounts, so their total does not change. **No** puts the GST on the account for
+unpaid invoices and bills and leaves your GST account as it is.
+
+Chose the wrong answer? Press **Take the move back** on the same page, then answer
+again. A second entry cancels the first; nothing booked is removed.
+
+Where the books do not say which account is which, the page says what to set
+instead of showing the button.

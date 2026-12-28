@@ -18,9 +18,11 @@ const isFigures = ({ bankAccounts, heldInvoices, draftBills, refusedBookings, pa
 
 const stepRoutes: Record<RefusedStep, string> = {
   journal: routes.refusedJournal,
+  invoice: routes.refusedInvoice,
   invoice_credit: routes.refusedInvoiceCredit,
   bill_credit: routes.refusedBillCredit,
   payment: routes.refusedPayment,
+  bill: routes.refusedBill,
 };
 
 const onLine = (route: string, posting: string) => `/${route.replace(':posting', encodeURIComponent(posting))}`;

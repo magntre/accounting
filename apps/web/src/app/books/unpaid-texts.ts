@@ -1,6 +1,7 @@
 import { largestAmount, type ErrorDetail } from '../../../../../libs/api/src/errors.ts';
 import { formatFigure } from '../../../../../libs/web/src/format.ts';
 import type { ApiError } from '../api.ts';
+import { shownNote } from '../list-page.ts';
 import { booksNeedSentence } from '../missing-role-texts.ts';
 import type { OpeningItems } from './books-api.ts';
 import { describe, fileProblem, type Words } from './file-texts.ts';
@@ -19,6 +20,7 @@ const words: Words = {
   number: 'Enter a number of at most 50 characters.',
   party: 'Enter the customer or supplier, at most 200 characters.',
   account: 'Use the code of an account in your chart that is not a bank account. An account with a special use cannot be used, except the one for sales.',
+  account_stopped: 'That account is not in use. Press Use again for it on Settings, Chart of accounts.',
   bad_amount: `Enter an amount such as 1234.50, at most ${largestAmount}, without commas. A foreign row also needs its value in your books' currency, with the same sign.`,
   currency: "Write USD or EUR, or leave it empty for your books' currency.",
   total: 'An invoice or bill comes to more than zero.',
@@ -87,3 +89,8 @@ export const removalProblem = (error: ApiError) =>
   error.details.length
     ? error.details.map((detail) => whyKept[detail.code] ?? rowProblem(detail)).join(' ')
     : fileProblem(error, true, { done: 'removed', unsure: 'We could not tell whether it was removed. Look at the list again.' });
+
+export function savedVisible<Item>(items: readonly Item[], totalled: boolean, shown: number, printing: boolean) {
+  const note = totalled ? shownNote(shown, items.length, 'The figures above count them all.') : `${shown} of ${items.length} shown.`;
+  return { items: printing ? items : items.slice(0, shown), more: items.length > shown ? note : '' };
+}

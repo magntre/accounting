@@ -1,16 +1,20 @@
 import { Body, Controller, Get, HttpCode, Inject, Post, Query, Req } from '@nestjs/common';
 import { accountRoles, isAccountRole } from '../../../../libs/api/src/account-roles.ts';
-import { routes, type AccountRoleChosen, type AccountRoles, type Accounts, type Imported, type Opening, type OpeningPlan, type WaitingPostings } from '../../../../libs/api/src/routes.ts';
+import { isGstSource, routes, type AccountRoleChosen, type AccountRoles, type Accounts, type AccountUsed, type Imported, type Opening, type OpeningPlan, type WaitingPostings } from '../../../../libs/api/src/routes.ts';
 import { importAccounts } from '../books/import-accounts.ts';
 import { delivered, submitOpening, type Send } from '../books/submit-opening.ts';
+import { setInUse } from '../books/account-use.ts';
 import { listAccounts, openingEntry } from '../books/views.ts';
+import { openingGstMoved, takeBackOpeningGst } from '../documents/opening-gst-back.ts';
 import { openingGstView, saveOpeningGst } from '../documents/opening-gst.ts';
+import type { Reads } from '../reports/trial-balance.ts';
 import { Database } from '../database/database.ts';
 import { refused } from '../refusal.ts';
 import { chosenRoles, setRole, usedCodes } from '../tax/roles.ts';
 import { overdueMinutes, overduePostings } from '../outbox/store.ts';
 import { ApiError, rejected } from './errors.ts';
 import { Needs } from './needs.ts';
+import { ledgerReads, requestedLate } from './late.ts';
 import { input, Offered } from './offered.ts';
 import { bookOpening, changeAccountRoles, importChart, readAccounts, readOpening, readPostings } from './permissions.ts';
 import type { SignedInRequest } from './session.controller.ts';
@@ -35,23 +39,41 @@ export class BooksController {
   #database: Database;
   #send: Send | null;
   #served: string | null;
+  #ledger: Reads | null;
 
   constructor(
     @Inject(Database) database: Database,
     @Inject(sendPending) send: Send | null,
     @Inject(servedTenant) served: string | null,
+    @Inject(ledgerReads) ledger: Reads | null,
   ) {
     this.#database = database;
     this.#send = send;
     this.#served = served;
+    this.#ledger = ledger;
   }
 
   @Get(routes.accounts)
   @Needs(readAccounts)
-  @Offered({ tool: 'list_accounts', description: 'The chart of accounts: code, name and type of each account. One that a role or payroll takes has reserved true; others have no such field.', input: input() })
+  @Offered({ tool: 'list_accounts', description: 'The chart of accounts: code, name and type of each account. One that a role or payroll takes has reserved true, and one no longer in use, which takes no new entry, has stopped true.', input: input() })
   async accounts(@Req() request: SignedInRequest): Promise<Accounts> {
     const accounts = await listAccounts(this.#database, request.session!.tenant);
-    return { accounts: accounts.map(({ code, name, type, reserved }) => ({ code, name, type, ...(reserved && { reserved }) })) };
+    return {
+      accounts: accounts.map(({ code, name, type, reserved, stopped }) => ({ code, name, type, ...(reserved && { reserved }), ...(stopped && { stopped }) })),
+    };
+  }
+
+  @Post(routes.accountsUse)
+  @HttpCode(200)
+  @Needs(importChart)
+  async use(@Req() request: SignedInRequest, @Query() query: Params, @Body() body: unknown): Promise<AccountUsed> {
+    const { tenant, user } = request.session!;
+    const { code, inUse } = (body ?? {}) as Record<string, unknown>;
+    if (typeof code !== 'string' || typeof inUse !== 'boolean') throw new ApiError('bad_request');
+    const asked = { code, inUse, dryRun: flag(query.dryRun), by: { user }, now: new Date() };
+    const done = await setInUse(this.#database, tenant, asked);
+    if ('refused' in done) throw rejected(done);
+    return done;
   }
 
   @Get(routes.accountRoles)
@@ -90,7 +112,8 @@ export class BooksController {
   async opening(@Req() request: SignedInRequest): Promise<Opening> {
     const { tenant } = request.session!;
     const gst = await openingGstView(this.#database, tenant);
-    return { opening: await openingEntry(this.#database, tenant), sends: this.#sends(tenant), gst };
+    const moved = await openingGstMoved(this.#database, tenant);
+    return { opening: await openingEntry(this.#database, tenant), sends: this.#sends(tenant), gst, moved };
   }
 
   @Post(routes.openingGst)
@@ -98,11 +121,25 @@ export class BooksController {
   @Needs(bookOpening)
   async settle(@Req() request: SignedInRequest, @Body() body: unknown): Promise<{ key: string }> {
     const { tenant, user } = request.session!;
-    const { difference } = (body ?? {}) as { difference?: unknown };
-    if (typeof difference !== 'string' || !/^-?\d{1,18}$/.test(difference)) {
+    const { difference, from } = (body ?? {}) as { difference?: unknown; from?: unknown };
+    if (typeof difference !== 'string' || !/^-?\d{1,18}$/.test(difference) || !isGstSource(from)) {
       throw new ApiError('bad_request');
     }
-    const done = await saveOpeningGst(this.#database, tenant, BigInt(difference), { user });
+    const done = await saveOpeningGst(this.#database, tenant, BigInt(difference), from, { user });
+    if (typeof done !== 'string') throw rejected(done);
+    await this.#send?.(tenant);
+    return { key: done };
+  }
+
+  @Post(routes.openingGstBack)
+  @HttpCode(200)
+  @Needs(bookOpening)
+  async takeBack(@Req() request: SignedInRequest, @Body() body: unknown): Promise<{ key: string }> {
+    const { tenant, user } = request.session!;
+    const { key } = (body ?? {}) as { key?: unknown };
+    if (typeof key !== 'string') throw new ApiError('bad_request');
+    const late = await requestedLate(this.#database, this.#ledger, tenant, undefined);
+    const done = await takeBackOpeningGst(this.#database, tenant, key, { user }, late);
     if (typeof done !== 'string') throw rejected(done);
     await this.#send?.(tenant);
     return { key: done };

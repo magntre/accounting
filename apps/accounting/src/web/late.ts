@@ -7,6 +7,8 @@ import type { Reads } from '../reports/trial-balance.ts';
 import { ApiError } from './errors.ts';
 import { ledgerFailure } from './report-queries.ts';
 
+export const ledgerReads = Symbol('ledger reads');
+
 const logger = new Logger('LateBooking');
 
 export function requestedLate(database: Database, ledger: Reads | null, tenant: string, bookOn: unknown): Promise<Late> {

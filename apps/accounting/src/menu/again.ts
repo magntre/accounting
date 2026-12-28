@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { bookJournal, type Journal } from '../books/journal.ts';
-import type { Late } from '../books/first-open-day.ts';
+import { bookingDay, type Late } from '../books/first-open-day.ts';
 import type { Database } from '../database/database.ts';
-import { NoRoleAccount, payAgain } from '../invoices/record.ts';
+import { NoRoleAccount, payAgain, post, stillOwed } from '../invoices/record.ts';
+import type { EntryLine } from '../invoices/booking.ts';
 import { addCredit, type Credited } from '../documents/credits.ts';
+import { typedInvoice } from '../documents/unheld.ts';
 import { lockPostings } from '../books/opening-balances.ts';
 import { formatAmount } from '../money.ts';
 import { refused, type Refused } from '../refusal.ts';
@@ -90,6 +92,37 @@ export async function bookCreditAgain(
   return typeof done === 'string' ? 'booked' : settled(database, tenant, posting, done);
 }
 
+export async function bookBillAgain(
+  database: Database,
+  { tenant, posting, user, now, late }: Asked,
+): Promise<'booked' | Refused> {
+  return database.withTenant(tenant, async (client) => {
+    await lockPostings(client, tenant);
+    if (await bookedAgain(client, tenant, posting)) return 'booked';
+    if (!(await isOffered(client, tenant, posting, 'bill'))) return notListed();
+    const { rows } = await client.query<{ date: string }>(
+      'SELECT coalesce(true_date, posting_date)::text AS date FROM postings WHERE tenant_id = $1 AND id = $2',
+      [tenant, posting],
+    );
+    const booking = bookingDay(rows[0]!.date, late);
+    if ('refused' in booking) return booking;
+    const again = randomUUID();
+    await client.query(
+      `INSERT INTO postings (tenant_id, id, kind, external_id, posting_date, true_date)
+       SELECT tenant_id, $3, kind, external_id, $4, $5 FROM postings WHERE tenant_id = $1 AND id = $2`,
+      [tenant, posting, again, booking.date, booking.trueDate ?? null],
+    );
+    await client.query(
+      `INSERT INTO posting_lines (tenant_id, posting_id, position, account_id, side, amount, currency)
+       SELECT tenant_id, $3, position, account_id, side, amount, currency FROM posting_lines
+       WHERE tenant_id = $1 AND posting_id = $2`,
+      [tenant, posting, again],
+    );
+    await replace(client, tenant, { posting, again, user, now });
+    return 'booked';
+  });
+}
+
 export async function bookPaymentAgain(
   database: Database,
   maxAgeDays: number,
@@ -110,6 +143,43 @@ export async function bookPaymentAgain(
   });
 }
 
+async function refusedSale(client: PoolClient, tenant: string, posting: string) {
+  const { rows } = await client.query<{ key: string; date: string; currency: string } & Pick<EntryLine, 'account' | 'side'> & { amount: string }>(
+    `SELECT p.external_id AS key, coalesce(p.true_date, p.posting_date)::text AS date, l.account_id AS account, l.side,
+       l.amount::text AS amount, l.currency
+     FROM postings p JOIN posting_lines l ON l.tenant_id = p.tenant_id AND l.posting_id = p.id
+     WHERE p.tenant_id = $1 AND p.id = $2 AND p.kind = 'invoice' AND p.state = 'refused'
+     ORDER BY l.position`,
+    [tenant, posting],
+  );
+  if (!rows[0]) return undefined;
+  const { key, date, currency } = rows[0];
+  const { rowCount } = await client.query(
+    `SELECT FROM documents d WHERE d.tenant_id = $1 AND d.id = split_part($2, '/', 2)::uuid AND d.kind = 'invoice' AND d.removed_at IS NULL
+       AND $2 = 'acc:inv/' || d.id || '/1' AND ${typedInvoice('d')}`,
+    [tenant, key],
+  );
+  if (!rowCount) return undefined;
+  const lines = rows.map(({ account, side, amount, currency }) => ({ account, side, amount: BigInt(amount), currency }));
+  return { key, date, currency, lines };
+}
+
+export async function bookInvoiceAgain(database: Database, { tenant, posting, user, now, late }: Asked): Promise<'booked' | Refused | undefined> {
+  return database.withTenant(tenant, async (client) => {
+    await lockPostings(client, tenant);
+    if (await bookedAgain(client, tenant, posting)) return 'booked';
+    const sale = await refusedSale(client, tenant, posting);
+    if (!sale) return notListed();
+    const { key, date, currency, lines } = sale;
+    const day = bookingDay(date, late);
+    if ('refused' in day) return day;
+    const made = await post(client, tenant, 'invoice', { key, date: day.date, lines }, currency, day.trueDate);
+    if (!made) return notListed();
+    await replace(client, tenant, { posting, again: made, user, now });
+    return 'booked';
+  });
+}
+
 export async function markDealt(
   database: Database,
   { tenant, posting, note, user, now }: { tenant: string; posting: string; note: string; user: string; now: Date },
@@ -121,7 +191,14 @@ export async function markDealt(
       [tenant, posting, note],
     );
     if (rowCount) return 'dealt';
-    if (!(await isOffered(client, tenant, posting))) return notListed();
+    if (!(await isOffered(client, tenant, posting))) {
+      if (await bookedAgain(client, tenant, posting)) return notListed();
+      if (!(await refusedSale(client, tenant, posting)) && !(await isOffered(client, tenant, posting, 'bill'))) return notListed();
+      return refused({ code: 'book_again', message: 'a typed invoice or a bill cannot be marked as dealt with: book it again' });
+    }
+    if (await stillOwed(client, tenant, posting)) {
+      return refused({ code: 'still_owed', message: 'the invoice still owes this payment, so it cannot be marked as dealt with: try to book it' });
+    }
     await client.query(
       'INSERT INTO refused_dealt (tenant_id, posting_id, note, user_id, at) VALUES ($1, $2, $3, $4, $5)',
       [tenant, posting, note, user, now],

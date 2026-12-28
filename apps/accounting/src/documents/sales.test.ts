@@ -93,3 +93,8 @@ test('what the header lacks is named', () => {
   assert.deepEqual(problems(sale({ currency: 'USD' })), [['not-built', 0, 'currency']]);
   assert.deepEqual(problems(sale({ lines: [line({ amount: '-100', account: '100', taxCode: 'outside' })] })), [['account', 1, 'account'], ['total', 0, 'lines']]);
 });
+
+test('an invoice naming an account not in use is refused with that reason', () => {
+  const accounts = context.accounts.map((account) => ({ ...account, stopped: account.code === '260' }));
+  assert.deepEqual(problems(sale({ lines: [line({ account: '260' })] }), { ...context, accounts }), [['account_stopped', 1, 'account']]);
+});

@@ -6,7 +6,7 @@ import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import { cookies } from '../../src/signin/cookies.ts';
 import { SignIn } from '../../../../libs/signin/src/flow.ts';
-import { addUser, disableUser, issueCode, unlinkUser, type Issued, type Operator } from '../../src/users/users.ts';
+import { addUser, disableUser, issueCode, issueEnrolmentCode, listUsers, unlinkUser, type Issued, type Operator } from '../../src/users/users.ts';
 import { exit } from '../../src/command.ts';
 import { userCommands } from '../../src/user-commands.ts';
 import { testProvider } from '../../../../libs/signin/test/provider.ts';
@@ -154,4 +154,50 @@ test('a user is added for a configured provider', async () => {
   const env = { ACCOUNTING_SIGNIN_PROVIDERS: 'other,test' };
   const status = await userCommands['users add'].act({ database: server }, values, output, {} as never, env);
   assert.equal(status, exit.done);
+});
+
+test('restored books, without codes, sessions or authenticators, let in only who could get in before', async () => {
+  const tenant = randomUUID();
+  await server.withTenant(tenant, (client) =>
+    client.query("INSERT INTO books VALUES ($1, 'ledger', 'NZ', 'NZD', 'UTC')", [tenant]),
+  );
+  const [linked, removed, unlinked, invited] = [await added(tenant), await added(tenant), await added(tenant), await added(tenant)];
+  for (const [sub, user] of [['kept', linked], ['gone', removed], ['freed', unlinked]] as const) {
+    assert.equal((await arrive(sub, user.code)).location, '/');
+  }
+  await disableUser(operator(tenant), removed.user);
+  await unlinkUser(operator(tenant), unlinked.user);
+  await connected('postgres', async (client) => {
+    for (const table of ['assistant_tokens', 'authenticators', 'link_codes', 'sessions']) await client.query(`DELETE FROM ${table} WHERE tenant_id = $1`, [tenant]);
+  });
+
+  const listed = await listUsers(server, tenant);
+  assert.deepEqual(
+    new Map(listed.map(({ id, state, provider }) => [id, `${state} ${provider}`])),
+    new Map([
+      [linked.user, 'linked test'],
+      [removed.user, 'disabled test'],
+      [unlinked.user, 'unlinked test'],
+      [invited.user, 'unlinked -'],
+    ]),
+  );
+  assert.equal((await arrive('new', invited.code)).location, refusedAs('link_refused'));
+  assert.equal((await arrive('kept')).location, '/');
+  assert.equal((await arrive('gone')).location, refusedAs('user_disabled'));
+  assert.equal((await arrive('freed')).location, refusedAs('not_linked'));
+
+  const code = async (user: string) => {
+    const issued = await issueCode(operator(tenant), user, 30);
+    return 'refused' in issued ? issued.refused[0]!.code : issued.code;
+  };
+  assert.equal(await code(linked.user), 'already_linked');
+  assert.equal(await code(removed.user), 'user_disabled');
+  assert.equal(await code(invited.user), 'provider_unknown');
+  assert.equal((await arrive('freed', await code(unlinked.user))).location, '/');
+  await disableUser(operator(tenant), invited.user);
+  assert.equal((await arrive('new', (await added(tenant)).code)).location, '/');
+
+  assert.ok('code' in (await issueEnrolmentCode(operator(tenant), linked.user)));
+  assert.equal(await unlinkUser(operator(tenant), linked.user), undefined);
+  assert.equal((await arrive('kept')).location, refusedAs('not_linked'));
 });

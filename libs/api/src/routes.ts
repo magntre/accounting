@@ -1,3 +1,4 @@
+import type { AmountColumns } from './bank-text.ts';
 import type { AccountRole } from './account-roles.ts';
 import { signInRoutes } from '../../web/src/routes.ts';
 
@@ -18,8 +19,10 @@ export const routes = {
   assistantConnection: 'api/assistants/connections/:id',
   accounts: 'api/accounts',
   accountsImport: 'api/accounts/import',
+  accountsUse: 'api/accounts/use',
   opening: 'api/opening',
   openingGst: 'api/opening/gst',
+  openingGstBack: 'api/opening/gst/undo',
   openingItems: 'api/opening/items',
   openingItem: 'api/opening/items/:id',
   taxRegistration: 'api/tax/registration',
@@ -31,6 +34,8 @@ export const routes = {
   refusedInvoiceCredit: 'api/postings/refused/:posting/invoice-credit',
   refusedBillCredit: 'api/postings/refused/:posting/bill-credit',
   refusedPayment: 'api/postings/refused/:posting/payment',
+  refusedInvoice: 'api/postings/refused/:posting/invoice',
+  refusedBill: 'api/postings/refused/:posting/bill',
   refusedDealt: 'api/postings/refused/:posting/dealt',
   menuFigures: 'api/menu/figures',
   summaryLayout: 'api/summary/layout',
@@ -280,11 +285,13 @@ export type Enrolled = { replaced: boolean };
 
 export type Unlock = { unlockedUntil: string };
 
-export type Account = { code: string; name: string; type: string; reserved?: boolean };
+export type Account = { code: string; name: string; type: string; reserved?: boolean; stopped?: boolean };
 
 export type Accounts = { accounts: Account[] };
+export type Balance = Money & { decimals: number };
+export type AccountUsed = { changed: boolean; balances: Balance[] };
 
-export type Imported = { added: number; renamed: number; unchanged: number };
+export type Imported = { added: number; renamed: number; unchanged: number; stopped?: number };
 
 export type Money = { amount: string; currency: string };
 
@@ -301,11 +308,28 @@ export type OpeningEntry = {
   lines: OpeningLine[];
 };
 
+export const gstSources = ['tax', 'opening_balances'] as const;
+
+export type GstSource = (typeof gstSources)[number];
+
+export const isGstSource = (value: unknown): value is GstSource => gstSources.some((source) => source === value);
+
 export type OpeningGstView =
   | { needs: string }
-  | { date: string; from: string; to: string; carried: Money; held: Money; difference: Money; closed?: string };
+  | {
+      date: string;
+      carried: Money;
+      held: Money;
+      difference: Money;
+      tax: { code: string; balance: Money; opened: boolean };
+      unpaid: string;
+      opening: { code: string; balance: Money };
+      closed?: string;
+    };
 
-export type Opening = { opening: OpeningEntry | null; sends: boolean; gst?: OpeningGstView | null };
+export type OpeningGstMoved = { key: string; date: string; from: string; to: string; amount: Money; closed?: string };
+
+export type Opening = { opening: OpeningEntry | null; sends: boolean; gst?: OpeningGstView | null; moved?: OpeningGstMoved };
 
 export type ItemSide = {
   side: 'receivable' | 'payable';
@@ -351,7 +375,7 @@ export type BankAccounts = { accounts: BankAccountView[] };
 export type BankMapping = {
   skip: number;
   date: { column: string; format: 'DD/MM/YYYY' | 'YYYY-MM-DD' };
-  amount: string;
+  amount: AmountColumns;
   description: string[];
 };
 
@@ -1167,7 +1191,7 @@ export type BillApproved = { id: string };
 
 export const billApprovalRefusals = [
   'supplier', 'date', 'before_opening', 'due_date', 'lines', 'total', 'bill_exists',
-  'supply_info', 'account', 'amount', 'not-registered', 'tax_code', 'unknown-tax-code', 'tax-reason', 'tax_amount',
+  'supply_info', 'account', 'account_stopped', 'amount', 'not-registered', 'tax_code', 'unknown-tax-code', 'tax-reason', 'tax_amount',
   'not-built', 'filing-months', 'month', 'no_chart', 'no_books', 'no_role', 'no_rate', 'too_large',
   'likely_coded', 'likely_bill', 'period_locked', 'book_on',
 ] as const;
@@ -1293,6 +1317,7 @@ export type DocumentDetail = DocumentRow & {
   setOffs?: { bill: string; number: string; date: string; owed: Money }[];
   booking: { state: 'booked' | 'pending' | 'refused' | 'none'; refusal: string | null };
   bookedOn?: string;
+  bookAgain?: string;
   leftOutBy?: { at: string; name: string; note: string };
   taxInvoice?: { heldOn: string | null };
   paymentsLeftOut?: { payment: string; amount: Money; date: string; by: string; at: string; note: string }[];
@@ -1311,7 +1336,7 @@ export type MenuFigures = {
   gstReturn?: (TaxPeriod & { days: number }) | null;
 };
 
-export type RefusedStep = 'journal' | 'invoice_credit' | 'bill_credit' | 'payment';
+export type RefusedStep = 'journal' | 'invoice' | 'invoice_credit' | 'bill_credit' | 'payment' | 'bill';
 
 export type RefusedBooking = {
   posting: string;
@@ -1323,6 +1348,7 @@ export type RefusedBooking = {
   state: 'refused' | 'conflicted';
   reason: string;
   action: string;
+  canDeal?: boolean;
   bill?: string;
 };
 

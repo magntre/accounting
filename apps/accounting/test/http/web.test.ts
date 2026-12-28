@@ -270,11 +270,13 @@ test('every route is listed with its permission', () => {
     ['GET /api/assistants/connections', 'assistants.read'],
     ['DELETE /api/assistants/connections/:id', 'assistants.withdraw'],
     ['GET /api/accounts', 'accounts.read'],
+    ['POST /api/accounts/use', 'accounts.import'],
     ['GET /api/accounts/roles', 'accounts.read'],
     ['POST /api/accounts/roles', 'accounts.roles.update'],
     ['POST /api/accounts/import', 'accounts.import'],
     ['GET /api/opening', 'opening.read'],
     ['POST /api/opening/gst', 'opening.book'],
+    ['POST /api/opening/gst/undo', 'opening.book'],
     ['GET /api/postings/waiting', 'postings.read'],
     ['POST /api/opening', 'opening.book'],
     ['GET /api/opening/items', 'opening.items.read'],
@@ -426,9 +428,11 @@ test('every route is listed with its permission', () => {
     ['GET /api/menu/figures', 'menu.read'],
     ['GET /api/postings/refused', 'postings.read'],
     ['POST /api/postings/refused/:posting/journal', 'journals.book'],
+    ['POST /api/postings/refused/:posting/invoice', 'sales.drafts.approve'],
     ['POST /api/postings/refused/:posting/invoice-credit', 'sales.credits.write'],
     ['POST /api/postings/refused/:posting/bill-credit', 'purchases.credits.write'],
     ['POST /api/postings/refused/:posting/payment', 'invoices.held.release'],
+    ['POST /api/postings/refused/:posting/bill', 'purchases.drafts.approve'],
     ['POST /api/postings/refused/:posting/dealt', 'postings.refused.dealt'],
     ['GET /api/summary/layout', 'summary.layout.read'],
     ['POST /api/summary/layout', 'summary.layout.write'],
@@ -2029,9 +2033,21 @@ test('a gateway is chosen with its code, currency and account, each as text', as
 test('a move of unpaid GST names the difference in minor units', async () => {
   const own = { ...json, cookie: `__Host-session=${'y'.repeat(43)}` };
   const first = web;
-  web = await start(database);
   try {
-    assert.deepEqual(codeOf(await send('POST', '/api/opening/gst', own, '{"difference":"15.00"}')), [400, 'bad_request']);
+    web = await start(database, undefined, undefined, { apiPerSession: 4 });
+    for (const [route, body] of [['gst', '{"difference":"1500"}'], ['gst', '{"difference":"15.00","from":"tax"}'], ['gst', '{"difference":"1500","from":"820"}'], ['gst/undo', '{}']]) {
+      assert.deepEqual(codeOf(await send('POST', `/api/opening/${route}`, own, body)), [400, 'bad_request'], body);
+    }
+  } finally {
+    await web.close();
+    web = first;
+  }
+  const none = async (text: string) => (/sessions|FROM users/.test(text) ? client.query(text) : { rows: [{ carried: '0', held: '0' }].filter(() => text.includes('items.carried')), rowCount: 0 });
+  try {
+    web = await start({ ...database, withTenant: async (_: string, work: (client: object) => unknown) => work({ query: none }) }, undefined, undefined, { apiPerSession: 3 });
+    for (const [route, body, code] of [['gst', '{"difference":"1500","from":"tax"}', 'settled'], ['gst', '{"difference":"1500","from":"opening_balances"}', 'settled'], ['gst/undo', '{"key":"acc:opening-added/1"}', 'no_posting']]) {
+      assert.equal(JSON.parse((await send('POST', `/api/opening/${route}`, own, body)).body).error.details[0].code, code, body);
+    }
   } finally {
     await web.close();
     web = first;

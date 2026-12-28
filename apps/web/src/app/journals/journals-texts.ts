@@ -37,6 +37,7 @@ const faults: Record<string, string> = {
   book_on: 'what is closed has changed since you checked. Check it again',
   unknown_account: 'no account has this code',
   account: 'this account takes no journal',
+  account_stopped: 'the account is not in use: press Use again for it on Settings, Chart of accounts',
   bad_amount: `enter an amount above zero, at most ${largestAmount}, with no more decimals than the currency has`,
   'not-registered': 'no GST code applies on this date',
   'unknown-tax-code': 'choose a GST code',

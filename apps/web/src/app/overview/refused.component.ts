@@ -4,6 +4,7 @@ import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { UnlockComponent } from '../journals/unlock.component.ts';
 import { movedDay } from '../moved-words.ts';
+import { RateLinkComponent } from '../rates/rate-link.component.ts';
 import { API } from '../services.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { refusedBookings, type RefusedBooking } from './figures-api.ts';
@@ -11,7 +12,7 @@ import { RefusedStore } from './refused-state.ts';
 
 @Component({
   selector: 'app-refused-bookings',
-  imports: [NoticeComponent, PageComponent, RouterLink, UnlockComponent],
+  imports: [NoticeComponent, PageComponent, RateLinkComponent, RouterLink, UnlockComponent],
   template: `
     <app-page heading="Refused bookings">
       <a back routerLink="/overview/summary"><span aria-hidden="true">‹</span> Summary</a>
@@ -40,11 +41,17 @@ import { RefusedStore } from './refused-state.ts';
                 <h2>{{ booking.what }}</h2>
                 <p class="muted">{{ day(booking.date) }}, {{ amounts(booking) }}</p>
                 <p>{{ booking.reason }} {{ booking.action }}</p>
+                @if (booking.bill) {
+                  <p><a [routerLink]="['/purchases/bills', booking.bill]">Open the bill</a></p>
+                }
                 @if (booking.step) {
                   @let line = store.state().line?.posting === booking.posting ? store.state().line : null;
                   @let waiting = store.state().busy || (booking.step === 'journal' && !unlock()?.unlocked());
                   @if (line?.problem) {
                     <app-notice wrong>{{ line!.problem }}</app-notice>
+                  }
+                  @if (line?.rate) {
+                    <app-rate-link />
                   }
                   @if (line?.moved) {
                     <p>The books are closed for its day. It will be booked on {{ movedTo(line!.moved!) }}, the first day that is open. Reports up to the day before stay as they are.</p>
@@ -62,7 +69,9 @@ import { RefusedStore } from './refused-state.ts';
                       <button type="button" class="go" [disabled]="waiting" (click)="store.again(booking, line?.moved)">
                         {{ line?.moved ? 'Book it on ' + movedTo(line!.moved!) : booking.step === 'payment' ? 'Try to book it' : 'Book it again' }}
                       </button>
-                      <button type="button" (click)="noting.set(booking.posting)">Mark as dealt with</button>
+                      @if (booking.canDeal) {
+                        <button type="button" (click)="noting.set(booking.posting)">Mark as dealt with</button>
+                      }
                     </p>
                   }
                 }

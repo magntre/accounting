@@ -4,7 +4,7 @@ import { codingChoices, codingPlan, saveCoding, type Annotation, type CodingChoi
 import { codingProblems, outsideOnly, unfinishedText } from './coding-texts.ts';
 import { documentsOf, options, fitting } from './find.ts';
 import { unrated } from '../rates/rates-texts.ts';
-import { entered, lastUsed, foreignDecimals, sent, split, wireAmount, type Entered } from './parts-draft.ts';
+import { entered, lastUsed, foreignDecimals, restInLast, sent, split, typedFields, wireAmount, type Entered } from './parts-draft.ts';
 
 export type EntryState =
   | { readonly kind: 'loading' }
@@ -60,13 +60,13 @@ function started(choices: CodingChoices, line: Line): Entered {
   return { ...empty, find: account.label, pays: account.pays, tax, reason, again: from, filled: code && from };
 }
 
-export function firstAsked(state: EntryState): 'pays' | 'invoice' | 'go' {
+export function firstAsked(state: EntryState): 'pays' | 'tax' | 'go' {
   if (state.kind !== 'ready') return 'pays';
   const part = state.parts[0];
   if (!part?.again || (state.choices.registered && !part.tax)) return 'pays';
   if (state.choices.accounts.some(({ code, holds }) => holds?.length && code === paidTo(part.pays))) return 'pays';
   const asks = state.choices.taxCodes.some(({ code, supplyInfo }) => code === part.tax && supplyInfo);
-  return asks && !part.supplyInfo ? 'invoice' : 'go';
+  return asks && !part.supplyInfo ? 'tax' : 'go';
 }
 
 const documentIn = (pays: Entered['pays']) => (pays && 'document' in pays ? pays.document : undefined);
@@ -136,7 +136,7 @@ export class EntryStore {
         if (at !== index) return part;
         const another = 'pays' in patch && documentIn(patch.pays) !== documentIn(part.pays);
         const moved = 'pays' in patch && paidTo(patch.pays) !== paidTo(part.pays);
-        return { ...part, ...(another && { settles: this.#whole(patch.pays) }), ...(moved && { payout: '', taken: '', fee: '', feeAccount: '' }), ...('pays' in patch && { again: undefined }), ...('tax' in patch && { filled: undefined }), ...this.#filled(part, patch.pays), ...patch };
+        return { ...part, ...(another && { settles: this.#whole(patch.pays) }), ...(moved && { payout: '', taken: '', fee: '', feeAccount: '' }), ...('pays' in patch && { again: undefined }), ...('tax' in patch && { filled: undefined }), ...(typedFields.some((field) => field in patch) && { typed: true }), ...this.#filled(part, patch.pays), ...patch };
       }),
     );
   }
@@ -193,7 +193,7 @@ export class EntryStore {
 
   #edit(change: (parts: readonly Entered[]) => readonly Entered[]): void {
     const now = this.#state();
-    if (now.kind === 'ready' && !now.busy) this.#keep({ ...now, parts: change(now.parts), plan: undefined, ...cleared });
+    if (now.kind === 'ready' && !now.busy) this.#keep({ ...now, parts: restInLast(this.#line.amount, change(now.parts), this.#line.decimals), plan: undefined, ...cleared });
   }
 
   #keep(next: Extract<EntryState, { kind: 'ready' }>): void {

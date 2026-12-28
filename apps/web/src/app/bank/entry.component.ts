@@ -16,7 +16,7 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
 
 let entries = 0;
 
-const firstFields = { pays: '.pays input', invoice: '.invoice', go: 'button[type="submit"]' };
+const firstFields = { pays: '.pays input', tax: '.tax', match: '.match', go: 'button[type="submit"]' };
 
 @Component({
   selector: 'app-entry',
@@ -40,7 +40,7 @@ const firstFields = { pays: '.pays input', invoice: '.invoice', go: 'button[type
           @if (choice.fits.length === 1) {
             <p class="muted">One invoice or bill fits this line: {{ choice.names.get(choice.fits[0]!.id) }}.</p>
             @if (now.parts.length === 1 && !isPaying(now.parts[0]!.pays)) {
-              <p><button type="button" [disabled]="now.busy" (click)="pay(choice.fits[0]!.id)">{{ payWords(choice.fits[0]!.kind) }}</button></p>
+              <p><button type="button" class="match" [disabled]="now.busy" (click)="pay(choice.fits[0]!.id)">{{ payWords(choice.fits[0]!.kind) }}</button></p>
             }
           }
           @if (billed(now.parts); as billed) {
@@ -107,7 +107,7 @@ const firstFields = { pays: '.pays input', invoice: '.invoice', go: 'button[type
               @if (coded) {
                 <label>
                   {{ paid ? 'GST code of the fee' : 'GST code' }}
-                  <select #tax (change)="store.change(index, { tax: tax.value, reason: '', supplyInfo: '' })">
+                  <select #tax class="tax" (change)="store.change(index, { tax: tax.value, reason: '', supplyInfo: '' })">
                     <option value="" [selected]="!part.tax">Choose…</option>
                     @for (each of taxCodes(paid); track each.code) {
                       <option [value]="each.code" [selected]="each.code === part.tax">{{ each.label }}</option>
@@ -130,7 +130,7 @@ const firstFields = { pays: '.pays input', invoice: '.invoice', go: 'button[type
                     @let back = !paid && comesBack(line().amount, part.amount, line().decimals);
                     <label>
                       {{ back ? claimedQuestion : 'Tax invoice' }}
-                      <select #held class="invoice" [attr.data-part]="index" (change)="hold(index, held.value)">
+                      <select #held (change)="hold(index, held.value)">
                         <option value="" [selected]="!part.supplyInfo">{{ back ? 'Choose…' : 'Not said' }}</option>
                         <option value="held" [selected]="part.supplyInfo === 'held'">{{ back ? 'Yes' : 'Held' }}</option>
                         <option value="not_held" [selected]="part.supplyInfo === 'not_held'">{{ back ? 'No, I never had its tax invoice' : 'Not held' }}</option>
@@ -218,7 +218,7 @@ const firstFields = { pays: '.pays input', invoice: '.invoice', go: 'button[type
           }
           <div class="actions">
             <button type="submit" class="go" [disabled]="now.busy">{{ !now.plan ? 'Show what will be booked' : now.plan.moved ? 'Book on ' + movedDay(now.plan.moved.bookedOn) : 'Book' }}</button>
-            <button type="button" [disabled]="now.busy" (click)="store.split()">Split</button>
+            <button type="button" [disabled]="now.busy" (click)="split()">Split</button>
             <button type="button" class="quiet" (click)="closed.emit()">Close</button>
           </div>
         </form>
@@ -306,7 +306,18 @@ export class EntryComponent implements OnInit {
   }
 
   protected load(): void {
-    void this.store.load().then(() => this.#focus(firstFields[firstAsked(this.store.state())]));
+    void this.store.load().then(() => this.#focus(firstFields[this.#firstField()]));
+  }
+
+  protected split(): void {
+    this.store.split();
+    this.#focus(firstFields.pays);
+  }
+
+  #firstField(): keyof typeof firstFields {
+    const now = this.store.state();
+    const untouched = now.kind === 'ready' && now.parts.length === 1 && !now.parts[0]!.find;
+    return untouched && this.choices().fits.length === 1 ? 'match' : firstAsked(now);
   }
 
   protected async go(): Promise<void> {
@@ -430,21 +441,6 @@ export class EntryComponent implements OnInit {
   protected settle(index: number, text: string): void {
     const option = found(this.choices().options, text);
     if (option && option.label !== text) this.store.change(index, { find: option.label, pays: option.pays });
-    if (option) this.#askInvoice(index);
-  }
-
-  #askInvoice(index: number): void {
-    const now = this.store.state();
-    const part = now.kind === 'ready' ? now.parts[index] : undefined;
-    if (!part?.filled || part.supplyInfo) return;
-    afterNextRender(
-      () => {
-        const asks = this.#host.nativeElement.querySelector<HTMLElement>(`.invoice[data-part="${index}"]`);
-        const at = document.activeElement;
-        if (asks && (at === document.body || (asks.closest('fieldset')!.contains(at) && at?.matches('.pays input, select')))) asks.focus();
-      },
-      { injector: this.#injector },
-    );
   }
 
   protected againWords(from: { readonly date: string; readonly text: string }): string {

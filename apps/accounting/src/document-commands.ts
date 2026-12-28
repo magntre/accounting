@@ -1,3 +1,4 @@
+import { refused } from './refusal.ts';
 import { sayUnread } from './books/own-columns.ts';
 import { exit, refuse, type Command, type Output } from './command.ts';
 import { openItemsFile } from './documents/items.ts';
@@ -65,36 +66,50 @@ const importItems: Command = {
   },
 };
 
-function describeMove({ date, currency, carried, held, difference, from, to }: Move, { say }: Output): void {
+const amountOf = ({ difference }: Move) => (difference < 0n ? -difference : difference);
+
+function describeMoves(held: Move, fresh: Move, { say }: Output): void {
+  const { date, currency, carried } = held;
   const money = (minor: bigint) => `${formatAmount(minor, currency)} ${currency}`;
-  say(`GST on unpaid items: they carry ${money(carried)}, the opening balances hold ${money(held)} of it`);
-  say(`to move: debit ${from}, credit ${to}, ${money(difference < 0n ? -difference : difference)}, dated ${date}`);
-  say('the two accounts together stay the same; enter every unpaid invoice and bill first');
+  say(`GST on unpaid items: they carry ${money(carried)}, the opening balances hold ${money(held.held)} on the unpaid account`);
+  for (const [move, when, code] of [
+    [held, 'already holds it', held.difference > 0n ? held.from : held.to],
+    [fresh, 'does not', fresh.difference > 0n ? fresh.from : fresh.to],
+  ] as const) {
+    const booked = `debit ${move.from}, credit ${move.to}, ${money(amountOf(move))}, dated ${date}`;
+    say(`if the opening balance of the GST account ${when}: --from=${code} (${booked})`);
+  }
+  say('enter every unpaid invoice and bill first');
 }
 
 const openingGst: Command = {
   required: ['tenant'],
-  optional: ['difference'],
+  optional: ['difference', 'from'],
   flags: ['book'],
   writes: true,
   ledger: ({ book }) => book !== undefined,
-  act: async (services, { tenant, book, difference, by }, output) => {
-    const move = await planOpeningGst(services.database, tenant!);
-    if (!move) {
+  act: async (services, { tenant, book, difference, from, by }, output) => {
+    const held = await planOpeningGst(services.database, tenant!, 'tax');
+    const fresh = await planOpeningGst(services.database, tenant!, 'opening_balances');
+    if (!held || !fresh) {
       output.say('there is nothing to move');
       return exit.done;
     }
-    if ('refused' in move) return refuse(move, output);
-    describeMove(move, output);
-    const shut = shutOut(move);
+    if ('refused' in held) return refuse(held, output);
+    if ('refused' in fresh) return refuse(fresh, output);
+    describeMoves(held, fresh, output);
+    const shut = shutOut(held);
     if (shut) return refuse(shut, output);
-    const { flag, refusal } = agreement(move, difference);
+    const { flag, refusal } = agreement(held, difference);
     if (!book) {
-      output.say(`nothing is written; to book it, run this again with --book${flag}`);
+      output.say(`nothing is written; to book it, run this again with --book${flag} and one --from`);
       return exit.done;
     }
     if (refusal) return refuse(refusal, output);
-    const id = await saveOpeningGst(services.database, tenant!, move.difference, { operator: by ?? 'operator' });
+    const codes = [held, fresh].map((move) => (move.difference > 0n ? move.from : move.to));
+    const chosen = from === codes[0] ? 'tax' : from === codes[1] ? 'opening_balances' : undefined;
+    if (!chosen) return refuse(refused({ code: 'from', message: `--book needs --from=${codes[0]} or --from=${codes[1]}` }), output);
+    const id = await saveOpeningGst(services.database, tenant!, held.difference, chosen, { operator: by ?? 'operator' });
     if (typeof id !== 'string') return refuse(id, output);
     return send(delivery(services, tenant!, 'open-items gst', output), id, output);
   },

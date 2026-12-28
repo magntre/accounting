@@ -3,18 +3,20 @@ import { RouterLink } from '@angular/router';
 import { focusAfterRender } from '../../../../../libs/web/src/focus.ts';
 import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
+import { pagedList } from '../paged-list.ts';
 import { today } from '../reports/report-texts.ts';
 import { SESSION } from '../services.ts';
 import type { OpeningItemList, OpeningItemRemoved } from './books-api.ts';
 import type { UnpaidListStore } from './unpaid-list-state.ts';
 import { UnpaidSidesComponent } from './unpaid-sides.component.ts';
-import { itemName, keptWords, removalProblem } from './unpaid-texts.ts';
+import { itemName, keptWords, removalProblem, savedVisible } from './unpaid-texts.ts';
 
 type Item = OpeningItemList['items'][number];
 
 @Component({
   selector: 'app-unpaid-list',
   imports: [NoticeComponent, RouterLink, UnpaidSidesComponent],
+  host: { '(window:beforeprint)': 'list.print(true)', '(window:afterprint)': 'list.print(false)' },
   template: `
     @let state = store().state();
     <h2 tabindex="-1">Saved already</h2>
@@ -47,6 +49,7 @@ type Item = OpeningItemList['items'][number];
               <p><a routerLink="/settings/opening">GST on unpaid invoices and bills, on Opening balances</a></p>
             }
           }
+          @let saved = visible();
           <table class="rows">
             <caption class="muted">Invoices and bills not paid at the start</caption>
             <thead>
@@ -58,7 +61,7 @@ type Item = OpeningItemList['items'][number];
               </tr>
             </thead>
             <tbody>
-              @for (item of state.list.items; track item.id) {
+              @for (item of saved.items; track item.id) {
                 <tr tabindex="-1" [attr.data-item]="item.id">
                   <th scope="row">{{ itemName(item) }}</th>
                   <td class="day">{{ day(item.date) }}</td>
@@ -78,6 +81,9 @@ type Item = OpeningItemList['items'][number];
               }
             </tbody>
           </table>
+          @if (saved.more) {
+            <p class="no-print"><button type="button" (click)="list.more()">Show more</button> <span class="muted">{{ saved.more }}</span></p>
+          }
         }
       }
     }
@@ -106,7 +112,8 @@ type Item = OpeningItemList['items'][number];
     p {
       margin: 0 0 var(--s2);
     }
-    td button {
+    td button,
+    .no-print button {
       margin-right: var(--s3);
     }
     .hidden {
@@ -128,6 +135,12 @@ export class UnpaidListComponent {
   protected readonly asking = signal('');
   protected readonly removed = signal('');
   protected readonly values = signal<OpeningItemRemoved | undefined>(undefined);
+  protected readonly list = pagedList();
+  protected readonly visible = computed(() => {
+    const state = this.store().state();
+    const list = state.kind === 'ready' ? state.list : undefined;
+    return savedVisible(list?.items ?? [], !!list?.compared, this.list.shown(), this.list.printing());
+  });
   readonly #session = inject(SESSION);
   readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly #injector = inject(Injector);
@@ -138,6 +151,8 @@ export class UnpaidListComponent {
   protected readonly decimals = computed(() => this.#now().decimals);
 
   show(id: string): void {
+    const state = this.store().state();
+    if (state.kind === 'ready') this.list.reach(state.list.items.findIndex((item) => item.id === id));
     focusAfterRender(this.#host.nativeElement, `[data-item="${CSS.escape(id)}"]`, this.#injector);
   }
 

@@ -2,7 +2,7 @@ import { largestAmount, type ErrorDetail } from '../../../../../libs/api/src/err
 import type { ApiError } from '../api.ts';
 import { formatFigure } from '../../../../../libs/web/src/format.ts';
 import { formatDay } from '../../../../../libs/web/src/format.ts';
-import type { OpeningEntry, OpeningGstView, OpeningLine, OpeningPlan } from './books-api.ts';
+import type { OpeningEntry, OpeningGstMoved, OpeningGstView, OpeningLine, OpeningPlan } from './books-api.ts';
 import { describe, fileProblem, type Words } from './file-texts.ts';
 import { booksNeedSentence } from '../missing-role-texts.ts';
 
@@ -11,6 +11,7 @@ const words: Words = {
   field_count: 'This row does not have as many fields as the first row.',
   currency: "The currency does not fit this account. Write USD or EUR for money held in one of them, and leave it empty for an account in your books' currency.",
   account: 'This account takes no opening balance.',
+  account_stopped: 'That account is not in use. Press Use again for it on Settings, Chart of accounts.',
   'not-built': 'A balance below zero in another currency cannot be entered yet.',
   repeated_code: 'This code is in the file twice.',
   unknown_account: 'No account has this code.',
@@ -92,19 +93,34 @@ export function lineFigures(lines: readonly OpeningLine[], decimals: number) {
 
 type GstMove = Extract<OpeningGstView, { date: string }>;
 
-export function gstMove({ date, from, to, carried, held, difference }: GstMove, names: ReadonlyMap<string, string>, decimals: number) {
+export function gstMove({ date, carried, held, difference, tax, unpaid, opening }: GstMove, names: ReadonlyMap<string, string>, decimals: number) {
   const figure = (amount: string) => formatFigure(amount.replace('-', ''), decimals);
   const owed = (amount: string) => (amount === '0' ? figure(amount) : `${figure(amount)} to ${amount.startsWith('-') ? 'claim' : 'pay'}`);
+  const side = (balance: bigint) => (balance === 0n ? figure('0') : `${figure(String(balance))} ${balance < 0n ? 'debit' : 'credit'}`);
   const account = (code: string) => `${code} ${names.get(code) ?? ''}`.trim();
-  const unpaid = difference.amount.startsWith('-') ? from : to;
+  const moved = BigInt(difference.amount);
+  const [gst, waiting, balancing] = [BigInt(tax.balance.amount), BigInt(held.amount), BigInt(opening.balance.amount)];
+  const row = (code: string, now: bigint, yes: bigint, no: bigint) => ({ account: account(code), now: side(now), yes: side(yes), no: side(no) });
   return {
     found: `The unpaid invoices and bills carry GST of ${owed(carried.amount)}. The opening balances hold ${owed(held.amount)} on ${account(unpaid)}. Until this is settled, those with GST cannot be paid or credited.`,
-    move: `Move ${figure(difference.amount)} from ${account(from)} to ${account(to)}, as at the end of ${formatDay(date, 0)}. The total of the two accounts does not change.`,
+    question: `Is the GST on these unpaid invoices and bills already in the opening balance of ${account(tax.code)}?`,
+    none: tax.opened ? '' : `${account(tax.code)} has no opening balance, so probably not.`,
+    move: `Either answer books ${figure(difference.amount)} as at the end of ${formatDay(date, 0)}. This is what the opening balances then hold.`,
+    rows: [
+      row(tax.code, gst, gst - moved, gst),
+      row(unpaid, waiting, waiting + moved, waiting + moved),
+      row(opening.code, balancing, balancing, balancing - moved),
+    ],
     button: `Move ${figure(difference.amount)}`,
   };
 }
 
-export function gstShut({ date, closed }: GstMove): string {
+export function gstMoved({ date, from, to, amount }: OpeningGstMoved, names: ReadonlyMap<string, string>, decimals: number): string {
+  const account = (code: string) => `${code} ${names.get(code) ?? ''}`.trim();
+  return `${formatFigure(amount.amount, decimals)} was moved from ${account(from)} to ${account(to)}, as at the end of ${formatDay(date, 0)}. If that was the wrong answer, take it back and answer again. Nothing booked is removed: a second entry cancels the first.`;
+}
+
+export function gstShut({ date, closed }: { date: string; closed?: string }): string {
   if (!closed) return '';
   return `The books are closed through ${formatDay(closed, 0)}, and this is booked as at the end of ${formatDay(date, 0)}. Open them again to before that day in Settings, Close the books, move it, then close them again.`;
 }
@@ -114,6 +130,8 @@ export function gstProblem({ status, retryable, details }: ApiError): string {
   if (details.some(({ code }) => code === 'settled')) return 'This is settled already.';
   const closed = details.find(({ code }) => code === 'closed_books');
   if (closed) return `The books are closed through ${formatDay(closed.value!, 0)}, so nothing was booked. Open them again in Settings, Close the books.`;
+  const locked = details.find(({ code }) => code === 'period_locked');
+  if (locked) return `The books are locked through ${formatDay(locked.value!, 0)}, so nothing was booked.`;
   if (status === 403) return 'You are not allowed to do this. Ask an owner of the books.';
   return retryable ? 'We could not tell whether it was booked. Reload the page to see what the books hold.' : 'Nothing was booked.';
 }

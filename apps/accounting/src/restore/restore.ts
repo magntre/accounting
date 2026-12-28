@@ -17,11 +17,18 @@ export type Restore = {
 
 const nothingToBook: NewIds = { books: '', accounts: new Map(), entries: new Map() };
 
-function signIns({ withoutSignIn, someoneCanSignIn }: Restored, tenant: string, { say, warn }: Output): void {
+export function signIns({ withoutSignIn, someoneCanSignIn }: Restored, tenant: string, { say, warn }: Output): void {
   if (!withoutSignIn.length) return;
-  if (!someoneCanSignIn) warn('nobody can sign in to these books yet: give a user a code');
-  say(`${withoutSignIn.length} without a sign-in on this server, each gets a link code by:`);
-  for (const { id, name } of withoutSignIn) say(`  accounting users code --tenant ${tenant} --user ${id}   (${name})`);
+  if (!someoneCanSignIn) warn('nobody can sign in to these books yet: do as below for a user');
+  say(`${withoutSignIn.length} without a sign-in on this server, give each one as follows:`);
+  for (const { id, name, addAgain } of withoutSignIn) {
+    const user = `--tenant ${tenant} --user ${id}   (${name})`;
+    if (!addAgain) say(`  accounting users code ${user}`);
+    else {
+      say(`  never signed in, so: accounting users disable ${user}`);
+      say(`    then: accounting users add --tenant ${tenant} --provider <provider> --name <name>`);
+    }
+  }
 }
 
 function left({ conflicted, pending }: ToBook, { warn }: Output): void {

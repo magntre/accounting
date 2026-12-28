@@ -8,6 +8,7 @@ import { refused, type Refusal, type Refused } from '../refusal.ts';
 import { record, type Actor } from '../users/events.ts';
 import { noRole } from '../tax/missing-role.ts';
 import { openingRows, type OpeningMapping, type Read } from './own-columns.ts';
+import { notInUse } from './not-in-use.ts';
 
 export const openingFile = {
   header: ['code', 'debit', 'credit'],
@@ -36,7 +37,7 @@ export type Opening = {
 };
 
 export type Books = { country: string; currency: string; timeZone: string; ledger: string };
-export type Account = { id: string; code: string; role: string | null; foreignCurrency?: string | null };
+export type Account = { id: string; code: string; role: string | null; foreignCurrency?: string | null; stopped?: boolean };
 
 const foreignCurrency = `(SELECT x.currency FROM bank_accounts x JOIN books k ON k.tenant_id = x.tenant_id
   WHERE x.tenant_id = a.tenant_id AND x.account_id = a.id AND x.currency <> k.home_currency)`;
@@ -160,6 +161,7 @@ export function judgeOpening(rows: CsvRow[], accounts: Account[], currency: stri
       problems.push({ code: 'repeated_code', row, column: 'code', message, value });
     }
     else if (!account) bad('code', 'unknown_account', 'no account has this code');
+    else if (account.stopped) bad('code', 'account_stopped', notInUse);
     seen.add(one);
     const { line, wrong = [] } = judgeRow(fields, account ?? { id: '', code: fields.code, role: null }, currency);
     for (const one of wrong) problems.push({ ...one, row });
@@ -203,7 +205,7 @@ export async function openingChart(database: Database, tenant: string): Promise<
 
 export async function openingAccounts(client: PoolClient, tenant: string): Promise<Account[]> {
   const { rows } = await client.query<Account>(
-    `SELECT id, code, role, ${foreignCurrency} AS "foreignCurrency" FROM accounts a WHERE tenant_id = $1`,
+    `SELECT id, code, role, ${foreignCurrency} AS "foreignCurrency", stopped_at IS NOT NULL AS stopped FROM accounts a WHERE tenant_id = $1`,
     [tenant],
   );
   return rows;
