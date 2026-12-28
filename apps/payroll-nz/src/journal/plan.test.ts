@@ -1,9 +1,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { dueRuns, refusedRuns, type Run } from './plan.ts';
+import { stillToBook } from './report.ts';
+import { againSince, dueRuns, inTurn, refusedRuns, type Run } from './plan.ts';
 import type { Answer, Posting } from './posting.ts';
 
-const posting = (id: string): Posting => ({ id, pay_date: '2027-01-08', currency: 'NZD', lines: [{ role: 'ROLE_WAGES', amount: '1' }] });
+const posting = (id: string, replaces?: string): Posting => ({
+  id,
+  pay_date: '2027-01-08',
+  currency: 'NZD',
+  lines: [{ role: 'ROLE_WAGES', amount: '1' }],
+  ...(replaces && { replaces }),
+});
 const answer = (state: Answer['state']): Answer => ({ state, reason: '' });
 const sent = (id: string, state: Answer['state'], replaces?: string): Run => ({
   id,
@@ -55,4 +62,64 @@ test('a refused run is reported until a correction of it is approved', () => {
     { run: 'a', payDate: '2027-01-08', answer: answer('REFUSED') },
   ]);
   assert.deepEqual(refusedRuns([sent('a', 'REFUSED'), approved('b', 'a')]), []);
+});
+
+const booked = (id: string, answeredOn: string, replaces?: string): Run => ({
+  ...sent(id, 'BOOKED'),
+  posting: posting(id, replaces),
+  ...(replaces && { replaces }),
+  answeredOn,
+});
+const again = (runs: Run[], since: string) => againSince(runs, since).map((one) => [one.posting.id, one.booked]);
+
+test('runs booked since a day are sent again, a replaced one before its correction', () => {
+  const runs = [
+    booked('c', '2027-01-12', 'b'),
+    booked('b', '2027-01-11'),
+    booked('early', '2027-01-09'),
+    { ...sent('held', 'HELD'), answeredOn: '2027-01-12' },
+    { ...sent('refused', 'REFUSED'), answeredOn: '2027-01-12' },
+    approved('unsent'),
+  ];
+  assert.deepEqual(again(runs, '2027-01-10'), [['b', true], ['c', true]]);
+  assert.deepEqual(again(runs, '2027-01-13'), []);
+});
+
+test('a run corrected before it was booked goes with its correction, one booked before the day does not', () => {
+  const held = { ...sent('held', 'HELD'), answeredOn: '2027-01-08' };
+  assert.deepEqual(again([booked('fix', '2027-01-11', 'held'), held], '2027-01-10'), [['held', false], ['fix', true]]);
+  assert.deepEqual(again([booked('fix', '2027-01-11', 'old'), booked('old', '2027-01-08')], '2027-01-10'), [['fix', true]]);
+});
+
+test('a correction is not sent again before the booked run it replaces answers booked', async () => {
+  const chain = [posting('a'), posting('b', 'a'), posting('c', 'b'), posting('other')];
+  const sentAgain = async (unbooked: string[], neverBooked: string[] = [], state: Answer['state'] = 'SAVED') => {
+    const posted: string[] = [];
+    const told: string[] = [];
+    await inTurn(
+      chain.map((one) => ({ posting: one, booked: !neverBooked.includes(one.id) })),
+      async ({ id }) => {
+        posted.push(id);
+        return answer(unbooked.includes(id) ? state : 'BOOKED');
+      },
+      ({ posting: { id } }, { state }) => told.push(`${id} ${state}`),
+    );
+    return { posted, told };
+  };
+  assert.deepEqual(await sentAgain(['a']), {
+    posted: ['a', 'other'],
+    told: ['a SAVED', 'b NOT_SAVED', 'c NOT_SAVED', 'other BOOKED'],
+  });
+  assert.deepEqual((await sentAgain([])).posted, ['a', 'b', 'c', 'other']);
+  assert.deepEqual((await sentAgain(['a'], [], 'REFUSED')).posted, ['a', 'other']);
+  assert.deepEqual((await sentAgain(['a'], ['a'])).posted, ['a', 'b', 'c', 'other']);
+  assert.deepEqual((await sentAgain(['a'], ['b'])).posted, ['a', 'other'], 'what follows a held one is held too');
+});
+
+test('books are not restored while a run that was booked answers anything but booked', () => {
+  const one = (booked: boolean, state: Answer['state']) => ({ run: 'a', payDate: '2027-01-13', booked, answer: answer(state) });
+  assert.equal(stillToBook([one(true, 'BOOKED'), one(false, 'REFUSED')]), false);
+  for (const state of ['SAVED', 'HELD', 'REFUSED', 'NOT_SAVED'] as const) {
+    assert.equal(stillToBook([one(true, 'BOOKED'), one(true, state)]), true, state);
+  }
 });

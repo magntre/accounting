@@ -645,6 +645,13 @@ thing once until it changes. Give it the database user `payroll_nz_sender`, whic
 reads run ids and dates, the kept totals and the answers, and no name, rate,
 hours or leave.
 
+`journal again --tenant T --since YYYY-MM-DD` is for books that were restored to
+an older point. It sends again, with the same id and content, the runs answered
+`BOOKED` on that day or a later one, by New Zealand's calendar, and ahead of a
+correction the run it replaces, booked or not. It records no answer. It exits non-zero until every one of them answers `BOOKED`. Follow
+[the steps for a restore](../../deploy/payroll-nz/README.md#beside-accounting),
+which stop the sender first.
+
 `journal send --tenant T` sends what is due once and says what was answered,
 without amounts. A run refused as `BEFORE_OPENING` is not sent again. A refused run is reported
 by every run of the command until a correction of it is approved. It ends with
