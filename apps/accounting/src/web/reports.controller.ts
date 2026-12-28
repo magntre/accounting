@@ -2,7 +2,7 @@ import { Body, Controller, Get, HttpCode, Inject, Post, Query, Req, Res, Streama
 import {
   routes,
   type AccountLinesPage,
-  type BalanceSheet, type FxPosition,
+  type BalanceSheet, type BankReconciliation, type FxPosition,
   type Owed,
   type OwedSummary,
   type ProfitAndLoss,
@@ -19,8 +19,9 @@ import {
 import { Database } from '../database/database.ts';
 import type { RateSettings } from '../fx/settings.ts';
 import type { Refused } from '../refusal.ts';
-import { accountLinesCsv, balanceSheetCsv, fxPositionCsv, generalLedgerCsv, owedCsv, profitAndLossCsv, trialBalanceCsv, yearEndCsv } from '../reports/export.ts';
+import { accountLinesCsv, balanceSheetCsv, bankReconciliationCsv, fxPositionCsv, generalLedgerCsv, owedCsv, profitAndLossCsv, trialBalanceCsv, yearEndCsv } from '../reports/export.ts';
 import { balanceSheet } from '../reports/balance-sheet.ts';
+import { bankReconciliation } from '../reports/reconciliation.ts';
 import { fxPosition } from '../reports/fx-position.ts';
 import { generalLedger, type GeneralLedger } from '../reports/general-ledger.ts';
 import { owed } from '../reports/owed.ts';
@@ -42,6 +43,7 @@ import {
   changeYearEnd,
   exportAccountLines,
   exportBalanceSheet,
+  exportBankReconciliation,
   exportYearEnd,
   finaliseYearEnd,
   exportFxPosition,
@@ -51,6 +53,7 @@ import {
   exportTrialBalance,
   readAccountLines,
   readBalanceSheet,
+  readBankReconciliation,
   readYearEnd,
   readFxPosition,
   readProfitAndLoss,
@@ -62,7 +65,7 @@ import {
   readTrialBalance,
 } from './permissions.ts';
 import { ledgerReads } from './late.ts';
-import { asDate, asRange, ledgerFailure, text, type Params } from './report-queries.ts';
+import { asDate, asRange, asStatement, ledgerFailure, text, type Params } from './report-queries.ts';
 import { aChoice, aDate, aString, input, Offered } from './offered.ts';
 import { places } from './uploads.ts';
 import { download, streamed, type Response } from './response.ts';
@@ -71,6 +74,10 @@ import type { SignedInRequest } from './session.controller.ts';
 export { ledgerReads };
 
 const spareSeconds = 30;
+
+async function* inOnePart(file: string) {
+  yield file;
+}
 
 function answered<Result extends object>(done: Result | Refused): Result {
   if ('refused' in done) throw rejected(done);
@@ -183,11 +190,7 @@ export class ReportsController {
     written: (report: GeneralLedger) => AsyncGenerator<string>,
   ): Promise<StreamableFile> {
     const { tenant } = request.session!;
-    const free = this.#exports(tenant);
-    if (!free) {
-      response.setHeader('Retry-After', spareSeconds);
-      throw new ApiError('too_many_requests');
-    }
+    const free = this.#place(tenant, response);
     try {
       const found = await this.#read((ledger) => generalLedger(this.#database, ledger, tenant, { ...asked, abandoned: () => response.destroyed }));
       return streamed(response, filename, written(found), free);
@@ -195,6 +198,13 @@ export class ReportsController {
       free();
       throw response.destroyed ? new ApiError('bad_request', { details: [{ code: 'abandoned' }] }) : error;
     }
+  }
+
+  #place(tenant: string, response: Response): () => void {
+    const free = this.#exports(tenant);
+    if (free) return free;
+    response.setHeader('Retry-After', spareSeconds);
+    throw new ApiError('too_many_requests');
   }
 
   @Get(routes.reportLines)
@@ -347,6 +357,30 @@ export class ReportsController {
     @Res({ passthrough: true }) response: Response,
   ): Promise<string> {
     return download(response, 'fx-position.csv', fxPositionCsv(await this.fxPosition(request, query)));
+  }
+
+  @Get(routes.bankReconciliation)
+  @Needs(readBankReconciliation)
+  bankReconciliation(@Req() request: SignedInRequest, @Query() query: Params): Promise<BankReconciliation> {
+    const asked = { account: text(query.account), date: asDate(query.date), statement: asStatement(query.statement) };
+    return this.#read((ledger) => bankReconciliation(this.#database, ledger, request.session!.tenant, asked));
+  }
+
+  @Get(routes.bankReconciliationExport)
+  @Needs(exportBankReconciliation)
+  async bankReconciliationExport(
+    @Req() request: SignedInRequest,
+    @Query() query: Params,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<StreamableFile> {
+    const free = this.#place(request.session!.tenant, response);
+    try {
+      const file = bankReconciliationCsv(await this.bankReconciliation(request, query));
+      return streamed(response, 'bank-reconciliation.csv', inOnePart(file), free);
+    } catch (error) {
+      free();
+      throw error;
+    }
   }
 
   @Get(routes.owed)

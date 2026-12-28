@@ -1,4 +1,4 @@
-import type { BalanceSheet, Figure, FxPosition, Money, Owed, ProfitAndLoss, TrialBalance, Unsettled, YearEnd } from '../../../../libs/api/src/routes.ts';
+import type { BalanceSheet, BankReconciliation, Figure, FxPosition, Money, Owed, ProfitAndLoss, ReconciliationCause, ReconciliationWhy, TrialBalance, Unsettled, YearEnd } from '../../../../libs/api/src/routes.ts';
 import { writeCsv, type Cell } from '../csv.ts';
 import { formatAmount, knownCurrency } from '../money.ts';
 import type { GeneralLedger, GeneralLedgerLine } from './general-ledger.ts';
@@ -85,6 +85,47 @@ async function* notedParts(
 function named(documents: GeneralLedgerLine['documents']): string {
   const each = documents.map(({ id, kind, number }) => [number ? `${kind} ${number}` : id, `${kind} ${number || 'with no number'}`] as const);
   return [...new Map(each).values()].join('; ');
+}
+
+const reconciled: Record<ReconciliationWhy, string> = {
+  uncoded: 'bank line not coded',
+  held: 'bank line held',
+  left_out: 'bank line left out',
+  waiting: 'booking on its way to the ledger',
+  refused: 'booking refused by the ledger',
+  entry_later: 'bank line booked after this day',
+  line_later: 'booked before the bank took it',
+  no_line: 'in the books with no bank line',
+  differs: 'entry differs from its bank line',
+};
+
+const likely: Record<ReconciliationCause, string> = {
+  no_opening: 'no opening balance',
+  opening: 'a wrong opening balance',
+  missing_lines: 'days missing from the bank lines',
+  left_out: 'a line left out that the bank never had',
+};
+
+export function bankReconciliationCsv(report: BankReconciliation): string {
+  const { account, date, statement, difference, unexplained, books, groups, currency } = report;
+  const causes = report.causes.map((cause) => likely[cause]).join(' or ');
+  const because = causes && `not explained, perhaps by ${causes}${report.newestLine ? `; newest bank line ${report.newestLine}` : ''}`;
+  const note = [because, unbooked(report.unsettled), closedNote(report.closedThrough)].filter(Boolean).join('; ');
+  const row = (what: string, figure: Money | null, on = '', other = '', description = '') =>
+    [account.code, account.label, what, on, other, description, currency, amount(figure), note];
+  return writeCsv(
+    ['code', 'account', 'what', 'date', 'other date', 'description', 'currency', 'amount or what it adds to the difference', 'note'],
+    [
+      row(statement ? `balance on the statement, ${statement.from === 'typed' ? 'typed' : 'from the bank feed'}` : 'no balance on the statement given', statement?.amount ?? null, date),
+      row('balance in the books', books, date),
+      row('difference', difference),
+      ...groups.flatMap(({ why, total, items }) => [
+        ...items.map((item) => row(reconciled[why], item.amount, item.date, item.otherDate ?? '', item.description)),
+        row(`total: ${reconciled[why]}`, total),
+      ]),
+      row('not explained', unexplained),
+    ],
+  );
 }
 
 export function accountLinesCsv(report: GeneralLedger): AsyncGenerator<string> {

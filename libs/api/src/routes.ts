@@ -119,6 +119,8 @@ export const routes = {
   owed: 'api/reports/owed',
   owedExport: 'api/reports/owed/export',
   owedSummary: 'api/reports/owed/summary',
+  bankReconciliation: 'api/reports/bank-reconciliation',
+  bankReconciliationExport: 'api/reports/bank-reconciliation/export',
   compare: 'api/reports/compare',
   compareMatching: 'api/reports/compare/matching',
   compareGstReturn: 'api/reports/compare/gst-return',
@@ -226,6 +228,8 @@ export const shownPermissions = [
   'reports.general_ledger.export',
   'reports.owed.read',
   'reports.owed.export',
+  'reports.bank_reconciliation.read',
+  'reports.bank_reconciliation.export',
   'reports.compare.read',
   'reports.compare.run',
   'reports.compare.matching.save',
@@ -930,6 +934,47 @@ export type Owed = {
   final: boolean;
   receivable: OwedSide;
   payable: OwedSide;
+  unsettled: Unsettled;
+  closedThrough: string | null;
+};
+
+export type ReconciliationWhy =
+  | 'uncoded'
+  | 'held'
+  | 'left_out'
+  | 'waiting'
+  | 'refused'
+  | 'entry_later'
+  | 'line_later'
+  | 'no_line'
+  | 'differs';
+
+export type ReconciliationItem = {
+  date: string;
+  otherDate: string | null;
+  description: string;
+  amount: Money;
+  lineId: string | null;
+  entryId: string | null;
+};
+
+export type ReconciliationGroup = { why: ReconciliationWhy; total: Money; items: ReconciliationItem[] };
+
+export type ReconciliationCause = 'no_opening' | 'opening' | 'missing_lines' | 'left_out';
+
+export type BankReconciliation = {
+  date: string;
+  account: { id: string; code: string; label: string };
+  currency: string;
+  decimals: number | null;
+  books: Money;
+  statement: { amount: Money; from: 'typed' } | { amount: Money; from: 'feed'; at: string } | null;
+  difference: Money | null;
+  groups: ReconciliationGroup[];
+  unexplained: Money | null;
+  causes: ReconciliationCause[];
+  opening: { date: string; amount: Money } | null;
+  newestLine: string | null;
   unsettled: Unsettled;
   closedThrough: string | null;
 };

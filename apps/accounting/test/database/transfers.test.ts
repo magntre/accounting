@@ -9,6 +9,8 @@ import { shownPlan, submitUndo } from '../../src/bank/submit-coding.ts';
 import { waitingTransfers } from '../../src/bank/transfers.ts';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
+import { bankReconciliation } from '../../src/reports/reconciliation.ts';
+import type { Reads } from '../../src/reports/trial-balance.ts';
 import { postingStore } from '../../src/outbox/store.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
@@ -155,4 +157,26 @@ test('of several waiting sides one is named, and a line coded to an expense is p
   assert.ok('id' in (await saveCoding(server, mine, split, [half('-4.00'), half('-5.00')], who)));
   const paid = await arrived(card, '2025-03-02', 900);
   assert.deepEqual((await suggested(paid)).coded, [{ line: spent, account: '100', date: '2025-03-01', coded: { code: '400', name: 'x' } }]);
+});
+
+test('each side of a transfer over month end books on its own day, so neither account is out in the reconciliation', async () => {
+  const out = await arrived(everyday, '2024-04-30', -30000);
+  const same = await arrived(everyday, '2024-04-30', -30000);
+  const first = await coded(out, { account: '120', amount: '-300.00' });
+  const into = await arrived(card, '2024-05-01', 30000);
+  const second = await coded(into, { account: '100', amount: '300.00', other: out });
+  await postingStore(server, mine).settle(first, { state: 'booked', entryId: 'left' });
+  await postingStore(server, mine).settle(second, { state: 'booked', entryId: 'arrived' });
+  await inTenant(`UPDATE accounts SET ledger_account_id = gen_random_uuid() WHERE code IN ('100', '120')`);
+  const entry = (entry_id: string, posting_date: string, side: string) =>
+    ({ entry_id, entry_external_id: 'k', posting_date, side, amount: '30000', currency: 'NZD' });
+  const read = async (account: string, date: string, lines: object[], statement: bigint) => {
+    const ledger = { listAccountLines: async () => ({ lines, next_page_token: '' }) } as unknown as Reads;
+    const found = await bankReconciliation(server, ledger, mine, { account, date, statement });
+    assert.ok(!('refused' in found), JSON.stringify(found));
+    return [found.books.amount, found.unexplained?.amount, found.groups.map(({ why, items }) => [why, items.map(({ lineId }) => lineId)])];
+  };
+  assert.deepEqual(await read(everyday, '2024-04-30', [entry('left', '2024-04-30', 'SIDE_CREDIT')], -60000n), ['-30000', '0', [['uncoded', [same]]]]);
+  assert.deepEqual(await read(card, '2024-04-30', [], 0n), ['0', '0', []]);
+  assert.deepEqual(await read(card, '2024-05-01', [entry('arrived', '2024-05-01', 'SIDE_DEBIT')], 30000n), ['30000', '0', []]);
 });
