@@ -4,7 +4,7 @@ import { Api } from '../api.ts';
 import { RunsStore, RunStore, type PayState } from './runs-state.ts';
 
 const list = { mayRun: true, runs: [], next: null };
-const one = { overpaid: [], run: { id: 'r', frequency: 'weekly', from: '2027-03-01', payDate: '2027-03-10' }, pays: [], withoutHours: [], employerName: null };
+const one = { overpaid: [], run: { id: 'r', frequency: 'weekly', from: '2027-03-01', payDate: '2027-03-10', leftOut: [] }, pays: [], withoutHours: [], employerName: null };
 const typed = { frequency: 'weekly', from: '2027-03-01', payDate: '2027-03-10', anniversaryDayInPeriod: false };
 
 function answering(view: object, refusal?: string) {
@@ -69,6 +69,18 @@ test('what was answered for each person paid too much goes with the approval, an
   await store.load('r');
   await store.approve({ b: 'paid-back', gone: 'agreed' });
   assert.deepEqual(sent, [['/api/pay-runs/approvals', { id: 'r', overpaid: [{ employment: 'b', answer: 'paid-back' }] }]]);
+});
+
+test('who is left out goes with the calculation, and who was confirmed goes with the approval', async () => {
+  const { api, sent } = answering({ ...one, run: { ...one.run, leftOut: [{ employmentId: 'a', note: 'away' }] } });
+  const store = new RunStore(api);
+  await store.load('r');
+  await store.approve({}, ['a']);
+  await store.calculateAgain();
+  assert.deepEqual(sent, [
+    ['/api/pay-runs/approvals', { id: 'r', overpaid: [], leftOut: ['a'] }],
+    ['/api/pay-runs', { ...typed, replaces: 'r', leaveOut: [{ employment: 'a', note: 'away' }] }],
+  ]);
 });
 
 test('a correction is thrown away by its id and not read again, and a refusal says why', async () => {

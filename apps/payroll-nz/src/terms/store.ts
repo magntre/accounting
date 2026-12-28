@@ -8,7 +8,9 @@ import { importing, type Refused } from '../records/import.ts';
 import { readTerms, termsColumns } from './file.ts';
 import { planTerms, type Stored } from './plan.ts';
 
-export type ImportedTerms = { added: number; unchanged: number } | Refused;
+export type ImportedTerms = { added: number; unchanged: number; held: number } | Refused;
+
+export type NotByTheHour = { readonly include?: boolean; readonly holding?: (row: string) => void };
 
 type Row = Omit<Stored, 'rateCents' | 'overtimeRateCents' | 'weekDays' | 'dayHours'> & {
   rate: string;
@@ -39,12 +41,19 @@ async function storedFor(client: PoolClient, tenant: string): Promise<Stored[]> 
   }));
 }
 
-export function importTerms(database: Database, tenant: string, by: string, text: string): Promise<ImportedTerms> {
+export function importTerms(
+  database: Database,
+  tenant: string,
+  by: string,
+  text: string,
+  { include = false, holding }: NotByTheHour = {},
+): Promise<ImportedTerms> {
   return importing(database, { tenant, by, kind: 'terms', text }, async ({ client, today, begin }) => {
     const file = readTerms(text, today);
     if ('refused' in file) return file;
-    const plan = planTerms(file.values, await storedFor(client, tenant), await storedEmployments(client, tenant));
+    const plan = planTerms(file.values, await storedFor(client, tenant), await storedEmployments(client, tenant), include);
     if ('refused' in plan) return plan;
+    if (holding) plan.held.forEach(holding);
     if (plan.writes.length) {
       const importId = await begin();
       for (const { terms, employmentId } of plan.writes) {
@@ -72,7 +81,7 @@ export function importTerms(database: Database, tenant: string, by: string, text
         );
       }
     }
-    return { added: plan.writes.length, unchanged: plan.unchanged };
+    return { added: plan.writes.length, unchanged: plan.unchanged, held: plan.held.length };
   });
 }
 

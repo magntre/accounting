@@ -221,6 +221,37 @@ export const plainFiles: PlainFile[] = [
       ORDER BY e.code, m.role, t.id`,
     row: (row) => [...named(row), row['date'] === null ? '' : text(row['date']), text(row['recordedBy'])],
   },
+  {
+    name: 'plain/9-left-out.csv',
+    about: 'People a pay run was made without. The run holds no pay for them: nothing here says they were paid, and they are in neither what the run books nor what it gives to file with Inland Revenue.',
+    columns: [
+      ['pay date', 'The day the run pays.'],
+      ['from', 'The first day of the period.'],
+      ['to', 'The last day of the period.'],
+      ...who,
+      ['approved', 'Whether the run is approved: yes or no.'],
+      ['replaced', 'yes when an approved correction has taken the place of the run.'],
+      ['why', 'Why the run could not work their pay out, as it stood then.'],
+      ['note', 'What was written when they were left out. It is not a record of a payment.'],
+    ],
+    values: [],
+    query: `SELECT r.pay_date::text AS date, r.period_from::text AS "from", r.period_to::text AS "to", e.code, e.name, m.role,
+        CASE WHEN a.run_id IS NULL THEN 'no' ELSE 'yes' END AS approved,
+        CASE WHEN ${replacedRun('r')} THEN 'yes' ELSE 'no' END AS replaced, t.reason, t.note
+      FROM pay_run_left_out t JOIN pay_runs r ON r.tenant_id = t.tenant_id AND r.id = t.run_id
+      LEFT JOIN pay_run_approvals a ON a.tenant_id = r.tenant_id AND a.run_id = r.id ${ofEmployment}
+      WHERE t.tenant_id = $1 ORDER BY r.pay_date, r.period_from, r.calculated_at, e.code, m.role, r.id, m.id`,
+    row: (row) => [
+      text(row['date']),
+      text(row['from']),
+      text(row['to']),
+      ...named(row),
+      text(row['approved']),
+      text(row['replaced']),
+      text(row['reason']),
+      text(row['note']),
+    ],
+  },
 ];
 
 export function readMe(): string {

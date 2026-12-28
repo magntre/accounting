@@ -159,9 +159,26 @@ its start, and the payslip says the date they are as at. Approve the runs in
 order: the earlier one first.
 
 A run that cannot be worked out says why for each person, and one such person
-stops the whole run. Where a reason says “This person cannot be paid here yet”,
-the app cannot work their pay out. It does not yet work out the regional
-anniversary day or pay that is not by the hour.
+stops the whole run until you fix it or leave that person out. Where a reason
+says “This person cannot be paid here yet”, the app cannot work their pay out.
+It does not yet work out the regional anniversary day or pay that is not by the
+hour.
+
+### Leaving a person out
+
+To pay everyone else, tick the person under **Leave out of this run** and
+calculate again. A note on why is optional. Hours or leave waiting for approval
+cannot be left out: approve or correct them.
+
+The run holds no pay for someone left out. **Pay them another way, and file that
+pay with Inland Revenue another way too**: they are in neither what the run books
+nor what it gives you to file. The run, the list of pay runs and the export keep
+saying who was left out. Whoever approves the run ticks each of them by name.
+
+Because the app does not know what they were paid, it later refuses to work out
+their leave, average daily pay or final pay where these look back over that
+period. A correction of the run takes the person in once it can work them out; if
+they have been paid for the period another way, do not approve those figures.
 
 When someone leaves, the run of the period their last day is in works out their
 final pay: alternative holidays and annual holidays not taken, public holidays

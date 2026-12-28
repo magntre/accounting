@@ -5,9 +5,9 @@ export type Stored = Omit<Terms, 'row'>;
 
 export type Write = { readonly terms: Terms; readonly employmentId: string };
 
-export type Plan = { writes: readonly Write[]; unchanged: number } | { refused: readonly string[] };
+export type Plan = { writes: readonly Write[]; unchanged: number; held: readonly string[] } | { refused: readonly string[] };
 
-export function planTerms(file: readonly Terms[], stored: readonly Stored[], employments: readonly Employment[]): Plan {
+export function planTerms(file: readonly Terms[], stored: readonly Stored[], employments: readonly Employment[], includeNotHourly = false): Plan {
   const nameOf = ({ employee, role, starts }: Pick<Terms, 'employee' | 'role' | 'starts'>) =>
     JSON.stringify([employee, role, starts]);
   const key = (terms: Stored) => JSON.stringify([nameOf(terms), terms.dated]);
@@ -40,5 +40,14 @@ export function planTerms(file: readonly Terms[], stored: readonly Stored[], emp
       bad('dated', 'is the date of terms on record that say otherwise: correcting them is not built yet');
     } else unchanged += 1;
   }
-  return refused.length ? { refused } : { writes, unchanged };
+  if (refused.length) return { refused };
+  const byTheHour = new Set([...stored, ...file.filter((terms) => terms.ratePer === 'hour')].map(nameOf));
+  const hold = (terms: Terms) => !includeNotHourly && terms.ratePer !== 'hour' && !byTheHour.has(nameOf(terms));
+  return {
+    writes: writes.filter(({ terms }) => !hold(terms)),
+    unchanged,
+    held: writes.filter(({ terms }) => hold(terms)).map(({ terms }) =>
+      `row ${terms.row}: ${terms.employee} as ${terms.role} is not paid by the hour and cannot be paid here yet, so these terms were not imported`,
+    ),
+  };
 }

@@ -118,6 +118,21 @@ export async function runFacts(client: PoolClient, tenant: string, from: Calenda
   const taking = [...leave.filter(({ kind }) => isPaidByTheDay(kind) || kind === 'annual').map(({ employmentId }) => employmentId), ...leaving];
   const taken = taking.length ? await takenElsewhere(rows, tenant, from, to, taking) : [];
 
+  const unpaidHere = await rows<{ employmentId: string; from: string; to: string }>(
+    `SELECT l.employment_id AS "employmentId", r.period_from::text AS "from", r.period_to::text AS "to"
+     FROM pay_run_left_out l
+     JOIN pay_runs r ON r.tenant_id = l.tenant_id AND r.id = l.run_id
+     JOIN pay_run_approvals a ON a.tenant_id = r.tenant_id AND a.run_id = r.id
+     WHERE l.tenant_id = $1 AND r.period_to < $2 AND NOT ${replacedRun('r')}
+       AND NOT EXISTS (SELECT FROM pay_run_pays p
+         JOIN pay_runs o ON o.tenant_id = p.tenant_id AND o.id = p.run_id
+         JOIN pay_run_approvals b ON b.tenant_id = o.tenant_id AND b.run_id = o.id
+         WHERE p.tenant_id = l.tenant_id AND p.employment_id = l.employment_id
+           AND o.period_from <= r.period_to AND o.period_to >= r.period_from AND NOT ${replacedRun('o')})
+     ORDER BY r.period_from`,
+    [tenant, from],
+  );
+
   return {
     today: on ?? parseDate(employer!.today),
     switchesOn: employer!.switches ? parseDate(employer!.switches) : undefined,
@@ -145,6 +160,9 @@ export async function runFacts(client: PoolClient, tenant: string, from: Calenda
       hasUnpaidLeave: unpaid.some((one) => one.employmentId === id),
       taken: taken.flatMap((one) => (one.employmentId === id ? one.taken : [])),
       earned: taken.flatMap((one) => (one.employmentId === id ? one.earned : [])),
+      notPaidHere: unpaidHere
+        .filter((one) => one.employmentId === id)
+        .map(({ from: first, to: last }) => ({ from: parseDate(first), to: parseDate(last) })),
       terms: terms
         .filter((one) => one.employmentId === id)
         .map(({ dated, rate, overtimeRate, ratePer, payCycle, workPattern, weekDays, dayHours, agreedBy, agreedOn }) => ({

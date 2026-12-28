@@ -31,6 +31,7 @@ export const exportedTables = [
   'holiday_pay_agreements',
   'pay_runs',
   'pay_run_pays',
+  'pay_run_left_out',
   'pay_run_approvals',
   'pay_run_overpayments',
   'pay_run_marks',

@@ -19,7 +19,7 @@ owns nothing. Both roles and the database are made by whoever runs the server.
 | `employments list --tenant T` | writes them as the same CSV |
 | `declarations import --tenant T --by NAME` | reads tax and KiwiSaver declarations as CSV on standard input |
 | `declarations list --tenant T` | writes them as the same CSV |
-| `terms import --tenant T --by NAME` | reads the terms of employments as CSV on standard input |
+| `terms import --tenant T --by NAME` | reads the terms of employments as CSV on standard input; `--not-hourly include` takes rows the app cannot pay |
 | `terms list --tenant T` | writes them as the same CSV |
 | `opening-pay import --tenant T --by NAME --switch-date D` | reads the pay before the switch to this app as CSV on standard input |
 | `opening-pay list --tenant T` | writes it as the same CSV |
@@ -331,8 +331,8 @@ under way, for up to `PAYROLL_NZ_WEB_REQUEST_SECONDS`, 30 unless set.
 | `POST api/holiday-pay-agreements` with `{"employmentId","agreedOn"}`, and `"replaces"` to change one | 201 `{"id"}`. `"agreedOn": null` records that the agreement no longer stands |
 | `GET api/pay-runs?before=` | 50 runs, newest period first, with how many each pays and its gross and net, and `next` |
 | `GET api/pay-run?id=` | the run, the employer’s name when it was calculated (`employerName`, or `null`), a payslip for each employment it pays and whom it leaves out |
-| `POST api/pay-runs` with `{"frequency","from","payDate","anniversaryDayInPeriod"}` | 201 `{"id"}` |
-| `POST api/pay-runs/approvals` with `{"id"}`, and for a correction that pays someone less `"overpaid"` | 204 |
+| `POST api/pay-runs` with `{"frequency","from","payDate","anniversaryDayInPeriod"}`, and if wanted `"replaces"` and `"leaveOut"` | 201 `{"id"}` |
+| `POST api/pay-runs/approvals` with `{"id"}`, for a correction that pays someone less `"overpaid"`, and for a run that leaves someone out `"leftOut"` | 204 |
 | `POST api/pay-runs/marks` with `{"id","kind","on"}`: `kind` is `paid` or `filed`, and `"on": null` takes the date back. Sending the date that already stands adds nothing, otherwise the last one sent stands. A run that is not approved is refused as `not_approved`, a later day than today as `future_date` | 204 |
 | `POST api/pay-runs/discards` with `{"id"}` of a correction not yet approved | 204: the correction is removed |
 
@@ -367,7 +367,16 @@ pay the correction lowers, and nobody else: those are the entries of `overpaid`
 in `GET api/pay-run`, with `over`, the difference in net pay. `answer` is what
 has happened to the money: `not-paid`, `paid-back`, `agreed` (that it will be
 paid back) or `neither`. For `neither` the pay goes on counting as paid for tax. A run that cannot be worked out is refused
-as `not_worked_out`, with each reason in the `value` of its detail. A pay run
+as `not_worked_out`, with each reason in the `value` of its detail. A reason
+that leaving one employment out would lift has the code `cannot_pay` instead,
+and its `value` is the employment’s id, a space and the reason as
+`not_worked_out` words it. `"leaveOut"` holds
+`{"employment"}`, each with a `"note"` of up to 200 characters if wanted. One
+that can be worked out is paid as usual, whatever `"leaveOut"` says. `"leftOut"`
+is the ids of exactly the employments in `leftOut` of `GET api/pay-run`, or the
+approval is refused as `unconfirmed`. A correction
+also has `takenIn` in the `GET`: the ids of the employments the replaced run left
+out and this one pays. A pay run
 is also refused as `already_paid`, `unknown_run`, `not_current`,
 `other_period` or `would_drop` when calculated, as `not_waiting`, `changed`
 or `own_entry` when approved (`unanswered` where `overpaid` does not name exactly those people), and as `not_a_draft` when thrown away. None of these calls changes anything when sent again:
@@ -488,6 +497,17 @@ anniversary day, pay other than by the hour and hours that are not whole minutes
 whoever asks for it says whether the regional anniversary day of anyone paid
 falls in the period. The employer’s KiwiSaver contribution is worked out on top
 of the pay: terms cannot yet say that it is included.
+
+Whoever asks for the run may
+leave out a person it cannot work out, though not one whose hours or leave wait
+for approval. The run then holds no pay for them, records why
+(`pay_run_left_out`), and whoever approves it confirms each by employment. Leave,
+average daily pay and final pay that would look back over a period a person was
+left out of are refused, because what they were paid for it is not on record.
+
+`terms import` holds back a row not paid by the hour, naming it, when the person
+has no hourly terms on record or in the file. A change from hourly pay goes in.
+The command still ends well, and its last line says how many rows did not go in.
 
 Overtime hours are paid at the `overtime_rate` of the terms in force on the
 day, on a payslip line of their own; a run with overtime on a day whose terms

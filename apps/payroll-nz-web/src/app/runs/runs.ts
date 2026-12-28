@@ -19,6 +19,7 @@ export type Calculation = {
   payDate: string;
   anniversaryDayInPeriod: boolean;
   replaces?: string;
+  leaveOut?: readonly { readonly employment: string; readonly note: string }[];
 };
 
 export function calculationOf(typed: Calculation): Calculation | string {
@@ -26,12 +27,13 @@ export function calculationOf(typed: Calculation): Calculation | string {
   return typed.payDate ? typed : 'Choose the pay date.';
 }
 
-export const again = ({ id, frequency, from, payDate }: Summary): Calculation => ({
+export const again = ({ id, frequency, from, payDate, leftOut }: Summary): Calculation => ({
   frequency,
   from,
   payDate,
   anniversaryDayInPeriod: false,
   replaces: id,
+  ...(leftOut.length && { leaveOut: leftOut.map(({ employmentId, note }) => ({ employment: employmentId, note: note ?? '' })) }),
 });
 
 export const money = ({ minor }: { minor: string }) => `$${formatFigure(minor, 2)}`;
@@ -115,6 +117,8 @@ export function reasonSaid(reason: string, people: Runs['people'], year: number)
 
 const refusals: Readonly<Record<string, string>> = {
   not_worked_out: 'This run cannot be worked out yet.',
+  cannot_pay: 'This run cannot be worked out with everyone in it.',
+  unconfirmed: 'Tick each person who is not in this run, then approve.',
   already_paid: 'A run already pays some of these for those days. Open that run and calculate it again.',
   unknown_run: 'There is no such run.',
   not_current: 'This run has been replaced, or a correction of it is waiting. Look again.',
@@ -131,16 +135,36 @@ const refusals: Readonly<Record<string, string>> = {
   forbidden: 'Only an owner may see or do this.',
 };
 
-export type Problem = { readonly problem: string; readonly reasons: readonly string[] };
+export type Cannot = { readonly employmentId: string; readonly reason: string };
+
+export type Problem = { readonly problem: string; readonly reasons: readonly string[]; readonly cannot: readonly Cannot[] };
 
 type Failure = { code: string; details: readonly { code: string; value?: string }[]; requestId: string };
 
 export function payProblem({ code, details, requestId }: Failure): Problem {
   const reason = details[0]?.code ?? code;
-  const reasons = details.flatMap(({ value }) => (value === undefined ? [] : [value]));
-  if (Object.hasOwn(refusals, reason)) return { problem: refusals[reason]!, reasons };
-  return { problem: requestId ? `That did not work. Try again. Reference: ${requestId}` : 'That did not work. Try again.', reasons };
+  const reasons = details.flatMap(({ code: kind, value }) => (kind === 'cannot_pay' || value === undefined ? [] : [value]));
+  const cannot = details.flatMap(({ code: kind, value }) => {
+    const [, employmentId, said] = (kind === 'cannot_pay' && /^(\S+) (.*)$/.exec(value ?? '')) || [];
+    return employmentId ? [{ employmentId, reason: said! }] : [];
+  });
+  if (Object.hasOwn(refusals, reason)) return { problem: refusals[reason]!, reasons, cannot };
+  return { problem: requestId ? `That did not work. Try again. Reference: ${requestId}` : 'That did not work. Try again.', reasons, cannot };
 }
+
+export type Ticked = Readonly<Record<string, string>>;
+
+export function toggled(ticked: Ticked, employmentId: string): Ticked {
+  const { [employmentId]: was, ...rest } = ticked;
+  return was === undefined ? { ...rest, [employmentId]: '' } : rest;
+}
+
+export const leaveOutOf = (cannot: readonly Cannot[], ticked: Ticked, already: Summary['leftOut'] = []) => [
+  ...already
+    .filter(({ employmentId }) => !cannot.some((one) => one.employmentId === employmentId))
+    .map(({ employmentId, note }) => ({ employment: employmentId, note: note ?? '' })),
+  ...cannot.flatMap(({ employmentId }) => (Object.hasOwn(ticked, employmentId) ? [{ employment: employmentId, note: ticked[employmentId]! }] : [])),
+];
 
 export type { MarkKind };
 

@@ -99,6 +99,7 @@ export type Employed = {
   readonly holidayPayAgreedOn?: CalendarDate | null;
   readonly hasUnpaidLeave?: boolean;
   readonly taken?: readonly Taken[];
+  readonly notPaidHere?: readonly { readonly from: CalendarDate; readonly to: CalendarDate }[];
   readonly earned?: readonly CalendarDate[];
 };
 
@@ -117,6 +118,7 @@ export type Assembled = {
     readonly alternativeDates: readonly CalendarDate[];
   }[];
   readonly withoutHours: readonly string[];
+  readonly leftOut: readonly { readonly employmentId: string; readonly reason: string }[];
 };
 
 const inPeriod = <T extends { readonly date: CalendarDate }>(all: readonly T[], { from, to }: RunRequest) =>
@@ -150,20 +152,32 @@ const notice = (rate: string): DeductionNotice['deduct'] => {
 
 export type Paid = CalculatedPay & { readonly withoutOvertime?: readonly CalendarDate[] };
 
+function looksBack(employed: Employed, request: RunRequest) {
+  const takesLeave = inPeriod(employed.leave, request).some(({ kind, seconds }) => kind !== 'unpaid' && kind !== 'public-holiday' && seconds !== 0n);
+  return takesLeave || [...employed.answers].some(([date, { average }]) => average && date >= request.from && date <= request.to);
+}
+
 type PayWorkedOut = { readonly pay: Paid; readonly alternativeDates: readonly CalendarDate[] };
+
+const waiting = 'has hours or leave waiting for approval';
 
 function payOf(employed: Employed, request: RunRequest, facts: RunFacts, paidBefore: boolean): PayWorkedOut | string | undefined {
   const { frequency, from, to, payDate } = request;
   const { today, switchesOn } = facts;
   const hours = inPeriod(employed.hours, request);
   const leave = inPeriod(employed.leave, request);
-  if ([...hours, ...leave].some(({ approved }) => !approved)) return 'has hours or leave waiting for approval';
+  if ([...hours, ...leave].some(({ approved }) => !approved)) return waiting;
   if ([...employed.hours, ...employed.leave].some(({ date }) => !termsAt(employed, date))) {
     return 'has hours or leave dated before any terms of employment. If those days are right, ask whoever set up your payroll to add terms from an earlier date; if not, correct them';
   }
   const unrated = hours.find(({ date, overtimeSeconds }) => overtimeSeconds > 0n && !termsAt(employed, date)!.overtimeRateCents);
   if (unrated) return `has overtime on ${unrated.date} and the terms of that day give no overtime rate. If a rate was agreed, ask whoever set up your payroll to add employment terms with it, from a later date than those on record and no later than that day; if the time was not overtime, correct the hours`;
   const paying = { request, today, switchesOn };
+  const ends = employed.ends && employed.ends <= to ? employed.ends : undefined;
+  const unknown = employed.notPaidHere?.[0];
+  if (unknown && (ends || looksBack(employed, request))) {
+    return `was left out of the pay run for ${unknown.from} to ${unknown.to}, so what they were paid for it is not on record, and leave, average daily pay and final pay cannot be worked out without it. This person cannot be paid here yet`;
+  }
   const holidays = holidaysOf(employed, paying);
   if (typeof holidays === 'string') return holidays;
   const stray = leave.find(({ kind, date, seconds }) => kind === 'public-holiday' && seconds !== 0n && !holidays.dates.has(date));
@@ -173,7 +187,6 @@ function payOf(employed: Employed, request: RunRequest, facts: RunFacts, paidBef
   const paidLeave = paidLeaveOf(employed, holidays, paying);
   if (typeof paidLeave === 'string') return paidLeave;
   const worked = hours.filter((one) => hasHoursWorked(one) && !holidays.dates.has(one.date));
-  const ends = employed.ends && employed.ends <= to ? employed.ends : undefined;
   if (!paidBefore && !ends && !worked.length && !holidays.lines.length && !paidLeave.length && !annualLeave.length) return undefined;
   const declared = employed.declarations
     .filter(({ received }) => received <= payDate)
@@ -231,10 +244,13 @@ export function assembleRun(
   request: RunRequest,
   facts: RunFacts,
   paidBefore: readonly string[] = [],
-): Assembled | { readonly refused: readonly string[] } {
+  leaveOut: readonly string[] = [],
+): Assembled | { readonly refused: readonly string[]; readonly cannot: readonly { readonly employmentId: string; readonly message: string }[] } {
   const period = refusedPeriod(request, facts);
-  if (period) return { refused: [period] };
+  if (period) return { refused: [period], cannot: [] };
   const refused: string[] = [];
+  const cannot: { employmentId: string; message: string }[] = [];
+  const leftOut: Assembled['leftOut'][number][] = [];
   const pays: Assembled['pays'][number][] = [];
   const withoutHours: string[] = [];
   const noHours: string[] = [];
@@ -244,26 +260,35 @@ export function assembleRun(
     const changes = known.filter(({ dated }) => dated > opening);
     const during = [...known.filter(({ dated }) => dated <= opening).slice(-1), ...changes];
     const name = `${employed.employee} as ${employed.role}`;
+    const stop = (reason: string) => {
+      if (leaveOut.includes(employed.id)) {
+        leftOut.push({ employmentId: employed.id, reason });
+        return;
+      }
+      refused.push(`${name}: ${reason}`);
+      cannot.push({ employmentId: employed.id, message: `${name}: ${reason}` });
+    };
     if (!known.length) {
-      refused.push(`${name}: has no terms of employment on record: ask whoever set up your payroll to add them`);
+      stop('has no terms of employment on record: ask whoever set up your payroll to add them');
       continue;
     }
     if (during.every(({ payCycle }) => payCycle !== request.frequency)) continue;
     if (changes.length === known.length) {
-      refused.push(`${name}: has no terms of employment on record for the start of the period: ask whoever set up your payroll to add them`);
+      stop('has no terms of employment on record for the start of the period: ask whoever set up your payroll to add them');
       continue;
     }
     if (during.some(({ payCycle }) => payCycle !== request.frequency)) {
-      refused.push(`${name}: changes pay cycle within the period. This person cannot be paid here yet`);
+      stop('changes pay cycle within the period. This person cannot be paid here yet');
       continue;
     }
     if (during.some(({ ratePer }) => ratePer !== 'hour')) {
-      refused.push(`${name}: is not paid by the hour. This person cannot be paid here yet`);
+      stop('is not paid by the hour. This person cannot be paid here yet');
       continue;
     }
     try {
       const worked = payOf(employed, request, facts, paidBefore.includes(employed.id));
-      if (typeof worked === 'string') refused.push(`${name}: ${worked}`);
+      if (worked === waiting) refused.push(`${name}: ${waiting}`);
+      else if (typeof worked === 'string') stop(worked);
       else if (!worked) {
         withoutHours.push(employed.id);
         noHours.push(`${name}: has no hours in the period`);
@@ -274,9 +299,9 @@ export function assembleRun(
     } catch (error) {
       if (!(error instanceof Refusal) && !(error instanceof InvalidInput)) throw error;
       const elsewhere = error instanceof Refusal && 'onlyByHand' in refusals[error.code];
-      refused.push(`${name}: ${elsewhere ? `${refusals[error.code].what}. This person cannot be paid here yet` : error.message}`);
+      stop(elsewhere ? `${refusals[error.code].what}. This person cannot be paid here yet` : error.message);
     }
   }
   if (!refused.length && !pays.length) refused.push('there is nothing to pay in this period', ...noHours);
-  return refused.length ? { refused } : { pays, withoutHours };
+  return refused.length ? { refused, cannot } : { pays, withoutHours, leftOut };
 }

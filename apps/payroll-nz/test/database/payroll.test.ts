@@ -258,15 +258,19 @@ test('terms are imported once and kept', async () => {
   const header =
     'employee,role,start,dated,pay_fixed_by,rate,rate_per,overtime_rate,pay_cycle,work_pattern,week_days,day_hours,agreed_by,agreed_on,holiday_region';
   const stored = 'E1,Chef,2025-04-01,2025-04-01,week,1000.00,week,none,weekly,mon=8 tue=8,2,8,both,2025-03-20,otago';
-  const terms = async (...rows: string[]) => {
+  const terms = async (...rows: string[]) => termsAs(['--not-hourly', 'include'], ...rows);
+  const termsAs = async (flags: string[], ...rows: string[]) => {
     const lines: string[] = [];
     const env = { ...insecure, PAYROLL_NZ_DATABASE: at('payroll_nz_server') };
     const output = { say: (line: string) => lines.push(line), warn: (line: string) => lines.push(line) };
-    const argv = ['terms', 'import', '--tenant', mine, '--by', 'operator'];
+    const argv = ['terms', 'import', '--tenant', mine, '--by', 'operator', ...flags];
     const status = await run(argv, env, { ...output, read: async () => [header, ...rows].join('\n') });
     return { status, last: lines.at(-1) };
   };
   assert.equal((await terms(stored, stored.replace('Chef', 'Baker'))).status, 2);
+  assert.equal(await count(mine, 'terms'), 0);
+  assert.deepEqual(await termsAs([], stored), { status: 0, last: 'added 0, unchanged 0, not imported 1' });
+  assert.equal((await termsAs(['--not-hourly', 'all'], stored)).status, 2);
   assert.equal(await count(mine, 'terms'), 0);
   assert.deepEqual(await terms(stored), { status: 0, last: 'added 1, unchanged 0' });
   assert.deepEqual(await terms(stored), { status: 0, last: 'added 0, unchanged 1' });
@@ -1281,6 +1285,41 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   await keepMissingJournals(server, tenant);
   const toBook = (await sendJournals(server, tenant, answering('REFUSED'))).map(({ run }) => run);
   assert.deepEqual([toBook.includes(paidEarlier), toBook.includes(emptied)], [true, false]);
+  const driver = id();
+  await put(`INSERT INTO employments (tenant_id, id, employee_id, role, starts) VALUES ($1, $2, $3, 'Driver', '2027-01-04')`,
+    driver, person);
+  const paidAs = (dated: string, fixedBy: string, rate: number, per: string) =>
+    put(`INSERT INTO terms (tenant_id, employment_id, dated, import_id, pay_fixed_by, rate_cents, rate_per, pay_cycle,
+      work_pattern, holiday_region) VALUES ($1, $2, $3, $4, $5, $6, $7, 'weekly', 'mon=8', 'otago')`,
+      driver, dated, importId, fixedBy, rate, per);
+  await paidAs('2027-01-04', 'other', 6_000_000, 'year');
+  await approved('2027-02-22');
+  const nextWeek = { ...request, from: parseDate('2027-02-22'), to: parseDate('2027-02-28'), payDate: parseDate('2027-03-03') };
+  assert.equal(refusal(await calculateRun(server, one!, nextWeek, today)), 'cannot_pay');
+  const leaveOut = [{ employmentId: driver, note: 'away' }];
+  const without = await calculated({ ...nextWeek, leaveOut });
+  assert.equal(refusal(await approveRun(server, two!, without)), 'unconfirmed');
+  assert.equal(refusal(await approveRun(server, two!, without, [], [driver, id()])), 'unconfirmed');
+  assert.equal(await approveRun(server, two!, without, [], [driver]), undefined);
+  assert.equal(await throwAwayCorrection(server, one!, await calculated({ ...nextWeek, replaces: without, leaveOut })), undefined);
+  assert.deepEqual(await changed(without), [], 'a person left out is not someone added since');
+  assert.deepEqual((await readable(tenant, '9-left-out')).map((row) => [row[5], row[9]]), [['Driver', 'away']]);
+  await assert.rejects(all(owner, tenant, 'DELETE FROM pay_run_left_out'), /is not allowed/);
+  await paidAs('2027-02-22', 'hour-or-piece', 3000, 'hour');
+  const [hers] = [id()];
+  await put(`INSERT INTO hours (tenant_id, id, employment_id, worked_on, ordinary_seconds, overtime_seconds, entered_by)
+    VALUES ($1, $2, $3, '2027-02-22', 28800, 0, $4)`, hers, driver, clerk);
+  assert.equal(await approveHours(server, one!, [hers]), undefined);
+  const takingIn = await readRun(server, one!, await calculated({ ...nextWeek, replaces: without, leaveOut }));
+  assert.ok('run' in takingIn);
+  assert.deepEqual([takingIn.run.takenIn, takingIn.run.leftOut], [[driver], []]);
+  const [sickDay] = [id()];
+  await put(`INSERT INTO leave (tenant_id, id, employment_id, taken_on, kind, taken_seconds, entered_by)
+    VALUES ($1, $2, $3, '2027-03-01', 'sick', 28800, $4)`, sickDay, driver, clerk);
+  assert.equal(await approveLeave(server, one!, [sickDay]), undefined);
+  const marchRun = await calculateRun(server, one!, { ...request, from: parseDate('2027-03-01'), to: parseDate('2027-03-07'), payDate: parseDate('2027-03-10') }, today);
+  assert.ok('refused' in marchRun);
+  assert.match(marchRun.refused.map(({ message }) => message).join(), /Driver: was left out of the pay run for 2027-02-22 to 2027-02-28/);
 });
 
 async function readable(tenant: string, name: string): Promise<string[][]> {

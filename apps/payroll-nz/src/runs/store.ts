@@ -16,7 +16,9 @@ import { answersFor, figuresOf, overpaidBy, paysAsPaid, type Answered } from './
 import { draftCorrection, replacedRun } from './standing.ts';
 import { readBack, written } from './stored.ts';
 
-export type Calculation = RunRequest & { readonly replaces?: string };
+export type LeftOut = { readonly employmentId: string; readonly note: string | null };
+
+export type Calculation = RunRequest & { readonly replaces?: string; readonly leaveOut?: readonly LeftOut[] };
 
 export type Calculated = { readonly id: string; readonly withoutHours: readonly string[] };
 
@@ -28,13 +30,18 @@ async function assembled(
   request: RunRequest,
   on?: CalendarDate,
   corrected?: string,
+  leaveOut: readonly string[] = [],
 ): Promise<(Assembled & { readonly on: CalendarDate }) | Refused> {
   const facts = await runFacts(client, tenant, request.from, request.to, on);
   const before = corrected === undefined ? [] : await paysAsPaid(client, tenant, corrected);
-  const run = assembleRun(request, facts, before.map(({ employmentId }) => employmentId));
-  return 'refused' in run
-    ? { refused: run.refused.map((message) => ({ code: 'not_worked_out', message })), more: 0 }
-    : { ...run, on: facts.today };
+  const run = assembleRun(request, facts, before.map(({ employmentId }) => employmentId), leaveOut);
+  if (!('refused' in run)) return { ...run, on: facts.today };
+  const named = new Set(run.cannot.map(({ message }) => message));
+  const refused = [
+    ...run.cannot.map(({ employmentId, message }) => ({ code: 'cannot_pay', message: `${employmentId} ${message}` })),
+    ...run.refused.filter((message) => !named.has(message)).map((message) => ({ code: 'not_worked_out', message })),
+  ];
+  return { refused, more: 0 };
 }
 
 async function earlierRuns(client: PoolClient, tenant: string, { from, to, replaces }: Calculation): Promise<Earlier[]> {
@@ -70,6 +77,7 @@ async function draftsOf(client: PoolClient, tenant: string, corrected: string): 
 async function throwAway(client: PoolClient, tenant: string, corrected: string): Promise<boolean> {
   const drafts = await draftsOf(client, tenant, corrected);
   await client.query('DELETE FROM pay_run_pays WHERE tenant_id = $1 AND run_id = ANY($2)', [tenant, drafts]);
+  await client.query('DELETE FROM pay_run_left_out WHERE tenant_id = $1 AND run_id = ANY($2)', [tenant, drafts]);
   await client.query('DELETE FROM pay_runs WHERE tenant_id = $1 AND id = ANY($2)', [tenant, drafts]);
   return drafts.length > 0;
 }
@@ -95,7 +103,8 @@ export function calculateRun(database: Database, actor: Actor, request: Calculat
     const notMine = await notAllowed(client, actor, 'pay.run');
     if (notMine) return notMine;
     const replaces = await correctedBy(client, tenant, request.replaces);
-    const run = await assembled(client, tenant, request, on, replaces);
+    const notes = new Map((request.leaveOut ?? []).map(({ employmentId, note }) => [employmentId, note]));
+    const run = await assembled(client, tenant, request, on, replaces, [...notes.keys()]);
     if ('refused' in run) return run;
     const paid = run.pays.map(({ employmentId }) => employmentId);
     const asked = { ...request, ...(replaces !== undefined && { replaces }) };
@@ -120,13 +129,23 @@ export function calculateRun(database: Database, actor: Actor, request: Calculat
         [tenant, id, employmentId, written(pay), hoursIds, leaveIds, alternativeDates],
       );
     }
+    for (const { employmentId, reason } of run.leftOut) {
+      await client.query('INSERT INTO pay_run_left_out (tenant_id, run_id, employment_id, reason, note) VALUES ($1, $2, $3, $4, $5)', [
+        tenant,
+        id,
+        employmentId,
+        reason,
+        notes.get(employmentId) ?? null,
+      ]);
+    }
     return { id, withoutHours: run.withoutHours };
   });
 }
 
 type Waiting = { frequency: PayFrequency; from: string; to: string; payDate: string; calculatedOn: string; calculatedBy: string; withoutHours: string[]; replaces: string | null };
 
-const comparable = ({ pays, withoutHours }: Assembled) => ({
+const comparable = ({ pays, withoutHours, leftOut }: Assembled) => ({
+  leftOut: new Map(leftOut.map(({ employmentId, reason }) => [employmentId, reason])),
   withoutHours: [...withoutHours].sort(),
   pays: new Map(pays.map(({ employmentId, ...rest }) => [employmentId, readBack(written(rest))])),
 });
@@ -138,7 +157,11 @@ async function storedRun(client: PoolClient, tenant: string, id: string, without
      FROM pay_run_pays WHERE tenant_id = $1 AND run_id = $2`,
     [tenant, id],
   );
-  return { pays: rows.map(({ pay, ...rest }) => ({ ...rest, pay: readBack(pay) })), withoutHours };
+  const left = await client.query<Assembled['leftOut'][number]>(
+    'SELECT employment_id AS "employmentId", reason FROM pay_run_left_out WHERE tenant_id = $1 AND run_id = $2',
+    [tenant, id],
+  );
+  return { pays: rows.map(({ pay, ...rest }) => ({ ...rest, pay: readBack(pay) })), withoutHours, leftOut: left.rows };
 }
 
 export function approveRun(
@@ -146,6 +169,7 @@ export function approveRun(
   actor: Actor,
   id: string,
   answered: readonly Answered[] = [],
+  confirmed: readonly string[] = [],
 ): Promise<Refused | undefined> {
   const { tenant, user } = actor;
   return database.withTenant(tenant, async (client) => {
@@ -170,14 +194,18 @@ export function approveRun(
       othersMayApprove: await othersMayApprove(client, actor, ['pay.approve']),
     });
     if (own) return own;
+    const stored = await storedRun(client, tenant, id, withoutHours);
+    const leftOut = stored.leftOut.map(({ employmentId }) => employmentId);
+    if (!isDeepStrictEqual(new Set(confirmed), new Set(leftOut))) {
+      return refused('unconfirmed', 'confirm by name each person who is left out of this run');
+    }
     const now = await assembled(client, tenant, {
       frequency,
       from: parseDate(from),
       to: parseDate(to),
       payDate: parseDate(payDate),
       anniversaryDayInPeriod: false,
-    }, parseDate(calculatedOn), replaces ?? undefined);
-    const stored = await storedRun(client, tenant, id, withoutHours);
+    }, parseDate(calculatedOn), replaces ?? undefined, leftOut);
     if ('refused' in now || !isDeepStrictEqual(comparable(now), comparable(stored))) {
       return refused('changed', 'the records have changed since this was calculated: calculate it again');
     }

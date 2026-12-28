@@ -9,7 +9,7 @@ import { approval, changedPeople, type Viewing } from './shared.ts';
 export type { MarkKind };
 
 function summary(viewing: Viewing, run: StoredRun) {
-  const { calculatedBy, approvedBy, grossCents, netCents, withoutHours, changed, ...stored } = run;
+  const { calculatedBy, approvedBy, grossCents, netCents, withoutHours, leftOut, takenIn, changed, ...stored } = run;
   const who = approval(viewing, 'pay.approve', { enteredBy: calculatedBy, approvedBy });
   return {
     ...stored,
@@ -19,10 +19,13 @@ function summary(viewing: Viewing, run: StoredRun) {
     approvedBy: who.approvedBy,
     mayApprove: who.mayApprove && !run.replaced,
     changed: changedPeople(viewing, changed),
+    leftOut: viewing.employments.flatMap(({ id, employee, name, role }) =>
+      leftOut.filter((one) => one.employmentId === id).map((one) => ({ ...one, employee, name, role })),
+    ),
   };
 }
 
-const people = ({ employments }: Viewing) => employments.map(({ employee, name }) => ({ employee, name }));
+const people = ({ employments }: Viewing) => employments.map(({ id, employee, name, role }) => ({ employmentId: id, employee, name, role }));
 
 export function runsPage(viewing: Viewing, { runs, next }: { readonly runs: readonly StoredRun[]; readonly next: string | null }) {
   return { mayRun: allowed(viewing.viewer.role, 'pay.run'), runs: runs.map((run) => summary(viewing, run)), next, people: people(viewing) };
@@ -88,6 +91,7 @@ export function runPage(viewing: Viewing, { run, pays, corrected, overpayments, 
       withoutOvertime: pay.withoutOvertime ?? [],
     })),
     withoutHours: inOrder(run.withoutHours, (id) => id).map(person),
+    takenIn: inOrder(run.takenIn, (id) => id).map(person),
     differences:
       run.corrects === null
         ? null

@@ -108,13 +108,22 @@ const commands: Record<string, Command> = {
   },
   'terms import': {
     options: ['tenant', 'by'],
+    optional: ['not-hourly'],
     act: async (database, values, { say, warn, read }) => {
-      const result = await importTerms(database, values.tenant!, values.by!, await read());
+      const asked = values['not-hourly'];
+      if (asked !== undefined && asked !== 'include') {
+        warn('--not-hourly takes one value: include');
+        return exit.refusedInput;
+      }
+      const result = await importTerms(database, values.tenant!, values.by!, await read(), { include: asked === 'include', holding: warn });
       if ('refused' in result) {
         for (const problem of result.refused) warn(problem);
         return exit.refusedInput;
       }
-      say(`added ${result.added}, unchanged ${result.unchanged}`);
+      if (result.held) {
+        warn('A pay run stops at a person with no terms until you leave them out of it, which you do in each run, and pay them another way. To import these terms all the same, run this again with --not-hourly include.');
+      }
+      say(`added ${result.added}, unchanged ${result.unchanged}${result.held ? `, not imported ${result.held}` : ''}`);
       return exit.done;
     },
   },
@@ -211,7 +220,7 @@ const usage = `usage: payroll-nz migrate | check | serve
        payroll-nz employments list --tenant T
        payroll-nz declarations import --tenant T --by NAME < declarations.csv
        payroll-nz declarations list --tenant T
-       payroll-nz terms import --tenant T --by NAME < terms.csv
+       payroll-nz terms import --tenant T --by NAME [--not-hourly include] < terms.csv
        payroll-nz terms list --tenant T
        payroll-nz opening-pay import --tenant T --by NAME --switch-date YYYY-MM-DD < opening-pay.csv
        payroll-nz opening-pay list --tenant T

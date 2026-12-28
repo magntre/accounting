@@ -176,7 +176,36 @@ test('one employment that cannot be worked out refuses the run for everyone, and
   const idle = both({ ...cook, id: 'e3', employee: 'E03', hours: [] });
   assert.ok('pays' in idle);
   assert.deepEqual(idle.withoutHours, ['e3']);
-  assert.deepEqual(both({ ...other, terms: [] }), { refused: ['E02 as Cook: has no terms of employment on record: ask whoever set up your payroll to add them'] });
+  const reason = 'E02 as Cook: has no terms of employment on record: ask whoever set up your payroll to add them';
+  assert.deepEqual(both({ ...other, terms: [] }), { refused: [reason], cannot: [{ employmentId: 'e2', message: reason }] });
+});
+
+test('a run goes on without a person it cannot work out, only when that is asked for, and says who', () => {
+  const salaried: Employed = { ...cook, id: 'e2', employee: 'E02', terms: [{ ...cook.terms[0]!, ratePer: 'year' }] };
+  const facts = { employments: [cook, salaried] };
+  const result = assembleRun(week, { today: day('2027-03-08'), switchesOn: day('2027-03-01'), ...facts }, [], ['e2']);
+  assert.ok('pays' in result, JSON.stringify('refused' in result && result.refused));
+  assert.deepEqual(result.pays.map(({ employmentId }) => employmentId), ['e1']);
+  assert.deepEqual(result.leftOut.map(({ employmentId, reason }) => [employmentId, /not paid by the hour/.test(reason)]), [['e2', true]]);
+  const workable = assembleRun(week, { today: day('2027-03-08'), switchesOn: day('2027-03-01'), employments: [cook] }, [], ['e1']);
+  assert.ok('pays' in workable);
+  assert.deepEqual([workable.pays.length, workable.leftOut], [1, []]);
+  const unapproved: Employed = { ...cook, id: 'e3', employee: 'E03', hours: [{ ...cook.hours[0]!, approved: false }] };
+  const waiting = assembleRun(week, { today: day('2027-03-08'), switchesOn: day('2027-03-01'), employments: [cook, unapproved] }, [], ['e3']);
+  assert.deepEqual(waiting, { refused: ['E03 as Cook: has hours or leave waiting for approval'], cannot: [] });
+  const nobody = assembleRun(week, { today: day('2027-03-08'), switchesOn: day('2027-03-01'), employments: [salaried] }, [], ['e2']);
+  assert.match('refused' in nobody ? nobody.refused.join() : '', /nothing to pay/);
+});
+
+test('pay a person was left out of is unknown, so nothing that looks back over it is worked out', () => {
+  const notPaidHere = [{ from: day('2027-02-15'), to: day('2027-02-21') }, { from: day('2027-02-22'), to: day('2027-02-28') }];
+  const unknown = /was left out of the pay run for 2027-02-15 to 2027-02-21, so what they were paid for it is not on record/;
+  assert.match(refusal({ notPaidHere, leave: [{ id: 'l', date: day('2027-03-04'), kind: 'annual', approved: true }] }), unknown);
+  assert.match(refusal({ notPaidHere, leave: [{ id: 'l', date: day('2027-03-04'), kind: 'sick', approved: true }] }), unknown);
+  assert.match(refusal({ notPaidHere, ends: day('2027-03-05') }), unknown);
+  assert.match(refusal({ notPaidHere, answers: new Map([[day('2027-03-04'), { working: true, average: true }]]) }), unknown);
+  assert.ok('pays' in run({ notPaidHere }));
+  assert.ok('pays' in run({ notPaidHere, leave: [{ id: 'l', date: day('2027-03-04'), kind: 'unpaid', approved: true }] }));
 });
 
 test('each pay cycle has its own period end, and a monthly one starts by the 28th', () => {
