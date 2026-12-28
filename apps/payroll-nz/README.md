@@ -246,7 +246,7 @@ employee,role,start,date,day,hours
 | `employee`, `role`, `start` | an employment as it is on record |
 | `date` | a day inside the employment and inside a pay period of its opening pay |
 | `day` | `worked`, or `paid-leave` for a day paid and not worked |
-| `hours` | more than 0 and at most 24, with at most two decimals |
+| `hours` | more than 0 and at most 24, in whole minutes: `7.5` or `7:20` |
 
 A part day counts as a day. A date has at most one row of each sort, so add the
 hours of its shifts together. A day worked in part and on paid leave in part is
@@ -308,7 +308,7 @@ checks the user's role on every request. The commands above do not check it
 ## Web server
 
 `serve` listens for browsers over TLS 1.3 and serves the pages of
-`apps/payroll-nz-web`, which so far hold sign-in only. The sign-in provider
+`apps/payroll-nz-web`, for hours, leave and pay runs. The sign-in provider
 returns to
 `/auth/callback` under the origin. When stopped, it first finishes the requests
 under way, for up to `PAYROLL_NZ_WEB_REQUEST_SECONDS`, 30 unless set.
@@ -321,12 +321,12 @@ under way, for up to `PAYROLL_NZ_WEB_REQUEST_SECONDS`, 30 unless set.
 | `GET api/session` | `{"user":{"name"},"permissions","timeZone"}` |
 | `DELETE api/session` | 204, and signs out |
 | `GET api/hours?day=` | the week that holds the day: a row for each employment |
-| `POST api/hours` with `{"employmentId","date","ordinaryHundredths","overtimeHundredths"}` | 201 `{"id"}` |
+| `POST api/hours` with `{"employmentId","date","ordinarySeconds","overtimeSeconds"}` | 201 `{"id"}` |
 | `GET api/leave?day=` | the eight weeks from the day's Monday: each absence |
-| `POST api/leave` with `{"employmentId","date","kind","hoursHundredths"}` | 201 `{"id"}` |
+| `POST api/leave` with `{"employmentId","date","kind","takenSeconds"}` | 201 `{"id"}` |
 | `POST api/hours/approvals`, `POST api/leave/approvals` with `{"ids"}` | 204 |
 | `GET api/working-day?employment=&day=` | whether the day would otherwise have been a working day: `proposal`, `answer`, `working` and `partWorked` |
-| `POST api/working-days` with `{"employmentId","date","working","reason"}`, and if wanted `"payHundredths"`, `"overtimeHundredths"`, `"averagePay"` and `"partDay"` | 201 `{"id"}` |
+| `POST api/working-days` with `{"employmentId","date","working","reason"}`, and if wanted `"paySeconds"`, `"overtimeSeconds"`, `"averagePay"` and `"partDay"` | 201 `{"id"}` |
 | `GET api/holiday-pay-agreement?employment=` | `agreement`: the current record of the agreement under section 27(1)(a) that annual holidays are paid in the pay of the period, or null where none was ever recorded. Its `agreedOn` is null where it no longer stands. Owners only |
 | `POST api/holiday-pay-agreements` with `{"employmentId","agreedOn"}`, and `"replaces"` to change one | 201 `{"id"}`. `"agreedOn": null` records that the agreement no longer stands |
 | `GET api/pay-runs?before=` | 50 runs, newest period first, with how many each pays and its gross and net, and `next` |
@@ -338,7 +338,7 @@ under way, for up to `PAYROLL_NZ_WEB_REQUEST_SECONDS`, 30 unless set.
 
 Without `day` it is today where the employer is. `before` takes the `next` of the
 last answer and gives the older runs; `next` is `null` when there are none. A date is `YYYY-MM-DD`.
-Hundredths of an hour are strings of up to four digits, and `ids` holds up to
+Times are seconds in whole minutes (`"26400"` is 7 hours 20 minutes), as strings of up to five digits. A record kept before whole minutes were required may hold another value, which a run refuses until it is corrected. `ids` holds up to
 500. `kind` is one of `annual`, `public-holiday`, `alternative`, `sick`,
 `bereavement`, `family-violence` and `unpaid`. A correction sends `"replaces"`
 with the id it corrects. A day that
@@ -390,7 +390,7 @@ anyone confirming; `history` when they do not, and then `worked` of the last
 with `working` true for more than half; and `nothing` when there is no such week
 to look at. Looking back 13 weeks and taking more than half are this app's
 choice, not the Holidays Act's. `answer` is the last one confirmed, with
-`reason`, `payHundredths`, `averagePay`, `overtimeHundredths`, `partDay`, `confirmedBy` and `confirmedAt`, or `null`; `working` is that answer,
+`reason`, `paySeconds`, `averagePay`, `overtimeSeconds`, `partDay`, `confirmedBy` and `confirmedAt`, or `null`; `working` is that answer,
 else the one from the terms, else `null`. An owner confirms or changes an answer
 with a reason of one line of at most 200 characters, and `"replaces"` names the
 one changed. The reason is counted in characters. Only days before the one
@@ -398,14 +398,13 @@ asked about are looked at, so hours worked on a public holiday itself do not
 make it a working day (section 12(4)); an earlier holiday that was worked counts
 as any other day. A call sent again adds nothing: it is refused as
 `already_answered`, or `not_current` for a change, and `GET` shows what is kept.
-For a day that would have been worked, `payHundredths` says the hours a public
+For a day that would have been worked, `paySeconds` says the hours a public
 holiday not worked would have had, in place of any the terms set for that day,
-as a string of hundredths of an hour like those of `POST api/hours` (`"750"` is
-7.5 hours), from 5 to 2400 in steps of 5,
+as a time like those of `POST api/hours`, from `"60"` to `"86400"`,
 and `averagePay` that average daily pay is paid for it, not worked, instead of the
-rate. `overtimeHundredths` says the overtime hours it would have had, paid at the
-overtime rate, as a string like `payHundredths`; `0` says it would have had none.
-It is from 0 to 2400 in steps of 5, and no more than 2400 together with `payHundredths` where that is given; else
+rate. `overtimeSeconds` says the overtime hours it would have had, paid at the
+overtime rate, as a string like `paySeconds`; `0` says it would have had none.
+It is from `"0"` to `"86400"`, and no more than 24 hours together with `paySeconds` where that is given; else
 `bad_hours`. A pay run also refuses a day of more than 24 hours with its
 overtime. It is taken only where `working` is `true`, else `not_working`, and is
 refused with `averagePay` as `average_has_overtime`. A pay run, not this call,
@@ -423,11 +422,11 @@ any other day answers `not_part_day`, and `sick-day` with none left
 `no_sick_day`. A run checks the balance again. The
 export of working days gives the word in its last column, and `GET api/leave`
 gives it as `partDay` on that day's sick leave, only to who may approve leave.
-A `payHundredths` that is not such a string answers `bad_request`. `averagePay`
+A `paySeconds` that is not such a string answers `bad_request`. `averagePay`
 is taken for any day that would have been worked: a pay run, not this call,
 refuses it for a holiday that was worked.
 The other refusals are `unknown_employment`, `not_employed`, `before_switch`,
-`not_working`, `bad_hours` and `bad_reason`; all answer 400 as above, with the code in `error.details`. Where employer and employee cannot agree, record nothing.
+`not_working`, `bad_hours`, `not_whole_minutes` and `bad_reason`; all answer 400 as above, with the code in `error.details`. Where employer and employee cannot agree, record nothing.
 
 `POST` and `DELETE` need the origin in `Origin` and
 `Content-Type: application/json`. A refusal answers

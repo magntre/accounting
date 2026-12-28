@@ -1,19 +1,20 @@
+import { showTime } from '../views/time.ts';
 import type { PoolClient } from 'pg';
 import type { Database } from '../../../../libs/database/src/database.ts';
 import { storedEmployments } from '../employments/store.ts';
-import { csvLine, decimalOf } from '../records/cells.ts';
+import { csvLine } from '../records/cells.ts';
 import { importing, type Refused } from '../records/import.ts';
 import { openingDaysColumns, readOpeningDays } from './file.ts';
 import { planOpeningDays, type PayPeriod, type Stored } from './plan.ts';
 
 export type ImportedOpeningDays = { added: number; unchanged: number } | Refused;
 
-type Row = Omit<Stored, 'hoursHundredths'> & { hours: number };
+type Row = Omit<Stored, 'workedSeconds'> & { hours: number };
 
 export async function storedDays(client: PoolClient, tenant: string, employee?: string): Promise<Stored[]> {
   const { rows } = await client.query<Row>(
     `SELECT e.code AS employee, m.role, m.starts::text AS starts, d.worked_on::text AS date, d.day,
-       d.hours_hundredths AS hours
+       d.worked_seconds AS hours
      FROM opening_days d
      JOIN employments m ON m.tenant_id = d.tenant_id AND m.id = d.employment_id
      JOIN employees e ON e.tenant_id = m.tenant_id AND e.id = m.employee_id
@@ -21,7 +22,7 @@ export async function storedDays(client: PoolClient, tenant: string, employee?: 
      ORDER BY e.code, m.starts, m.role, d.worked_on, d.day DESC`,
     [tenant, employee ?? null],
   );
-  return rows.map(({ hours, ...day }) => ({ ...day, hoursHundredths: BigInt(hours) }));
+  return rows.map(({ hours, ...day }) => ({ ...day, workedSeconds: BigInt(hours) }));
 }
 
 async function storedPeriods(client: PoolClient, tenant: string): Promise<PayPeriod[]> {
@@ -45,9 +46,9 @@ export async function importOpeningDays(database: Database, tenant: string, by: 
       for (const { employmentId, days } of plan.writes) {
         for (const worked of days) {
           await client.query(
-            `INSERT INTO opening_days (tenant_id, employment_id, worked_on, day, hours_hundredths, import_id)
+            `INSERT INTO opening_days (tenant_id, employment_id, worked_on, day, worked_seconds, import_id)
              VALUES ($1, $2, $3, $4, $5, $6)`,
-            [tenant, employmentId, worked.date, worked.day, worked.hoursHundredths.toString(), importId],
+            [tenant, employmentId, worked.date, worked.day, worked.workedSeconds.toString(), importId],
           );
         }
       }
@@ -57,7 +58,7 @@ export async function importOpeningDays(database: Database, tenant: string, by: 
 }
 
 export function dayLine(worked: Stored): string {
-  return csvLine([worked.employee, worked.role, worked.starts, worked.date, worked.day, decimalOf(worked.hoursHundredths)]);
+  return csvLine([worked.employee, worked.role, worked.starts, worked.date, worked.day, showTime(worked.workedSeconds)]);
 }
 
 export async function listOpeningDays(database: Database, tenant: string): Promise<readonly string[]> {

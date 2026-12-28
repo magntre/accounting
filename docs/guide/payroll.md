@@ -24,7 +24,9 @@ The first page shows the hours of one week, Monday to Sunday, for everyone
 employed in it. **Earlier week** and **Later week** move between weeks.
 
 - **To enter a day**, press **Enter** in that person's column for the day, type
-  the ordinary and overtime hours, such as `8` or `7.5`, and press **Save**.
+  the ordinary and overtime hours, such as `8`, `7.5` or `7:20`, and press
+  **Save**. Hours are kept to the whole minute and nothing is rounded: `7.33`
+  hours is not a whole minute, so you are asked for `7:19` or `7:20`.
 - **To correct a day**, press **Change**. The new hours replace the old ones and
   wait for approval again. To take a day's hours
   away, save it with both boxes empty. It shows as 0 and is approved like any
@@ -194,8 +196,10 @@ To work out the change, open the run.
 If an earlier run of the same pay is marked paid, the correction says so. If one
 is marked filed, the correction says to
 [amend that filing in myIR](https://www.ird.govt.nz/employing-staff/payday-filing/filing-employment-information-electronically/amend-an-employment-information-return),
-with each person’s new figures rather than the differences. It stops saying so
-once the correction has its own date.
+with each person’s new figures rather than the differences. A person the return
+does not have is added with “Add employee”. One whose pay is now nothing is
+removed with “Remove employee: Yes”, unless they keep money they were paid too
+much. It stops saying so once the correction has its own date.
 
 **Still to pay** is what to pay a person on top of what the approved run gave
 them. **Paid too much** is never taken off a later pay. Before you approve, the

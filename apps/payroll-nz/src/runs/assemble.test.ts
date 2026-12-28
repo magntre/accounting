@@ -14,11 +14,11 @@ const week: RunRequest = {
   anniversaryDayInPeriod: false,
 };
 
-const shift = (date: string, hundredths = 800n) => ({
+const shift = (date: string, seconds = 28_800n) => ({
   id: `h${date}`,
   date: day(date),
-  ordinaryHundredths: hundredths,
-  overtimeHundredths: 0n,
+  ordinarySeconds: seconds,
+  overtimeSeconds: 0n,
   approved: true,
 });
 
@@ -73,8 +73,8 @@ test('anything waiting for approval or not worked out yet refuses the run and sa
   assert.match(refusal({ leave: [{ id: 'l', date: day('2027-03-04'), kind: 'annual', approved: true }] }), /no agreement on record/);
   assert.match(refusal({ leave: [{ id: 'l', date: day('2027-03-04'), kind: 'unpaid', approved: false }] }), /waiting for approval/);
   assert.match(refusal({ hours: [], terms: [{ ...cook.terms[0]!, ratePer: 'year' }] }), /not paid by the hour/);
-  assert.match(refusal({ hours: [{ ...first!, overtimeHundredths: 100n }] }), /overtime on 2027-03-01 and the terms of that day give no overtime rate/);
-  assert.match(refusal({ hours: [shift('2027-03-01', 733n)] }), /steps of 0\.05/);
+  assert.match(refusal({ hours: [{ ...first!, overtimeSeconds: 3600n }] }), /overtime on 2027-03-01 and the terms of that day give no overtime rate/);
+  assert.match(refusal({ hours: [shift('2027-03-01', 26_388n)] }), /whole minutes/);
   assert.match(refusal({ terms: [...cook.terms, { ...cook.terms[0]!, dated: day('2027-03-03'), payCycle: 'monthly' }] }), /changes pay cycle within the period/);
   assert.match(refusal({ terms: [{ ...cook.terms[0]!, payCycle: 'monthly' }, { ...cook.terms[0]!, dated: day('2027-03-03') }] }), /changes pay cycle within the period/);
   assert.match(refusal({ starts: day('2027-03-03'), terms: [{ ...cook.terms[0]!, dated: day('2027-03-03') }] }), /before any terms/);
@@ -90,7 +90,7 @@ const withOvertime = { terms: [{ ...cook.terms[0]!, overtimeRateCents: 4500n }] 
 
 test('overtime is paid at the overtime rate of the terms, on a line of its own', () => {
   const [first, ...rest] = cook.hours;
-  const result = run({ ...withOvertime, hours: [{ ...first!, overtimeHundredths: 200n }, ...rest] });
+  const result = run({ ...withOvertime, hours: [{ ...first!, overtimeSeconds: 7200n }, ...rest] });
   assert.ok('pays' in result, JSON.stringify('refused' in result && result.refused));
   const { pay } = result.pays[0]!;
   assert.equal(pay.gross.minor, 81_000n);
@@ -101,7 +101,7 @@ test('overtime is paid at the overtime rate of the terms, on a line of its own',
 });
 
 test('a day of overtime alone is paid, and counts as worked against leave on it', () => {
-  const only = { ...shift('2027-03-04', 0n), overtimeHundredths: 200n };
+  const only = { ...shift('2027-03-04', 0n), overtimeSeconds: 7200n };
   const result = run({ ...withOvertime, hours: [...cook.hours, only] });
   assert.ok('pays' in result, JSON.stringify('refused' in result && result.refused));
   assert.equal(result.pays[0]!.pay.gross.minor, 81_000n);
@@ -114,7 +114,7 @@ test('a day of overtime alone is paid, and counts as worked against leave on it'
 test('the overtime rate is that of the terms of the day worked', () => {
   const [terms] = withOvertime.terms;
   const changed = [terms!, { ...terms!, dated: day('2027-03-03'), overtimeRateCents: 6000n }];
-  const hours = cook.hours.map((one) => ({ ...one, overtimeHundredths: 100n }));
+  const hours = cook.hours.map((one) => ({ ...one, overtimeSeconds: 3600n }));
   const result = run({ terms: changed, hours });
   assert.ok('pays' in result, JSON.stringify('refused' in result && result.refused));
   assert.equal(result.pays[0]!.pay.gross.minor, 72_000n + 4_500n * 2n + 6_000n);
@@ -123,9 +123,9 @@ test('the overtime rate is that of the terms of the day worked', () => {
 });
 
 test('overtime worked on a public holiday is paid at time and a half of the overtime rate', () => {
-  const holiday = { ...shift('2027-03-26'), overtimeHundredths: 200n };
+  const holiday = { ...shift('2027-03-26'), overtimeSeconds: 7200n };
   assert.equal(overEaster({ ...withOvertime, hours: [...fourDays, holiday] }).gross, 145_500n);
-  const alone = { ...holiday, ordinaryHundredths: 0n };
+  const alone = { ...holiday, ordinarySeconds: 0n };
   assert.equal(overEaster({ ...withOvertime, hours: [...fourDays, alone] }).gross, 109_500n);
 });
 
@@ -231,7 +231,7 @@ test('a day of paid leave is paid at the rate of the terms in force on it', () =
   const [terms] = sinceLastYear.terms;
   const changed = [terms!, { ...terms!, dated: day('2027-03-03'), rateCents: 3100n }];
   const sick = run(
-    { ...sinceLastYear, terms: changed, hours: [shift('2027-03-01')], leave: ['2027-03-02', '2027-03-04'].map((date) => ({ id: `l${date}`, date: day(date), kind: 'sick' as const, approved: true, hundredths: 800n })) },
+    { ...sinceLastYear, terms: changed, hours: [shift('2027-03-01')], leave: ['2027-03-02', '2027-03-04'].map((date) => ({ id: `l${date}`, date: day(date), kind: 'sick' as const, approved: true, seconds: 28_800n })) },
     {},
     { switchesOn: undefined },
   );
@@ -311,7 +311,7 @@ test('a public holiday not worked after overtime is noted as paid without it', (
     assert.ok('pays' in result, JSON.stringify('refused' in result && result.refused));
     return result.pays[0]!.pay.withoutOvertime;
   };
-  assert.deepEqual(noted([{ ...monday!, overtimeHundredths: 100n }, ...others]), [goodFriday]);
+  assert.deepEqual(noted([{ ...monday!, overtimeSeconds: 3600n }, ...others]), [goodFriday]);
   assert.equal(noted(fourDays), undefined);
 });
 
@@ -323,14 +323,14 @@ test('overtime a person would have worked on a public holiday is paid at the ove
       { from: day('2027-03-22'), to: day('2027-03-28'), payDate: day('2027-03-31') },
       { today: day('2027-03-29') },
     );
-  const answered = new Map([[goodFriday, { working: true, overtimeHundredths: 200n }]]);
+  const answered = new Map([[goodFriday, { working: true, overtimeSeconds: 7200n }]]);
   const [with2, without] = [paid(answered, 4500n), paid(new Map(), 4500n)];
   assert.ok('pays' in with2 && 'pays' in without);
   assert.equal(with2.pays[0]!.pay.gross.minor - without.pays[0]!.pay.gross.minor, 9_000n);
   const refused = paid(answered);
   assert.ok('refused' in refused);
   assert.match(refused.refused.join(), /2027-03-26 would have had overtime and the terms of that day give no overtime rate/);
-  const long = paid(new Map([[goodFriday, { working: true, overtimeHundredths: 1605n }]]), 4500n);
+  const long = paid(new Map([[goodFriday, { working: true, overtimeSeconds: 57_780n }]]), 4500n);
   assert.match('refused' in long ? long.refused.join() : '', /more than 24 hours/);
 });
 
@@ -363,15 +363,15 @@ test('without fixed days a public holiday needs a confirmed answer, and hours wh
 });
 
 test('a holiday is paid the confirmed hours at the rate, or average daily pay from the year before the period', () => {
-  const said = (answer: { hundredths?: bigint; average?: boolean }) => new Map([[goodFriday, { working: true, ...answer }]]);
-  assert.equal(overEaster({ terms: varying, answers: said({ hundredths: 400n }) }).gross, 108_000n);
-  assert.equal(overEaster({ answers: said({ hundredths: 400n }) }).gross, 108_000n);
+  const said = (answer: { seconds?: bigint; average?: boolean }) => new Map([[goodFriday, { working: true, ...answer }]]);
+  assert.equal(overEaster({ terms: varying, answers: said({ seconds: 14_400n }) }).gross, 108_000n);
+  assert.equal(overEaster({ answers: said({ seconds: 14_400n }) }).gross, 108_000n);
   const past = {
     ...cook.past,
     runs: [{ periodFrom: day('2027-03-15'), periodTo: day('2027-03-21'), paidOn: day('2027-03-23'), grossCents: 100_000n, extraCents: 0n, recordIds: ['r'], leaveDays: [day('2027-03-19')] }],
     records: [{ id: 'r', date: day('2027-03-18') }],
   };
-  const averaged = { terms: varying, answers: said({ hundredths: 800n, average: true }), past, starts: day('2027-03-01') };
+  const averaged = { terms: varying, answers: said({ seconds: 28_800n, average: true }), past, starts: day('2027-03-01') };
   assert.equal(overEaster(averaged).gross, 146_000n);
   const worked = { ...averaged, hours: [...fourDays, shift('2027-03-26')] };
   assert.match(refusal(worked, easter, { today: day('2027-03-29') }), /worked and average daily pay is chosen/);
@@ -408,7 +408,7 @@ test('a holiday is paid from the terms in force on it, not from earlier ones', (
 
 test('hours of a public holiday that are not whole minutes are refused', () => {
   const terms = [{ ...cook.terms[0]!, workPattern: 'mon=8 tue=8 wed=8 thu=8 fri=8.03' }];
-  assert.match(refusal({ terms, hours: fourDays }, easter, { today: day('2027-03-29') }), /steps of 0\.05/);
+  assert.match(refusal({ terms, hours: fourDays }, easter, { today: day('2027-03-29') }), /whole minutes/);
 });
 
 test('a holiday on a weekend that would not be worked is paid on the following weekday', () => {
@@ -464,15 +464,15 @@ test('leave before six months, a part day worked and an unconfirmed day refuse t
   assert.match(refusal({ ...sinceLastYear, leave: [away('2027-03-01')] }, {}, since), /hours worked and sick leave/);
   assert.match(refusal({ ...sinceLastYear, leave: [away('2027-03-01', 'bereavement')] }, {}, since), /has hours worked and paid leave on 2027-03-01. If both are right, this person cannot be paid here yet; if not, correct them/);
   assert.match(refusal({ ...sinceLastYear, leave, continues: true }, {}, since), /under an earlier employment/);
-  assert.match(refusal({ ...sinceLastYear, leave: [{ ...leave[0]!, hundredths: 400n }] }, {}, since), /less than the day/);
+  assert.match(refusal({ ...sinceLastYear, leave: [{ ...leave[0]!, seconds: 14_400n }] }, {}, since), /less than the day/);
   const open = [{ ...sinceLastYear.terms[0]!, workPattern: 'not-specified' }];
   assert.match(refusal({ ...sinceLastYear, terms: open, leave }, {}, since), /worked\?” for 2027-03-04/);
 });
 
 const halfDay = (partDay: 'sick-day' | 'paid' | 'unpaid', change: Partial<Employed> = {}) => ({
   ...sinceLastYear,
-  hours: [...cook.hours, shift('2027-03-04', 300n)],
-  leave: [{ ...away('2027-03-04'), hundredths: 500n }],
+  hours: [...cook.hours, shift('2027-03-04', 10_800n)],
+  leave: [{ ...away('2027-03-04'), seconds: 18_000n }],
   answers: new Map([[day('2027-03-04'), { working: true, partDay }]]),
   ...change,
 });
@@ -503,7 +503,7 @@ test('only a part day counted as sick leave needs a day of it left', () => {
 });
 
 test('hours worked that already come to the day leave nothing more to pay for it', () => {
-  const overtime = { ...shift('2027-03-04', 100n), overtimeHundredths: 600n };
+  const overtime = { ...shift('2027-03-04', 3600n), overtimeSeconds: 21_600n };
   const terms = [{ ...sinceLastYear.terms[0]!, overtimeRateCents: 6000n }];
   const pay = paid(halfDay('paid', { terms, hours: [...cook.hours, overtime] }));
   assert.deepEqual(pay.lines.flatMap((line) => (line.kind === 'leave' ? [line.amount.minor] : [])), [0n]);
@@ -512,14 +512,14 @@ test('hours worked that already come to the day leave nothing more to pay for it
 test('a part day is compared with the day and the overtime it would have had', () => {
   const terms = [{ ...sinceLastYear.terms[0]!, overtimeRateCents: 6000n }];
   for (const [partDay, rest] of [['sick-day', 12_000n], ['paid', 12_000n], ['unpaid', 0n]] as const) {
-    const answers = new Map([[day('2027-03-04'), { working: true, partDay, overtimeHundredths: 200n }]]);
+    const answers = new Map([[day('2027-03-04'), { working: true, partDay, overtimeSeconds: 7200n }]]);
     const pay = paid(halfDay(partDay, { terms, hours: [...cook.hours, shift('2027-03-04')], answers }));
     assert.deepEqual(pay.lines.flatMap((line) => (line.kind === 'leave' ? [[line.minutes, line.amount.minor]] : [])), [[120n, rest]]);
   }
-  const all = { ...shift('2027-03-04'), overtimeHundredths: 200n };
-  const answered = (overtimeHundredths: bigint) => new Map([[day('2027-03-04'), { working: true, partDay: 'unpaid' as const, overtimeHundredths }]]);
-  assert.match(refusal(halfDay('unpaid', { terms, hours: [...cook.hours, all], answers: answered(200n) })), /hours of a whole day worked/);
-  assert.match(refusal(halfDay('unpaid', { terms, answers: answered(1700n) })), /more than 24 hours/);
+  const all = { ...shift('2027-03-04'), overtimeSeconds: 7200n };
+  const answered = (overtimeSeconds: bigint) => new Map([[day('2027-03-04'), { working: true, partDay: 'unpaid' as const, overtimeSeconds }]]);
+  assert.match(refusal(halfDay('unpaid', { terms, hours: [...cook.hours, all], answers: answered(7200n) })), /hours of a whole day worked/);
+  assert.match(refusal(halfDay('unpaid', { terms, answers: answered(61_200n) })), /more than 24 hours/);
 });
 
 test('only a part day counted as sick leave comes off the balance in later runs', () => {
@@ -530,7 +530,7 @@ test('only a part day counted as sick leave comes off the balance in later runs'
 });
 
 test('a part day left unpaid asks for no overtime answer', () => {
-  const long = { ...shift('2027-03-01'), overtimeHundredths: 100n };
+  const long = { ...shift('2027-03-01'), overtimeSeconds: 3600n };
   for (const [partDay, asked] of [['paid', [day('2027-03-04')]], ['unpaid', []]] as const) {
     const employed = { ...cook, ...halfDay(partDay, { hours: [long] }) };
     const line = { kind: 'leave', leave: 'sick', takenOn: day('2027-03-04'), partDay, minutes: 300n, amount: { minor: 0n, currency: 'NZD' } } as const;
@@ -540,7 +540,7 @@ test('a part day left unpaid asks for no overtime answer', () => {
 
 test('the hours worked and the rest of the day never come to less than the day', () => {
   const terms = [{ ...sinceLastYear.terms[0]!, rateCents: 3001n }];
-  const hours = [...cook.hours, shift('2027-03-04', 305n)];
+  const hours = [...cook.hours, shift('2027-03-04', 10_980n)];
   const pay = paid(halfDay('paid', { terms, hours }));
   assert.equal(pay.gross.minor, 72_024n + 9_154n + 24_008n - 9_153n);
 });
@@ -577,14 +577,14 @@ test('gross to net as IR335 works code M: 52 weeks through the bands with the 1.
   const varying = {
     terms: [{ ...terms, rateCents: 2800n, workPattern: 'not-specified' }],
     leave: [away('2027-03-04')],
-    answers: new Map([[day('2027-03-04'), { working: true, hundredths: 600n }]]),
+    answers: new Map([[day('2027-03-04'), { working: true, seconds: 21_600n }]]),
   };
   assert.deepEqual(net(varying), [84_000n, 14_070n, 3_360n, 66_570n]);
 });
 
 test('leave taken away is ignored, and average daily pay chosen for a day is used and refused over a gap', () => {
   const since = { switchesOn: day('2025-01-01') };
-  assert.equal(paid({ leave: [{ ...away('2027-03-04'), hundredths: 0n }] }).gross.minor, 72_000n);
+  assert.equal(paid({ leave: [{ ...away('2027-03-04'), seconds: 0n }] }).gross.minor, 72_000n);
   const answers = new Map([[day('2027-03-04'), { working: true, average: true }]]);
   assert.match(refusal({ ...sinceLastYear, leave: [away('2027-03-04')], answers }, {}, since), /no earnings to average/);
 });

@@ -35,9 +35,9 @@ export function proposed(date: CalendarDate, { workPattern, starts, today, worke
 export type Recorded = {
   readonly id: string;
   readonly working: boolean;
-  readonly payHundredths: string | null;
+  readonly paySeconds: string | null;
   readonly averagePay: boolean;
-  readonly overtimeHundredths: string | null;
+  readonly overtimeSeconds: string | null;
   readonly partDay: PartDay | null;
   readonly reason: string;
   readonly confirmedBy: string;
@@ -61,9 +61,9 @@ export type Answer = {
   readonly working: boolean;
   readonly reason: string;
   readonly replaces?: string;
-  readonly payHundredths?: bigint;
+  readonly paySeconds?: bigint;
   readonly averagePay?: boolean;
-  readonly overtimeHundredths?: bigint;
+  readonly overtimeSeconds?: bigint;
   readonly partDay?: string;
 };
 
@@ -80,23 +80,23 @@ export function refusedPartDay(partDay: string | undefined, found: { readonly si
   return undefined;
 }
 
-export function refusedAnswer({ date, reason, replaces, working: worked, payHundredths, averagePay, overtimeHundredths, partDay }: Answer, { switchesOn, employment, current }: OnRecord): Refused | undefined {
+export function refusedAnswer({ date, reason, replaces, working: worked, paySeconds, averagePay, overtimeSeconds, partDay }: Answer, { switchesOn, employment, current }: OnRecord): Refused | undefined {
   if (!employment) return refused('unknown_employment', 'there is no such employment');
   if (date < employment.starts || (employment.ends && date > employment.ends)) {
     return refused('not_employed', 'the day is outside the employment');
   }
   if (switchesOn && date < switchesOn) return refused('before_switch', 'the day is before the switch');
-  if (!worked && (averagePay || payHundredths !== undefined || overtimeHundredths !== undefined || partDay !== undefined)) {
+  if (!worked && (averagePay || paySeconds !== undefined || overtimeSeconds !== undefined || partDay !== undefined)) {
     return refused('not_working', 'say how a day is paid only when it would have been worked');
   }
   if (partDay !== undefined && !partDays.includes(partDay)) return refused('unknown_choice', 'there is no such way to pay the rest of a day');
-  if (payHundredths !== undefined && (payHundredths < 5n || payHundredths > 2400n || payHundredths % 5n)) {
-    return refused('bad_hours', 'the hours of a day are up to 24, in steps of 0.05');
+  if (paySeconds !== undefined && (paySeconds < 60n || paySeconds > 86_400n || paySeconds % 60n)) {
+    return refused('bad_hours', 'the hours of a day are up to 24, in whole minutes');
   }
-  if (overtimeHundredths !== undefined && (overtimeHundredths < 0n || overtimeHundredths + (payHundredths ?? 0n) > 2400n || overtimeHundredths % 5n)) {
-    return refused('bad_hours', 'the hours of a day are up to 24, in steps of 0.05');
+  if (overtimeSeconds !== undefined && (overtimeSeconds < 0n || overtimeSeconds + (paySeconds ?? 0n) > 86_400n || overtimeSeconds % 60n)) {
+    return refused('bad_hours', 'the hours of a day are up to 24, in whole minutes');
   }
-  if (overtimeHundredths !== undefined && averagePay) {
+  if (overtimeSeconds !== undefined && averagePay) {
     return refused('average_has_overtime', 'average daily pay is worked out from what was paid: do not add overtime to it');
   }
   if (!reason.trim() || [...reason].length > mostReasonLength || /\p{Cc}/u.test(reason)) {

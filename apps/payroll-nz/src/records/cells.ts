@@ -3,6 +3,8 @@ import { InvalidInput } from '../../../../libs/payroll-nz/src/run/invalid-input.
 import { parseNzd } from '../../../../libs/payroll-nz/src/run/money.ts';
 import { parseCsv, UnreadableCsv } from '../csv.ts';
 
+export { decimalOf } from '../views/time.ts';
+
 export const none = 'none';
 const most = 500;
 
@@ -81,11 +83,6 @@ export function within(text: string, most: bigint): bigint | undefined {
     if (!(error instanceof InvalidInput)) throw error;
     return undefined;
   }
-}
-
-export function decimalOf(hundredths: bigint): string {
-  const fraction = String(hundredths % 100n).padStart(2, '0').replace(/0+$/, '');
-  return fraction ? `${hundredths / 100n}.${fraction}` : `${hundredths / 100n}`;
 }
 
 export function csvLine(cells: readonly (string | null)[]): string {

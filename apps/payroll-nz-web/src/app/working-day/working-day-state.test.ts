@@ -9,7 +9,7 @@ type Ready = Extract<Screen<WorkingDayView, object>, { kind: 'ready' }>;
 
 const asked = { employmentId: 'e', date: '2027-03-26' };
 const typed = { working: 'yes', hours: '7.5', overtime: '', average: true, reason: 'most Fridays' };
-const held = { id: 'a', working: true, payHundredths: '750', overtimeHundredths: null, partDay: null, averagePay: false, reason: 'x', confirmedBy: 'Wiremu' };
+const held = { id: 'a', working: true, paySeconds: '27000', overtimeSeconds: null, partDay: null, averagePay: false, reason: 'x', confirmedBy: 'Wiremu' };
 
 async function opened(answer: object | null = null, refusal?: string, partWorked: object | null = null) {
   const sent: unknown[] = [];
@@ -30,7 +30,7 @@ async function opened(answer: object | null = null, refusal?: string, partWorked
 test('an answer is sent as stated, and a change names the one it replaces', async () => {
   const first = await opened();
   await first.store.save(typed);
-  assert.deepEqual(first.sent, [{ ...asked, working: true, reason: 'most Fridays', payHundredths: '750', averagePay: true }]);
+  assert.deepEqual(first.sent, [{ ...asked, working: true, reason: 'most Fridays', paySeconds: '27000', averagePay: true }]);
   const change = await opened(held);
   await change.store.save({ ...typed, working: 'no' });
   assert.deepEqual(change.sent, [{ ...asked, working: false, reason: 'most Fridays', replaces: 'a' }]);
@@ -39,7 +39,7 @@ test('an answer is sent as stated, and a change names the one it replaces', asyn
 test('overtime is sent with the hours, and not with average daily pay', async () => {
   const sent = await opened();
   await sent.store.save({ ...typed, average: false, overtime: '2' });
-  assert.deepEqual(sent.sent, [{ ...asked, working: true, reason: 'most Fridays', payHundredths: '750', overtimeHundredths: '200' }]);
+  assert.deepEqual(sent.sent, [{ ...asked, working: true, reason: 'most Fridays', paySeconds: '27000', overtimeSeconds: '7200' }]);
   const both = await opened();
   await both.store.save({ ...typed, overtime: '2' });
   assert.match(both.ready().problem, /Average daily pay/);
@@ -74,7 +74,7 @@ test('a refusal is said in words, its own or the one every page of days uses', a
   for (const [code, words] of [
     ['already_answered', /has an answer already/],
     ['unknown_employment', /no such employment/],
-    ['bad_hours', /0\.05 to 24/],
+    ['bad_hours', /at most 24/],
     ['bad_reason', /200 characters/],
     ['not_current', /changed since/],
   ] as const) {
@@ -88,8 +88,8 @@ test('the suggestion and the answer on record are put in words', () => {
   assert.match(suggestion({ from: 'history', working: true, worked: 8, weeks: 13 }), /8 of the last 13 .* would have been/);
   assert.match(suggestion({ from: 'terms', working: false }), /terms of employment, it would not/);
   assert.equal(said({ ...held, averagePay: true }), 'Would have been worked, 7.5 hours, paid at average daily pay');
-  assert.equal(said({ ...held, payHundredths: null }), 'Would have been worked');
-  assert.equal(said({ ...held, overtimeHundredths: '200' }), 'Would have been worked, 7.5 hours, 2 hours of overtime');
+  assert.equal(said({ ...held, paySeconds: null }), 'Would have been worked');
+  assert.equal(said({ ...held, overtimeSeconds: '7200' }), 'Would have been worked, 7.5 hours, 2 hours of overtime');
   assert.equal(said({ ...held, working: false }), 'Would not have been worked');
   assert.match(said({ ...held, partDay: 'paid' }), /part day: pay the rest without taking leave$/);
 });

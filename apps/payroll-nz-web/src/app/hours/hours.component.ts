@@ -63,9 +63,9 @@ import { weekdays } from './hours.ts';
                     @for (cell of row.cells; track cell.date) {
                       <td>
                         @if (cell.record; as record) {
-                          <div>{{ hours(record.ordinaryHundredths) }}</div>
-                          @if (record.overtimeHundredths !== '0') {
-                            <div>+ {{ hours(record.overtimeHundredths) }} overtime</div>
+                          <div>{{ hours(record.ordinarySeconds) }}</div>
+                          @if (record.overtimeSeconds !== '0') {
+                            <div>+ {{ hours(record.overtimeSeconds) }} overtime</div>
                           }
                           @if (record.noOvertimeRate) {
                             <div>No overtime rate</div>
@@ -80,9 +80,9 @@ import { weekdays } from './hours.ts';
                       </td>
                     }
                     <td>
-                      <div>{{ hours(row.totals.ordinaryHundredths) }}</div>
-                      @if (row.totals.overtimeHundredths !== '0') {
-                        <div>+ {{ hours(row.totals.overtimeHundredths) }} overtime</div>
+                      <div>{{ hours(row.totals.ordinarySeconds) }}</div>
+                      @if (row.totals.overtimeSeconds !== '0') {
+                        <div>+ {{ hours(row.totals.overtimeSeconds) }} overtime</div>
                       }
                     </td>
                   </tr>
@@ -98,11 +98,11 @@ import { weekdays } from './hours.ts';
             <h2>{{ at.row.name }}, {{ day(at.cell.date) }}</h2>
             <label>
               Ordinary hours
-              <input #ordinary inputmode="decimal" autocomplete="off" [value]="at.cell.record ? hours(at.cell.record.ordinaryHundredths) : ''" />
+              <input #ordinary autocomplete="off" [value]="at.cell.record ? hours(at.cell.record.ordinarySeconds) : ''" />
             </label>
             <label>
               Overtime hours
-              <input #overtime inputmode="decimal" autocomplete="off" [value]="at.cell.record ? hours(at.cell.record.overtimeHundredths) : ''" />
+              <input #overtime autocomplete="off" [value]="at.cell.record ? hours(at.cell.record.overtimeSeconds) : ''" />
             </label>
             <p>
               <button class="go" type="submit" [disabled]="now.busy">Save</button>

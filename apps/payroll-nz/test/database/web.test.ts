@@ -157,21 +157,21 @@ test('a clerk enters hours and leave, an owner approves them, and no answer to a
   const blank = await asClerk('/api/hours?day=2025-06-04');
   assert.deepEqual([blank.body.from, blank.body.to, blank.body.rows[0].name], ['2025-06-02', '2025-06-08', 'Example, Aroha']);
   const { employmentId } = blank.body.rows[0];
-  const worked = { employmentId, date: '2025-06-02', ordinaryHundredths: '750', overtimeHundredths: '0' };
+  const worked = { employmentId, date: '2025-06-02', ordinarySeconds: '27000', overtimeSeconds: '0' };
   const hours = await asClerk('/api/hours', { method: 'POST', body: worked });
   assert.equal(hours.status, 201);
   const again = await asClerk('/api/hours', { method: 'POST', body: worked });
   assert.deepEqual([again.status, again.body.error.details], [400, [{ code: 'already_entered' }]]);
-  for (const body of [undefined, [], { ...worked, employmentId: 'x' }, { ...worked, date: '2025-02-30' }, { ...worked, ordinaryHundredths: 750 }, { ...worked, overtimeHundredths: '-1' }]) {
+  for (const body of [undefined, [], { ...worked, employmentId: 'x' }, { ...worked, date: '2025-02-30' }, { ...worked, ordinarySeconds: 27000 }, { ...worked, overtimeSeconds: '-1' }]) {
     assert.equal((await asClerk('/api/hours', { method: 'POST', body })).status, 400, JSON.stringify(body));
   }
   assert.equal((await asClerk('/api/hours?day=tomorrow')).status, 400);
-  const correction = { ...worked, ordinaryHundredths: '800', replaces: hours.body.id };
+  const correction = { ...worked, ordinarySeconds: '28800', replaces: hours.body.id };
   const right = await asClerk('/api/hours', { method: 'POST', body: correction });
   const stale = await asClerk('/api/hours', { method: 'POST', body: correction });
   assert.deepEqual([right.status, stale.body.error.details], [201, [{ code: 'not_current' }]]);
 
-  const away = { employmentId, date: '2025-06-03', kind: 'sick', hoursHundredths: '800' };
+  const away = { employmentId, date: '2025-06-03', kind: 'sick', takenSeconds: '28800' };
   const leave = await asClerk('/api/leave', { method: 'POST', body: away });
   assert.equal(leave.status, 201);
   const private_ = { ...away, date: '2025-06-04', kind: 'family-violence' };
@@ -179,8 +179,8 @@ test('a clerk enters hours and leave, an owner approves them, and no answer to a
   assert.equal((await ask('/api/leave', { method: 'POST', cookie: owner, body: private_ })).status, 201);
   const listed = (await asClerk('/api/leave?day=2025-06-04')).body.entries;
   assert.deepEqual(
-    listed.map((entry: any) => [entry.date, entry.leave?.kind, entry.leave?.hoursHundredths]),
-    [['2025-06-03', 'sick', '800'], ['2025-06-04', undefined, undefined]],
+    listed.map((entry: any) => [entry.date, entry.leave?.kind, entry.leave?.takenSeconds]),
+    [['2025-06-03', 'sick', '28800'], ['2025-06-04', undefined, undefined]],
   );
 
   for (const [path, record] of [['/api/hours/approvals', right], ['/api/leave/approvals', leave]] as const) {
@@ -189,7 +189,7 @@ test('a clerk enters hours and leave, an owner approves them, and no answer to a
     assert.equal((await ask(path, { method: 'POST', cookie: owner, body })).status, 204);
   }
   const approved = (await asClerk('/api/hours?day=2025-06-02')).body.rows[0].cells[0].record;
-  assert.deepEqual([approved.ordinaryHundredths, approved.corrects, approved.enteredBy, approved.approvedBy], ['800', true, 'Hana', 'Ari']);
+  assert.deepEqual([approved.ordinarySeconds, approved.corrects, approved.enteredBy, approved.approvedBy], ['28800', true, 'Hana', 'Ari']);
   assert.equal((await asClerk('/api/leave?day=2025-06-04')).body.entries[0].leave.approvedBy, 'Ari');
 
   const done = async (path: string, cookie: string, body: object) => {
@@ -197,11 +197,11 @@ test('a clerk enters hours and leave, an owner approves them, and no answer to a
     assert.ok(answer.status < 300, JSON.stringify(answer.body));
     return answer.body?.id as string;
   };
-  const monday = (date: string) => ({ employmentId, date, ordinaryHundredths: '800', overtimeHundredths: '0' });
+  const monday = (date: string) => ({ employmentId, date, ordinarySeconds: '28800', overtimeSeconds: '0' });
   const leaveOn = (date: string, kind: string) => ({ ...away, date, kind });
   await done('/api/hours', clerk, monday('2025-05-26'));
   const emptied = await done('/api/hours', clerk, monday('2025-05-05'));
-  const nothing = await done('/api/hours', clerk, { ...monday('2025-05-05'), ordinaryHundredths: '0', replaces: emptied });
+  const nothing = await done('/api/hours', clerk, { ...monday('2025-05-05'), ordinarySeconds: '0', replaces: emptied });
   await done('/api/hours/approvals', owner, { ids: [nothing, await done('/api/hours', clerk, monday('2025-06-09'))] });
   const taken = [await done('/api/leave', clerk, leaveOn('2025-05-19', 'unpaid')), await done('/api/leave', clerk, leaveOn('2025-05-12', 'sick'))];
   await done('/api/leave/approvals', owner, { ids: taken });
@@ -223,12 +223,12 @@ test('a clerk enters hours and leave, an owner approves them, and no answer to a
   const { answer, working } = (await ask(asked, { cookie: owner })).body;
   assert.deepEqual([answer.id, answer.confirmedBy, working], [answered.body.id, 'Ari', true]);
   const change = { ...confirmed, replaces: answer.id };
-  for (const body of [{ ...change, payHundredths: 750 }, { ...change, payHundredths: '7.5' }, { ...change, payHundredths: '2405' }, { ...change, overtimeHundredths: 100 }, { ...change, overtimeHundredths: '2405' }, { ...change, averagePay: 'yes' }, { ...change, partDay: 'half' }, { ...change, partDay: 1 }]) {
+  for (const body of [{ ...change, paySeconds: 27000 }, { ...change, paySeconds: '7.5' }, { ...change, paySeconds: '86580' }, { ...change, overtimeSeconds: 3600 }, { ...change, overtimeSeconds: '86580' }, { ...change, averagePay: 'yes' }, { ...change, partDay: 'half' }, { ...change, partDay: 1 }]) {
     assert.equal((await ask('/api/working-days', { method: 'POST', cookie: owner, body })).status, 400, JSON.stringify(body));
   }
-  await done('/api/working-days', owner, { ...change, payHundredths: '750', averagePay: true });
+  await done('/api/working-days', owner, { ...change, paySeconds: '27000', averagePay: true });
   const stated = (await ask(asked, { cookie: owner })).body.answer;
-  assert.deepEqual([stated.payHundredths, stated.averagePay], ['750', true]);
+  assert.deepEqual([stated.paySeconds, stated.averagePay], ['27000', true]);
   assert.equal((await ask('/api/working-day?day=2025-06-09', { cookie: owner })).status, 400);
 
   const agreement = `/api/holiday-pay-agreement?employment=${employmentId}`;

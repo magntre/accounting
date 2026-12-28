@@ -14,7 +14,7 @@ type Named = Pick<Stored, 'employee' | 'role' | 'starts'>;
 
 const nameOf = ({ employee, role, starts }: Named) => JSON.stringify([employee, role, starts]);
 
-const dayOf = ({ date, day, hoursHundredths }: Stored) => [date, day, hoursHundredths].join();
+const dayOf = ({ date, day, workedSeconds }: Stored) => [date, day, workedSeconds].join();
 
 function sameAs(file: readonly Stored[], stored: readonly Stored[]): boolean {
   return file.map(dayOf).sort().join('\n') === stored.map(dayOf).sort().join('\n');
@@ -24,14 +24,14 @@ function checked(days: readonly OpeningDay[], { starts, ends }: Employment, peri
   const refused: string[] = [];
   const listed = new Map<string, number>();
   const hoursOn = new Map<CalendarDate, bigint>();
-  for (const { row, date, day, hoursHundredths } of days) {
+  for (const { row, date, day, workedSeconds } of days) {
     const bad = (column: string, problem: string) => void refused.push(`row ${row}, ${column}: ${problem}`);
     const same = listed.get(`${date}${day}`);
     if (same) bad('date', `has a ${day} row already, row ${same}: add their hours together`);
     listed.set(`${date}${day}`, row);
-    const total = (hoursOn.get(date) ?? 0n) + hoursHundredths;
+    const total = (hoursOn.get(date) ?? 0n) + workedSeconds;
     hoursOn.set(date, total);
-    if (total > 2400n) bad('hours', 'make more than 24 in the day');
+    if (total > 86_400n) bad('hours', 'make more than 24 in the day');
     if (date < starts) bad('date', 'is before the employment starts');
     else if (ends && date > ends) bad('date', 'is after the employment ends');
     else if (!periods.some(({ start, end }) => date >= start && date <= end)) {

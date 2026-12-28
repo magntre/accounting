@@ -55,9 +55,9 @@ export async function runFacts(client: PoolClient, tenant: string, from: Calenda
        overtime_rate_cents::text AS "overtimeRate", pay_cycle AS "payCycle", work_pattern AS "workPattern", week_day_hundredths AS "weekDays",
        day_hour_hundredths AS "dayHours", agreed_by AS "agreedBy", agreed_on::text AS "agreedOn" FROM terms WHERE tenant_id = $1`,
   );
-  const answers = await rows<{ employmentId: string; date: string; working: boolean; hundredths: number | null; average: boolean; overtime: number | null; partDay: PartDay | null }>(
-    `SELECT d.employment_id AS "employmentId", d.day::text AS date, d.working, d.pay_hundredths AS hundredths,
-       d.average_pay AS average, d.overtime_hundredths AS overtime, d.part_day AS "partDay"
+  const answers = await rows<{ employmentId: string; date: string; working: boolean; seconds: number | null; average: boolean; overtime: number | null; partDay: PartDay | null }>(
+    `SELECT d.employment_id AS "employmentId", d.day::text AS date, d.working, d.pay_seconds AS seconds,
+       d.average_pay AS average, d.overtime_seconds AS overtime, d.part_day AS "partDay"
      FROM working_day_answers d
      WHERE d.tenant_id = $1 AND d.day BETWEEN $2::date - $4::int AND $3
        AND NOT EXISTS (SELECT FROM working_day_answers n WHERE n.tenant_id = d.tenant_id AND n.replaces = d.id)`,
@@ -75,10 +75,10 @@ export async function runFacts(client: PoolClient, tenant: string, from: Calenda
        AND NOT EXISTS (SELECT FROM ${records} n WHERE n.tenant_id = r.tenant_id AND n.replaces = r.id)
      ORDER BY r.${day}`;
   const hours = await rows<{ id: string; employmentId: string; date: string; ordinary: number; overtime: number; approved: boolean }>(
-    current('hours', 'worked_on', 'r.ordinary_hundredths AS ordinary, r.overtime_hundredths AS overtime'),
+    current('hours', 'worked_on', 'r.ordinary_seconds AS ordinary, r.overtime_seconds AS overtime'),
     [tenant, from, to],
   );
-  const leave = await rows<Dated<Away, 'date'> & { employmentId: string; length: number }>(current('leave', 'taken_on', 'r.kind, r.hours_hundredths AS length'), [tenant, from, to]);
+  const leave = await rows<Dated<Away, 'date'> & { employmentId: string; length: number }>(current('leave', 'taken_on', 'r.kind, r.taken_seconds AS length'), [tenant, from, to]);
 
   const averaging = answers.filter(({ average }) => average).map(({ employmentId }) => employmentId);
   const holidaying = leave.filter(({ kind, length }) => kind === 'annual' && length > 0).map(({ employmentId }) => employmentId);
@@ -94,7 +94,7 @@ export async function runFacts(client: PoolClient, tenant: string, from: Calenda
   );
   const unpaid = await rows<{ employmentId: string }>(
     `SELECT DISTINCT r.employment_id AS "employmentId" FROM leave r
-     WHERE r.tenant_id = $1 AND r.employment_id = ANY($2) AND r.kind = 'unpaid' AND r.hours_hundredths > 0
+     WHERE r.tenant_id = $1 AND r.employment_id = ANY($2) AND r.kind = 'unpaid' AND r.taken_seconds > 0
        AND NOT EXISTS (SELECT FROM leave n WHERE n.tenant_id = r.tenant_id AND n.replaces = r.id)
      UNION SELECT employment_id FROM opening_leave
      WHERE tenant_id = $1 AND employment_id = ANY($2) AND unpaid_weeks_agreed + unpaid_weeks_other > 0`,
@@ -177,23 +177,23 @@ export async function runFacts(client: PoolClient, tenant: string, from: Calenda
         .map(({ id: record, date, ordinary, overtime, approved }): Worked => ({
           id: record,
           date: parseDate(date),
-          ordinaryHundredths: BigInt(ordinary),
-          overtimeHundredths: BigInt(overtime),
+          ordinarySeconds: BigInt(ordinary),
+          overtimeSeconds: BigInt(overtime),
           approved,
         })),
       leave: leave
         .filter((one) => one.employmentId === id)
-        .map(({ id: record, date, kind, approved, length }) => ({ id: record, date: parseDate(date), kind, approved, hundredths: BigInt(length) })),
+        .map(({ id: record, date, kind, approved, length }) => ({ id: record, date: parseDate(date), kind, approved, seconds: BigInt(length) })),
       answers: new Map(
         answers
           .filter((one) => one.employmentId === id)
-          .map(({ date, working, hundredths, average, overtime, partDay }) => [
+          .map(({ date, working, seconds, average, overtime, partDay }) => [
             parseDate(date),
             {
               working,
               average,
-              ...(hundredths !== null && { hundredths: BigInt(hundredths) }),
-              ...(overtime !== null && { overtimeHundredths: BigInt(overtime) }),
+              ...(seconds !== null && { seconds: BigInt(seconds) }),
+              ...(overtime !== null && { overtimeSeconds: BigInt(overtime) }),
               ...(partDay !== null && { partDay }),
             },
           ]),
@@ -277,9 +277,9 @@ async function pastOf(
   const records = await rows<{ employmentId: string; id: string; date: string; overtime: boolean }>(
     `SELECT id, "employmentId", date, overtime FROM (
        SELECT id, "employmentId", date, overtime > 0 AS overtime
-         FROM (${current('hours', 'worked_on', 'r.ordinary_hundredths + r.overtime_hundredths AS length, r.overtime_hundredths AS overtime')}) h
+         FROM (${current('hours', 'worked_on', 'r.ordinary_seconds + r.overtime_seconds AS length, r.overtime_seconds AS overtime')}) h
          WHERE length > 0
-       UNION ALL SELECT id, "employmentId", date, false FROM (${current('leave', 'taken_on', "r.hours_hundredths AS length, r.kind")}) l
+       UNION ALL SELECT id, "employmentId", date, false FROM (${current('leave', 'taken_on', "r.taken_seconds AS length, r.kind")}) l
          WHERE length > 0 AND kind <> 'unpaid'
      ) worked WHERE "employmentId" = ANY($4)`,
     withWholePeriods,

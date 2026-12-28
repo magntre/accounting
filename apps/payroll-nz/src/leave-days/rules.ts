@@ -17,7 +17,7 @@ export type Kind = keyof typeof sensitive;
 
 export const leaveKinds = Object.keys(sensitive) as Kind[];
 
-export type Entry = Day & { readonly kind: Kind; readonly hoursHundredths: bigint };
+export type Entry = Day & { readonly kind: Kind; readonly takenSeconds: bigint };
 
 export const isSensitive = (kind: Kind | undefined) => kind !== undefined && sensitive[kind] === true;
 
@@ -31,7 +31,7 @@ type Listed = {
 
 type Told = {
   readonly kind: Kind;
-  readonly hoursHundredths: bigint;
+  readonly takenSeconds: bigint;
   readonly enteredBy: string;
   readonly corrects: boolean;
   readonly approvedBy: string | null;
@@ -48,5 +48,5 @@ export function shownAs(record: Listed & Told, seesSensitive: boolean): Recorded
 
 export function refusedEntry(entry: Entry, onRecord: OnRecord): Refused | undefined {
   if (!leaveKinds.includes(entry.kind)) return refused('unknown_kind', 'there is no such leave');
-  return refusedDay(entry, [entry.hoursHundredths], onRecord, 'leave');
+  return refusedDay(entry, [entry.takenSeconds], onRecord, 'leave');
 }

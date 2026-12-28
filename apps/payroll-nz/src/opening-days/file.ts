@@ -1,5 +1,6 @@
 import type { CalendarDate } from '../../../../libs/payroll-nz/src/run/dates.ts';
-import { dateOf, readLines, textOf, within } from '../records/cells.ts';
+import { dateOf, readLines, textOf } from '../records/cells.ts';
+import { readTime } from '../views/time.ts';
 
 export const openingDaysColumns = ['employee', 'role', 'start', 'date', 'day', 'hours'] as const;
 
@@ -13,7 +14,7 @@ export type OpeningDay = {
   readonly starts: CalendarDate;
   readonly date: CalendarDate;
   readonly day: (typeof days)[number];
-  readonly hoursHundredths: bigint;
+  readonly workedSeconds: bigint;
 };
 
 export function readOpeningDays(text: string): { values: readonly OpeningDay[] } | { refused: readonly string[] } {
@@ -29,10 +30,12 @@ export function readOpeningDays(text: string): { values: readonly OpeningDay[] }
       const date = dateOf(line, 'date');
       const day = days.find((one) => one === cell('day'));
       if (!day) bad('day', `is one of ${days.join(', ')}`);
-      const hoursHundredths = within(cell('hours'), 24n);
-      if (hoursHundredths === undefined) bad('hours', 'is more than 0 and at most 24 with at most two decimals');
-      if (!starts || !date || !day || hoursHundredths === undefined) return undefined;
-      return { row, employee, role, starts, date, day, hoursHundredths };
+      const time = readTime(cell('hours'));
+      const workedSeconds = time && 'seconds' in time && time.seconds > 0n ? time.seconds : undefined;
+      if (time && 'near' in time) bad('hours', `is not a whole minute: write ${time.near.join(' or ')}`);
+      else if (workedSeconds === undefined) bad('hours', 'is more than 0 and at most 24, such as 7.5 or 7:20');
+      if (!starts || !date || !day || workedSeconds === undefined) return undefined;
+      return { row, employee, role, starts, date, day, workedSeconds };
     },
     mostRows,
   );

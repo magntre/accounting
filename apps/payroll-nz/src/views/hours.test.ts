@@ -24,8 +24,8 @@ const record: Recorded = {
   employee: 'E1',
   role: 'Chef',
   date: day('2027-05-05'),
-  ordinaryHundredths: 800n,
-  overtimeHundredths: 50n,
+  ordinarySeconds: 28_800n,
+  overtimeSeconds: 1800n,
   enteredBy: 'o',
   corrects: true,
   approvedBy: null,
@@ -47,11 +47,11 @@ test('a row holds an employment’s week, and hours go in only where the rules w
   assert.deepEqual(rows.map(({ name }) => name), ['Mere']);
   const [row] = rows;
   assert.deepEqual(row!.cells.map(({ mayEnter }) => mayEnter), [false, false, true, true, false, false, false]);
-  assert.deepEqual(row!.totals, { ordinaryHundredths: 1600n, overtimeHundredths: 100n });
+  assert.deepEqual(row!.totals, { ordinarySeconds: 57_600n, overtimeSeconds: 3600n });
   assert.deepEqual(row!.cells[2]!.record, {
     id: 'r1',
-    ordinaryHundredths: 800n,
-    overtimeHundredths: 50n,
+    ordinarySeconds: 28_800n,
+    overtimeSeconds: 1800n,
     corrects: true,
     enteredBy: 'Ari',
     approvedBy: null,

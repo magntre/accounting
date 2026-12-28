@@ -78,9 +78,9 @@ const varying: Employed = {
   past: history(june.from, varyingGross),
 };
 
-const annual = (...dates: string[]) => dates.map((date) => ({ id: `l${date}`, date: day(date), kind: 'annual' as const, approved: true, hundredths: 800n }));
+const annual = (...dates: string[]) => dates.map((date) => ({ id: `l${date}`, date: day(date), kind: 'annual' as const, approved: true, seconds: 28_800n }));
 const shifts = (...dates: string[]) =>
-  dates.map((date) => ({ id: `h${date}`, date: day(date), ordinaryHundredths: 800n, overtimeHundredths: 0n, approved: true }));
+  dates.map((date) => ({ id: `h${date}`, date: day(date), ordinarySeconds: 28_800n, overtimeSeconds: 0n, approved: true }));
 
 const before = (date: string, cents = 0n, from = weekFrom(day('2026-03-02'))) =>
   ({ kind: 'annual' as const, date: day(date), cents, periodFrom: from.from, periodTo: from.to });
@@ -130,7 +130,7 @@ test('with overtime in the last four weeks, ordinary weekly pay is not less than
 });
 
 test('varying hours: two days are paid at average weekly earnings, rounded once', () => {
-  const answers = new Map(['2026-06-15', '2026-06-16'].map((date) => [day(date), { working: true, hundredths: 800n }]));
+  const answers = new Map(['2026-06-15', '2026-06-16'].map((date) => [day(date), { working: true, seconds: 28_800n }]));
   assert.deepEqual(paid({ ...varying, answers, leave: annual('2026-06-15', '2026-06-16') }).lines, [
     ['annual', '2026-06-15', 20_462n],
     ['annual', '2026-06-16', 20_462n],
@@ -212,9 +212,9 @@ test('each holiday is paid on the terms in force on its first day', () => {
 
 test('only whole days of annual holidays within the period are paid', () => {
   const [other] = annual('2026-06-18');
-  const leave = [...threeDays.leave, { ...other!, hundredths: 0n }, ...annual('2026-06-22')];
+  const leave = [...threeDays.leave, { ...other!, seconds: 0n }, ...annual('2026-06-22')];
   assert.equal(paid({ ...threeDays, leave }).gross, 104_000n);
-  assert.match(refusal({ ...steady, leave: [{ ...other!, hundredths: 400n }] }), /less than the day's hours/);
+  assert.match(refusal({ ...steady, leave: [{ ...other!, seconds: 14_400n }] }), /less than the day's hours/);
   const holiday = [{ ...other!, kind: 'public-holiday' as const }];
   assert.match(refusal({ ...threeDays, leave: holiday }), /public holiday entered on 2026-06-18, which is not one/);
 });
@@ -222,7 +222,7 @@ test('only whole days of annual holidays within the period are paid', () => {
 test('a day that may or may not be worked has to be answered first, also between two holidays', () => {
   const leave = annual('2026-06-15');
   assert.match(refusal({ ...varying, leave }), /worked\?” for 2026-06-15/);
-  const answers = new Map([[day('2026-06-15'), { working: true, hundredths: 800n }]]);
+  const answers = new Map([[day('2026-06-15'), { working: true, seconds: 28_800n }]]);
   const taken = [before('2026-06-10')];
   assert.match(refusal({ ...varying, leave, answers, taken }), /worked\?” for 2026-06-11/);
 });
@@ -239,9 +239,9 @@ test('a month with no agreed hours is not worked out', () => {
 
 test('a break of up to two weeks with no working day in it joins two holidays', () => {
   const free = (from: string, count: number) =>
-    new Map(Array.from({ length: count }, (_, index) => [addDays(day(from), index), { working: false, hundredths: 0n }] as const));
+    new Map(Array.from({ length: count }, (_, index) => [addDays(day(from), index), { working: false, seconds: 0n }] as const));
   const leave = annual('2026-06-15');
-  const answers = new Map([[day('2026-06-15'), { working: true, hundredths: 800n }], ...free('2026-05-31', 15)]);
+  const answers = new Map([[day('2026-06-15'), { working: true, seconds: 28_800n }], ...free('2026-05-31', 15)]);
   const may = weekFrom(day('2026-05-25'));
   const past = history(june.from, varyingGross, 56);
   const after = (date: string) => ({ ...varying, leave, answers, past, taken: [before(date, 0n, may)] });
@@ -323,7 +323,7 @@ test('varying hours: a holiday split over two pay periods pays in all what it co
   const answers = new Map(
     ['2026-06-26', '2026-06-27', '2026-06-28', '2026-06-29'].map((date, index) => {
       const working = index === 0 || index === 3;
-      return [day(date), { working, hundredths: working ? 800n : 0n }] as const;
+      return [day(date), { working, seconds: working ? 28_800n : 0n }] as const;
     }),
   );
   const earlier = (weeksBack: number) => (weeksBack === 1 ? 90_000n : weeksBack <= 5 ? 50_400n : 62_300n);
@@ -335,7 +335,7 @@ test('varying hours: a holiday split over two pay periods pays in all what it co
 
 test('a day that may or may not be worked is answered before two days of a run count as one holiday', () => {
   const answered = [['2026-06-27', false], ['2026-06-28', false], ['2026-06-29', true], ['2026-07-01', true]] as const;
-  const answers = new Map(answered.map(([date, working]) => [day(date), { working, hundredths: working ? 800n : 0n }] as const));
+  const answers = new Map(answered.map(([date, working]) => [day(date), { working, seconds: working ? 28_800n : 0n }] as const));
   const later = { ...varying, answers, leave: annual('2026-06-29', '2026-07-01'), past: history(fifthWeek.from, varyingGross, 53), taken: paidInFirstWeek(['2026-06-26'], 20_462n) };
   assert.match(refusal(later, fifthWeek), /worked\?” for 2026-06-30/);
 });

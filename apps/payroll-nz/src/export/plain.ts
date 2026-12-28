@@ -1,3 +1,4 @@
+import { showTime } from '../views/time.ts';
 import type { Cell } from '../../../../libs/database/src/export/csv.ts';
 import { readMe as describe, type PlainFile, type Row } from '../../../../libs/database/src/export/plain.ts';
 import type { CalculatedPay } from '../../../../libs/payroll-nz/src/nz/calc/pay-run.ts';
@@ -10,7 +11,12 @@ import { readBack } from '../runs/stored.ts';
 
 const text = (value: Row[string] | undefined) => (value as string | null) ?? '';
 const amount = (money: Money): Cell => ({ number: dollars(money) });
-const hours = (hundredths: Row[string] | undefined): Cell => ({ number: decimalOf(BigInt(text(hundredths))) });
+const hours = (seconds: Row[string] | undefined): Cell => {
+  const shown = showTime(BigInt(text(seconds)));
+  return shown.includes(':') ? shown : { number: shown };
+};
+
+const shownHours = 'Hours, or hours:minutes where a decimal would not be exact.';
 
 const latest = (table: 'hours' | 'leave') =>
   `NOT EXISTS (SELECT FROM ${table} n WHERE n.tenant_id = t.tenant_id AND n.replaces = t.id)`;
@@ -144,13 +150,13 @@ export const plainFiles: PlainFile[] = [
   {
     name: 'plain/5-hours.csv',
     about: 'The hours of each day as they stand now. Earlier entries that were corrected are not listed.',
-    columns: [...who, ['date', 'The day worked.'], ['ordinary', 'Hours.'], ['overtime', 'Hours.'], ['approved', 'yes or no.']],
+    columns: [...who, ['date', 'The day worked.'], ['ordinary', shownHours], ['overtime', shownHours], ['approved', 'yes or no.']],
     values: [],
-    query: `SELECT e.code, e.name, m.role, t.worked_on::text AS date, t.ordinary_hundredths::text AS ordinary,
-        t.overtime_hundredths::text AS overtime, CASE WHEN a.hours_id IS NULL THEN 'no' ELSE 'yes' END AS approved
+    query: `SELECT e.code, e.name, m.role, t.worked_on::text AS date, t.ordinary_seconds::text AS ordinary,
+        t.overtime_seconds::text AS overtime, CASE WHEN a.hours_id IS NULL THEN 'no' ELSE 'yes' END AS approved
       FROM hours t ${ofEmployment}
       LEFT JOIN hours_approvals a ON a.tenant_id = t.tenant_id AND a.hours_id = t.id
-      WHERE t.tenant_id = $1 AND t.ordinary_hundredths + t.overtime_hundredths > 0 AND ${latest('hours')}
+      WHERE t.tenant_id = $1 AND t.ordinary_seconds + t.overtime_seconds > 0 AND ${latest('hours')}
       ORDER BY t.worked_on, e.code, m.role, t.id`,
     row: (row) => [...named(row), text(row['date']), hours(row['ordinary']), hours(row['overtime']), text(row['approved'])],
   },
@@ -161,15 +167,15 @@ export const plainFiles: PlainFile[] = [
       ...who,
       ['date', 'The day of the leave.'],
       ['kind', 'annual, public-holiday, alternative, sick, bereavement, family-violence or unpaid.'],
-      ['hours', 'Hours.'],
+      ['hours', shownHours],
       ['approved', 'yes or no.'],
     ],
     values: [],
-    query: `SELECT e.code, e.name, m.role, t.taken_on::text AS date, t.kind, t.hours_hundredths::text AS hours,
+    query: `SELECT e.code, e.name, m.role, t.taken_on::text AS date, t.kind, t.taken_seconds::text AS hours,
         CASE WHEN a.leave_id IS NULL THEN 'no' ELSE 'yes' END AS approved
       FROM leave t ${ofEmployment}
       LEFT JOIN leave_approvals a ON a.tenant_id = t.tenant_id AND a.leave_id = t.id
-      WHERE t.tenant_id = $1 AND t.hours_hundredths > 0 AND ${latest('leave')}
+      WHERE t.tenant_id = $1 AND t.taken_seconds > 0 AND ${latest('leave')}
       ORDER BY t.taken_on, e.code, m.role, t.kind, t.id`,
     row: (row) => [...named(row), text(row['date']), text(row['kind']), hours(row['hours']), text(row['approved'])],
   },
@@ -182,15 +188,15 @@ export const plainFiles: PlainFile[] = [
       ['working day', 'yes or no.'],
       ['reason', 'Why, as written by who confirmed it.'],
       ['confirmed by', 'Their name.'],
-      ['hours of the day', 'The hours said to be paid for it, or empty where none were said.'],
+      ['hours of the day', `The hours said to be paid for it, or empty where none were said. ${shownHours}`],
       ['average daily pay', 'yes when average daily pay was chosen for it, otherwise no.'],
-      ['overtime hours of the day', 'The overtime hours said to be paid for it, or empty where none were said.'],
+      ['overtime hours of the day', `The overtime hours said to be paid for it, or empty where none were said. ${shownHours}`],
       ['rest of a part day', 'sick-day, paid or unpaid, for a day partly worked before going home sick, or empty.'],
     ],
     values: [],
     query: `SELECT e.code, e.name, m.role, t.day::text AS date, CASE WHEN t.working THEN 'yes' ELSE 'no' END AS working,
-        t.pay_hundredths AS length, CASE WHEN t.average_pay THEN 'yes' ELSE 'no' END AS average,
-        t.overtime_hundredths AS overtime, t.part_day AS part, t.reason, u.name AS "confirmedBy"
+        t.pay_seconds AS length, CASE WHEN t.average_pay THEN 'yes' ELSE 'no' END AS average,
+        t.overtime_seconds AS overtime, t.part_day AS part, t.reason, u.name AS "confirmedBy"
       FROM working_day_answers t ${ofEmployment}
       JOIN users u ON u.tenant_id = t.tenant_id AND u.id = t.confirmed_by
       WHERE t.tenant_id = $1

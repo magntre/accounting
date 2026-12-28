@@ -10,7 +10,7 @@ import { hoursPage, weekShown } from '../views/hours.ts';
 import { leavePage, periodShown } from '../views/leave.ts';
 import { viewingOf } from '../views/store.ts';
 import { answerWorkingDay, workingDay } from '../working-days/store.ts';
-import { asked, date, dayAsked, done, fields, flag, hundredths, id, ids, text } from './asked.ts';
+import { asked, date, dayAsked, done, fields, flag, id, ids, seconds, text } from './asked.ts';
 import { json, type Request, type Route } from './routes.ts';
 
 const day = (body: Record<string, unknown>) => ({
@@ -41,8 +41,8 @@ export function dayRoutes(database: Database): Record<string, Route> {
         const body = fields(request.body);
         const entry = {
           ...day(body),
-          ordinaryHundredths: hundredths(body['ordinaryHundredths']),
-          overtimeHundredths: hundredths(body['overtimeHundredths']),
+          ordinarySeconds: seconds(body['ordinarySeconds']),
+          overtimeSeconds: seconds(body['overtimeSeconds']),
         };
         json(response, done(await enterHours(database, session, entry)), 201);
       },
@@ -68,7 +68,7 @@ export function dayRoutes(database: Database): Record<string, Route> {
       needs: 'leave.enter',
       act: async (request, response, session) => {
         const body = fields(request.body);
-        const entry = { ...day(body), kind: text(body['kind']) as Kind, hoursHundredths: hundredths(body['hoursHundredths']) };
+        const entry = { ...day(body), kind: text(body['kind']) as Kind, takenSeconds: seconds(body['takenSeconds']) };
         json(response, done(await enterLeave(database, session, entry)), 201);
       },
     },
@@ -113,9 +113,9 @@ export function dayRoutes(database: Database): Record<string, Route> {
           ...day(body),
           working: flag(body['working']),
           reason: text(body['reason']),
-          ...(body['payHundredths'] !== undefined && { payHundredths: hundredths(body['payHundredths']) }),
+          ...(body['paySeconds'] !== undefined && { paySeconds: seconds(body['paySeconds']) }),
           ...(body['averagePay'] !== undefined && { averagePay: flag(body['averagePay']) }),
-          ...(body['overtimeHundredths'] !== undefined && { overtimeHundredths: hundredths(body['overtimeHundredths']) }),
+          ...(body['overtimeSeconds'] !== undefined && { overtimeSeconds: seconds(body['overtimeSeconds']) }),
           ...(body['partDay'] !== undefined && { partDay: text(body['partDay']) }),
         };
         json(response, done(await answerWorkingDay(database, session, answer)), 201);

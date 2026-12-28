@@ -28,7 +28,7 @@ async function onRecord(client: PoolClient, tenant: string, employmentId: string
     [tenant, employmentId, date],
   );
   const answers = await client.query<Recorded>(
-    `SELECT d.id, d.working, d.pay_hundredths::text AS "payHundredths", d.average_pay AS "averagePay", d.overtime_hundredths::text AS "overtimeHundredths", d.part_day AS "partDay", d.reason, u.name AS "confirmedBy", d.confirmed_at AS "confirmedAt"
+    `SELECT d.id, d.working, d.pay_seconds::text AS "paySeconds", d.average_pay AS "averagePay", d.overtime_seconds::text AS "overtimeSeconds", d.part_day AS "partDay", d.reason, u.name AS "confirmedBy", d.confirmed_at AS "confirmedAt"
      FROM working_day_answers d JOIN users u ON u.tenant_id = d.tenant_id AND u.id = d.confirmed_by
      WHERE d.tenant_id = $1 AND d.employment_id = $2 AND d.day = $3
        AND NOT EXISTS (SELECT FROM working_day_answers n WHERE n.tenant_id = d.tenant_id AND n.replaces = d.id)`,
@@ -49,8 +49,8 @@ async function partWorked(client: PoolClient, tenant: string, employmentId: stri
     `EXISTS (SELECT FROM ${records} r WHERE r.tenant_id = $1 AND r.employment_id = $2 AND r.${day} = $3 AND ${counts}
        AND NOT EXISTS (SELECT FROM ${records} n WHERE n.tenant_id = r.tenant_id AND n.replaces = r.id))`;
   const { rows } = await client.query<{ part: boolean }>(
-    `SELECT ${current('hours', 'worked_on', 'r.ordinary_hundredths + r.overtime_hundredths > 0')}
-       AND ${current('leave', 'taken_on', "r.kind = 'sick' AND r.hours_hundredths > 0")} AS part`,
+    `SELECT ${current('hours', 'worked_on', 'r.ordinary_seconds + r.overtime_seconds > 0')}
+       AND ${current('leave', 'taken_on', "r.kind = 'sick' AND r.taken_seconds > 0")} AS part`,
     [tenant, employmentId, date],
   );
   if (!rows[0]!.part) return null;
@@ -67,8 +67,8 @@ async function workedOn(client: PoolClient, tenant: string, employmentId: string
        AND EXISTS (SELECT FROM ${records}_approvals a WHERE a.tenant_id = r.tenant_id AND a.${records}_id = r.id)
        AND NOT EXISTS (SELECT FROM ${records} n WHERE n.tenant_id = r.tenant_id AND n.replaces = r.id)`;
   const { rows } = await client.query<{ date: string }>(
-    `${current('hours', 'worked_on', 'r.ordinary_hundredths + r.overtime_hundredths > 0')}
-     UNION ${current('leave', 'taken_on', "r.hours_hundredths > 0 AND r.kind <> 'unpaid'")}
+    `${current('hours', 'worked_on', 'r.ordinary_seconds + r.overtime_seconds > 0')}
+     UNION ${current('leave', 'taken_on', "r.taken_seconds > 0 AND r.kind <> 'unpaid'")}
      UNION SELECT worked_on::text FROM opening_days WHERE tenant_id = $1 AND employment_id = $2 AND worked_on = ANY($3::date[])`,
     [tenant, employmentId, days],
   );
@@ -107,10 +107,10 @@ export function answerWorkingDay(database: Database, actor: Actor, answer: Answe
     const id = randomUUID();
     await client.query(
       `INSERT INTO working_day_answers (tenant_id, id, employment_id, day, replaces, working, reason, confirmed_by,
-         pay_hundredths, average_pay, overtime_hundredths, part_day)
+         pay_seconds, average_pay, overtime_seconds, part_day)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
       [tenant, id, answer.employmentId, answer.date, answer.replaces ?? null, answer.working, answer.reason.trim(), user,
-        answer.payHundredths ?? null, answer.averagePay ?? false, answer.overtimeHundredths ?? null, answer.partDay ?? null],
+        answer.paySeconds ?? null, answer.averagePay ?? false, answer.overtimeSeconds ?? null, answer.partDay ?? null],
     );
     return { id };
   });

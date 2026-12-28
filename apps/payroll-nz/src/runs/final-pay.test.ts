@@ -33,8 +33,8 @@ const weekHours = (from: CalendarDate, days: number) =>
   Array.from({ length: days }, (_, index) => ({
     id: `h${index}`,
     date: addDays(from, index),
-    ordinaryHundredths: 800n,
-    overtimeHundredths: 0n,
+    ordinarySeconds: 28_800n,
+    overtimeSeconds: 0n,
     approved: true,
   }));
 
@@ -157,7 +157,7 @@ test('the lump sums are taxed as an extra pay at the end of employment', () => {
 });
 
 test('days of the last week taken as annual holidays come off the holidays left', () => {
-  const leave = [{ id: 'l', date: lastDay, kind: 'annual' as const, approved: true, hundredths: 800n }];
+  const leave = [{ id: 'l', date: lastDay, kind: 'annual' as const, approved: true, seconds: 28_800n }];
   const away = { ...settled, leave, hours: weekHours(june.from, 4), holidayPayAgreedOn: day('2025-01-06') };
   assert.deepEqual(extras(away)[1], ['Annual holidays not taken', 291_200n]);
 });
@@ -186,7 +186,7 @@ test('a final pay notes a public holiday not worked that was paid without overti
   const week = weekFrom(day('2026-07-06'));
   const [monday, ...others] = weekHours(week.from, 4);
   const terms = [{ ...older.terms[0]!, overtimeRateCents: 3900n }];
-  const hours = [{ ...monday!, overtimeHundredths: 100n }, ...others];
+  const hours = [{ ...monday!, overtimeSeconds: 3600n }, ...others];
   const leaving = { ...older, ends: day('2026-07-10'), terms, hours, past: history(week.from, 52), taken: takenDays(15) };
   assert.deepEqual(paid(leaving, week).withoutOvertime, [day('2026-07-10')]);
 });
@@ -214,7 +214,7 @@ test('a final pay that cannot be worked out is refused with the reason', () => {
   assert.match(refusal({ past: history(june.from, 0) }), /0 earlier pays/);
   assert.match(refusal({ past: history(june.from, 1) }, older, day('2026-06-01')), /worked from 2/);
   assert.match(refusal({ past: history(june.from, 8) }), /does not go back to 2025-06/);
-  assert.match(refusal({ terms: [variable], answers: new Map([[lastDay, { working: true, hundredths: 800n }]]) }), /place the holidays left/);
+  assert.match(refusal({ terms: [variable], answers: new Map([[lastDay, { working: true, seconds: 28_800n }]]) }), /place the holidays left/);
   assert.match(refusal({ terms: [{ ...older.terms[0]!, agreedWeek: undefined }] }), /agree no working week/);
   assert.match(refusal({ taken: takenDays(21) }), /more annual holidays than were due/);
   assert.match(refusal({ taken: takenDays(1) }, newer), /before any are due/);

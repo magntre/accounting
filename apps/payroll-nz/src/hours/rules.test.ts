@@ -9,8 +9,8 @@ const day = parseDate;
 const entry: Entry = {
   employmentId: 'chef',
   date: day('2027-05-04'),
-  ordinaryHundredths: 800n,
-  overtimeHundredths: 50n,
+  ordinarySeconds: 28_800n,
+  overtimeSeconds: 1800n,
 };
 
 const onRecord: OnRecord = {
@@ -34,16 +34,17 @@ test('a day of an employment may be entered once, and corrected from what is cur
 });
 
 test('a correction may take a day away, and a first entry holds hours', () => {
-  const none = { ordinaryHundredths: 0n, overtimeHundredths: 0n };
+  const none = { ordinarySeconds: 0n, overtimeSeconds: 0n };
   assert.equal(code(none), 'no_hours');
   assert.equal(code({ ...none, replaces: 'first' }, { current: 'first' }), undefined);
 });
 
 test('a day holds at most 24 hours and none below zero', () => {
-  assert.equal(code({ ordinaryHundredths: 2350n }), undefined);
-  assert.equal(code({ ordinaryHundredths: 2351n }), 'bad_hours');
-  assert.equal(code({ ordinaryHundredths: -1n }), 'bad_hours');
-  assert.equal(code({ overtimeHundredths: -1n }), 'bad_hours');
+  assert.equal(code({ ordinarySeconds: 84_600n }), undefined);
+  assert.equal(code({ ordinarySeconds: 84_660n }), 'bad_hours');
+  assert.equal(code({ ordinarySeconds: 26_388n }), 'not_whole_minutes');
+  assert.equal(code({ ordinarySeconds: -60n }), 'bad_hours');
+  assert.equal(code({ overtimeSeconds: -60n }), 'bad_hours');
 });
 
 test('only a day worked so far, inside the employment and from the switch on, is entered', () => {

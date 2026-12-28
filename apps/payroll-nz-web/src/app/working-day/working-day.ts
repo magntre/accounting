@@ -10,8 +10,8 @@ export type Typed = { readonly working: string; readonly hours: string; readonly
 export type Answer = Asked & {
   working: boolean;
   reason: string;
-  payHundredths?: string;
-  overtimeHundredths?: string;
+  paySeconds?: string;
+  overtimeSeconds?: string;
   averagePay?: boolean;
   partDay?: string;
   replaces?: string;
@@ -25,15 +25,15 @@ export function answerOf(asked: Asked, replaces: string | undefined, { working, 
   if (partWorked && !partDay) return 'Choose how the rest of the day is paid.';
   if (partDay) answer.partDay = partDay;
   if (hours.trim()) {
-    const payHundredths = readHours(hours);
-    if (payHundredths === undefined) return unreadHours;
-    answer.payHundredths = payHundredths;
+    const paySeconds = readHours(hours);
+    if (paySeconds === undefined) return unreadHours(hours);
+    answer.paySeconds = paySeconds;
   }
   if (overtime.trim()) {
-    const overtimeHundredths = readHours(overtime);
-    if (overtimeHundredths === undefined) return unreadHours;
+    const overtimeSeconds = readHours(overtime);
+    if (overtimeSeconds === undefined) return unreadHours(overtime);
     if (average) return 'Average daily pay already counts the overtime that was paid. Leave one of the two out.';
-    answer.overtimeHundredths = overtimeHundredths;
+    answer.overtimeSeconds = overtimeSeconds;
   }
   if (average) answer.averagePay = true;
   return answer;
@@ -76,7 +76,7 @@ export const partDaySaid = (choice: string) => `Part day: ${partDayChoices[choic
 
 const refusals: Readonly<Record<string, string>> = {
   unknown_employment: 'There is no such employment.',
-  bad_hours: 'The hours of a day are from 0.05 to 24, in steps of 0.05, and with overtime up to 24.',
+  bad_hours: 'The hours of a day are more than 0 and at most 24, and with overtime up to 24.',
   bad_reason: 'Give the reason in one line of at most 200 characters.',
   already_answered: 'The day has an answer already. Look again and change it.',
   not_part_day: 'The day no longer has hours worked beside sick leave. Look again.',
@@ -95,9 +95,9 @@ export function suggestion(proposal: Found['proposal']): string {
   return `Worked or on paid leave on ${proposal.worked} of the last ${proposal.weeks} of these weekdays, which suggests ${answer}.`;
 }
 
-export function said({ working, payHundredths, overtimeHundredths, averagePay, partDay }: Pick<NonNullable<Found['answer']>, 'working' | 'payHundredths' | 'overtimeHundredths' | 'averagePay' | 'partDay'>): string {
+export function said({ working, paySeconds, overtimeSeconds, averagePay, partDay }: Pick<NonNullable<Found['answer']>, 'working' | 'paySeconds' | 'overtimeSeconds' | 'averagePay' | 'partDay'>): string {
   if (!working) return 'Would not have been worked';
-  const hours = payHundredths === null ? '' : `, ${showHours(payHundredths)} hours`;
-  const overtime = overtimeHundredths === null ? '' : `, ${showHours(overtimeHundredths)} hours of overtime`;
+  const hours = paySeconds === null ? '' : `, ${showHours(paySeconds)} hours`;
+  const overtime = overtimeSeconds === null ? '' : `, ${showHours(overtimeSeconds)} hours of overtime`;
   return `Would have been worked${hours}${overtime}${averagePay ? ', paid at average daily pay' : ''}${partDay ? `. The rest of the part day: ${partDayChoices[partDay as keyof typeof partDayChoices].toLowerCase()}` : ''}`;
 }

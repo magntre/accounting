@@ -9,10 +9,10 @@ test('leave not worked is noted when overtime was worked in the 28 days before i
   const date = parseDate('2027-03-29');
   const noted = ({ hours = [] as object[], records = [] as object[], average = false, worked = false, said = undefined as bigint | undefined }) =>
     daysWithoutOvertime(
-      { past: { records }, hours, answers: new Map([[date, { average, ...(said !== undefined && { overtimeHundredths: said }) }]]) } as never,
+      { past: { records }, hours, answers: new Map([[date, { average, ...(said !== undefined && { overtimeSeconds: said }) }]]) } as never,
       [{ kind: 'leave', leave: 'public-holiday', takenOn: date, worked, minutes: 480n, amount: nzd(0n) }],
     );
-  const hoursOn = (on: string, overtimeHundredths = 100n) => [{ date: parseDate(on), overtimeHundredths }];
+  const hoursOn = (on: string, overtimeSeconds = 3600n) => [{ date: parseDate(on), overtimeSeconds }];
   assert.deepEqual(noted({ hours: hoursOn('2027-03-01') }), [date]);
   assert.deepEqual(noted({ hours: hoursOn('2027-03-28') }), [date]);
   assert.deepEqual(noted({ hours: hoursOn('2027-02-28') }), []);
@@ -27,15 +27,15 @@ test('leave not worked is noted when overtime was worked in the 28 days before i
 
 test('overtime said for a day not worked counts as recent overtime once a run has paid the day', () => {
   const date = parseDate('2027-03-26');
-  const lately = (overtimeHundredths?: bigint, leaveDays = [date]) =>
+  const lately = (overtimeSeconds?: bigint, leaveDays = [date]) =>
     overtimeLately(
-      { past: { records: [], runs: [{ leaveDays }] }, answers: new Map([date, parseDate('2027-02-26')].map((day) => [day, { working: true, overtimeHundredths }])) } as never,
+      { past: { records: [], runs: [{ leaveDays }] }, answers: new Map([date, parseDate('2027-02-26')].map((day) => [day, { working: true, overtimeSeconds }])) } as never,
       { from: parseDate('2027-03-22'), to: parseDate('2027-03-28') },
       28,
     );
-  assert.equal(lately(100n), true);
-  assert.equal(lately(100n, []), false);
-  assert.equal(lately(100n, [parseDate('2027-02-26')]), false);
+  assert.equal(lately(3600n), true);
+  assert.equal(lately(3600n, []), false);
+  assert.equal(lately(3600n, [parseDate('2027-02-26')]), false);
   assert.equal(lately(0n), false);
   assert.equal(lately(), false);
 });
