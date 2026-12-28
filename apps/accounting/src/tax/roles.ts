@@ -1,3 +1,4 @@
+import type { PoolClient } from 'pg';
 import { lockPostings } from '../books/opening-balances.ts';
 import { accountRoles, type AccountRole } from '../../../../libs/api/src/account-roles.ts';
 import type { AccountType } from '../countries/report.ts';
@@ -32,35 +33,37 @@ export function judgeRole(role: string, account: Holding | undefined, holder: Ho
   return true;
 }
 
-export async function setRole(
-  database: Database,
-  tenant: string,
-  { code, role }: { code: string; role: string },
-  { by, now }: { by: Actor; now: Date },
-): Promise<boolean | Refused> {
+type Given = { code: string; role: string };
+type Author = { by: Actor; now: Date };
+
+export async function setRole(database: Database, tenant: string, given: Given, author: Author): Promise<boolean | Refused> {
   return database.withTenant(tenant, async (client) => {
     await lockPostings(client, tenant);
-    const { rows } = await client.query<Holding>(
-      `SELECT a.id, a.code, a.type, a.role,
-         EXISTS (SELECT FROM bank_accounts b WHERE b.tenant_id = a.tenant_id AND b.account_id = a.id) AS bank,
-         EXISTS (SELECT FROM payroll_accounts y WHERE y.tenant_id = a.tenant_id AND y.account_id = a.id) AS payroll,
-         EXISTS (SELECT FROM posting_lines l WHERE l.tenant_id = a.tenant_id AND l.account_id = a.id) AS used
-       FROM accounts a WHERE a.tenant_id = $1 AND (a.code = $2 OR a.role = $3)`,
-      [tenant, code, role],
-    );
-    const account = rows.find((row) => row.code === code);
-    const holder = shared.has(role) ? undefined : rows.find((row) => row.role === role);
-    const judged = judgeRole(role, account, holder);
-    if (judged !== true) return judged;
-    const event = { tenant, at: now, by, action: 'role_set' } as const;
-    if (holder) {
-      await client.query('UPDATE accounts SET role = NULL WHERE tenant_id = $1 AND id = $2', [tenant, holder.id]);
-      await record(client, { ...event, subject: holder.id, reason: `${role}_removed` });
-    }
-    await client.query('UPDATE accounts SET role = $3 WHERE tenant_id = $1 AND id = $2', [tenant, account!.id, role]);
-    await record(client, { ...event, subject: account!.id, reason: role });
-    return true;
+    return giveRole(client, tenant, given, author);
   });
+}
+
+export async function giveRole(client: PoolClient, tenant: string, { code, role }: Given, { by, now }: Author): Promise<boolean | Refused> {
+  const { rows } = await client.query<Holding>(
+    `SELECT a.id, a.code, a.type, a.role,
+       EXISTS (SELECT FROM bank_accounts b WHERE b.tenant_id = a.tenant_id AND b.account_id = a.id) AS bank,
+       EXISTS (SELECT FROM payroll_accounts y WHERE y.tenant_id = a.tenant_id AND y.account_id = a.id) AS payroll,
+       EXISTS (SELECT FROM posting_lines l WHERE l.tenant_id = a.tenant_id AND l.account_id = a.id) AS used
+     FROM accounts a WHERE a.tenant_id = $1 AND (a.code = $2 OR a.role = $3)`,
+    [tenant, code, role],
+  );
+  const account = rows.find((row) => row.code === code);
+  const holder = shared.has(role) ? undefined : rows.find((row) => row.role === role);
+  const judged = judgeRole(role, account, holder);
+  if (judged !== true) return judged;
+  const event = { tenant, at: now, by, action: 'role_set' } as const;
+  if (holder) {
+    await client.query('UPDATE accounts SET role = NULL WHERE tenant_id = $1 AND id = $2', [tenant, holder.id]);
+    await record(client, { ...event, subject: holder.id, reason: `${role}_removed` });
+  }
+  await client.query('UPDATE accounts SET role = $3 WHERE tenant_id = $1 AND id = $2', [tenant, account!.id, role]);
+  await record(client, { ...event, subject: account!.id, reason: role });
+  return true;
 }
 
 export async function chosenRoles(database: Database, tenant: string): Promise<{ role: AccountRole; code: string | null }[]> {

@@ -31,6 +31,7 @@ const built: Record<string, Pick<Route, 'loadComponent' | 'data' | 'canDeactivat
   'settings/gst': { loadComponent: () => import('./tax/registration.component.ts').then((file) => file.TaxRegistrationComponent) },
   'settings/close': { loadComponent: () => import('./books/close.component.ts').then((file) => file.CloseBooksComponent) },
   'settings/rates': { loadComponent: () => import('./rates/rates.component.ts').then((file) => file.RatesComponent) },
+  'settings/gateways': { loadComponent: () => import('./books/gateways.component.ts').then((file) => file.GatewaysComponent) },
   'settings/assistants': { loadComponent: () => import('./assistants/assistants.component.ts').then((file) => file.AssistantsComponent) },
   'bank/accounts': { loadComponent: () => import('./bank/accounts.component.ts').then((file) => file.BankAccountsComponent) },
   'bank/imports': { loadComponent: () => import('./bank/upload.component.ts').then((file) => file.BankUploadComponent) },

@@ -50,6 +50,7 @@ export const menu: readonly Section[] = [
       { path: 'settings/journals', label: 'Journals', permission: 'journals.read' },
       { path: 'settings/close', label: 'Close the books', permission: 'books.closes.read' },
       { path: 'settings/rates', label: 'Exchange rates', permission: 'rates.read' },
+      { path: 'settings/gateways', label: 'Payment gateways', permission: 'gateways.read' },
       page('settings', 'assistants', 'Assistants'),
     ],
   },

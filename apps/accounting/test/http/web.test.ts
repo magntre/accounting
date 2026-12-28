@@ -372,6 +372,8 @@ test('every route is listed with its permission', () => {
     ['GET /api/files/:id', 'files.read'],
     ['GET /api/rates', 'rates.read'],
     ['POST /api/rates/import', 'rates.import'],
+    ['GET /api/gateways', 'gateways.read'],
+    ['POST /api/gateways', 'gateways.update'],
     ['GET /api/reports/trial-balance', 'reports.trial_balance.read'],
     ['GET /api/reports/trial-balance/export', 'reports.trial_balance.export'],
     ['GET /api/tax/account', 'tax.returns.read'],
@@ -1980,6 +1982,13 @@ test('a role that the chart does not give is refused by its name', async () => {
     const answer = await send('POST', '/api/accounts/roles', own, body);
     assert.deepEqual(codeOf(answer), [400, 'refused'], body);
     assert.equal(JSON.parse(answer.body).error.details[0].code, 'role', body);
+  }
+});
+
+test('a gateway is chosen with its code, currency and account, each as text', async () => {
+  const own = { ...json, cookie: `__Host-session=${'G'.repeat(43)}` };
+  for (const body of ['{"gateway":"card","currency":"NZD"}', '{"gateway":1,"currency":"NZD","code":"620"}']) {
+    assert.deepEqual(codeOf(await send('POST', '/api/gateways', own, body)), [400, 'bad_request'], body);
   }
 });
 

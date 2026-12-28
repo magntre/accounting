@@ -1,6 +1,6 @@
 import { Component, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { pointsToBank, pointsToChart, pointsToOpening, pointsToUnpaid } from './missing-role-texts.ts';
+import { pointsToBank, pointsToChart, pointsToGateways, pointsToOpening, pointsToUnpaid } from './missing-role-texts.ts';
 
 @Component({
   selector: 'app-chart-link',
@@ -10,6 +10,7 @@ import { pointsToBank, pointsToChart, pointsToOpening, pointsToUnpaid } from './
     @if (opening(said())) { <a routerLink="/settings/opening">Open Opening balances</a> }
     @if (unpaid(said())) { <a routerLink="/settings/unpaid">Open Unpaid invoices and bills</a> }
     @if (bank(said())) { <a routerLink="/bank/accounts">Open Bank accounts</a> }
+    @if (gateways(said())) { <a routerLink="/settings/gateways">Open Payment gateways</a> }
   `,
 })
 export class ChartLinkComponent {
@@ -18,4 +19,5 @@ export class ChartLinkComponent {
   protected readonly opening = pointsToOpening;
   protected readonly unpaid = pointsToUnpaid;
   protected readonly bank = pointsToBank;
+  protected readonly gateways = pointsToGateways;
 }
