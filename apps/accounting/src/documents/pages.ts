@@ -2,8 +2,8 @@ import type { DocumentCredit, DocumentDetail, DocumentList, DocumentPayment, Doc
 import { cursorOf, placeOf } from '../bank/pages.ts';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
 import { reversalKey } from '../books/reversal.ts';
-import { billKey, keyOf, typedKey } from '../invoices/booking.ts';
-import { disputedBooking, paidAlready } from './void.ts';
+import { keyOf } from '../invoices/booking.ts';
+import { bookingKey, disputedBooking, paidAlready } from './void.ts';
 import { decimalsOf } from '../money.ts';
 import { tidyName } from '../invoices/contacts.ts';
 import { openPage, type Stored } from '../reports/owed.ts';
@@ -11,7 +11,7 @@ import { creditedOn, creditsHeld, creditUndone } from './credited.ts';
 import { creditable, owedBack, standing } from './credits.ts';
 import { historyOf } from './history.ts';
 import { billsToSetOff } from './set-off.ts';
-import { addDocumentFiles, approveDrafts, recordSupply, removeDocumentFiles, readFiles, undoCodings, voidBills, type Permission, readContacts, writeBillCredits, writeCredits, writeOffBillTax, payBills, releaseHeldInvoice } from '../web/permissions.ts';
+import { addDocumentFiles, approveDrafts, recordSupply, removeDocumentFiles, readFiles, undoCodings, voidBills, voidInvoices, type Permission, readContacts, writeBillCredits, writeCredits, writeOffBillTax, payBills, releaseHeldInvoice } from '../web/permissions.ts';
 import type { Kind } from './items.ts';
 import { adjustedBy } from '../tax/adjustment.ts';
 import { writeOffStands } from '../tax/written-off.ts';
@@ -149,7 +149,10 @@ const reversal = `SELECT CASE state WHEN 'conflicted' THEN 'refused' ELSE state 
   WHERE tenant_id = $1 AND external_id = $2 AND kind = 'reversal'
   ORDER BY (state = 'refused'), created_at DESC, id DESC LIMIT 1`;
 
-const approvedHere = 'SELECT FROM bill_drafts WHERE tenant_id = $1 AND id = $2 AND approved_at IS NOT NULL';
+const approvedHere = {
+  bill: 'SELECT FROM bill_drafts WHERE tenant_id = $1 AND id = $2 AND approved_at IS NOT NULL',
+  invoice: 'SELECT FROM invoice_drafts WHERE tenant_id = $1 AND id = $2 AND approved_at IS NOT NULL',
+};
 
 const creditsOfBill = `SELECT FROM (${creditsHeld}) c WHERE c.tenant_id = $1 AND c.document_id = $2`;
 
@@ -208,12 +211,12 @@ export function actionsOf(
   payments: (Pick<DocumentPayment, 'from' | 'booked'> & { undoing?: boolean })[],
   supply: { wanted: boolean; withdrawable: boolean },
   filed: boolean,
-  voidable = false,
+  voidable?: typeof voidBills | typeof voidInvoices,
   credit?: typeof writeCredits | typeof writeBillCredits,
   refund = false,
 ): DocumentDetail['actions'] {
   const actions: DocumentDetail['actions'] = [];
-  if (may(voidBills) && voidable) actions.push('void');
+  if (voidable && may(voidable)) actions.push('void');
   if (credit && may(credit)) actions.push('credit');
   if (may(writeCredits) && refund) actions.push('refund');
   if (may(undoCodings) && payments.some((payment) => payment.from !== 'sender' && payment.booked === 'booked' && !payment.undoing)) {
@@ -248,14 +251,16 @@ export async function documentDetail(
       creditRows,
       [tenant, id],
     )).rows;
-    const key = kind === 'bill' ? billKey(id) : sourceId === null ? typedKey(id) : keyOf('inv', sourceId);
+    const key = sourceId === null ? bookingKey(kind, id) : keyOf('inv', sourceId);
     const posted = (await client.query<DocumentDetail['booking'] & { bookedOn: string | null }>(posting, [tenant, key, kind])).rows.at(0);
     const { bookedOn, ...booking } = posted ?? { state: 'none' as const, refusal: null, bookedOn: null };
-    const settled = kind === 'bill' && !(await client.query(disputedBooking, [tenant, billKey(id), reversalKey(billKey(id))])).rowCount;
-    const approved = settled && (await client.query(approvedHere, [tenant, id])).rowCount! > 0;
+    const voidKey = sourceId === null ? bookingKey(kind, id) : undefined;
+    const settled = voidKey !== undefined && !(await client.query(disputedBooking, [tenant, voidKey, reversalKey(voidKey)])).rowCount;
+    const approved = settled && (await client.query(approvedHere[kind], [tenant, id])).rowCount! > 0;
+    const mayVoid = kind === 'bill' ? voidBills : voidInvoices;
     const paidNow = approved && (await client.query(paidAlready, [tenant, id])).rowCount! > 0;
     const undone = voidedAt === null ? undefined
-      : (await client.query<DocumentDetail['booking']>(reversal, [tenant, reversalKey(billKey(id))])).rows.at(0);
+      : (await client.query<DocumentDetail['booking']>(reversal, [tenant, reversalKey(bookingKey(kind, id))])).rows.at(0);
     const voided = voidedAt === null ? null
       : { at: voidedAt.toISOString(), reason: voidReason!, booking: undone ?? { state: 'none' as const, refusal: null } };
     const { currency } = held;
@@ -318,9 +323,9 @@ export async function documentDetail(
         paymentsLeftOut: leftOut.map(({ payment, amount, date, by, at, note }) => ({ payment, amount: money(amount), date, by, at: at.toISOString(), note })),
       }),
       actions: held.leftOut ? [] : voided
-        ? may(voidBills) && settled && rebookable(voided.booking) ? ['void'] : []
+        ? may(mayVoid) && settled && rebookable(voided.booking) ? ['void'] : []
         : [
-          ...actionsOf(may, payments.filter((payment) => !payment.taxHeld && !payment.adjustedBy), { wanted: supplyWanted, withdrawable: supplyWithdrawable }, filed, approved && booking.state !== 'pending' && !paidNow && !credited, credit, !!standingNow && owedBack(standingNow)),
+          ...actionsOf(may, payments.filter((payment) => !payment.taxHeld && !payment.adjustedBy), { wanted: supplyWanted, withdrawable: supplyWithdrawable }, filed, approved && booking.state !== 'pending' && !paidNow && !credited ? mayVoid : undefined, credit, !!standingNow && owedBack(standingNow)),
           ...writeOffActions(writeOffs.values()),
           ...(kind === 'bill' && held.number === '' && may(approveDrafts) ? ['add_number' as const] : []),
           ...(leftOut.length && may(releaseHeldInvoice) ? ['book_left_out' as const] : []),

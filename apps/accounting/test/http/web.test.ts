@@ -337,6 +337,7 @@ test('every route is listed with its permission', () => {
     ['POST /api/purchases/bills/:id/paid-other/:payment/undo', 'bank.coding.undo'],
     ['GET /api/purchases/bills', 'purchases.read'],
     ['GET /api/purchases/bills/:id', 'purchases.read'],
+    ['POST /api/sales/invoices/:id/void', 'sales.invoices.void'],
     ['POST /api/purchases/bills/:id/void', 'purchases.bills.void'],
     ['POST /api/purchases/bills/:id/number', 'purchases.drafts.approve'],
     ['GET /api/purchases/drafts', 'purchases.read'],

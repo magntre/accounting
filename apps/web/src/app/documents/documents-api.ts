@@ -155,8 +155,8 @@ export async function numberBill(api: Api, id: string, number: string): Promise<
   await api.post(`/${routes.purchaseBillNumber.replace(':id', encodeURIComponent(id))}`, { number });
 }
 
-export async function voidBill(api: Api, id: string, asked: { reason: string; bookOn?: string }): Promise<void> {
-  await api.post(`/${routes.purchaseBillVoid.replace(':id', encodeURIComponent(id))}`, asked);
+export async function voidDocument(api: Api, kind: Kind, id: string, asked: { reason: string; bookOn?: string }): Promise<void> {
+  await api.post(`/${(kind === 'sales' ? routes.salesInvoiceVoid : routes.purchaseBillVoid).replace(':id', encodeURIComponent(id))}`, asked);
 }
 
 const credited = { sales: routes.salesInvoice, purchases: routes.purchaseBill } satisfies Record<Kind, string>;

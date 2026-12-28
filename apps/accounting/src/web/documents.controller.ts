@@ -10,7 +10,7 @@ import type { Kind } from '../documents/items.ts';
 import { documentDetail, documentList } from '../documents/pages.ts';
 import { payOther, planOtherPayment, planRefund, readOtherPayment, refundThroughGateway, undoOtherPayment, undoRefund } from '../documents/paid-other.ts';
 import { planSetOff, readSetOff, setOff } from '../documents/set-off.ts';
-import { voidBill } from '../documents/void.ts';
+import { voidDocument, type VoidKind } from '../documents/void.ts';
 import { numberBill } from '../documents/number-bill.ts';
 import { isBillNumber } from '../documents/drafts.ts';
 import { readWriteOff, undoWriteOff, writeOffTax } from '../tax/write-off.ts';
@@ -22,7 +22,7 @@ import { ApiError, rejected } from './errors.ts';
 import { Needs } from './needs.ts';
 import { requestedLate } from './late.ts';
 import { ratesConfigured } from './rates.controller.ts';
-import { allowed, approveDrafts, payBills, readPurchases, readSales, undoCodings, voidBills, writeBillCredits, writeCredits, writeOffBillTax } from './permissions.ts';
+import { allowed, approveDrafts, payBills, readPurchases, readSales, undoCodings, voidBills, voidInvoices, writeBillCredits, writeCredits, writeOffBillTax } from './permissions.ts';
 import { ledgerReads } from './reports.controller.ts';
 import type { SignedInRequest } from './session.controller.ts';
 
@@ -332,17 +332,28 @@ export class DocumentsController {
     return this.#one(request, 'bill', id);
   }
 
+  @Post(routes.salesInvoiceVoid)
+  @HttpCode(200)
+  @Needs(voidInvoices)
+  voidInvoice(@Req() request: SignedInRequest, @Param('id') id: string, @Body() body: unknown): Promise<object> {
+    return this.#void(request, 'invoice', id, body);
+  }
+
   @Post(routes.purchaseBillVoid)
   @HttpCode(200)
   @Needs(voidBills)
-  async void(@Req() request: SignedInRequest, @Param('id') id: string, @Body() body: unknown): Promise<object> {
+  void(@Req() request: SignedInRequest, @Param('id') id: string, @Body() body: unknown): Promise<object> {
+    return this.#void(request, 'bill', id, body);
+  }
+
+  async #void(request: SignedInRequest, kind: VoidKind, id: string, body: unknown): Promise<object> {
     if (Buffer.isBuffer(body)) throw new ApiError('unsupported_media_type');
     const asked = body as { reason?: unknown; bookOn?: unknown } | undefined;
     const reason = readNote(asked?.reason);
     if (!reason) throw new ApiError('bad_request');
     const { tenant, user } = request.session!;
     const late = await requestedLate(this.#database, this.#ledger, tenant, asked?.bookOn);
-    const voided = await voidBill(this.#database, this.#send, tenant, { id, reason, ...late }, { by: { user }, now: new Date() });
+    const voided = await voidDocument(this.#database, this.#send, tenant, { kind, id, reason, ...late }, { by: { user }, now: new Date() });
     if ('unknown' in voided) throw new ApiError('not_found');
     if ('refused' in voided) throw rejected(voided);
     return {};
