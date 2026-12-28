@@ -88,7 +88,8 @@ will never be sent, tell the person who runs the server.
 
 Enter the invoices you have sent and the bills you have received by your opening
 day that were not paid yet, so that a bank line can later pay them. A billing
-system that sends only paid invoices will not bring them by itself. Your opening
+system that sends only paid invoices will not bring them by itself. Where your
+billing system will report its payment, use the billing system's number. Your opening
 balances already hold the amounts, so nothing is posted to the ledger. Enter them
 after the opening balances:
 

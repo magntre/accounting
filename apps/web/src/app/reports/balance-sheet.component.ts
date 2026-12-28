@@ -68,6 +68,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
           }
           @if (view.unconverted.length) {
             <h2>Not in these totals: other currencies</h2>
+            <p>What they were worth in {{ home() }} when booked is in the totals, under the exchange clearing account.</p>
             <ul>
               @for (other of view.unconverted; track other.code + other.yearEarlier) {
                 <li>{{ other.name }}: {{ other.balance }}</li>
@@ -94,6 +95,10 @@ export class BalanceSheetComponent implements OnChanges {
   protected readonly shown = computed(() => {
     const now = this.store.state();
     return now.kind === 'ready' ? balanceSheetView(now.report, this.asked.compare) : undefined;
+  });
+  protected readonly home = computed(() => {
+    const now = this.#session.state();
+    return now.kind === 'signed-in' ? now.session.currency : '';
   });
   protected readonly problem = reportProblem;
   protected readonly worthRetrying = worthRetrying;
