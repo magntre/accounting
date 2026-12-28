@@ -34,4 +34,17 @@ corrected copy is taken in when that system sends it, without pressing anything.
 That is different for an invoice already in your books. A new payment for it is
 booked as usual. A change to the invoice itself, or to a payment already booked,
 is not applied by itself: it is held for you to decide, and your figures stay as
-they were.
+they were. You can put some of these right yourself, and then **Dismiss** the
+held one. Look at the invoice first, and enter only what
+is not on it yet:
+
+| Why it is held | Before you press Dismiss |
+|---|---|
+| It was changed, and only its total went down | [Enter a credit note](credit-notes.md) for the difference on the invoice |
+| A payment is no longer on it, the sale was cancelled and the money went back | Enter a credit note for the whole invoice, then record the refund on it |
+| It has a credit note or credit applied | Enter the same credit note on the invoice, and record the refund if money went back |
+
+A further change holds it again, still compared with the first version.
+
+For any other change there is nothing to enter by hand yet. A total that went up,
+or a payment that is gone while the customer still owes, stays as it was.

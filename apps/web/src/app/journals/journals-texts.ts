@@ -61,7 +61,7 @@ export function problems(error: ApiError, sending: 'read' | 'write' | 'undo'): s
       return row === undefined ? sentence(words) : `Line ${row}: ${words}.`;
     });
   }
-  if (error.status === 403) return ['You are not allowed to do this.'];
+  if (error.status === 403) return ['You are not allowed to do this. Ask an owner of the books.'];
   if (error.status === 429) return ['Too many tries. Wait a minute.'];
   if (sending === 'write' && error.retryable) return [`It is not known whether the journal was written. Stay on this page and press the same button again: it is never written twice.${error.requestId ? ` Reference: ${error.requestId}` : ''}`];
   if (sending === 'undo' && error.retryable) return ['It is not known whether the journal was undone. Load the page again to see.'];

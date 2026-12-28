@@ -32,11 +32,11 @@ export function closeProblem(error: ApiError, timeZone: string, sent: 'plan' | '
     close_not_past: 'Choose a day before today.',
     close_not_later: value ? `The books are already closed through ${day(value)}. Choose a later day.` : 'Choose a later day.',
     close_not_earlier: value ? `The books are closed through ${day(value)} only. Choose an earlier day.` : 'The books are no longer closed, so there is nothing to reopen.',
-    close_pending: 'Bookings dated in these days are still on their way to the ledger, so the books were not closed.',
+    close_pending: 'Bookings dated in these days are still on their way to the ledger, so the books were not closed. Wait a few minutes and try again.',
   };
   const used = sent === 'code' ? ` ${nextCode}` : '';
   if (detail && Object.hasOwn(refusals, detail.code)) return refusals[detail.code] + used;
-  if (error.status === 403) return 'You are not allowed to do this.';
+  if (error.status === 403) return 'You are not allowed to do this. Ask an owner of the books.';
   if (sent === 'code' && error.retryable && error.status !== 429) return `It is not known whether this was done. What is closed now is shown above. ${nextCode}`;
   return codeProblem(error, timeZone);
 }

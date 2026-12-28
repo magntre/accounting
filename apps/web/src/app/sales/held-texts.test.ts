@@ -14,3 +14,9 @@ test('every reason the server holds an invoice for has words', () => {
   assert.ok(reasons.length > 15);
   assert.deepEqual(reasons.filter((reason) => !/^[A-Z][^_]{10,}\.$/.test(reasonWords(reason)) || reasonWords(reason).includes(reason)), []);
 });
+
+test('a held change to a booked invoice says what to enter before dismissing it', () => {
+  assert.match(reasonWords('CHANGED'), /enter a credit note for the difference on the invoice, unless it is there already, then Dismiss this\.$/);
+  assert.match(reasonWords('PAYMENT_REMOVED'), /credit note for the whole invoice and record the refund on it, unless they are there already/);
+  assert.match(reasonWords('CREDIT_NOT_SUPPORTED'), /enter the same credit note on it.*unless they are there already/);
+});

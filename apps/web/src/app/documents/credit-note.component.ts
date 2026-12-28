@@ -41,7 +41,7 @@ const wordsOf = {
         <app-notice wrong>{{ problem(error) }}</app-notice>
         <button type="button" (click)="invoice.reload()">Try again</button>
       } @else if (shown && !shown.open) {
-        <app-notice>No credit note can be entered on this {{ words.noun }}.</app-notice>
+        <app-notice>No credit note can be entered on this {{ words.noun }}: it may be credited in full or voided, or not be in the books.</app-notice>
       } @else if (shown) {
         <form aria-label="Credit note" novalidate (submit)="check($event)">
           <fieldset class="bare" [disabled]="store.step() === 'sending'">

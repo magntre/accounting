@@ -1,4 +1,5 @@
 import { refusalWords } from '../journals/journals-texts.ts';
+import { codeToTell } from '../../../../../libs/api/src/refusals.ts';
 import type { ApiError } from '../api.ts';
 import type { AppliedRate } from '../../../../../libs/api/src/routes.ts';
 import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
@@ -18,7 +19,7 @@ export const claimedQuestion = 'Did you claim the GST on this purchase?';
 
 export const notTakenBack = (refusal: string | null) => refusal?.startsWith('ALREADY_REVERSED')
   ? 'The ledger already has the opposite entry, but the line still shows as coded. An administrator has to sort this out.'
-  : `It could not be taken back: ${refusalWords(refusal ?? '')}. The line is still coded.`;
+  : [`It could not be taken back: ${refusalWords(refusal ?? '')}. The line is still coded.`, codeToTell(refusal)].filter(Boolean).join(' ');
 
 const missing = { pays: 'choose an account or a document', amount: 'enter an amount', settles: 'enter how much of the document this pays, in its own currency', tax: 'choose a tax code' };
 
@@ -36,7 +37,8 @@ export function unfinishedText(unfinished: Unfinished, decimals: number, split: 
 const noRate = (currency = '') => `there is no ${currency && `${currency} `}exchange rate for this date. An owner adds it in Settings, Exchange rates`;
 
 const faults: Record<string, string> = {
-  coded: 'this line is coded already',
+  already_reversed: 'the ledger already has this as taken back, and will not do it twice. Tell the person who runs the server',
+  coded: 'this line is coded already. To change it, take the coding back first',
   excluded: 'this line is left out',
   held: 'this line is held as a possible duplicate',
   gone: 'the bank no longer has this line',
@@ -47,11 +49,11 @@ const faults: Record<string, string> = {
   bad_note: 'the note is one line of at most 500 ordinary characters',
   no_contact: 'there is no such contact',
   unknown_account: 'no account has this code',
-  account: 'this account cannot be used here',
+  account: 'this account cannot be used here. Choose another',
   unknown_document: 'this document is no longer open',
   twice: 'the same document is in two parts',
-  bad_amount: 'this is not an amount that can be used',
-  outstanding: 'this does not fit what is still owed on the document',
+  bad_amount: 'enter an amount such as 1234.50, not zero, with no more decimals than the currency has',
+  outstanding: 'this is more than is still owed on the invoice or bill, or the wrong way round. Change the amount',
   paid_already: 'this document is paid already',
   opening_gst: openingGstWords,
   sum: 'the parts do not add up to the line',
@@ -65,7 +67,7 @@ const faults: Record<string, string> = {
   spent: 'some of this money has been paid out since. Take those payments back first',
   refunded: 'money paid here has been refunded since. Take the refund back first',
   period_locked: 'the books are closed for this date',
-  book_on: 'what is closed has changed since you checked. Check it again',
+  book_on: 'what is closed has changed. Look at what will be booked again',
   plan_changed: 'what would be booked has changed. Look again before booking',
   reason: 'a reason is 1 to 200 characters',
   not_coded: 'this line is no longer coded this way',
@@ -137,7 +139,7 @@ export function outsideOnly({ registered, accounts, taxCodes }: CodingChoices, p
 
 function listed(error: ApiError, words: Words = () => undefined, split = true): string[] {
   return error.details.map(({ code, row, value }) => {
-    const known = code === 'no_role' || code === 'no_tax_account' ? booksNeed(value) : Object.hasOwn(faults, code) ? faults[code]! : `the books do not take this (${code})`;
+    const known = code === 'no_role' || code === 'no_tax_account' ? booksNeed(value) : Object.hasOwn(faults, code) ? faults[code]! : `the books do not take this. Tell the person who runs the server this code: ${code}`;
     const fault = words(code, row) ?? (code === 'no_rate' ? noRate(value) : known);
     return sentence(fault, split ? row : undefined);
   });

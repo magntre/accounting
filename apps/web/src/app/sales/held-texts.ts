@@ -5,7 +5,7 @@ const fix = 'Correct it where it was made: the corrected copy is looked at again
 
 const reasons: Record<string, string> = {
   BAD_VALUE: `Something in it cannot be read. Check its number, dates and amounts. ${fix}`,
-  CREDIT_NOT_SUPPORTED: 'It has a credit note or credit applied, which cannot be taken in yet.',
+  CREDIT_NOT_SUPPORTED: 'It has a credit note or credit applied, which cannot be taken in yet. If the invoice is already in your books, enter the same credit note on it and record the refund if money went back, unless they are there already, then Dismiss this.',
   REFUND_NOT_SUPPORTED: 'It has a refund, which cannot be taken in yet.',
   FEE_NOT_SUPPORTED: 'A fee was taken from a payment, which cannot be taken in yet.',
   CURRENCY_OFF: 'It is in a currency the books do not know.',
@@ -20,12 +20,12 @@ const reasons: Record<string, string> = {
   UNKNOWN_GATEWAY: 'A payment came through a gateway that has no account here yet. Ask the person who runs the server to add one, then press Try to book it.',
   NO_RATE: 'There is no exchange rate for it yet, or a payment on it is in another currency. An owner adds rates in Settings, Exchange rates.',
   BEFORE_OPENING_UNMATCHED: 'It is dated before the opening balances and matches no invoice listed in them.',
-  PAYMENT_REMOVED: 'A payment already booked is no longer on it. The books still hold the first version.',
-  CHANGED: 'It was changed after it was booked. The books still hold the first version.',
+  PAYMENT_REMOVED: 'A payment already booked is no longer on it. The books still hold the first version. If the sale was cancelled and the money went back, enter a credit note for the whole invoice and record the refund on it, unless they are there already, then Dismiss this.',
+  CHANGED: 'It was changed after it was booked. The books still hold the first version. If only its total went down, enter a credit note for the difference on the invoice, unless it is there already, then Dismiss this.',
   PERIOD_CLOSED: 'It is dated in a closed period.',
 };
 
-export const reasonWords = (reason: string): string => (Object.hasOwn(reasons, reason) ? reasons[reason]! : `The books do not take it (${reason}).`);
+export const reasonWords = (reason: string): string => (Object.hasOwn(reasons, reason) ? reasons[reason]! : `The books do not take it. Tell the person who runs the server this code: ${reason}.`);
 
 const some = (names: readonly string[]) => names.join(', ');
 

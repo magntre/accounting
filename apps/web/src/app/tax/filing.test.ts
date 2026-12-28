@@ -124,10 +124,10 @@ test('each failure has words', () => {
   assert.match(filingProblem(new ApiError(0, 'unreachable', '')), /only recorded once/);
   assert.match(filingProblem(new ApiError(403, 'forbidden', '')), /not allowed/);
   assert.match(filingProblem(new ApiError(400, 'refused', '', [{ code: 'no_role', value: 'tax_rounding' }])), /an account for GST rounding.*Chart of accounts/);
-  assert.equal(filingProblem(new ApiError(400, 'bad_request', '')), 'The return was not recorded.');
-  assert.equal(filingProblem(new ApiError(400, 'refused', '', [{ code: 'constructor' }])), 'The return was not recorded.');
+  assert.equal(filingProblem(new ApiError(400, 'bad_request', '')), 'The return was not recorded. Press Record as filed again.');
+  assert.equal(filingProblem(new ApiError(400, 'refused', '', [{ code: 'constructor' }])), 'The return was not recorded. Press Record as filed again.');
   for (const code of ['no_preview', 'period_open', 'filed', 'earlier_period', 'incomplete', 'unsettled', 'rounding', 'filed_on', 'no_books', 'not-registered', 'not-built', 'unknown-tax-code', 'period', 'date', 'length']) {
-    assert.notEqual(filingProblem(new ApiError(400, 'refused', '', [{ code }])), 'The return was not recorded.', code);
+    assert.notEqual(filingProblem(new ApiError(400, 'refused', '', [{ code }])), 'The return was not recorded. Press Record as filed again.', code);
   }
   assert.match(returnProblem(new ApiError(400, 'refused', '', [{ code: 'filed' }])), /Recorded returns/);
 });

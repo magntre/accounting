@@ -168,7 +168,7 @@ test('an answer that does not say the line is on its way is not taken as booked'
 });
 
 test('a line that is no longer to code is said to be gone, with the reason', async () => {
-  for (const [code, words] of [['coded', 'This line is coded already.'], ['held', 'This line is held as a possible duplicate.'], ['gone', 'The bank no longer has this line.'], ['excluded', 'This line is left out.'], ['no_line', 'This line is no longer there.']]) {
+  for (const [code, words] of [['coded', 'This line is coded already. To change it, take the coding back first.'], ['held', 'This line is held as a possible duplicate.'], ['gone', 'The bank no longer has this line.'], ['excluded', 'This line is left out.'], ['no_line', 'This line is no longer there.']]) {
     const { entry } = await opened((path) => (path.endsWith('plan') ? refusal(409, { code: code! }) : undefined));
     entry.change(0, { pays: { account: '4000' } });
     assert.deepEqual(await entry.go(), { gone: words });
@@ -186,7 +186,7 @@ test('a refused booking drops the plan, reads the choices again and says what ch
   current = { ...current, documents: [{ ...invoice, outstanding: money('400') }] };
   await entry.go();
   assert.equal(ready().plan, undefined);
-  assert.deepEqual(ready().problems, ['This does not fit what is still owed on the document.']);
+  assert.deepEqual(ready().problems, ['This is more than is still owed on the invoice or bill, or the wrong way round. Change the amount.']);
   assert.match(ready().parts[0]!.find, /INV-9.*4\.00 open$/);
   entry.change(0, { pays: { account: '4000' }, tax: 'standard_sale' });
   await entry.go();
@@ -197,7 +197,7 @@ test('a refused booking drops the plan, reads the choices again and says what ch
   entry.change(0, { tax: 'outside' });
   await entry.go();
   await entry.go();
-  assert.deepEqual(ready().problems, ['This account cannot be used here.']);
+  assert.deepEqual(ready().problems, ['This account cannot be used here. Choose another.']);
 });
 
 test('a payee and a note are sent with both steps, filled in from a line that reads the same, and a change drops the plan', async () => {
