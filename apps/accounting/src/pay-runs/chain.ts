@@ -1,6 +1,7 @@
 import type { PoolClient } from 'pg';
 import type { State } from '../outbox/store.ts';
 import { refuseCorrection } from './locked.ts';
+import { postingsByKey } from '../outbox/by-key.ts';
 
 export const payRunPrefix = 'acc:pay-run/';
 export const payRunKey = (id: string) => `${payRunPrefix}${id}`;
@@ -30,20 +31,20 @@ const replacedBy = `WITH RECURSIVE chain AS (
   UNION ALL SELECT c.root, r.id, r.replaces, c.depth + 1 FROM pay_runs r JOIN chain c ON r.id = c.replaces WHERE r.tenant_id = $1
 )`;
 
-const lockedRun = (run: string) => `(EXISTS (SELECT FROM postings x WHERE x.tenant_id = $1
-  AND x.external_id = '${payRunPrefix}' || ${run}.id AND x.state = 'refused' AND x.refusal LIKE 'PERIOD_LOCKED%')
-  AND NOT EXISTS (SELECT FROM postings y WHERE y.tenant_id = $1
-  AND y.external_id = '${payRunPrefix}' || ${run}.id AND y.state <> 'refused'))`;
+const lockedRun = (run: string) => `(EXISTS (SELECT FROM ${postingsByKey('x', '$1', `'${payRunPrefix}' || ${run}.id`)}
+  WHERE x.state = 'refused' AND x.refusal LIKE 'PERIOD_LOCKED%')
+  AND NOT EXISTS (SELECT FROM ${postingsByKey('y', '$1', `'${payRunPrefix}' || ${run}.id`)}
+  WHERE y.state <> 'refused'))`;
 
 export async function chainsOf(client: PoolClient, tenant: string, ids: string[]): Promise<Map<string, Link[]>> {
   const { rows } = await client.query<Link & { root: string }>(
     `${replacedBy} SELECT c.root, c.id,
        (SELECT count(*)::int FROM pay_run_lines l WHERE l.tenant_id = $1 AND l.run_id = c.id) AS lines,
        (SELECT json_build_object('id', p.id, 'state', p.state, 'date', p.posting_date, 'refusal', p.refusal,
-          'sent', p.sent_at IS NOT NULL) FROM postings p
-        WHERE p.tenant_id = $1 AND p.external_id = '${payRunPrefix}' || c.id ORDER BY p.created_at DESC LIMIT 1) AS posting,
-       (SELECT json_build_object('id', v.id, 'state', v.state, 'date', v.posting_date, 'refusal', v.refusal) FROM postings v
-        WHERE v.tenant_id = $1 AND v.external_id = '${payRunPrefix}' || c.id || '/void'
+          'sent', p.sent_at IS NOT NULL) FROM ${postingsByKey('p', '$1', `'${payRunPrefix}' || c.id`)}
+        ORDER BY p.created_at DESC LIMIT 1) AS posting,
+       (SELECT json_build_object('id', v.id, 'state', v.state, 'date', v.posting_date, 'refusal', v.refusal)
+        FROM ${postingsByKey('v', '$1', `'${payRunPrefix}' || c.id || '/void'`)}
         ORDER BY v.created_at DESC LIMIT 1) AS reversal
      FROM chain c ORDER BY c.depth`,
     [tenant, ids],
@@ -82,8 +83,8 @@ export async function superseded(client: PoolClient, tenant: string, ids: string
   const { rows } = await client.query<{ id: string }>(
     `${successors} SELECT DISTINCT r.root AS id FROM later r WHERE
        NOT EXISTS (SELECT FROM pay_run_lines l WHERE l.tenant_id = $1 AND l.run_id = r.id)
-       OR EXISTS (SELECT FROM postings p WHERE p.tenant_id = $1 AND p.external_id = '${payRunPrefix}' || r.id
-         AND p.state = 'booked')`,
+       OR EXISTS (SELECT FROM ${postingsByKey('p', '$1', `'${payRunPrefix}' || r.id`)}
+         WHERE p.state = 'booked')`,
     [tenant, ids],
   );
   return new Set(rows.map(({ id }) => id));
@@ -93,7 +94,7 @@ export async function retireReplaced(client: PoolClient, tenant: string, id: str
   await client.query(
     `${replacedBy} UPDATE postings SET state = 'refused', refusal = 'REPLACED', updated_at = now()
      WHERE tenant_id = $1 AND state = 'pending' AND sent_at IS NULL
-       AND external_id IN (SELECT '${payRunPrefix}' || id FROM chain WHERE depth > 0)`,
+       AND external_id = ANY(ARRAY(SELECT '${payRunPrefix}' || id FROM chain WHERE depth > 0))`,
     [tenant, [id]],
   );
 }
@@ -102,7 +103,7 @@ async function replacementHeld(client: PoolClient, tenant: string, id: string): 
   const { rowCount } = await client.query(
     `${successors} SELECT FROM later r WHERE
        EXISTS (SELECT FROM pay_run_lines l WHERE l.tenant_id = $1 AND l.run_id = r.id)
-       AND NOT EXISTS (SELECT FROM postings p WHERE p.tenant_id = $1 AND p.external_id = '${payRunPrefix}' || r.id)
+       AND NOT EXISTS (SELECT FROM ${postingsByKey('p', '$1', `'${payRunPrefix}' || r.id`)})
        AND NOT EXISTS (SELECT FROM pay_runs n WHERE n.tenant_id = $1 AND n.replaces = r.id)`,
     [tenant, [id]],
   );

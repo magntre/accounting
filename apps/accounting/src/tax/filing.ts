@@ -16,6 +16,7 @@ import { asRecord, recordColumns, recordedReturns, type RecordRow } from './reco
 import { defaultTake, periodHolding, takenThrough } from './return-preview.ts';
 import { booked, duesWithin, stored, type Row, type StoredDue } from './returns.ts';
 import { registration, type Registration } from './settings.ts';
+import { postingsByKey } from '../outbox/by-key.ts';
 
 export type Filing = { previewId: string; filedOn: Day; reference?: string; note?: string };
 export type Recorder = { by: Actor; now: Date };
@@ -250,7 +251,7 @@ export async function postRoundingAgain(database: Database, tenant: string, end:
     const { rows } = await client.query<{ filed: string; old: string; key: string; state: string }>(
       `SELECT * FROM (SELECT DISTINCT ON (p.external_id) r.version, r.id AS filed, p.id AS old, p.external_id AS key, p.state
          FROM tax_returns r
-         JOIN postings p ON p.tenant_id = r.tenant_id AND p.external_id = 'acc:ret/' || r.id::text
+         CROSS JOIN LATERAL ${postingsByKey('p', 'r.tenant_id', `'acc:ret/' || r.id::text`)}
          WHERE r.tenant_id = $1 AND r.period_end = $2 ORDER BY p.external_id, p.created_at DESC) latest
        WHERE state = 'refused' ORDER BY version LIMIT 1`,
       [tenant, end],

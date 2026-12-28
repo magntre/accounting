@@ -7,6 +7,7 @@ import type { PayRole } from './accounts.ts';
 import { chainOf, chainsOf, locked, payRunKey, payRunPrefix, retireReplaced, reversalTarget, standingReplacement, standingReplacements, superseded, type Link } from './chain.ts';
 import { abandoned } from './locked.ts';
 import { contentHash, debitRoles, type PayRun } from './run.ts';
+import { postingsByKey } from '../outbox/by-key.ts';
 
 export type Answer = {
   state: 'SAVED' | 'HELD' | 'BOOKED' | 'REFUSED';
@@ -170,8 +171,8 @@ export async function unbookedRuns(database: Database, tenant: string): Promise<
     const { rows } = await client.query<{ id: string; payDate: string; lines: number }>(
       `SELECT r.id, r.pay_date::text AS "payDate",
          (SELECT count(*)::int FROM pay_run_lines l WHERE l.tenant_id = r.tenant_id AND l.run_id = r.id) AS lines
-       FROM pay_runs r WHERE r.tenant_id = $1 AND NOT EXISTS (SELECT FROM postings p
-         WHERE p.tenant_id = r.tenant_id AND p.external_id = $2 || r.id AND p.state = 'booked')
+       FROM pay_runs r WHERE r.tenant_id = $1 AND NOT EXISTS (SELECT FROM ${postingsByKey('p', 'r.tenant_id', '$2 || r.id')}
+         WHERE p.state = 'booked')
        ORDER BY r.pay_date, r.id`,
       [tenant, payRunPrefix],
     );

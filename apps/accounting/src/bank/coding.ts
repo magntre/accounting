@@ -22,6 +22,7 @@ import { lockBankAccount } from './lines.ts';
 import { signedAmount } from './statement.ts';
 import { judgeCoding, payoutsIn, type Account, type Coding, type Drawn, type Part, type Payouts } from './parts.ts';
 import { latestSupply, supplyInfoNow } from '../tax/supply.ts';
+import { postingsByKey } from '../outbox/by-key.ts';
 
 export type Match = { key: string; state: State };
 export type Rated = { quoted: string; quote: Quote; date: string; source: string };
@@ -99,8 +100,8 @@ type DocumentRow = Omit<OpenDocument, 'paid' | 'released' | 'lines'> &
     dueHomeTax: string;
   };
 
-export const payableFromBank = `d.removed_at IS NULL AND d.source_id IS NULL AND NOT EXISTS (SELECT FROM postings u
-  WHERE u.tenant_id = d.tenant_id AND u.external_id = 'acc:bill/' || d.id || '/1' AND u.state IN ('refused', 'conflicted'))
+export const payableFromBank = `d.removed_at IS NULL AND d.source_id IS NULL AND NOT EXISTS (SELECT FROM ${postingsByKey('u', 'd.tenant_id', `'acc:bill/' || d.id || '/1'`)}
+  WHERE u.state IN ('refused', 'conflicted'))
   AND NOT EXISTS (SELECT FROM credit_notes n
     JOIN postings r ON r.tenant_id = n.tenant_id AND r.reverses_posting_id = n.posting_id AND r.state = 'pending'
     WHERE n.tenant_id = d.tenant_id AND n.document_id = d.id)`;
