@@ -68,7 +68,7 @@ export function listHours(
          h.ordinary_seconds AS ordinary, h.overtime_seconds AS overtime, h.entered_by AS "enteredBy",
          h.replaces IS NOT NULL AS corrects, a.approved_by AS "approvedBy",
          h.overtime_seconds > 0 AND COALESCE(
-           (SELECT t.overtime_rate_cents IS NULL FROM terms t
+           (SELECT t.overtime_rate_cents IS NULL FROM current_terms t
             WHERE t.tenant_id = h.tenant_id AND t.employment_id = h.employment_id AND t.dated <= h.worked_on
             ORDER BY t.dated DESC LIMIT 1), false) AS "noOvertimeRate"
        FROM hours h

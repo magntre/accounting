@@ -21,6 +21,8 @@ import { leaveKinds } from '../../src/leave-days/rules.ts';
 import { approveLeave, enterLeave, listLeave } from '../../src/leave-days/store.ts';
 import { loadMigrations } from '../../src/database/migrations.ts';
 import { exportedTables, leftOutTables } from '../../src/export/export.ts';
+import { termsColumns } from '../../src/terms/file.ts';
+import { importTerms } from '../../src/terms/store.ts';
 import { journalId } from '../../src/journal/id.ts';
 import { sendAgain, sendJournals } from '../../src/journal/send.ts';
 import { keepMissingJournals, recordLost } from '../../src/journal/store.ts';
@@ -287,6 +289,13 @@ test('terms are imported once and kept', async () => {
   assert.deepEqual(await terms(hourly), { status: 0, last: 'added 1, unchanged 0' });
   assert.deepEqual(await terms(hourly), { status: 0, last: 'added 0, unchanged 1' });
   assert.equal((await ran(['terms', 'list', '--tenant', mine])).last, hourly);
+  const right = hourly.replace('30.00', '31.00').replace(',2,8,', ',2,7:20,');
+  assert.equal((await terms(right)).status, 2);
+  assert.deepEqual(await termsAs(['--corrections', 'include'], right), { status: 0, last: 'added 0, corrected 1, unchanged 0' });
+  assert.equal((await ran(['terms', 'list', '--tenant', mine])).last, right);
+  assert.equal(await count(mine, 'terms'), 3);
+  assert.equal(await count(mine, 'current_terms'), 2);
+  assert.equal(await count(theirs, 'current_terms'), 0);
   assert.equal(await count(theirs, 'terms'), 0);
   await assert.rejects(all(server, mine, 'UPDATE terms SET rate_cents = rate_cents'), /permission denied/);
   await assert.rejects(all(server, mine, 'DELETE FROM terms'), /permission denied/);
@@ -726,6 +735,10 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
     work_pattern, holiday_region, overtime_rate_cents)
     VALUES ($1, $2, '2027-01-04', $3, 'hour-or-piece', 3000, 'hour', 'weekly', 'mon=8', 'otago', 4500)`,
     employmentId, importId);
+  await put(`INSERT INTO terms (tenant_id, employment_id, dated, import_id, pay_fixed_by, rate_cents, rate_per, pay_cycle,
+    work_pattern, holiday_region, overtime_rate_cents)
+    VALUES ($1, $2, '2027-01-05', $3, 'hour-or-piece', 3000, 'hour', 'weekly', 'mon=8', 'otago', 4500)`,
+    employmentId, importId);
   await put(`INSERT INTO declarations (tenant_id, employee_id, dated, received, import_id, tax_code, kiwisaver)
     VALUES ($1, $2, '2027-01-04', '2027-01-04', $3, 'M', 'not-a-member')`, person, importId);
   for (const [user, role] of [[clerk, 'clerk'], [first, 'owner'], [second, 'owner']]) {
@@ -798,6 +811,19 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
     return shown.run.changed.map(({ hours, leave, rate, added }) => ({ hours, leave, rate, ...(added && { added }) }));
   };
   assert.deepEqual(await changed(again), []);
+  const imported = (role: string, dated: string, region: string, overtime = '45.00', rate = '30.00') =>
+    importTerms(server, tenant, 'operator', `${termsColumns.join()}\nE1,${role},2027-01-04,${dated},hour-or-piece,${rate},hour,${overtime},weekly,mon=8,none,none,none,none,${region}`, { correct: true });
+  const workedOutOn = /approved run was worked out on, so they cannot be corrected/;
+  assert.match(JSON.stringify(await imported('Cook', '2027-01-05', 'nelson')), workedOutOn);
+  assert.deepEqual(await imported('Cook', '2027-01-04', 'nelson'), { added: 0, corrected: 1, unchanged: 0, held: 0 }, 'other terms applied before the period');
+  assert.deepEqual(await imported('Baker', '2027-01-04', 'nelson', 'none'), { added: 0, corrected: 1, unchanged: 0, held: 0 });
+  assert.deepEqual(await imported('Cook', '2027-02-01', 'nelson'), { added: 1, corrected: 0, unchanged: 0, held: 0 });
+  assert.deepEqual(await imported('Cook', '2027-02-01', 'otago'), { added: 0, corrected: 1, unchanged: 0, held: 0 }, 'recorded after the approval, so not paid on');
+  assert.match(JSON.stringify(await imported('Cook', '2027-01-05', 'nelson')), workedOutOn, 'the run was approved before the later terms were on record');
+  await imported('Cook', '2027-02-01', 'otago', '45.00', '31.00');
+  assert.deepEqual(await changed(again), [{ hours: false, leave: false, rate: true }]);
+  await imported('Cook', '2027-02-01', 'otago');
+  assert.deepEqual(await changed(again), [], 'the newest revision of a date is the one compared');
   const longer = await approved('2027-03-01', monday, 25200);
   assert.deepEqual(await changed(again), [{ hours: true, leave: false, rate: false }]);
   const restored = await approved('2027-03-01', longer, 28800);
@@ -1220,8 +1246,8 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   const muchLater = await server.withTenant(tenant, (client) => runFacts(client, tenant, parseDate('2027-07-05'), parseDate('2027-07-11'), parseDate('2027-07-12')));
   assert.ok(muchLater.employments.find(({ id }) => id === employmentId)!.answers.has(goodFriday), 'answers reach back to a holiday begun in an earlier run');
   await put(`INSERT INTO terms (tenant_id, employment_id, dated, import_id, pay_fixed_by, rate_cents, rate_per, pay_cycle,
-    work_pattern, holiday_region, week_day_hundredths, day_hour_hundredths, agreed_by, agreed_on)
-    VALUES ($1, $2, '2027-04-12', $3, 'hour-or-piece', 3000, 'hour', 'weekly', 'mon=8', 'otago', 500, 800, 'both', '2027-04-12')`,
+    work_pattern, holiday_region, week_day_hundredths, day_seconds, agreed_by, agreed_on)
+    VALUES ($1, $2, '2027-04-12', $3, 'hour-or-piece', 3000, 'hour', 'weekly', 'mon=8', 'otago', 500, 28800, 'both', '2027-04-12')`,
     employmentId, importId);
   const mistyped = await recordHolidayPayAgreement(server, one!, { employmentId, agreedOn: parseDate('2026-11-01') });
   assert.ok('id' in mistyped);
@@ -1243,7 +1269,7 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   const holidayed = await holidaying();
   assert.deepEqual([holidayed.holidayPayAgreedOn, holidayed.hasUnpaidLeave], ['2026-12-01', true]);
   assert.deepEqual(holidayed.terms.find(({ dated }) => dated === '2027-04-12')!.agreedWeek,
-    { daysInHundredths: 500n, dayHundredths: 800n, agreedBy: 'both', agreedOn: '2027-04-12' });
+    { daysInHundredths: 500n, daySeconds: 28800n, agreedBy: 'both', agreedOn: '2027-04-12' });
   assert.deepEqual(holidayed.taken!.filter(({ kind }) => kind === 'annual'), [{ kind: 'annual', date: '2027-03-31', cents: 24000n, periodFrom: '2027-04-05', periodTo: '2027-04-11' }]);
   assert.ok(holidayed.past.runs.length, 'annual holidays need the past pay');
   await put(`INSERT INTO opening_leave (tenant_id, employment_id, import_id, advance_hundredths, cashed_up_hundredths,
@@ -1487,7 +1513,7 @@ async function readable(tenant: string, name: string): Promise<string[][]> {
 }
 
 test('an export holds every table of one employer, is for its owner alone, and is recorded', async () => {
-  const withTenant = await all(owner, mine, "SELECT table_name AS name FROM information_schema.columns WHERE table_schema = 'public' AND column_name = 'tenant_id'");
+  const withTenant = await all(owner, mine, "SELECT table_name AS name FROM information_schema.columns WHERE table_schema = 'public' AND column_name = 'tenant_id' AND table_name NOT IN (SELECT table_name FROM information_schema.views WHERE table_schema = 'public')");
   assert.deepEqual(withTenant.map((row) => row.name).sort(), [...exportedTables, ...leftOutTables].sort());
 
   const folder = await mkdtemp(join(tmpdir(), 'export-'));

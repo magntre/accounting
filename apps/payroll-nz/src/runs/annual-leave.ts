@@ -102,8 +102,8 @@ export const previousPeriod = ({ frequency, from }: Period) => ({
 });
 
 export const ordinaryWeekOf = ({ rateCents, agreedWeek }: Terms) =>
-  agreedWeek && agreedWeek.dayHundredths !== null
-    ? nzd(roundedUp(rateCents * agreedWeek.daysInHundredths * agreedWeek.dayHundredths, 10_000n))
+  agreedWeek && agreedWeek.daySeconds !== null
+    ? nzd(roundedUp(rateCents * agreedWeek.daysInHundredths * agreedWeek.daySeconds, 360_000n))
     : undefined;
 
 export function overtimeLately({ past, answers }: Employed, { from, to }: { readonly from: CalendarDate; readonly to: CalendarDate }, days: number) {

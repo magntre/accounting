@@ -50,10 +50,10 @@ export async function runFacts(client: PoolClient, tenant: string, from: Calenda
      FROM employments m JOIN employees e ON e.tenant_id = m.tenant_id AND e.id = m.employee_id
      WHERE m.tenant_id = $1 ORDER BY e.code, m.starts, m.role`,
   );
-  const terms = await rows<{ employmentId: string; dated: string; rate: string; overtimeRate: string | null; ratePer: string; payCycle: Terms['payCycle']; workPattern: string; weekDays: number | null; dayHours: number | null; agreedBy: string | null; agreedOn: string | null }>(
+  const terms = await rows<{ employmentId: string; dated: string; rate: string; overtimeRate: string | null; ratePer: string; payCycle: Terms['payCycle']; workPattern: string; weekDays: number | null; daySeconds: number | null; agreedBy: string | null; agreedOn: string | null }>(
     `SELECT employment_id AS "employmentId", dated::text AS dated, rate_cents::text AS rate, rate_per AS "ratePer",
        overtime_rate_cents::text AS "overtimeRate", pay_cycle AS "payCycle", work_pattern AS "workPattern", week_day_hundredths AS "weekDays",
-       day_hour_hundredths AS "dayHours", agreed_by AS "agreedBy", agreed_on::text AS "agreedOn" FROM terms WHERE tenant_id = $1`,
+       day_seconds AS "daySeconds", agreed_by AS "agreedBy", agreed_on::text AS "agreedOn" FROM current_terms WHERE tenant_id = $1`,
   );
   const answers = await rows<{ employmentId: string; date: string; working: boolean; seconds: number | null; average: boolean; overtime: number | null; partDay: PartDay | null }>(
     `SELECT d.employment_id AS "employmentId", d.day::text AS date, d.working, d.pay_seconds AS seconds,
@@ -195,7 +195,7 @@ export async function runFacts(client: PoolClient, tenant: string, from: Calenda
       earned: [...taken.flatMap((one) => (one.employmentId === id ? one.earned : [])), ...recordedEarned(gaps, id)],
       terms: terms
         .filter((one) => one.employmentId === id)
-        .map(({ dated, rate, overtimeRate, ratePer, payCycle, workPattern, weekDays, dayHours, agreedBy, agreedOn }) => ({
+        .map(({ dated, rate, overtimeRate, ratePer, payCycle, workPattern, weekDays, daySeconds, agreedBy, agreedOn }) => ({
           dated: parseDate(dated),
           rateCents: BigInt(rate),
           ...(overtimeRate !== null && { overtimeRateCents: BigInt(overtimeRate) }),
@@ -205,7 +205,7 @@ export async function runFacts(client: PoolClient, tenant: string, from: Calenda
           ...(weekDays !== null && {
             agreedWeek: {
               daysInHundredths: BigInt(weekDays),
-              dayHundredths: dayHours === null ? null : BigInt(dayHours),
+              daySeconds: daySeconds === null ? null : BigInt(daySeconds),
               agreedBy: agreedBy!,
               agreedOn: parseDate(agreedOn!),
             },

@@ -246,7 +246,7 @@ export function approveRun(
     if (!isDeepStrictEqual(new Set(unworked), new Set(now.unworked.map(({ employmentId }) => employmentId)))) {
       return refused('unconfirmed_hours', 'confirm by name each person with no hours entered, or none on a day they usually work');
     }
-    await client.query('INSERT INTO pay_run_approvals (tenant_id, run_id, approved_by, own_entry) VALUES ($1, $2, $3, $4)', [
+    await client.query('INSERT INTO pay_run_approvals (tenant_id, run_id, approved_by, own_entry, approved_at) VALUES ($1, $2, $3, $4, clock_timestamp())', [
       tenant,
       id,
       user,

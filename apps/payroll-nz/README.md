@@ -186,9 +186,16 @@ A file without the `overtime_rate` column is refused: add it with `none`.
 `employee`, `role` and `start` name an employment as it is on record. `dated` is
 the day the terms apply from, inside that employment. Terms are never changed or
 removed: a change is another row with its own `dated`, which may be earlier than
-one on record, so history can be given in any order. Correcting a wrong one is
-not built yet. `terms list` writes amounts, hours and the days of a work pattern
-in one form, which may not be the one imported.
+one on record, so history can be given in any order. `terms list` writes amounts,
+hours and the days of a work pattern in one form, which may not be the one
+imported.
+
+A row that says otherwise than the terms on record for its date is refused. When
+those on record are wrong, `terms import --corrections include` takes it as a
+correction: it is recorded beside them and used from then on, and the wrong row
+stays on record. Terms that pay in an approved run was worked out on cannot be
+corrected. There is no way to take a row back: where one is dated wrongly, give
+the right date its row and correct the other to what applied on its date.
 
 | Column | Takes |
 |---|---|
@@ -199,7 +206,7 @@ in one form, which may not be the one imported.
 | `pay_cycle` | `weekly`, `fortnightly`, `four-weekly` or `monthly` |
 | `work_pattern` | the days worked, `mon` to `sun`, each once with its hours (more than 0, at most 24, two decimals), such as `mon=8 tue=7.5`, or `not-specified` |
 | `week_days` | the days in the agreed working week, up to 7 with two decimals, or `none` |
-| `day_hours` | the hours agreed for a day, up to 24 with two decimals, or `none` |
+| `day_hours` | the hours agreed for a day, more than 0 and at most 24, in whole minutes such as `7.5` or `7:20`, or `none` |
 | `agreed_by`, `agreed_on` | who agreed them, in at most 100 characters, and the day, not after today in the employer's time zone; both are given when `week_days` or `day_hours` is, and both are `none` otherwise |
 | `holiday_region` | the [anniversary day](https://www.employment.govt.nz/leave-and-holidays/public-holidays/public-holidays-and-anniversary-dates) observed: `auckland`, `taranaki`, `hawkes-bay`, `wellington`, `marlborough`, `nelson`, `canterbury`, `canterbury-south`, `westland`, `otago`, `southland` or `chatham-islands` |
 
