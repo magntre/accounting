@@ -162,6 +162,7 @@ export function bookPayments(
     const clearing = books.gateway(payment.gateway, payment.currency);
     if (!clearing) return { reason: 'UNKNOWN_GATEWAY' };
     paid += payment.applied;
+    if (books.settings && books.dueSinceIssue && paid > gross) return { reason: 'BAD_VALUE' };
     const upTo = releasedAt(paid) > carriedOff ? releasedAt(paid) : carriedOff;
     const released = upTo - carriedOff;
     carriedOff = upTo;
