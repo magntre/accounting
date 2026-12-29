@@ -18,8 +18,12 @@ cost in the books. Depreciation is not worked out on this page yet: book it as a
 5. Choose the method, **Diminishing value** or **Straight line**, and type the
    rate for this kind of asset. Inland Revenue publishes the rates.
 6. Tick **It is a building** where it is one.
-7. Tick **Claim Investment Boost on it** where you claim it. It is for assets
-   first in use on or after 22 May 2025.
+7. Tick **Claim Investment Boost on it** where you claim it. It is for an asset
+   first in use on or after 22 May 2025 that nobody has used in New Zealand
+   before, and not for a dwelling. One bought second-hand from overseas can
+   qualify. An asset bought partly with a government grant, or another
+   contribution towards its cost, cannot have its Boost worked out here yet:
+   leave the box unticked.
 8. Press **Add asset**.
 
 ## Bring over what you already own
@@ -30,6 +34,6 @@ claimed on it before then. Take these from the depreciation schedule of that yea
 
 ## Correct or take away
 
-**Remove** takes an asset out of the list and books nothing. To correct one,
-remove it and add it again. Selling or scrapping an asset is not recorded here
+**Remove** asks first, then takes the asset out of the list and books nothing.
+To correct one, remove it and add it again. Selling or scrapping an asset is not recorded here
 yet.

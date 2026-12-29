@@ -1,20 +1,22 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, ElementRef, inject, Injector, signal, type WritableSignal } from '@angular/core';
+import { focusAfterRender } from '../../../../../libs/web/src/focus.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
+import { SayDirective } from '../../../../../libs/web/src/say.directive.ts';
 import type { Account, FixedAsset } from '../../../../../libs/api/src/routes.ts';
 import { ApiError } from '../api.ts';
 import { journalSession } from '../journals/session.ts';
 import { ReportStore } from '../reports/report-state.ts';
 import { API } from '../services.ts';
 import { addFixedAsset, fixedAssets, removeFixedAsset } from './assets-api.ts';
-import { assetAccounts, assetProblem, assetView, methods, requestIds, typedAsset, type AssetText } from './assets-view.ts';
+import { addedWords, assetAccounts, assetProblem, assetView, methods, removedWords, removeQuestion, requestIds, typedAsset, type AssetText } from './assets-view.ts';
 import { chart } from './books-api.ts';
 
 type Shown = { assets: readonly FixedAsset[]; accounts: readonly Account[] };
 
 @Component({
   selector: 'app-assets',
-  imports: [NoticeComponent, PageComponent],
+  imports: [NoticeComponent, PageComponent, SayDirective],
   template: `
     @let now = store.state();
     <app-page heading="Fixed assets">
@@ -28,20 +30,52 @@ type Shown = { assets: readonly FixedAsset[]; accounts: readonly Account[] };
           <p><button type="button" (click)="load()">Try again</button></p>
         }
         @case ('ready') {
+          @if (removed()) {
+            <p class="removed" appSay tabindex="-1">{{ removed() }}</p>
+          }
           @if (listed().length) {
-            <ul>
-              @for (shown of listed(); track shown.id) {
-                <li>
-                  <strong>{{ shown.name }}</strong>
-                  @for (line of shown.lines; track line) {
-                    <div>{{ line }}</div>
+            <table class="rows">
+              <thead>
+                <tr>
+                  <th scope="col">Asset</th>
+                  <th scope="col">In use from</th>
+                  <th scope="col" class="amount">Cost</th>
+                  <th scope="col">Method and rate</th>
+                  <th scope="col">Brought over or Boost</th>
+                  <th scope="col"><span class="visually-hidden">Remove</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (shown of listed(); track shown.id) {
+                  <tr>
+                    <td class="details">{{ shown.name }}<span>{{ shown.account }}</span></td>
+                    <td class="day"><span class="stacked">Bought {{ shown.bought }}, in use from </span>{{ shown.available }}</td>
+                    <td class="amount"><span class="stacked">Cost </span>{{ shown.cost }}</td>
+                    <td>{{ shown.method }}</td>
+                    <td>{{ shown.carried }}</td>
+                    <td>
+                      @if (session.may('assets.update') && asked() !== shown.id) {
+                        <button type="button" [attr.data-remove]="shown.id" [disabled]="busy()" [attr.aria-label]="'Remove ' + shown.name" (click)="ask(shown.id)">Remove</button>
+                      }
+                    </td>
+                  </tr>
+                  @if (asked() === shown.id) {
+                    <tr>
+                      <td colspan="6">
+                        <p>{{ question(shown.name) }}</p>
+                        @if (refused()) {
+                          <app-notice wrong>{{ refused() }}</app-notice>
+                        }
+                        <p class="actions">
+                          <button type="button" class="cancel" [disabled]="busy()" (click)="keep(shown.id)">Cancel</button>
+                          <button type="button" class="go" [disabled]="busy()" (click)="remove(shown.id, shown.name)">Remove</button>
+                        </p>
+                      </td>
+                    </tr>
                   }
-                  @if (session.may('assets.update')) {
-                    <button type="button" class="quiet" [disabled]="busy()" [attr.aria-label]="'Remove ' + shown.name" (click)="remove(shown.id)">Remove</button>
-                  }
-                </li>
-              }
-            </ul>
+                }
+              </tbody>
+            </table>
           } @else {
             <p class="muted">No assets yet.</p>
           }
@@ -91,10 +125,13 @@ type Shown = { assets: readonly FixedAsset[]; accounts: readonly Account[] };
                   <label>Investment Boost claimed on it, if any <input name="boostToDate" inputmode="decimal" autocomplete="off" /></label>
                 </div>
               } @else {
-                <label class="check"><input type="checkbox" name="claimBoost" /> Claim Investment Boost on it</label>
+                <label class="check"><input type="checkbox" name="claimBoost" /> Claim Investment Boost on it: nobody has used it in New Zealand before, and it is not a dwelling</label>
               }
               @if (problem()) {
                 <app-notice wrong>{{ problem() }}</app-notice>
+              }
+              @if (added()) {
+                <p appSay>{{ added() }}</p>
               }
               <p><button type="submit" class="go" [disabled]="busy()">Add asset</button></p>
             </form>
@@ -104,22 +141,59 @@ type Shown = { assets: readonly FixedAsset[]; accounts: readonly Account[] };
     </app-page>
   `,
   styles: `
-    ul,
     h2,
     p {
       margin: 0;
     }
-    ul {
-      padding: 0;
-      list-style: none;
-      display: grid;
-      gap: var(--s3);
+    .visually-hidden {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
     }
-    li {
-      display: grid;
-      justify-items: start;
-      gap: var(--s1);
-      overflow-wrap: anywhere;
+    .removed {
+      margin-bottom: var(--s3);
+    }
+    .rows .details {
+      width: auto;
+    }
+    .details span {
+      display: block;
+      font-weight: 400;
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--s3);
+      margin-top: var(--s2);
+    }
+    @media (max-width: 1023px) {
+      table,
+      tbody,
+      tr,
+      td {
+        display: block;
+      }
+      thead {
+        display: none;
+      }
+      tr {
+        padding-block: var(--s2);
+        border-bottom: 1px solid var(--line);
+      }
+      .rows td {
+        padding: 0;
+        border: 0;
+        text-align: left;
+        white-space: normal;
+      }
+    }
+    @media (min-width: 1024px) {
+      .stacked {
+        display: none;
+      }
     }
     form {
       display: grid;
@@ -142,6 +216,8 @@ type Shown = { assets: readonly FixedAsset[]; accounts: readonly Account[] };
 })
 export class AssetsComponent {
   readonly #api = inject(API);
+  readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
+  readonly #injector = inject(Injector);
   protected readonly session = journalSession();
   protected readonly store = new ReportStore<void, Shown>(async () => {
     const [assets, accounts] = await Promise.all([fixedAssets(this.#api), chart(this.#api)]);
@@ -158,6 +234,11 @@ export class AssetsComponent {
   protected readonly brought = signal(false);
   protected readonly busy = signal(false);
   protected readonly problem = signal('');
+  protected readonly asked = signal('');
+  protected readonly refused = signal('');
+  protected readonly added = signal('');
+  protected readonly removed = signal('');
+  protected readonly question = removeQuestion;
   protected readonly methodChoices = Object.entries(methods);
   readonly #ids = requestIds(() => crypto.randomUUID());
 
@@ -191,29 +272,51 @@ export class AssetsComponent {
     };
     const asset = typedAsset(this.#ids.of(text), text, this.session.decimals());
     if (typeof asset === 'string') this.problem.set(asset);
-    else void this.#send(async () => {
+    else void this.#send(this.problem, async () => {
       await addFixedAsset(this.#api, asset);
       this.#ids.sent();
       this.brought.set(false);
       form.reset();
+      await this.store.refresh(undefined);
+      this.added.set(addedWords(asset.name));
     });
   }
 
-  protected remove(id: string): void {
-    void this.#send(() => removeFixedAsset(this.#api, id));
+  protected ask(id: string): void {
+    this.refused.set('');
+    this.asked.set(id);
+    this.#focus('.cancel');
   }
 
-  async #send(work: () => Promise<void>): Promise<void> {
+  protected keep(id: string): void {
+    this.asked.set('');
+    this.#focus(`[data-remove="${CSS.escape(id)}"]`);
+  }
+
+  protected remove(id: string, name: string): void {
+    void this.#send(this.refused, async () => {
+      await removeFixedAsset(this.#api, id);
+      await this.store.refresh(undefined);
+      this.asked.set('');
+      this.removed.set(removedWords(name));
+      this.#focus('.removed');
+    });
+  }
+
+  async #send(problem: WritableSignal<string>, work: () => Promise<void>): Promise<void> {
     this.busy.set(true);
-    this.problem.set('');
+    for (const words of [this.problem, this.refused, this.added, this.removed]) words.set('');
     try {
       await work();
-      await this.store.refresh(undefined);
     } catch (error) {
       if (!(error instanceof ApiError)) throw error;
-      this.problem.set(assetProblem(error));
+      problem.set(assetProblem(error));
     } finally {
       this.busy.set(false);
     }
+  }
+
+  #focus(selector: string): void {
+    focusAfterRender(this.#host.nativeElement, selector, this.#injector);
   }
 }

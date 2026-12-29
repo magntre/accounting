@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Account, FixedAsset } from '../../../../../libs/api/src/routes.ts';
 import { ApiError } from '../api.ts';
-import { assetAccounts, assetProblem, assetView, requestIds, typedAsset, type AssetText } from './assets-view.ts';
+import { addedWords, assetAccounts, assetProblem, assetView, removedWords, removeQuestion, requestIds, typedAsset, type AssetText } from './assets-view.ts';
 
 const text: AssetText = {
   name: ' Delivery van ', account: '1500', accumulated: '', building: false, bought: '2025-06-02', available: '2025-06-05',
@@ -37,14 +37,22 @@ const asset: FixedAsset = {
 };
 
 test('a listed asset says where it is, what it cost and how it is written down', () => {
-  assert.deepEqual(assetView(asset, 2).lines, [
-    '1500 Vehicles',
-    'Bought 2 Jun 2025, in use from 5 Jun 2025, cost 12,000.50 NZD',
-    'Straight line at 21%',
-  ]);
-  const brought = assetView({ ...asset, building: true, accumulated: { code: '1510', name: 'Vehicle depreciation' }, start: { at: '2025-03-31', taxValue: { amount: '800000', currency: 'NZD' }, boostToDate: { amount: '240000', currency: 'NZD' } } }, 2);
-  assert.equal(brought.lines[0], '1500 Vehicles, depreciation on 1510 Vehicle depreciation, a building');
-  assert.equal(brought.lines[3], 'Brought over at 31 Mar 2025 with a tax value of 8,000.00, after Investment Boost of 2,400.00');
+  assert.deepEqual(assetView(asset, 2), {
+    id, name: 'Delivery van', account: '1500 Vehicles', bought: '2 Jun 2025', available: '5 Jun 2025',
+    cost: '12,000.50 NZD', method: 'Straight line at 21%', carried: '',
+  });
+  const brought = assetView(
+    { ...asset, accumulated: { code: '1510', name: 'Vehicle depreciation' }, building: true, start: { at: '2025-03-31', taxValue: { amount: '800000', currency: 'NZD' }, boostToDate: { amount: '240000', currency: 'NZD' } } },
+    2,
+  );
+  assert.equal(brought.account, '1500 Vehicles, depreciation on 1510 Vehicle depreciation, a building');
+  assert.equal(brought.carried, 'Brought over at 31 Mar 2025 with a tax value of 8,000.00, after Investment Boost of 2,400.00');
+  assert.equal(assetView({ ...asset, start: { claimBoost: true } }, 2).carried, 'Investment Boost claimed');
+});
+
+test('removing asks first, and both changes are said by name', () => {
+  assert.equal(removeQuestion('Delivery van'), 'Remove Delivery van from the register? Nothing is booked. To have it back you add it again.');
+  assert.deepEqual([addedWords('Delivery van'), removedWords('Delivery van')], ['Delivery van added.', 'Delivery van removed.']);
 });
 
 test('a refusal is said by its code', () => {

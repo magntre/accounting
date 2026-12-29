@@ -79,14 +79,18 @@ export function assetView(asset: FixedAsset, decimals: number) {
   return {
     id,
     name,
-    lines: [
-      `${account.code} ${account.name}${accumulated ? `, depreciation on ${accumulated.code} ${accumulated.name}` : ''}${building ? ', a building' : ''}`,
-      `Bought ${day(bought)}, in use from ${day(available)}, cost ${figure(cost.amount)} ${cost.currency}`,
-      `${methods[method]} at ${rate}%`,
-      carried,
-    ].filter(Boolean),
+    account: `${account.code} ${account.name}${accumulated ? `, depreciation on ${accumulated.code} ${accumulated.name}` : ''}${building ? ', a building' : ''}`,
+    bought: day(bought),
+    available: day(available),
+    cost: `${figure(cost.amount)} ${cost.currency}`,
+    method: `${methods[method]} at ${rate}%`,
+    carried,
   };
 }
+
+export const removeQuestion = (name: string) => `Remove ${name} from the register? Nothing is booked. To have it back you add it again.`;
+export const addedWords = (name: string) => `${name} added.`;
+export const removedWords = (name: string) => `${name} removed.`;
 
 const problems = new Map<string, string>([
   ['name', 'Give a name of at most 100 characters.'],
