@@ -1789,7 +1789,7 @@ test('choosing an account for a gateway marks it and maps the code, or does neit
 });
 
 test('typed invoices are numbered without a gap, never taken over by a billing one, and a refused one owes nothing', async () => {
-  const context = { by: { operator: 'test' }, now };
+  const context = { by: { operator: 'test' }, now, maxAgeDays: 4 };
   const typed = async (account: string) => {
     const id = randomUUID();
     const fields = readInvoiceFields({ customer: 'Example Ltd', date: '2026-07-18', lines: [{ account, amount: '11500', taxCode: 'standard_sale', tax: '1500' }] })!;
@@ -1810,7 +1810,7 @@ test('typed invoices are numbered without a gap, never taken over by a billing o
   assert.deepEqual(await approve(first), approved[0]);
   const shownRaised = (await documentDetail(server, tenant, 'invoice', first.id, () => true))!;
   assert.deepEqual([shownRaised.raisedHere, shownRaised.carriedIn], [true, undefined]);
-  assert.deepEqual(await planInvoice(server, tenant, first, {}), { stale: 'changed' });
+  assert.deepEqual(await planInvoice(server, tenant, first, context), { stale: 'changed' });
   assert.equal((await listInvoiceDrafts(server, tenant)).drafts.some(({ id }) => id === first.id), false);
   await assert.rejects(inTenant(`UPDATE invoice_drafts SET note = 'x' WHERE id = '${first.id}'`), { code: 'P0001' });
 
@@ -1821,7 +1821,7 @@ test('typed invoices are numbered without a gap, never taken over by a billing o
   const billed = { billing_date: '2026-07-18', total: nzd('11500'), tax_total: nzd('1500'), lines: [{ ...line, net: nzd('10000'), tax: nzd('1500') }] };
   assert.deepEqual(await send('b0', 'INV-0003', [], billed), { outcome: 'ACCEPTED' });
   const locked = await typed('210');
-  const late = { lockedThrough: '2026-07-18' };
+  const late = { ...context, lockedThrough: '2026-07-18' };
   assert.equal(((await approve({ ...locked, ...late })) as Refused).refused[0]!.code, 'period_locked');
   const moved = await approve({ ...locked, ...late, bookOn: '2026-07-19' });
   assert.equal('number' in moved && moved.number, 'INV-0004');
@@ -1833,12 +1833,12 @@ test('typed invoices are numbered without a gap, never taken over by a billing o
 
   await inTenant("UPDATE documents SET removed_at = now() WHERE number = 'INV-0003'");
   const fifth = await typed('210');
-  const planned = await planInvoice(server, tenant, fifth, { lockedThrough: '2026-07-18' });
+  const planned = await planInvoice(server, tenant, fifth, { ...context, lockedThrough: '2026-07-18' });
   assert.equal('moved' in planned && planned.moved?.bookedOn, '2026-07-19');
   assert.ok('number' in planned);
   assert.deepEqual([planned.number, planned.warnings.map(({ code }) => code)], ['INV-0005', ['likely_invoice', 'likely_invoice', 'likely_invoice']]);
   await inTenant("UPDATE sent_invoices SET unbooked_number = 'inv-0005' WHERE source_id = 'b0'");
-  const skipped = await planInvoice(server, tenant, fifth, { lockedThrough: '2026-07-18' });
+  const skipped = await planInvoice(server, tenant, fifth, { ...context, lockedThrough: '2026-07-18' });
   assert.equal('number' in skipped && skipped.number, 'INV-0006');
   await inTenant("UPDATE sent_invoices SET unbooked_number = NULL WHERE source_id = 'b0'");
 
@@ -1847,7 +1847,7 @@ test('typed invoices are numbered without a gap, never taken over by a billing o
   await setInvoiceSettings(server, tenant, settings, context);
   assert.deepEqual(await invoiceSettings(server, tenant), settings);
   assert.deepEqual(await invoiceSettings(server, randomUUID()), usualSettings);
-  const prefixed = await planInvoice(server, tenant, fifth, { lockedThrough: '2026-07-18' });
+  const prefixed = await planInvoice(server, tenant, fifth, { ...context, lockedThrough: '2026-07-18' });
   assert.equal('number' in prefixed && prefixed.number, 'JOB-0005');
   assert.deepEqual(await inTenant("SELECT count(*)::int AS saved FROM events WHERE action = 'invoice_settings_set'"), [{ saved: 1 }]);
   await setInvoiceSettings(server, tenant, usualSettings, context);
@@ -1969,7 +1969,7 @@ test('typed invoices are numbered without a gap, never taken over by a billing o
 });
 
 test('an address or email given at approval is saved on a customer who has neither, and on nobody else', async () => {
-  const context = { by: { operator: 'test' }, now };
+  const context = { by: { operator: 'test' }, now, maxAgeDays: 4 };
   const large = async (customer: string, amount = '120000') => {
     const id = randomUUID();
     const lines = [{ account: '210', amount, taxCode: 'standard_sale' }];
@@ -1982,7 +1982,7 @@ test('an address or email given at approval is saved on a customer who has neith
   const first = await large('Large Buyer Ltd');
   assert.equal(((await approve(first)) as Refused).refused[0]!.code, 'buyer_contact');
   assert.deepEqual(await contact(), []);
-  const planned = await planInvoice(server, tenant, { ...first, buyer: { email: 'accounts@large.example', addressLines: [] } }, {});
+  const planned = await planInvoice(server, tenant, { ...first, buyer: { email: 'accounts@large.example', addressLines: [] } }, context);
   assert.ok(!('refused' in planned) && !('stale' in planned));
   assert.ok('number' in (await approve(first, 'accounts@large.example')));
   assert.deepEqual(await contact(), [{ email: 'accounts@large.example', address: [] }]);
@@ -2010,7 +2010,7 @@ test('an address or email given at approval is saved on a customer who has neith
 });
 
 test('a typed invoice paid from the bank and credited moves its GST, and a refund takes it out of the return', async () => {
-  const context = { by: { operator: 'test' }, now };
+  const context = { by: { operator: 'test' }, now, maxAgeDays: 4 };
   const [bank, bankAccount, upload] = [randomUUID(), randomUUID(), randomUUID()];
   await inTenant(`INSERT INTO accounts (tenant_id, id, code, name, type) VALUES ('${tenant}', '${bank}', '105', 'x', 'asset');
     INSERT INTO bank_accounts (tenant_id, id, account_id, label, currency, first_date, mapping)
@@ -2110,4 +2110,40 @@ test('a typed invoice paid from the bank and credited moves its GST, and a refun
       FROM tax_rows t JOIN tax_dues d ON d.tenant_id = t.tenant_id AND d.tax_row_id = t.id WHERE t.document_id = '${abroad}'`),
     [{ code: 'zero_sale', reason: 'exported_goods', due: 0, tax: 0 }],
   );
+
+  await inTenant(`INSERT INTO rates (tenant_id, operator, currency, rate_date, number, quoted, quote, source)
+    VALUES ('${tenant}', 'test', 'USD', '2026-07-19', 1, 1.6, 'home_per_foreign', 'typed')`);
+  const dollars = randomUUID();
+  const lines = [{ account: '210', amount: '23000', taxCode: 'standard_sale', tax: '3000' }];
+  await createInvoiceDraft(server, tenant, dollars, readInvoiceFields({ customer: 'Example Ltd', date: '2026-07-19', currency: 'USD', lines })!, context);
+  const planned = await planInvoice(server, tenant, { id: dollars, revision: 1 }, context);
+  assert.ok('number' in planned, JSON.stringify(planned));
+  assert.deepEqual([planned.rate?.date, planned.total.currency, planned.tax[0]!.tax], ['2026-07-19', 'USD', { amount: '3000', currency: 'USD' }]);
+  assert.deepEqual(planned.entry.map(({ amount }) => `${amount.amount} ${amount.currency}`), ['23000 USD', '23000 USD', '36800 NZD', '32000 NZD', '4800 NZD']);
+  assert.ok('number' in (await approveInvoice(server, null, tenant, { id: dollars, revision: 1 }, context)));
+  const [sent] = await inTenant(`SELECT id FROM postings WHERE external_id = 'acc:inv/${dollars}/1'`);
+  await booked(String(sent!.id));
+  last = await boxes();
+  const received = async (date: string) => {
+    const moved = randomUUID();
+    await inTenant(`INSERT INTO bank_lines (tenant_id, id, bank_account_id, upload_id)
+      VALUES ('${tenant}', '${moved}', '${bankAccount}', '${upload}');
+      INSERT INTO bank_line_versions (tenant_id, line_id, bank_account_id, number, line_date, amount, currency, description)
+      VALUES ('${tenant}', '${moved}', '${bankAccount}', 1, '${date}', 20000, 'NZD', 'x')`);
+    return saveCoding(server, tenant, moved, [{ document: dollars, amount: '200.00', settles: '115.00' }], { ...context, maxAgeDays: 40 });
+  };
+  const tooSoon = await received('2026-07-18');
+  assert.ok('refused' in tooSoon && tooSoon.refused[0]!.message.includes('enter it again with 2026-07-18'), JSON.stringify(tooSoon));
+  const half = await received('2026-07-19');
+  assert.ok('id' in half, JSON.stringify(half));
+  await booked(half.id);
+  assert.deepEqual(await change(), [18400n, 0n, 2400n]);
+
+  const paidFirst = randomUUID();
+  const fields = readInvoiceFields({ customer: 'Example Ltd', date: '2026-07-25', moneyFrom: '2026-07-19', currency: 'USD', lines })!;
+  const kept = await createInvoiceDraft(server, tenant, paidFirst, fields, context);
+  assert.ok(kept && 'draft' in kept && kept.draft.moneyFrom === '2026-07-19', JSON.stringify(kept));
+  const early19 = await planInvoice(server, tenant, { id: paidFirst, revision: 1 }, context);
+  assert.ok('number' in early19 && early19.rate?.date === '2026-07-19', JSON.stringify(early19));
+  assert.ok('number' in (await approveInvoice(server, null, tenant, { id: paidFirst, revision: 1 }, context)));
 });

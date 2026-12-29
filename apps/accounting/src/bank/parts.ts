@@ -165,12 +165,16 @@ export function allocate(
   return { settled: entryPart(settled!.id, value, 'credit'), due: moved };
 }
 
-type Settling = { home: string; line: { amount: bigint; currency: string }; paid: bigint };
+type Settling = { home: string; line: Given['line']; paid: bigint };
 type Settled = { amount: bigint; currency: string; paid: bigint };
 
-function settledBy(part: DocumentPart, { currency, kind }: OpenDocument, { home, line, paid }: Settling): Settled | Refusal & { column: string } {
+function settledBy(part: DocumentPart, { currency, kind, supplied }: OpenDocument, { home, line, paid }: Settling): Settled | Refusal & { column: string } {
   const problem = (column: string, code: string, message: string) => ({ column, code, message });
   const abroad = currency !== line.currency;
+  if (kind === 'invoice' && currency !== home && line.date < supplied) {
+    const again = `void the invoice if nothing else is on it, or credit it in full, and enter it again with ${line.date} as the day money was first received`;
+    return problem('document', 'not-built', `this money came before the invoice in another currency: ${again}`);
+  }
   if (abroad && line.currency !== home) return problem('document', 'not-built', `the ${kind} is in another currency than the line`);
   if (!abroad) {
     const unused = problem('settles', 'bad_parts', 'settles goes with a document in another currency than the line');

@@ -4,13 +4,13 @@ import { formatFigure } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { lookAgain } from '../look-again.ts';
 import { movedDay, movedWords } from '../moved-words.ts';
-import { API } from '../services.ts';
+import { API, SESSION } from '../services.ts';
 import { BookingComponent } from './booking.component.ts';
 import { ConversionComponent } from './conversion.component.ts';
 import type { AppliedRate } from '../../../../../libs/api/src/routes.ts';
 import type { CodingChoices, CodingPlan } from './coding-api.ts';
-import { claimedQuestion, currencyName, differenceText, exchangeText, againText, codedSideText, filledText, offerText, paidAbroadText, settledText, taxedText, stillWaiting, transferPlanText, waitingSideText } from './coding-texts.ts';
-import { EntryStore, firstAsked, offered, payeeName, transferHints, type Line, type Typed, takesShare } from './entry-state.ts';
+import { changedText, claimedQuestion, currencyName, differenceText, exchangeText, againText, codedSideText, earlierText, filledText, offerText, paidAbroadText, settledText, taxedText, stillWaiting, transferPlanText, waitingSideText } from './coding-texts.ts';
+import { earlierFocus, EntryStore, firstAsked, fromEarlier, leftByChange, offered, payeeName, soleOffer, transferHints, type Line, type Typed, takesShare, type EarlierField } from './entry-state.ts';
 import { billedNote, documentsOf, fitting, found, namesOf, options, payWords, transferOptions, type Option } from './find.ts';
 import { comesBack, foreignDecimals, homePayout, paidOutChange, typedAmount, type Entered, type FilledFrom } from './parts-draft.ts';
 import { RateLinkComponent } from '../rates/rate-link.component.ts';
@@ -24,7 +24,7 @@ type Transfers = NonNullable<CodingChoices['transfers']>;
 
 let entries = 0;
 
-const firstFields = { pays: '.pays input', tax: '.tax', match: '.match', go: 'button[type="submit"]' };
+const firstFields = { pays: '.pays input', tax: '.tax', match: '.match', earlier: '.earlier', move: '.use-transfer', go: 'button[type="submit"]' } as const;
 
 @Component({
   selector: 'app-entry',
@@ -47,6 +47,12 @@ const firstFields = { pays: '.pays input', tax: '.tax', match: '.match', go: 'bu
           @if (now.kind === 'ready') {
           @let choice = choices();
           <div class="entered">
+          @if (earlier(); as before) {
+            <app-notice>{{ before }}</app-notice>
+          }
+          @if (changed(now.choices, now.parts); as words) {
+            <p class="muted">{{ words }}</p>
+          }
           @if (choice.fits.length === 1) {
             <p class="muted">One invoice or bill fits this line: {{ choice.names.get(choice.fits[0]!.id) }}.</p>
             @if (now.parts.length === 1 && !isPaying(now.parts[0]!.pays)) {
@@ -72,7 +78,7 @@ const firstFields = { pays: '.pays input', tax: '.tax', match: '.match', go: 'bu
             @for (side of hinted.waiting; track side.line) {
               <app-notice>
                 <span>{{ waitingWords(transfers, side) }}</span>
-                <button type="button" [disabled]="now.busy" (click)="move(side)">Use this transfer</button>
+                <button type="button" class="use-transfer" [disabled]="now.busy" (click)="move(side)">Use this transfer</button>
               </app-notice>
             }
             @for (side of hinted.coded; track side.line) {
@@ -85,7 +91,7 @@ const firstFields = { pays: '.pays input', tax: '.tax', match: '.match', go: 'bu
             }
           </datalist>
           @for (part of now.parts; track $index; let index = $index) {
-            <fieldset [disabled]="now.busy" [class.noted]="shareNote(now.parts, 0)">
+            <fieldset [attr.data-part]="index" [disabled]="now.busy" [class.noted]="shareNote(now.parts, 0)">
               @if (now.parts.length > 1) {
                 <legend>Part {{ index + 1 }}</legend>
               }
@@ -143,7 +149,7 @@ const firstFields = { pays: '.pays input', tax: '.tax', match: '.match', go: 'bu
                   @if (code.code === part.tax && code.reasons.length) {
                     <label>
                       Reason
-                      <select #reason (change)="store.change(index, { reason: reason.value })">
+                      <select #reason class="reason" (change)="store.change(index, { reason: reason.value })">
                         <option value="" [selected]="!part.reason">Choose…</option>
                         @for (each of code.reasons; track each.code) {
                           <option [value]="each.code" [selected]="each.code === part.reason">{{ each.label }}</option>
@@ -373,6 +379,7 @@ const firstFields = { pays: '.pays input', tax: '.tax', match: '.match', go: 'bu
 })
 export class EntryComponent implements OnInit {
   readonly line = input.required<Line>();
+  readonly takeFocus = input(true);
   readonly typed = input.required<Map<string, Typed>>();
   readonly booked = input.required<(id: string) => void>();
   readonly gone = input.required<(id: string, why: string) => void>();
@@ -385,12 +392,20 @@ export class EntryComponent implements OnInit {
     const fits = fitting(now.choices, this.line());
     return { fits, options: options(now.choices, fits, this.line()), names: namesOf(now.choices) };
   });
+  protected readonly earlier = computed(() => {
+    const now = this.store.state();
+    if (now.kind !== 'ready' || !now.choices.earlier) return '';
+    const session = this.#session.state();
+    const zone = session.kind === 'signed-in' ? session.session.timeZone : 'UTC';
+    return earlierText(now.choices.earlier, fromEarlier(now.choices, this.line())?.lost ?? [], zone, new Date().getFullYear());
+  });
   protected readonly payWords = payWords;
   protected readonly needsTransfers = pointsToTransfers;
   protected readonly needsExchange = pointsToExchange;
   protected readonly movedWords = movedWords;
   protected readonly movedDay = movedDay;
   readonly #api = inject(API);
+  readonly #session = inject(SESSION);
   readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly #injector = inject(Injector);
   #gaveUp?: Signal<boolean>;
@@ -417,7 +432,9 @@ export class EntryComponent implements OnInit {
   }
 
   protected load(): void {
-    void this.store.load().then(() => this.#focus(firstFields[this.#firstField()]));
+    void this.store.load().then(() => {
+      if (this.takeFocus()) this.#focus(this.#firstField());
+    });
   }
 
   protected split(): void {
@@ -425,10 +442,16 @@ export class EntryComponent implements OnInit {
     this.#focus(firstFields.pays);
   }
 
-  #firstField(): keyof typeof firstFields {
+  #firstField(): EarlierField | (typeof firstFields)[keyof typeof firstFields] {
     const now = this.store.state();
-    const untouched = now.kind === 'ready' && now.parts.length === 1 && !now.parts[0]!.find;
-    return untouched && this.choices().fits.length === 1 ? 'match' : firstAsked(now);
+    const before = now.kind === 'ready' ? earlierFocus(now.choices, this.line(), now.parts) : undefined;
+    if (before) return before;
+    const offer = now.kind === 'ready' ? soleOffer(now.choices, this.line(), now.parts) : undefined;
+    return firstFields[offer ?? firstAsked(now)];
+  }
+
+  protected changed(choices: CodingChoices, parts: readonly Entered[]): string {
+    return changedText(leftByChange(choices, this.line(), parts), this.line().decimals);
   }
 
   protected async go(): Promise<void> {
@@ -439,7 +462,7 @@ export class EntryComponent implements OnInit {
     const { id } = this.line();
     const outcome = await this.store.go();
     if (outcome === 'booked') done(id);
-    else if (outcome === 'stays') this.#focus('button[type="submit"]');
+    else if (outcome === 'stays') this.#focus('app-add-transfers button, button[type="submit"]');
     else gone(id, outcome.gone);
   }
 
@@ -624,7 +647,7 @@ export class EntryComponent implements OnInit {
 
   protected repeat(): void {
     this.store.repeat();
-    this.#focus(firstFields[this.#firstField()]);
+    this.#focus(this.#firstField());
   }
 
   protected againWords(from: { readonly date: string; readonly text: string }): string {

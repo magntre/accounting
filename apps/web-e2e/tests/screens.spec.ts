@@ -75,6 +75,8 @@ test.beforeEach(async ({ page }) => {
   const plan = { plan: 'c'.repeat(64), date: other.date, home: 'NZD', sold: { ...usd, amount: '10000' }, bought: other.amount, rate: null, entry: coding.entry };
   const moving = { ...waiting, id: 'r', coding: null, conversion: { other, plan }, line: { ...line, id: 'n', account: 'US dollar account', amount: usd, description: 'TO EVERYDAY' } };
   await page.route('**/api/proposals', (route) => route.fulfill({ json: { proposals: [waiting, overtaken, moving] } }));
+  const opened = [{ code: '1000', side: 'debit', amount: { amount: '1250000', currency: 'NZD' } }];
+  await page.route('**/api/opening/correction', (route) => route.fulfill({ json: { date: '2026-03-31', replaces: 'first', rows: opened } }));
 });
 
 for (const [name, path, heading, value] of [
@@ -94,6 +96,7 @@ for (const [name, path, heading, value] of [
   ['account', '/account', 'Your account', 'Journals are'],
   ['settings-assets', '/settings/assets', 'Fixed assets', 'Delivery van'],
   ['settings-opening', '/settings/opening', 'Opening balances', 'Everyday account'],
+  ['settings-opening-correct', '/settings/opening/correct', 'Correct the opening balances', 'Everyday account'],
   ['settings-gst', '/settings/gst', 'GST', 'If you are registered and do not say so here, GST is missing from every return.'],
   ['settings-assistants', '/settings/assistants', 'Assistants', 'assistant.example'],
   ['assistant-allow', '/assistants/allow/abc', 'Allow an assistant?', 'Kitchen Table Assistant'],

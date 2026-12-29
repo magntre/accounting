@@ -3,7 +3,7 @@ import { fileRows, type FileRow } from '../bank/file-columns.ts';
 import type { Api } from '../api.ts';
 import { choices as journalChoices } from '../journals/journals-api.ts';
 import { failure } from './books-api.ts';
-import { firstItems, isOurItems, itemsFile, itemsUnfinished, largestTheirs, readItems, unread, unregistered, type ItemChoice } from './unpaid-file.ts';
+import { firstItems, isOurItems, itemsFile, itemsUnfinished, largestTheirs, readItems, unread, unregistered, type ItemChange, type ItemChoice } from './unpaid-file.ts';
 import type { Money } from './opening-file.ts';
 import type { Offered } from './unpaid-typed-state.ts';
 
@@ -63,8 +63,8 @@ export class UnpaidTheirs {
     }
   }
 
-  change(choice: ItemChoice): void {
-    this.#choice.set(choice);
+  change(change: ItemChange): void {
+    this.#choice.update((now) => now && change(now));
   }
 
   missing(money: Money): string | null {

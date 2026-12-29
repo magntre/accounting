@@ -9,6 +9,19 @@ export type CodedState =
   | { readonly kind: 'open' }
   | { readonly kind: 'coded'; readonly coding: Coding; readonly moved?: Moved; readonly problems: readonly string[]; readonly busy: boolean };
 
+export const stillBooking = (coding: Coding) => coding.state === 'pending' || coding.undo?.state === 'pending';
+
+const standing = (coding: Coding | null): Coding | null => (!coding || coding.state === 'refused' || coding.undo?.state === 'booked' ? null : coding);
+
+export function answered(before: Coding, now: CodedState): string {
+  if (now.kind === 'open') {
+    if (before.undo?.state !== 'pending') return '';
+    return before.gone ? 'Taken back.' : 'Taken back. The line can be coded again.';
+  }
+  if (now.kind !== 'coded' || stillBooking(now.coding)) return '';
+  return before.state === 'pending' && now.coding.state === 'booked' ? 'Booked.' : '';
+}
+
 function failure(error: unknown): ApiError {
   if (error instanceof ApiError) return error;
   throw error;
@@ -33,12 +46,30 @@ export class CodedStore {
     try {
       const coding = await lineCoding(this.#api, this.#line);
       this.#key = coding?.key ?? '';
-      const open = !coding || coding.state === 'refused' || coding.undo?.state === 'booked';
-      this.#state.set(open ? { kind: 'open' } : { kind: 'coded', coding, problems, busy: false });
+      const shown = standing(coding ?? null);
+      this.#state.set(shown ? { kind: 'coded', coding: shown, problems, busy: false } : { kind: 'open' });
     } catch (error) {
       failure(error);
       this.#state.set({ kind: 'failed' });
     }
+  }
+
+  async askAgain(): Promise<boolean> {
+    const before = this.#state();
+    if (before.kind !== 'coded' || before.busy) return false;
+    let coding;
+    try {
+      coding = await lineCoding(this.#api, this.#line);
+    } catch (error) {
+      failure(error);
+      if (this.#state() === before) this.#state.set({ ...before });
+      return false;
+    }
+    if (this.#state() !== before) return false;
+    this.#key = coding?.key ?? '';
+    const shown = standing(coding ?? null);
+    this.#state.set(shown ? { ...before, coding: shown } : { kind: 'open' });
+    return true;
   }
 
   readonly holdTaxInvoice = (heldOn: string): Promise<void> => recordCodingSupplyInfo(this.#api, this.#line, this.#key, heldOn);

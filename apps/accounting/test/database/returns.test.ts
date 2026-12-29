@@ -4,12 +4,16 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 import pg from 'pg';
+import { codingChoices } from '../../src/bank/choices.ts';
+import { lateFor } from '../../src/books/late.ts';
 import { saveCoding } from '../../src/bank/coding.ts';
 import { bookJournal, journalKey } from '../../src/books/journal.ts';
 import { planReversal, saveReversal } from '../../src/books/reversal.ts';
 import { lineCoding, submitUndo } from '../../src/bank/submit-coding.ts';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
+import { writeOffDebt } from '../../src/documents/bad-debt.ts';
+import { undoCredit } from '../../src/documents/credit-undo.ts';
 import { documentDetail } from '../../src/documents/pages.ts';
 import { recordCodingSupplyInfo, withdrawCodingSupplyInfo, recordSupplyInfo, withdrawSupplyInfo } from '../../src/documents/supply-info.ts';
 import { holdingUpTo, listRefused } from '../../src/menu/refused.ts';
@@ -1058,4 +1062,71 @@ test('money held is kept with its contact, and the account check counts a deposi
   const after = await taxAccountCheck(server, ledger, mine, '2099-12-31');
   assert.ok(!('refused' in after) && after.pending, JSON.stringify(after));
   assert.deepEqual([after.pending.ledger.amount, after.pending.deposits, after.pending.difference.amount], ['0', undefined, '0']);
+  const chosen = await codingChoices(server, mine, line);
+  assert.ok(chosen && !('refused' in chosen) && chosen.earlier, JSON.stringify(chosen));
+  assert.equal(chosen.earlier.parts, undefined, 'money held is not filled in');
+});
+
+test('a bad debt taken back after its year is closed books on the first open day, and its payment counts GST when paid', async () => {
+  mine = randomUUID();
+  await opened();
+  const [invoice, sold] = [randomUUID(), randomUUID()];
+  for (const [account, type, role] of [['610', 'asset', 'receivable'], ['200', 'income', 'sales']]) {
+    await inTenant(`INSERT INTO accounts (tenant_id, id, code, name, type, role)
+      VALUES ('${mine}', '${randomUUID()}', '${account}', 'x', '${type}', '${role}')`);
+  }
+  await inTenant(`INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency)
+    VALUES ('${mine}', '${invoice}', 'invoice', 'INV-9', 'Chris', '2024-05-01', 'NZD')`);
+  await inTenant(`INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross)
+    SELECT '${mine}', '${invoice}', 1, id, 10000, 1500, 11500 FROM accounts WHERE code = '200'`);
+  await inTenant(`INSERT INTO tax_rows (tenant_id, id, document_id, registration_id, position, direction, code,
+      supply_info, currency, net, tax, gross, home_net, home_tax, home_gross)
+    SELECT tenant_id, '${randomUUID()}', '${invoice}', id, 1, 'sale', 'standard_sale', 'unknown', 'NZD',
+      10000, 1500, 11500, 10000, 1500, 11500 FROM tax_registrations`);
+  await inTenant(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date)
+    VALUES ('${mine}', '${sold}', 'invoice', 'acc:test/${sold}', '2024-05-01')`);
+  const settle = () => inTenant(`UPDATE postings SET state = 'booked', entry_id = id::text WHERE state = 'pending'`);
+  await settle();
+  const by = { by: { operator: 'tester' }, now: who.now };
+  const writeOff = randomUUID();
+  const asked = { id: writeOff, date: '2024-06-01', amount: 11500n, account: '400', reason: 'gave up hope of payment' };
+  assert.equal(await writeOffDebt(server, mine, invoice, asked, by), 'saved');
+  await settle();
+  const filed = await previewed('2024-09-30');
+  assert.equal(code(await fileReturn(server, null, mine, { previewId: filed.id, filedOn: '2025-04-20' }, recorder, {})), 'done');
+  await settle();
+  const figures = async () => (await inTenant(`SELECT * FROM tax_returns WHERE state = 'filed' ORDER BY period_end`));
+  const before = await figures();
+
+  const line = randomUUID();
+  await inTenant(`INSERT INTO bank_lines (tenant_id, id, bank_account_id, upload_id)
+    VALUES ('${mine}', '${line}', '${bank}', '${upload}')`);
+  await inTenant(`INSERT INTO bank_line_versions (tenant_id, line_id, bank_account_id, number, line_date, amount, currency,
+      description) VALUES ('${mine}', '${line}', '${bank}', 1, '2025-04-15', 11500, 'NZD', 'x')`);
+  const early = await saveCoding(server, mine, line, [{ document: invoice, amount: '115.00' }], recorder);
+  assert.equal(code(early), 'paid_already');
+
+  const of = { document: invoice, credit: writeOff };
+  const owner = randomUUID();
+  await inTenant(`INSERT INTO users (tenant_id, id, name) VALUES ('${mine}', '${owner}', 'Sam')`);
+  await inTenant(`INSERT INTO book_closes (tenant_id, seq, to_date, user_id) VALUES ('${mine}', 1, '2025-03-31', '${owner}')`);
+  const late = await lateFor({ database: server, ledger: null }, mine, '2025-04-01', assert.fail);
+  const onOpenDay = { ...of, ...late };
+  assert.deepEqual(await undoCredit(server, null, mine, 'invoice', onOpenDay, by), { id: writeOff });
+  const reversed = await inTenant(`SELECT p.posting_date::text AS day, a.code, l.side, l.amount::int FROM postings p
+    JOIN posting_lines l ON l.posting_id = p.id JOIN accounts a ON a.id = l.account_id
+    WHERE p.kind = 'reversal' ORDER BY l.position`);
+  assert.deepEqual(reversed.map(({ day, code, side, amount }) => `${day} ${side} ${code} ${amount}`),
+    ['2025-04-01 credit 400 10000', '2025-04-01 credit GSTUNPAID 1500', '2025-04-01 debit 610 11500']);
+  await settle();
+
+  const paid = await saveCoding(server, mine, line, [{ document: invoice, amount: '115.00' }], recorder);
+  assert.ok('id' in paid, JSON.stringify(paid));
+  await settle();
+  assert.deepEqual(await inTenant(`SELECT due_date::text AS day, gross::int, tax::int FROM tax_dues`),
+    [{ day: '2025-04-15', gross: 11500, tax: 1500 }]);
+  const next = await previewed('2025-09-30');
+  assert.deepEqual(['5', '13', '15'].map((box) => next.boxes[box]!.amount), ['11500', '0', '1500']);
+  assert.deepEqual(next.late, []);
+  assert.deepEqual(await figures(), before);
 });

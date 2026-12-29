@@ -76,6 +76,14 @@ Last, it restores payroll from before a run and calculates that run again.
 It is run by hand too. Payroll has no command that calculates a run yet, so
 `apps/payroll-nz/test/end-to-end/driver.ts` does that step.
 
+CI does not run `apps/connection-test/run.sh`, `apps/accounting/test/run.sh`,
+`apps/accounting/test/pay-run.sh` or `./dev pictures`, so a change can break one
+of them unnoticed. A maintainer runs all four, one after the other, once a day on
+the newest `main`, when the machine is quiet. The long run of the made-up books is
+not in CI either: run it once a week and before each round of QA, while nothing
+else is building. A statement timeout under load is not a failure when the same
+seed passes on its own; note it.
+
 A migration takes the next free number and runs in one transaction. The build
 refuses a new one that is not numbered above every one on main in its folder, as
 a running database would (`ci/migration-order.sh`). Tables go in

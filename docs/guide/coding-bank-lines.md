@@ -23,10 +23,12 @@ the top of **Lines to code** leads there.
    Power, 30% 880 Drawings**, and fills in both parts with the same shares of
    this line. The button does not answer whether you hold the tax invoice. A
    line that paid an invoice or bill, or was in another currency, is not offered.
+   When that button, a match or a transfer is the only thing offered on a line,
+   the line opens with it ready for **Enter**, which fills the form and books
+   nothing.
 3. In **Account, invoice or bill**, type an account's code or name, such as `500` or
    `Rent`, and pick it. When one open invoice or bill fits the line, a button
-   such as **Match this bill** or **Match this invoice** picks it for you. The
-   line opens with that button ready for **Enter**.
+   such as **Match this bill** or **Match this invoice** picks it for you.
 4. If you are registered for GST, choose the **GST code**. When you have coded
    a line to that account before, with money going the same way, the page fills
    in the GST code you used then and
@@ -213,7 +215,9 @@ its own account: nothing is booked twice.
 The first time, the books need an account to hold the money while it is on the
 way. Press **Add the account “Money moving between your accounts”** where the
 page asks for it, or under Settings, Chart of accounts, in **Accounts the books
-need**.
+need**. When the page refuses a transfer for want of it, that button is ready
+for **Enter**, which adds the account and shows what will be booked. Nothing is
+booked until you press **Book**.
 
 When one side is coded, the line in the other account says **This looks like the
 other side of the transfer**. Press **Use this transfer**, then book it as usual.

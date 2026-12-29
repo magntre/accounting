@@ -9,7 +9,7 @@ import { lastMonthEnd } from './report-texts.ts';
 import type { GstComparison } from './compare-api.ts';
 import { CompareGstStore } from './compare-gst-state.ts';
 import { firstEnded, gstProblem, gstView, typedBoxes } from './compare-gst-view.ts';
-import { gstApart, comparisonView, monthGuess } from './compare-view.ts';
+import { gstApart, comparisonView, monthGuess, unrealisedApart } from './compare-view.ts';
 import { stillToChoose } from './compare-entries.ts';
 import { keep, keptFor, type Kept } from './compare-kept.ts';
 import type { Comparison, CompareMatching } from './compare-api.ts';
@@ -303,6 +303,14 @@ test('GST held here in two accounts is offered as one when their file has it in 
   assert.deepEqual(gstApart({ ...answer, differences: [line('820', '200')], small: [line('825', '0')] }, ['820', '825']), ['820', '825']);
   assert.equal(apart([line('820', '200')]), undefined);
   assert.equal(apart([line('820', '200'), line('825', '0')], ['820']), undefined);
+});
+
+test('unrealised exchange with no account here is named, however small', () => {
+  const line = (code: string | null, name: string) => ({ code, name, theirs: '0', ours: '-2000', explained: '0', foreign: false, open: [] });
+  const own = line(null, 'Unrealised exchange difference');
+  assert.equal(unrealisedApart({ ...answer, differences: [own], small: [] }), true);
+  assert.equal(unrealisedApart({ ...answer, differences: [], small: [own] }), true);
+  assert.equal(unrealisedApart({ ...answer, differences: [line(null, 'a1, not in the chart'), line('5640', 'Unrealised exchange difference')], small: [] }), false);
 });
 
 test('the columns still to be chosen are named for either way of writing amounts', () => {

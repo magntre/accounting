@@ -17,7 +17,7 @@ import { rateOn } from '../fx/rates.ts';
 import { missingRoles, noRole } from '../tax/missing-role.ts';
 import type { OpenDocument } from '../bank/allocation.ts';
 import { refused, type Refused } from '../refusal.ts';
-import { notHeld, unheldAmong } from './unheld.ts';
+import { notHeld, unheldAmong, suppliedOn } from './unheld.ts';
 import { record, type Actor } from '../users/events.ts';
 import { owedBack, standing, type Creditable, type CreditableLine } from './credits.ts';
 import { outOfUse } from '../books/not-in-use.ts';
@@ -110,14 +110,14 @@ const refundWay: Way = {
       [tenant, document],
     );
     if (undoing.rowCount) return refused({ code: 'not_booked', message: 'a credit note of this invoice is being undone: try again shortly' });
-    const { rows } = await client.query<{ number: string; taxRows: (string | null)[] }>(
-      `SELECT d.number, array(SELECT t.id FROM document_lines l LEFT JOIN tax_rows t
+    const { rows } = await client.query<{ number: string; supplied: string; taxRows: (string | null)[] }>(
+      `SELECT d.number, ${suppliedOn('d')}::text AS supplied, array(SELECT t.id FROM document_lines l LEFT JOIN tax_rows t
            ON t.tenant_id = l.tenant_id AND t.document_id = l.document_id AND t.position = l.position
          WHERE l.tenant_id = d.tenant_id AND l.document_id = d.id ORDER BY l.position) AS "taxRows"
        FROM documents d WHERE d.tenant_id = $1 AND d.id = $2`,
       [tenant, document],
     );
-    const { number, taxRows } = rows[0]!;
+    const { number, supplied, taxRows } = rows[0]!;
     const lines = invoice.lines.map((line, index) => ({
       taxRow: taxRows[index]!,
       gross: line.gross - line.creditedGross,
@@ -128,7 +128,7 @@ const refundWay: Way = {
       home: invoice.currency === invoice.home ? undefined : heldAtHome(line),
     }));
     const { currency, paid, released, dueSinceIssue } = invoice;
-    return { id: document, kind: 'invoice', number, currency, paid, released, dueSinceIssue, lines };
+    return { id: document, kind: 'invoice', number, supplied, currency, paid, released, dueSinceIssue, lines };
   },
 };
 

@@ -82,7 +82,7 @@ type Sent = { request: DeliveryRequest; answer: string; dismissed?: true };
 type Kept = Invoice & { id: string; accepted: DeliveryRequest['payments']; sent: Sent[]; late?: boolean; out?: boolean; back?: DeliveryRequest['payments'] };
 export type Reached = Map<string, number>;
 export type Basis = 'payments' | 'invoice';
-type Bill = Invoice & { id: string; own: bigint; ownAttempts: number; setOffs: number; creditedOn?: string };
+type Bill = Invoice & { id: string; own: bigint; ownAttempts: number; setOffs: number; creditedOn?: string; standing: symbol[]; centsLeft: bigint };
 type Stopped = {
   what: 'payment' | 'credit note' | 'journal';
   key: string;
@@ -381,9 +381,19 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
     const approved = await onOpenDay(day, (when) => approveDraft(server, null, tenant, { ...asked, ...when }, { by: actor, now, maxAgeDays: 4 }), fields.number);
     assert.ok('id' in approved, `${fields.number}: ${JSON.stringify(approved)}`);
     const unbooked = Boolean(step.refused);
-    bills.push({ id, day, supplied: day, number: fields.number, contact: step.contact, currency, lines, paid: 0n, received: 0n, unbooked, paidDays: [], credits: [], own: 0n, ownAttempts: 0, setOffs: 0 });
+    bills.push({ id, day, supplied: day, number: fields.number, contact: step.contact, currency, lines, paid: 0n, received: 0n, unbooked, paidDays: [], credits: [], own: 0n, ownAttempts: 0, setOffs: 0, standing: [], centsLeft: 0n });
     if (currency !== 'NZD') reach('foreign bill');
     if (step.refused) refusing.add(billKey(id));
+  };
+
+  const standingPayment = (bill: Bill) => {
+    const payment = Symbol();
+    bill.standing.push(payment);
+    return () => {
+      if (bill.standing.at(-1) !== payment) bill.centsLeft += 1n;
+      bill.standing.splice(bill.standing.indexOf(payment), 1);
+      if (!bill.standing.length) bill.centsLeft = 0n;
+    };
   };
 
   const paidFrom = (bill: Bill) => (basis === 'invoice' ? firstDay : bill.day);
@@ -411,8 +421,10 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
     bill.paid += amount;
     bill.received += spent;
     bill.paidDays.push(day);
+    const unstand = standingPayment(bill);
     if (settles) reach('foreign bill paid');
     const back = () => {
+      unstand();
       bill.paidDays.splice(bill.paidDays.indexOf(day), 1);
       bill.paid -= amount;
       bill.received -= spent;
@@ -524,7 +536,9 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
     bill.paid += amount;
     bill.own += amount;
     bill.paidDays.push(day);
+    const unstand = standingPayment(bill);
     const back = () => {
+      unstand();
       bill.paidDays.splice(bill.paidDays.indexOf(day), 1);
       bill.paid -= amount;
       bill.own -= amount;
@@ -672,7 +686,9 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
     }
     from.paid -= amount;
     bill.paid += amount;
+    const unstand = standingPayment(bill);
     const back = () => {
+      unstand();
       from.paid += amount;
       bill.paid -= amount;
     };
@@ -1242,7 +1258,10 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
       const near = (given: bigint, { tax, off }: { tax: bigint; off: bigint }, what: string) =>
         assert.ok(given >= tax - off && given <= tax + off, `${what} of ${bill.number} is ${given}, not ${tax} within ${off}`);
       const home = atHome(bill);
-      near(fallen, basis === 'payments' ? billDueRange(bill) : bill.unbooked ? { tax: 0n, off: 0n } : taxRange(home), 'the GST claimed');
+      const onPayments = billDueRange(bill);
+      const left = owing(bill) > 0n ? bill.centsLeft : 0n;
+      if (basis === 'payments' && left && (fallen < onPayments.tax - onPayments.off || fallen > onPayments.tax + onPayments.off)) reach('cent left by an undo');
+      near(fallen, basis === 'payments' ? { tax: onPayments.tax, off: onPayments.off + left } : bill.unbooked ? { tax: 0n, off: 0n } : taxRange(home), 'the GST claimed');
       if (bill.unbooked) continue;
       near(fallen + pending, taxRange(home), 'the GST of the bill');
       claimed += fallen;

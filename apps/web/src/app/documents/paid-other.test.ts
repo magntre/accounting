@@ -146,6 +146,8 @@ test('a credit note is undone on the first open day when its own is closed, and 
   assert.match(notUndone(refused('paid_since'), 2026, credits).said, /payment since/);
   assert.match(notUndone(refused('not_booked'), 2026, credits).said, /try again shortly/);
   assert.match(notUndone(new ApiError(0, 'unreachable', ''), 2026, credits).said, /only undone once/);
+  assert.match(notUndone(new ApiError(0, 'unreachable', ''), 2026, credits, true).said, /only taken back once/);
+  assert.match(notUndone(refused('period_locked', '2026-08-01'), 2026, credits, true).said, /day of this write-off/);
 });
 
 test('a payment is taken back by its id, and only a booked one of your own money offers it', async () => {

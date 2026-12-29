@@ -125,6 +125,12 @@ test('two sides of a transfer are linked, a refused one leaves the other waiting
   const [{ id: reversal }] = await inTenant(`SELECT id FROM postings WHERE reverses_posting_id = '${second}'`);
   await store.settle(reversal, { state: 'booked', entryId: 'reversal' });
   assert.equal((await oneSided()).length, 1);
+  const chosen = async () => {
+    const found = await codingChoices(server, mine, into);
+    assert.ok(found && !('refused' in found));
+    return found.earlier;
+  };
+  assert.deepEqual((await chosen())?.parts, [{ transfer: '100', name: 'x', amount: '5000', other: out }]);
   const again = await coded(into, { account: '100', amount: '50.00' });
   assert.deepEqual(await oneSided(), []);
 
@@ -132,6 +138,7 @@ test('two sides of a transfer are linked, a refused one leaves the other waiting
   assert.equal((await oneSided()).length, 1);
   await coded(into, { account: '400', amount: '50.00' });
   assert.equal((await oneSided())[0]!.missing.kind, 'coded');
+  assert.equal(await chosen(), undefined);
 });
 
 test('of several waiting sides one is named, and a line coded to an expense is pointed out', async () => {

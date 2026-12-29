@@ -9,6 +9,7 @@ const pay: ApprovedPay = {
   to: parseDate('2027-03-07'),
   payDate: parseDate('2027-03-10'),
   sawEnd: true,
+  replaced: false,
 };
 const born = (was: string, now: string) => restsOnBirth([pay], parseDate(was), parseDate(now)) !== undefined;
 

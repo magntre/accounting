@@ -43,7 +43,7 @@ async function bornRefused(client: PoolClient, tenant: string, { id, born }: Row
   const { rows } = await client.query('SELECT FROM employments WHERE tenant_id = $1 AND employee_id = $2 AND starts < $3', [tenant, id, now]);
   if (rows.length) return 'is after the start of an employment on record';
   const rests = restsOnBirth(await approvedPays(client, tenant, id), parseDate(born), parseDate(now));
-  return rests && `cannot be corrected: ${runNamed(rests)} was worked out on the age it gives`;
+  return rests && `cannot be corrected yet, as ${runNamed(rests)} was worked out on the age it gives; until it can, check what was paid against the right age by hand`;
 }
 
 export function importEmployees(database: Database, tenant: string, by: string, text: string, { correct = false, expect }: { correct?: boolean; expect?: 'new' | 'known' } = {}): Promise<Imported> {

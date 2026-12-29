@@ -425,6 +425,7 @@ export type OpeningCorrectionPlan = {
   date: string;
   replaces: string;
   changes: (BeforeAfter & { code: string; home?: BeforeAfter })[];
+  unbalanced?: true;
   sides?: ItemSide[];
   reconciled: { code: string; date: string }[];
   final?: string;
@@ -622,6 +623,18 @@ export type CodedEarlier = { account: string; tax?: string; reason?: string; dat
 
 export type CodedSplit = { date: string; text: string; parts: { account: string; tax?: string; reason?: string; amount: string }[] };
 
+export type EarlierPart =
+  | { account: string; name: string; amount: string; tax?: string; reason?: string; supplyInfo?: string }
+  | { document: string; kind: string; number: string; amount: string }
+  | { transfer: string; name: string; amount: string; other?: string };
+
+export type EarlierCoding = {
+  refused?: { at: string; refusal: string | null };
+  parts?: EarlierPart[];
+  payee: string | null;
+  note: string | null;
+};
+
 export type CodingChoices = {
   registered: boolean;
   taxCodes: {
@@ -639,6 +652,7 @@ export type CodingChoices = {
   alike?: CodedEarlier;
   split?: CodedSplit;
   transfers?: TransferSuggestions;
+  earlier?: EarlierCoding;
   last: { account?: string; tax?: string; reason?: string; contact: { id: string; name: string } | null } | null;
 };
 
@@ -1457,6 +1471,7 @@ export type InvoiceDraftFields = {
   reference: string | null;
   note: string | null;
   lines: InvoiceDraftLine[];
+  moneyFrom?: string;
 };
 
 export type InvoiceDraftRequest = InvoiceDraftFields & { id: string };
@@ -1503,9 +1518,9 @@ export type BillPlan = {
   moved?: Moved;
 };
 
-export const invoiceApprovalRefusals = [...billApprovalRefusals, 'customer', 'buyer_contact', 'email_form', 'address_lines'] as const;
+export const invoiceApprovalRefusals = [...billApprovalRefusals, 'customer', 'buyer_contact', 'email_form', 'address_lines', 'money_from'] as const;
 export type InvoiceApprovalRefusal = (typeof invoiceApprovalRefusals)[number];
-export type InvoicePlan = Omit<BillPlan, 'rate'> & { number: string };
+export type InvoicePlan = BillPlan & { number: string };
 export type InvoiceSettings = { addressLines: string[]; email: string; phone: string; website: string; prefix: string; dueDays: number };
 export type InvoiceApproved = { id: string; number: string };
 export type InvoiceBuyer = { email: string; addressLines: string[] };
@@ -1581,6 +1596,10 @@ export type DocumentEvent = {
   at: string;
   what:
     | 'entered'
+    | 'debt_written_off'
+    | 'debt_write_off_undone'
+    | 'debt_recovered'
+    | 'debt_recovery_undone'
     | 'received'
     | 'approved'
     | 'booked'
@@ -1815,6 +1834,7 @@ export type CompareLink =
 export type CompareFound = { of: string | null; link: CompareLink | null };
 export type CompareAmount = { code: string; amount: string };
 export type CompareCause = { what: CompareCauseKind; found: CompareFound[]; on: (CompareAmount & { earlier?: true })[]; likely: CompareAmount | null; perhaps?: true };
+export const unrealisedLine = 'Unrealised exchange difference';
 export type CompareLine = { code: string | null; name: string; theirs: string; ours: string; explained: string; foreign: boolean; open: { of: string; link: CompareLink; paidOn?: string }[] };
 export type Comparison = {
   date: string;

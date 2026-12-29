@@ -138,6 +138,23 @@ test('on the invoice basis GST counts on the earlier of the date and a payment u
   assert.ok(done.has('bill paid before its date') && done.has('filed'), JSON.stringify([...done]));
 });
 
+test('a part paid bill may hold one cent more GST after an earlier payment is undone, as in seed 60', async () => {
+  const part = (hundredths: number) => ({ size: 'part', hundredths }) as const;
+  const done: Reached = new Map();
+  await keep(books.server, [
+    { kind: 'bill', contact: 0, day: 408, amounts: ['92'] },
+    { kind: 'money', account: 1, day: 591, amount: '-118992' },
+    { kind: 'money', account: 1, day: 231, amount: '-229880' },
+    { kind: 'bill', contact: 1, day: 121, amounts: ['178046', '5'], currency: 'EUR' },
+    { kind: 'money', account: 0, day: 835, amount: '-269986' },
+    { kind: 'bill', contact: 1, day: 583, amounts: ['201739', '104506'] },
+    { kind: 'settle', of: 237, day: 209, amount: part(61) },
+    { kind: 'settle', of: 180, day: 704, amount: part(29) },
+    { kind: 'undo', of: 673, again: true },
+  ], done);
+  assert.ok(done.has('cent left by an undo'), JSON.stringify([...done]));
+});
+
 test('the seeds above reach payouts, bills in NZD and abroad, a close, entries on the first open day and refused entries settled or left out, GST periods filed, bills paid with own money, refunds and set-offs', () => {
   const wanted = [
     'paid out', 'unsettled', 'bill saved', 'bill entry_refused', 'closed', 'first open day', 'held late', 'late payment', 'close waits', 'foreign bill paid',

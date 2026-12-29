@@ -6,6 +6,7 @@ note is booked beside it. A supplier's credit note on one of your bills is
 entered [the same way](#a-suppliers-credit-note).
 
 An invoice that is wrong: enter a credit note, or correct it where it was made.
+One that was right but will not be paid is a [bad debt](bad-debts.md).
 
 An owner of the books enters one on the invoice:
 

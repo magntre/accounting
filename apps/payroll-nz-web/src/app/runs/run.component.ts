@@ -5,7 +5,7 @@ import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts
 import { API } from '../services.ts';
 import { LeaveOutComponent } from './leave-out.component.ts';
 import { RunStore } from './runs-state.ts';
-import { belowMinimum, bringUpToDate, changedSaid, changeSaid, money, settlingSaid, answersToGive, keptSaid, keptOnSlip, paidWithoutOvertime, standingOf, worked, reasonSaid, correctionNote, marksOn, paidSaid, filedSaid, toPayElsewhere, unworkedSaid, saidNotPaidApart, type MarkKind, type Elsewhere, type OverpaymentAnswer, type Run, type Runs, type Ticked } from './runs.ts';
+import { belowMinimum, bringUpToDate, changedSaid, changeSaid, money, settlingSaid, answersToGive, keptSaid, keptOnSlip, paidWithoutOvertime, standingOf, worked, reasonSaid, correctionNote, marksOn, paidSaid, filedSaid, toPayElsewhere, unworkedSaid, saidNotPaidApart, pastLastDaySaid, type MarkKind, type Elsewhere, type OverpaymentAnswer, type Run, type Runs, type Ticked } from './runs.ts';
 
 @Component({
   selector: 'app-run',
@@ -56,6 +56,9 @@ import { belowMinimum, bringUpToDate, changedSaid, changeSaid, money, settlingSa
             Accounting already has an entry for this pay run that is not the same as this one. The run was probably lost here when a backup was restored.
             This one is not booked. Ask the person who runs the server to sort it out: the payroll guide for operators says how, under “Beside accounting”.
           </app-notice>
+        }
+        @for (person of now.view.afterLastDay; track person.employmentId) {
+          <app-notice wrong>{{ paidPastLastDay(person, run) }}</app-notice>
         }
         @if (now.view.notYetBooked) {
           <p>Accounting has this run, but it is not in the books yet. Its Summary says if somebody must act.</p>
@@ -451,6 +454,10 @@ export class RunComponent {
 
   protected confirmHours(employmentId: string): void {
     this.hoursConfirmed.update((all) => (all.includes(employmentId) ? all.filter((one) => one !== employmentId) : [...all, employmentId]));
+  }
+
+  protected paidPastLastDay(person: Run['afterLastDay'][number], run: Run['run']): string {
+    return pastLastDaySaid(person, run, this.dayOf);
   }
 
   protected answerFor({ overpaid }: Run, employmentId: string) {

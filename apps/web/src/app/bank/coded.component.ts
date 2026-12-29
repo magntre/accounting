@@ -1,4 +1,4 @@
-import { afterNextRender, Component, ElementRef, inject, Injector, input, output, signal, type OnInit } from '@angular/core';
+import { afterNextRender, Component, ElementRef, inject, Injector, input, output, runInInjectionContext, signal, type OnInit, type Signal } from '@angular/core';
 import { formatAmount, formatDay } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { claimedWhen } from '../documents/tax-invoice-state.ts';
@@ -8,10 +8,12 @@ import { movedDay, movedWords } from '../moved-words.ts';
 import { today } from '../reports/report-texts.ts';
 import { API, SESSION } from '../services.ts';
 import { BookingComponent } from './booking.component.ts';
-import { CodedStore } from './coded-state.ts';
+import { answered, CodedStore, stillBooking } from './coded-state.ts';
 import { claimedQuestion, notTakenBack } from './coding-texts.ts';
 import { convertedText } from './conversion-texts.ts';
 import type { Line } from './entry-state.ts';
+import { lookAgain } from '../look-again.ts';
+import { ANNOUNCER } from '../../../../../libs/web/src/announcer.ts';
 import { ChartLinkComponent } from '../chart-link.component.ts';
 import { FinalYearComponent } from '../final-year.ts';
 import { SayDirective } from '../../../../../libs/web/src/say.directive.ts';
@@ -97,7 +99,7 @@ import { SayDirective } from '../../../../../libs/web/src/say.directive.ts';
             <button type="button" [disabled]="now.busy" (click)="takeBack()">{{ now.moved ? 'Take back, booked on ' + movedDay(now.moved.bookedOn) : 'Take back' }}</button>
           }
           @if (coding.state === 'pending' || coding.undo?.state === 'pending') {
-            <button type="button" [disabled]="now.busy" (click)="load()">Check again</button>
+            <button type="button" class="again" [disabled]="now.busy" (click)="load()">Check again</button>
           }
           <button type="button" class="quiet close" (click)="closed.emit()">Close</button>
         </div>
@@ -134,7 +136,7 @@ export class CodedComponent implements OnInit {
   readonly line = input.required<Line>();
   protected readonly claimedQuestion = claimedQuestion;
   protected readonly notTakenBack = notTakenBack;
-  readonly reopened = input.required<(id: string) => void>();
+  readonly reopened = input.required<(id: string, inHand: boolean) => void>();
   readonly closed = output<void>();
   protected store!: CodedStore;
   protected readonly recorded = signal('');
@@ -143,8 +145,12 @@ export class CodedComponent implements OnInit {
   readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly #injector = inject(Injector);
 
+  readonly #announcer = inject(ANNOUNCER);
+  #gaveUp?: Signal<boolean>;
+
   ngOnInit(): void {
     this.store = new CodedStore(this.#api, this.line().id);
+    this.#gaveUp = runInInjectionContext(this.#injector, () => lookAgain(() => this.#waiting(), () => void this.#askAgain()));
     this.load();
   }
 
@@ -183,14 +189,43 @@ export class CodedComponent implements OnInit {
     this.#then(this.store.takeBack());
   }
 
+  #waiting(): boolean | undefined {
+    const now = this.store.state();
+    if (now.kind === 'open') return false;
+    return now.kind !== 'coded' || now.busy ? undefined : stillBooking(now.coding);
+  }
+
+  async #askAgain(): Promise<void> {
+    const before = this.store.state();
+    if (before.kind !== 'coded') return;
+    const read = await this.store.askAgain();
+    const inHand = this.#inHand();
+    if (read) {
+      this.#announcer.say(answered(before.coding, this.store.state()));
+      if (this.store.state().kind === 'open') return this.reopened()(this.line().id, inHand);
+    }
+    if (inHand && this.#gaveUp?.()) this.#focus('button.again');
+  }
+
   #then(done: Promise<void>): void {
+    const before = this.store.state();
     const reopened = this.reopened();
     const { id } = this.line();
     void done.then(() => {
       const now = this.store.state();
-      if (now.kind === 'open') return reopened(id);
-      const host = this.#host.nativeElement;
-      afterNextRender(() => (host.querySelector<HTMLElement>('button.close') ?? host.querySelector('button'))?.focus(), { injector: this.#injector });
+      if (before.kind === 'coded') this.#announcer.say(answered(before.coding, now));
+      if (now.kind === 'open') return reopened(id, this.#inHand());
+      this.#focus(this.#gaveUp?.() ? 'button.again' : 'button.close');
     });
+  }
+
+  #inHand(): boolean {
+    const active = document.activeElement;
+    return !active || active === document.body || this.#host.nativeElement.contains(active);
+  }
+
+  #focus(selector: string): void {
+    const host = this.#host.nativeElement;
+    afterNextRender(() => (host.querySelector<HTMLElement>(selector) ?? host.querySelector<HTMLElement>('button.close') ?? host.querySelector('button'))?.focus(), { injector: this.#injector });
   }
 }

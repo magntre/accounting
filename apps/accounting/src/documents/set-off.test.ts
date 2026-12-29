@@ -6,6 +6,7 @@ import { judgeSetOff, readSetOff, settlement } from './set-off.ts';
 
 const owing = (gross: bigint, paid: bigint): OpenDocument => ({
   dueSinceIssue: false,
+  supplied: '2025-04-01',
   id: 'bill',
   kind: 'bill',
   number: '1',

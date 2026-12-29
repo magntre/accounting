@@ -2,7 +2,7 @@ import { Component, computed, input, output } from '@angular/core';
 import { formatFigure } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import type { Money } from './opening-file.ts';
-import { gatewayCurrencies, heldAt, worthWritten, type Answer, type Boxes } from './opening-gateway.ts';
+import { gatewayCurrencies, heldAt, saidHeld, worthWritten, wrote, type Answer, type AnswerChange, type Boxes } from './opening-gateway.ts';
 import { OpeningRateComponent } from './opening-rate.component.ts';
 import { rateSaid, ratesAt } from './opening-rates.ts';
 
@@ -68,7 +68,7 @@ export class OpeningGatewayComponent {
   readonly day = input.required<string>();
   readonly answer = input<Answer>({});
   readonly busy = input(false);
-  readonly answered = output<Answer>();
+  readonly answered = output<AnswerChange>();
   protected readonly group = `gateway-held-${(questions += 1)}`;
   protected readonly currencies = gatewayCurrencies;
   protected readonly called = called;
@@ -93,11 +93,10 @@ export class OpeningGatewayComponent {
   }
 
   protected say(held: boolean): void {
-    this.answered.emit({ ...this.answer(), held });
+    this.answered.emit(saidHeld(held));
   }
 
   protected write(currency: string, typed: Boxes): void {
-    const { boxes = {} } = this.answer();
-    this.answered.emit({ ...this.answer(), boxes: { ...boxes, [currency]: { ...boxes[currency], ...typed } } });
+    this.answered.emit(wrote(currency, typed));
   }
 }

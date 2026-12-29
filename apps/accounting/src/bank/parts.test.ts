@@ -386,6 +386,7 @@ test('a part whose home value is too large is refused, also inside a small line'
 
 const usdBill: OpenDocument = {
   dueSinceIssue: false,
+  supplied: '2025-04-01',
   id: 'one',
   kind: 'bill',
   number: 'S-1',
@@ -465,6 +466,13 @@ const into = (amount: bigint, rate: bigint) => {
   const more = dollars(amount, rate, 0n);
   return { ...more, accounts: received.accounts, documents: [usdInvoice] };
 };
+
+test('money dated before its invoice in another currency is not taken for it', () => {
+  const part = [{ document: 'one', amount: '165.00', settles: '100.00' }];
+  const dated = (supplied: string) => ({ ...received, documents: [{ ...usdInvoice, supplied }] });
+  assert.deepEqual(codes(16500n, part, dated('2025-05-02')), ['not-built']);
+  assert.deepEqual(inEach(16500n, part, dated('2025-05-01')), inEach(16500n, part, received));
+});
 
 test('an invoice in USD received in NZD releases its home value and books the difference', () => {
   assert.deepEqual(inEach(16500n, [{ document: 'one', amount: '165.00', settles: '100.00' }], received), [

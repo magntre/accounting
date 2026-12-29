@@ -205,6 +205,7 @@ type Correction = {
   changes: Change[];
   moved: boolean;
   was: string;
+  unbalanced: boolean;
 };
 
 async function laterOn(client: PoolClient, tenant: string, accounts: string[]): Promise<Later[]> {
@@ -281,7 +282,7 @@ async function judged(client: PoolClient, tenant: string, { date, bytes, now, la
   }
   if (problems.length) return refused(...problems);
   const balancing = accounts.find(({ role }) => role === 'opening_balances')!.id;
-  const { lines } = balance(judgedRows.lines, balancing);
+  const { lines, difference } = balance(judgedRows.lines, balancing);
   const changes = changesOf(before, typedFigures(lines, accounts, home));
   if (!changes.length && date === was) return refused({ code: 'unchanged', message: 'nothing is changed' });
 
@@ -304,7 +305,7 @@ async function judged(client: PoolClient, tenant: string, { date, bytes, now, la
   if (unfit) problems.push(unfit);
   if (problems.length) return refused(...problems);
   const entries = [...new Map(replaced.map((line) => [line.entry, { id: line.entry, key: line.key, date: was }])).values()];
-  return { currency: home, date, was, replaces: found.first.id, entries, lines, accounts, changes, moved: moves.size > 0 };
+  return { currency: home, date, was, replaces: found.first.id, entries, lines, accounts, changes, moved: moves.size > 0, unbalanced: difference !== 0n };
 }
 
 async function reconciledSince(client: PoolClient, tenant: string, accounts: string[], date: string) {
@@ -341,6 +342,7 @@ async function described(client: PoolClient, tenant: string, found: Correction):
   return {
     date,
     replaces,
+    ...(found.unbalanced && { unbalanced: true as const }),
     changes: changes.map(({ account, currency, before, after }) => ({
       code: accounts.find(({ id }) => id === account)!.code,
       ...beside(before.amount, after.amount, currency),

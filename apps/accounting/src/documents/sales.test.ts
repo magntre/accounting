@@ -115,8 +115,19 @@ test('the address or email given at approval is checked as the settings and cont
 test('what the header lacks is named', () => {
   assert.deepEqual(problems(sale({ customer: '  ', date: null, lines: [] })), [['customer', 0, 'customer'], ['date', 0, 'date'], ['lines', 0, 'lines']]);
   assert.deepEqual(problems(sale({ date: '2026-03-31', dueDate: '2026-03-30' })), [['before_opening', 0, 'date'], ['due_date', 0, 'dueDate']]);
-  assert.deepEqual(problems(sale({ currency: 'USD' })), [['not-built', 0, 'currency']]);
+  assert.deepEqual(problems(sale({ currency: 'USD' })), [['no_rate', 0, 'currency']]);
+  assert.deepEqual(problems(sale({ currency: 'EUR' })), [['no_rate', 0, 'currency']]);
+  assert.deepEqual(problems(sale({ currency: 'XYZ' })), [['not-built', 0, 'currency']]);
   assert.deepEqual(problems(sale({ lines: [line({ amount: '-100', account: '100', taxCode: 'outside' })] })), [['account', 1, 'account'], ['total', 0, 'lines']]);
+});
+
+test('the day money was first received goes with an invoice in another currency, before its date', () => {
+  const code = (given: Partial<InvoiceDraftFields>) => problems(sale({ moneyFrom: '2026-05-20', ...given }), inDollars);
+  assert.equal(booked(sale({ currency: 'USD', moneyFrom: '2026-05-20', lines: [line({ amount: '11500' })] }), {}, inDollars).total, 11500n);
+  assert.deepEqual(code({}), [['money_from', 0, 'moneyFrom']]);
+  assert.deepEqual(code({ currency: 'USD', moneyFrom: '2026-06-01' }), [['money_from', 0, 'moneyFrom']]);
+  assert.deepEqual(code({ currency: 'USD', moneyFrom: '2026-03-31' }), [['money_from', 0, 'moneyFrom']]);
+  assert.deepEqual(problems(sale({ currency: 'EUR', moneyFrom: '2026-05-20' })), [['no_rate', 0, 'currency']]);
 });
 
 test('an invoice naming an account not in use is refused with that reason', () => {
@@ -159,4 +170,46 @@ test('on the invoice basis a typed invoice is refused when no account holds GST'
     control: { receivable: 'owed', taxPending: 'pending' },
   };
   assert.deepEqual(problems(sale({ lines: [line({ amount: '11500' })] }), invoiced).map(([code]) => code), ['no_chart']);
+});
+
+const inDollars: SaleContext = {
+  ...context,
+  foreign: {
+    currency: 'USD',
+    rate: { currency: 'USD', date: '2026-06-01', quoted: '1.6549', quote: 'home_per_foreign', source: 'typed' },
+    clearing: 'clearing',
+    toHome: (minor) => (minor * 16549n + 5000n) / 10000n,
+  },
+};
+
+test('an invoice in USD is owed in USD, and its income and GST are booked in NZD at the rate of its day', () => {
+  const zero = line({ account: '260', amount: '3333', taxCode: 'zero_sale', taxReason: 'exported_goods' });
+  const result = booked(sale({ currency: 'USD', lines: [line({ amount: '11500' }), zero] }), {}, inDollars);
+  assert.deepEqual([result.currency, result.total, result.rate?.quoted], ['USD', 14833n, '1.6549']);
+  assert.deepEqual(result.lines.map(({ net, tax, home }) => [net, tax, home?.net, home?.tax]), [
+    [10000n, 1500n, 16549n, 2482n],
+    [3333n, 0n, 5516n, 0n],
+  ]);
+  assert.deepEqual(result.entry.lines.map(({ account, side, amount, currency = 'own' }) => `${side} ${account} ${amount} ${currency}`), [
+    'debit owed 14833 own',
+    'credit clearing 14833 own',
+    'debit clearing 24547 NZD',
+    'credit fees 16549 NZD',
+    'credit other 5516 NZD',
+    'credit pending 2482 NZD',
+  ]);
+});
+
+test('the limits of a tax invoice and of the invoice basis are measured in NZD for an invoice in USD', () => {
+  const usd = (amount: string) => sale({ currency: 'USD', lines: [line({ amount })] });
+  assert.deepEqual(booked(usd('60426'), {}, inDollars).showsBuyerContact, false);
+  assert.deepEqual(problems(usd('60427'), inDollars), [['buyer_contact', 0, 'customer']]);
+  assert.equal(booked(usd('13595987'), { has: true }, inDollars).total, 13595987n);
+  const above = bookSale('d1', usd('13596000'), { ...nobody, has: true }, inDollars) as Refused;
+  assert.deepEqual(above.refused.map(({ code, column }) => [code, column]), [['not-built', 'taxCode']]);
+});
+
+test('an invoice whose value in NZD is out of range is refused', () => {
+  const huge = { ...inDollars, foreign: { ...inDollars.foreign!, toHome: () => undefined } };
+  assert.deepEqual(problems(sale({ currency: 'USD' }), huge), [['too_large', 0, 'lines']]);
 });

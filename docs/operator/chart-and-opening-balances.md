@@ -153,7 +153,9 @@ with `opening_added`.
 
 ## Reverse the entry
 
-To correct booked opening balances, reverse the entry and book them again.
+The owner of the books corrects them in the browser, under Settings, Opening
+balances, which cancels and books again in one step. From the command line,
+reverse the entry and book them again.
 
 1. See what would be booked. Nothing is written yet:
 

@@ -38,6 +38,7 @@ test('a bank file is checked, taken in with a doubtful line added, and removed a
   await page.getByRole('button', { name: 'Take in 2 lines' }).click();
   expect((await sent).headers()['content-type']).toBe('text/csv');
   await expect(page.getByText('Took in 2 lines.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Code the lines' })).toHaveAttribute('href', `/bank/lines?account=${accounts[0]!.id}`);
   const ask = page.getByRole('button', { name: /^Remove: File taken in/ });
   await ask.click();
   await expect(page.getByRole('button', { name: 'Keep' })).toBeFocused();

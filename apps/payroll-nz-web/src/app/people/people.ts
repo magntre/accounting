@@ -10,7 +10,6 @@ export type Held = { state: 'given-and-valid'; lastDigits: string; reference: st
 export type NewPerson = { code: string; name: string; born: string; ird: Held; bank: Held };
 export type NewRole = { code: string; role: string; start: string; end: null };
 export type End = { code: string; role: string; start: string; end: string | null; endReason: string | null };
-export type Paid = { from: string; to: string };
 
 export type Fields = Readonly<Record<string, string>>;
 
@@ -53,10 +52,20 @@ export function endOf(code: string, { role, start }: Role, fields: Fields): End 
 
 export const noEnd = (code: string, { role, start }: Role): End => ({ code, role, start, end: null, endReason: null });
 
-export function paidAfterSaid(end: string, paid: readonly Paid[], year: number): string {
-  if (!paid.length) return '';
-  const periods = paid.map(({ from, to }) => `${formatDay(from, year)} to ${formatDay(to, year)}`);
-  return `The last day is saved. Approved pay already covers days after ${formatDay(end, year)}: ${periods.join(', ')}. Check whether that day is wrong, or pay went out after they left.`;
+export function paidAfterSaid({ end, paidAfter: paid }: Role, year: number) {
+  if (end === null) return [];
+  return paid.map(({ from, to, run, correction }) => {
+    const approved = `The pay for ${formatDay(from, year)} to ${formatDay(to, year)} was approved before this last day was recorded`;
+    const open = correction ? 'A correction of that pay run is waiting for approval.' : 'If the day is right, calculate a correction of that pay run.';
+    return {
+      run: correction ?? run,
+      said:
+        from <= end
+          ? `${approved}, so it has no final pay, such as holiday pay owed. ${open}`
+          : `${approved}, and is for days after it. If the day is wrong, correct it. If it is right, this pay cannot be taken back here yet.`,
+      open: correction ? 'Open the correction' : 'Open the pay run',
+    };
+  });
 }
 
 const columns: Readonly<Record<string, string>> = {

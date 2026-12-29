@@ -6,12 +6,12 @@ export type Asset = {
   cost: bigint;
   method: 'diminishing_value' | 'straight_line';
   rate: string;
-  businessUse?: string;
-  start: { claimBoost: boolean } | { at: string; taxValue: bigint; boostToDate: bigint };
+  businessUse?: Readonly<Record<string, string>>;
+  start: { claimBoost: boolean } | { at: string; taxValue: bigint; boostToDate: bigint; claimedToDate?: bigint };
   disposal?: { date: string; proceeds: bigint };
 };
 
-export type Sale = { taxValue: bigint; proceeds: bigint; recovered: bigint; gain: bigint; loss: bigint };
+export type Sale = { taxValue: bigint; proceeds: bigint; recovered: bigint; gain: bigint; loss: bigint; unclaimedBoost?: bigint | 'unknown' };
 
 export type AssetYear = {
   opening: bigint;
@@ -19,7 +19,9 @@ export type AssetYear = {
   depreciation: bigint;
   closing: bigint;
   boostToDate: bigint;
+  claimed: { boost: bigint; depreciation: bigint };
+  claimedToDate: bigint;
   sale?: Sale;
 };
 
-export type AssetRules = { year: (asset: Asset, yearEnd: string) => AssetYear | Refused };
+export type AssetRules = { year: (asset: Asset, yearEnds: readonly string[]) => AssetYear | Refused };

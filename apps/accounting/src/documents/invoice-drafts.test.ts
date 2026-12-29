@@ -2,6 +2,12 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readInvoiceFields } from './invoice-drafts.ts';
 
+test('the day money was first received is kept only when it is given', () => {
+  assert.equal(readInvoiceFields({ moneyFrom: '2026-05-20' })!.moneyFrom, '2026-05-20');
+  assert.ok(!('moneyFrom' in readInvoiceFields({ moneyFrom: null })!));
+  assert.equal(readInvoiceFields({ moneyFrom: '20 May' }), undefined);
+});
+
 test('an invoice draft keeps what it was given and nothing else', () => {
   const line = { description: 'An example service', account: '200', amount: '11500', taxCode: 'standard_sale', tax: '1500' };
   const given = { customer: 'Example Customer', number: 'INV-1', supplier: 'x', tenant: 'x', lines: [line] };

@@ -1,4 +1,5 @@
 import { afterNextRender, Component, computed, ElementRef, inject, signal, Injector, viewChild } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { formatDay } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import type { ApiError } from '../api.ts';
@@ -10,7 +11,7 @@ import type { GstSource } from '../../../../../libs/api/src/routes.ts';
 import { OpeningStore } from './opening-state.ts';
 import { OpeningTypedComponent } from './opening-typed.component.ts';
 import { OpeningColumnsComponent } from './opening-columns.component.ts';
-import { asked, split, unanswered, type Answer, type Answers } from './opening-gateway.ts';
+import { asked, split, unanswered, answeredFor, type AnswerChange, type Answers } from './opening-gateway.ts';
 import { OpeningGatewayComponent } from './opening-gateway.component.ts';
 import { readGateways } from './gateways-api.ts';
 import { firstChoice, isOurFile, ourFile, readBalances, theirProblem, unfinished, type Balance, type Choice, type Money } from './opening-file.ts';
@@ -20,6 +21,7 @@ import { largestFile } from './books-api.ts';
 import type { ErrorDetail } from '../../../../../libs/api/src/errors.ts';
 import { typedProblem, typedWords } from './opening-typed.ts';
 import { difference, entryWords, gstMove, gstMoved, gstProblem, gstShut, mayEnter, neverSent, problem, rowProblem, stateWords } from './opening-texts.ts';
+import { journalSession } from '../journals/session.ts';
 import { refusalWords } from '../journals/journals-texts.ts';
 import { askServer, codeToTell } from '../../../../../libs/api/src/refusals.ts';
 import { booksNeedSentence } from '../missing-role-texts.ts';
@@ -31,7 +33,7 @@ import { lookAgain } from '../look-again.ts';
 @Component({
   selector: 'app-opening',
   host: { '(window:beforeunload)': 'unload($event)' },
-  imports: [FinalYearComponent, NoticeComponent, OpeningGatewayComponent, OpeningColumnsComponent, OpeningLinesComponent, OpeningTypedComponent, PageComponent, ChartLinkComponent],
+  imports: [FinalYearComponent, NoticeComponent, OpeningGatewayComponent, OpeningColumnsComponent, OpeningLinesComponent, OpeningTypedComponent, PageComponent, ChartLinkComponent, RouterLink],
   template: `
     @let now = store.entry();
     @let step = store.booking();
@@ -64,6 +66,12 @@ import { lookAgain } from '../look-again.ts';
             <button type="button" (click)="store.load()">Look again</button>
           }
           <app-opening-lines [lines]="entry.lines" [names]="now.names" [decimals]="decimals()" />
+          @if (entry.state === 'booked' && !entry.reversed && mayCorrect) {
+            <p><a routerLink="/settings/opening/correct">Correct the opening balances</a></p>
+          }
+          @for (one of now.corrected; track one.at) {
+            <p class="muted">Corrected by {{ one.by }} on {{ correctedOn(one.at) }}: {{ one.reason }}</p>
+          }
         } @else {
           <p>Not entered yet.</p>
         }
@@ -260,6 +268,7 @@ export class OpeningComponent {
   protected readonly typedProblem = typedProblem;
   protected readonly typed = signal<readonly string[] | null>(null);
   readonly #session = inject(SESSION);
+  protected readonly mayCorrect = journalSession().may('opening.book');
   protected readonly decimals = computed(() => {
     const now = this.#session.state();
     return now.kind === 'signed-in' ? now.session.decimals : 0;
@@ -330,6 +339,12 @@ export class OpeningComponent {
     );
   }
 
+  protected correctedOn(at: string): string {
+    const now = this.#session.state();
+    const timeZone = now.kind === 'signed-in' ? now.session.timeZone : 'UTC';
+    return formatDay(new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date(at)), 0);
+  }
+
   protected day(date: string): string {
     return formatDay(date, 0);
   }
@@ -381,8 +396,8 @@ export class OpeningComponent {
     return `${code} ${names.get(code) ?? ''}`;
   }
 
-  protected answer(code: string, answer: Answer): void {
-    this.answers.update((now) => ({ ...now, [code]: answer }));
+  protected answer(code: string, change: AnswerChange): void {
+    this.answers.update((now) => answeredFor(now, code, change));
     this.store.forget();
   }
 
