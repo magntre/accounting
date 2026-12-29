@@ -5,7 +5,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import type { OpeningItemRemoved } from '../../../../../libs/api/src/routes.ts';
 import { ChartLinkComponent } from '../chart-link.component.ts';
 import { API, SESSION } from '../services.ts';
-import type { ItemChoice } from './unpaid-file.ts';
+import type { ItemChange } from './unpaid-file.ts';
 import { UnpaidColumnsComponent } from './unpaid-columns.component.ts';
 import { UnpaidListStore } from './unpaid-list-state.ts';
 import { UnpaidListComponent } from './unpaid-list.component.ts';
@@ -212,8 +212,8 @@ export class UnpaidComponent {
     void this.theirs.choose(chosen.files?.[0]);
   }
 
-  protected change(choice: ItemChoice): void {
-    this.theirs.change(choice);
+  protected change(change: ItemChange): void {
+    this.theirs.change(change);
     this.edited();
   }
 

@@ -5,7 +5,7 @@ import { ColumnChooserComponent } from '../bank/column-chooser.component.ts';
 import { headings, type FileRow } from '../bank/file-columns.ts';
 import type { JournalChoices } from '../journals/journals-api.ts';
 import type { Money } from './opening-file.ts';
-import { answered, asksHeld, forKind, itemsAt, mostSent, orderAsked, picked, readItems, type ColumnKey, type Held, type Item, type ItemChoice, type Order } from './unpaid-file.ts';
+import { answered, asksHeld, forKind, itemsAt, mostSent, orderAsked, picked, readItems, unheld, type ColumnKey, type Held, type Item, type ItemChange, type ItemChoice, type Order } from './unpaid-file.ts';
 import { typedChoices } from './unpaid-typed.ts';
 
 @Component({
@@ -28,7 +28,7 @@ import { typedChoices } from './unpaid-typed.ts';
       <div class="pair">
         <label>
           Column
-          <select (change)="total(value($event), now.totalText)">
+          <select (change)="totalColumned(value($event))">
             <option value="">No total row</option>
             @for (name of names(); track name) {
               <option [value]="name" [selected]="name === now.totalColumn">{{ name }}</option>
@@ -37,7 +37,7 @@ import { typedChoices } from './unpaid-typed.ts';
         </label>
         <label>
           The total row starts with
-          <input #marked [value]="now.totalText" (input)="total(now.totalColumn, marked.value)" />
+          <input [value]="now.totalText" (input)="marked(value($event))" />
         </label>
       </div>
       <p class="muted">A total row is not saved. The rows read must add up to it.</p>
@@ -198,12 +198,12 @@ export class UnpaidColumnsComponent {
   readonly choice = input.required<ItemChoice>();
   readonly offered = input.required<JournalChoices>();
   readonly money = input.required<Money>();
-  readonly choiceChange = output<ItemChoice>();
+  readonly choiceChange = output<ItemChange>();
   protected readonly mostSent = mostSent;
   protected readonly codes = computed(() => typedChoices(this.choice().kind, this.offered()));
   protected readonly names = computed(() => headings(this.rows()[this.choice().at]!));
   protected readonly read = computed(() => readItems(this.rows(), this.choice(), this.money()));
-  protected readonly waiting = computed(() => this.read().items.filter((item) => this.codes().registered && asksHeld(this.choice(), item) && !item.held));
+  protected readonly waiting = computed(() => (this.codes().registered ? unheld(this.read().items, this.choice()) : []));
   protected readonly columns = computed((): readonly { key: ColumnKey; label: string; none?: string }[] => [
     { key: 'number', label: 'Number column' },
     { key: 'party', label: this.choice().kind === 'invoice' ? 'Customer column' : 'Supplier column' },
@@ -236,23 +236,28 @@ export class UnpaidColumnsComponent {
   }
 
   #change(change: Partial<ItemChoice>): void {
-    this.choiceChange.emit({ ...this.choice(), ...change });
+    this.choiceChange.emit((now) => ({ ...now, ...change }));
   }
 
   protected lists(kind: string): void {
-    this.choiceChange.emit(forKind(this.choice(), kind === 'bill' ? 'bill' : 'invoice'));
+    this.choiceChange.emit((now) => forKind(now, kind === 'bill' ? 'bill' : 'invoice'));
   }
 
   protected headingsOn(at: number): void {
-    this.choiceChange.emit(itemsAt(this.rows(), at, this.choice()));
+    const rows = this.rows();
+    this.choiceChange.emit((now) => itemsAt(rows, at, now));
   }
 
   protected set(key: ColumnKey, column: string): void {
-    this.choiceChange.emit(picked(this.choice(), key, column));
+    this.choiceChange.emit((now) => picked(now, key, column));
   }
 
-  protected total(totalColumn: string, totalText: string): void {
-    this.#change({ totalColumn, totalText: totalColumn ? totalText : '' });
+  protected totalColumned(totalColumn: string): void {
+    this.choiceChange.emit((now) => ({ ...now, totalColumn, totalText: totalColumn ? now.totalText : '' }));
+  }
+
+  protected marked(totalText: string): void {
+    this.choiceChange.emit((now) => ({ ...now, totalText: now.totalColumn ? totalText : '' }));
   }
 
   protected ordered(order: Order): void {
@@ -268,14 +273,15 @@ export class UnpaidColumnsComponent {
   }
 
   protected coded(item: Item, code: string): void {
-    this.#change({ codes: { ...this.choice().codes, [item.key]: code } });
+    this.choiceChange.emit((now) => ({ ...now, codes: { ...now.codes, [item.key]: code } }));
   }
 
   protected hold(item: Item, held: string): void {
-    this.choiceChange.emit(answered(this.choice(), [item.key], held));
+    this.choiceChange.emit((now) => answered(now, [item.key], held));
   }
 
   protected holdAll(held: Held): void {
-    this.choiceChange.emit(answered(this.choice(), this.waiting().map(({ key }) => key), held));
+    const [rows, money] = [this.rows(), this.money()];
+    this.choiceChange.emit((now) => answered(now, unheld(readItems(rows, now, money).items, now).map(({ key }) => key), held));
   }
 }
