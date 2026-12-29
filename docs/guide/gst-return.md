@@ -91,13 +91,30 @@ recorded return stays as it was. The entry is then shown in one of these ways:
 
 - It counts the entry in a later return. Open a box to see it, marked **Late**.
 - It is listed below the boxes, as needing an amendment of the earlier return.
-- It is listed below the boxes, as needing a reason this screen cannot yet take.
-  This can happen with a reduction more than two years old. It is in no return:
-  ask Inland Revenue, or your accountant if you have one, how to include it.
+- The page asks why it was not claimed before. This happens with GST to claim
+  that is more than two years old. See below.
 
 No note above the figures tells you about these, so look before you file. Part
 of the rule the software uses to choose between them is its own reading of the
 law, which is not confirmed yet. Check with your accountant.
+
+### More than two years old
+
+GST you could have claimed more than two years ago is counted only for one of
+the reasons the law allows. The two years run from the day you paid or the date
+of the tax invoice, whichever came first. Under **Items more than two years
+old** the page asks which reason it was:
+
+- We could not get the tax invoice or the details needed
+- The amount was in dispute
+- We thought the seller did not charge GST on it
+- We forgot it, or made a clear mistake
+
+Choose one for all the items of an earlier period, or press **Choose for each
+item**. An item with no reason, or with **None of these**, is left out of this
+return and offered again in the next. Inland Revenue can tell you whether it can
+still be claimed. Once you record the return, each reason is kept with it, with
+the name of the person who recorded it, and cannot be changed.
 
 To ask for an amendment, see
 [Recording a GST return as filed](recording-as-filed.md).

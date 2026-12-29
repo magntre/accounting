@@ -43,15 +43,19 @@ test('a return preview takes a period end, and refuses any other field', () => {
   const late = [{ periodEnd: '2027-09-30', include: false }];
   assert.deepEqual(asReturnAsked({ late }), { late });
   for (const bad of [
-    [{ periodEnd: '2027-09-30' }],
     [{ periodEnd: '2027-09-30', include: 'no' }],
+    [{ periodEnd: '2027-09-30', reasons: ['mistake'] }],
+    [{ periodEnd: '2027-09-30', reasons: { one: 'mistake' } }],
     [{ periodEnd: 'soon', include: true }],
     [...late, ...late],
     'all',
   ]) {
     assert.throws(() => asReturnAsked({ late: bad }), { code: 'bad_request' });
   }
-
+  const each = [{ periodEnd: '2027-09-30', reasons: { '00000000-0000-4000-8000-000000000001': 'mistake' } }];
+  assert.deepEqual(asReturnAsked({ late: each }), { late: each });
+  const bare = [{ periodEnd: '2027-09-30' }];
+  assert.deepEqual(asReturnAsked({ late: bare }), { late: bare });
 });
 
 test('a return is filed from a preview and a date, with short texts and no other field', () => {

@@ -45,9 +45,21 @@ function fields(body: unknown, allowed: string[]): Params {
 }
 
 function asChoice(value: unknown): TaxLateChoice {
-  const { periodEnd, include, reason } = fields(value, ['periodEnd', 'include', 'reason']);
-  if (typeof include !== 'boolean') throw new ApiError('bad_request');
-  return { periodEnd: asDate(periodEnd), include, ...(reason === undefined ? {} : { reason: text(reason) }) };
+  const { periodEnd, include, reason, reasons } = fields(value, ['periodEnd', 'include', 'reason', 'reasons']);
+  if (include !== undefined && typeof include !== 'boolean') throw new ApiError('bad_request');
+  return {
+    periodEnd: asDate(periodEnd),
+    ...(include === undefined ? {} : { include }),
+    ...(reason === undefined ? {} : { reason: text(reason) }),
+    ...(reasons === undefined ? {} : { reasons: asReasons(reasons) }),
+  };
+}
+
+function asReasons(value: unknown): Record<string, string> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new ApiError('bad_request');
+  const given = Object.entries(value);
+  if (given.length > 1000 || !given.every(([id]) => isUuid(id))) throw new ApiError('bad_request');
+  return Object.fromEntries(given.map(([id, reason]) => [id, text(reason)]));
 }
 
 export function asHeldOn(body: unknown): string {
