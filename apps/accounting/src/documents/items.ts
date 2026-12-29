@@ -102,10 +102,18 @@ function readRow({ row, fields }: CsvRow, { currency, openingDate }: Context, ba
   return { row, kind, number, party, date, fields, currency: own, gross, value };
 }
 
-function judgeSupplyInfo({ kind, fields }: Read, tax: bigint, bad: Report): SupplyInfo | null | undefined {
+const onInvoiceBasis = ({ openingDate, settingsAt }: Context) => {
+  const settings = settingsAt(openingDate);
+  return !!settings && !('refused' in settings) && settings.basis === 'invoice';
+};
+
+function judgeSupplyInfo({ kind, fields }: Read, tax: bigint, context: Context, bad: Report): SupplyInfo | null | undefined {
   const given = fields.supply_info;
   if (!asksSupplyInfo(sides[kind], tax !== 0n)) {
     return given ? void bad('supply_info', 'supply_info', 'only a bill line with tax says held or not_held') : null;
+  }
+  if (given === 'not_held' && onInvoiceBasis(context)) {
+    return void bad('supply_info', 'not-built', 'on the invoice basis a bill whose tax invoice is not held cannot be carried in yet');
   }
   if (given === 'held' || given === 'not_held') return given;
   return void bad('supply_info', 'supply_info', 'a bill line with tax says held or not_held: is its tax invoice held?');
@@ -177,7 +185,7 @@ export function judgeItems(rows: CsvRow[], context: Context): Item[] | Refused {
     const unfit = documentLineProblem(account);
     if (unfit) bad('account', accountCode(unfit), unfit);
     const amounts = judgeTax(read, totals.get(keyOf(read))!, context, bad);
-    const supplyInfo = amounts && judgeSupplyInfo(read, amounts.tax, bad);
+    const supplyInfo = amounts && judgeSupplyInfo(read, amounts.tax, context, bad);
     const currency = read.value === undefined ? undefined : read.currency;
     const item = items.get(keyOf(read)) ?? { row, kind, number, party, date, dueDate: fields.due_date || null, ...(currency && { currency }), lines: [] };
     items.set(keyOf(read), item);

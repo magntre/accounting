@@ -102,7 +102,7 @@ bill,B-31,Example Supplier,2026-03-20,400,standard_purchase,230.00,30.00,held
 | `code` | A tax code from `tax show`. Empty before GST registration. |
 | `gross` | The line's amount with its tax. For a document paid in part before the opening date, what was still unpaid of it. |
 | `tax` | The document's own tax figure. For one paid in part before the opening date, the tax in what was still unpaid. |
-| `supply_info` | On a bill line with tax, `held` or `not_held`: whether its tax invoice is held. Empty on every other line. |
+| `supply_info` | On a bill line with tax, `held` or `not_held`: whether its tax invoice is held. Empty on every other line. On the invoice basis only `held` is taken. |
 
 - A line may be negative, such as a discount, but a document totals more than zero.
 - Where the books were registered for GST on the document's date, each line names a

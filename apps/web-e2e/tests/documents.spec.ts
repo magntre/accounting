@@ -61,14 +61,17 @@ test('an invoice opens from its row by keyboard, to its lines and payments', asy
   await page.getByRole('link', { name: 'Open' }).press('Enter');
   await expect(page).toHaveURL('/sales/invoices?search=1042');
   await expect(page.getByRole('main').getByText('No open invoice with that in its number or customer name.')).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'No open invoice with that' })).toBeAttached();
   expect(asked).toEqual(['?show=paid', '?show=paid&search=1042', '?search=1042']);
   await page.getByRole('searchbox').fill('');
   await page.getByRole('searchbox').press('Enter');
   await expect(page).toHaveURL('/sales/invoices');
   await expect(page.getByRole('cell', { name: '20 Jul 21 days overdue' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: '1 invoice' })).toHaveText('1 invoice');
   await page.getByRole('link', { name: 'All' }).press('Enter');
   await expect(page.getByRole('link', { name: 'All' })).toHaveAttribute('aria-current', 'true');
   await expect(page.getByRole('table').getByRole('link')).toHaveText(['Harbour Cafe', 'Bay Timber']);
+  await expect(page.getByRole('status').filter({ hasText: '2 invoices' })).toHaveText('2 invoices');
   await page.getByRole('searchbox').fill('1042');
   await page.getByRole('searchbox').press('Enter');
   await expect(page).toHaveURL('/sales/invoices?show=all&search=1042');

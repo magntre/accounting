@@ -149,6 +149,8 @@ export function codingProblems(error: ApiError, saving: boolean, words?: Words, 
   return ['The coding could not be checked. Try again.'];
 }
 
+export const onItsWay = ({ details }: ApiError): boolean => details.length > 0 && details.every(({ code }) => code === 'unsettled');
+
 export function heldProblems(error: ApiError): string[] {
   const faulted = listed(error);
   if (faulted.length) return faulted;

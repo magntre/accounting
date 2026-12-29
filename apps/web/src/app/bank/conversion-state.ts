@@ -2,7 +2,7 @@ import { signal } from '@angular/core';
 import { ApiError, type Api } from '../api.ts';
 import { unrated } from '../rates/rates-texts.ts';
 import { conversionPlan, conversionSides, saveConversion, type ConversionPlan, type ConversionSides } from './coding-api.ts';
-import { codingProblems } from './coding-texts.ts';
+import { codingProblems, onItsWay } from './coding-texts.ts';
 
 export type ConversionState =
   | { readonly kind: 'loading' }
@@ -15,6 +15,7 @@ export type ConversionState =
       readonly plan?: ConversionPlan | undefined;
       readonly problems: readonly string[];
       readonly unrated?: readonly string[] | undefined;
+      readonly waiting?: boolean;
       readonly busy: boolean;
     };
 
@@ -56,7 +57,7 @@ export class ConversionStore {
       this.#state.set({ kind: 'ready', sides, more, chosen, plan, problems: [], busy: false });
     } catch (error) {
       const found = failure(error);
-      this.#state.set({ kind: 'ready', sides, more, chosen, problems: codingProblems(found, false), unrated: unrated(found.details), busy: false });
+      this.#state.set({ kind: 'ready', sides, more, chosen, problems: codingProblems(found, false), unrated: unrated(found.details), waiting: onItsWay(found), busy: false });
     }
   }
 
@@ -64,14 +65,14 @@ export class ConversionStore {
     const now = this.#state();
     if (now.kind !== 'ready' || now.busy || !now.plan || !now.chosen) return false;
     const { chosen, plan } = now;
-    this.#state.set({ ...now, problems: [], busy: true });
+    this.#state.set({ ...now, problems: [], waiting: false, busy: true });
     try {
       await saveConversion(this.#api, this.#line, chosen, plan.plan, plan.moved?.bookedOn);
       return true;
     } catch (error) {
       const found = failure(error);
       const problems = codingProblems(found, true);
-      this.#state.set({ ...now, plan: found.details.length ? undefined : plan, problems, busy: false });
+      this.#state.set({ ...now, plan: found.details.length ? undefined : plan, problems, waiting: onItsWay(found), busy: false });
       return false;
     }
   }
