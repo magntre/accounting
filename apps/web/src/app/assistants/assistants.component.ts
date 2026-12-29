@@ -41,7 +41,7 @@ import { dayOf, hostOf, mayPrepare, mayRead, newSince } from './assistants-texts
                     @if (connection.yours) {
                       @if (added(connection.scopes, connection.levels); as words) {
                         @if (words.length) {
-                          <span>It can now also read: {{ words.join(' ') }} Not until you allow it.</span>
+                          <span>Added since you allowed it: {{ words.join(' ') }} It gets this only if you allow it.</span>
                           <a [routerLink]="['/assistants/more', connection.id]">See and allow</a>
                         }
                       }

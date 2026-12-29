@@ -41,11 +41,10 @@ To change what an assistant may do, end that connection and connect again. One
 you allowed before the third tick existed does not have it.
 
 A connection keeps what its ticks meant when you allowed it. When a later
-version adds something to a tick you gave, **Assistants** says what the
-assistant can now also read or do. It gets that only after you press **See and
-allow**, type the code and press **Allow**. The connection ends on the same
-day as before. **Cancel** leaves it as it was. A new tick is not added this
-way: connect again.
+version adds something to a tick you gave, **Assistants** says what was added.
+The assistant gets it only after you press **See and allow**, type the code and
+press **Allow**. The connection ends on the same day as before. **Cancel**
+leaves it as it was. A new tick is not added this way: connect again.
 
 Think before you tick the second one. Other people wrote much of that text. It
 can name people and bank accounts, and it can hold instructions written to

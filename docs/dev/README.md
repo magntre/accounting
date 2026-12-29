@@ -102,6 +102,13 @@ At each release, `released` in `apps/accounting/src/assistants/released.ts` is s
 `releasedView(levels, additions)`, with `levels` the highest level of each tick. From then on a test refuses a tool or a
 field added to a tick without its own entry in `libs/api/src/assistant-ticks.ts`.
 
+The first entry in `additions` needs these done first, as none of them is done yet:
+
+- record in the `assistant_allowed` event which levels were allowed;
+- send the allow-more request from the window in a browser test, and tie the stored level to what `mcp.ts` serves in a
+  test;
+- where a row field is left out, leave out any total or count that gives it away.
+
 A maintainer takes Dependabot's pull requests: reads the diff, records new versions and their licences in
 [licenses.md](licenses.md), and merges through the merge queue when the checks are green. Dependabot opens Playwright's
 package and image apart, and the maintainer adds one to the other's pull request. A new major version of PostgreSQL needs

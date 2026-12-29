@@ -23,13 +23,13 @@ import { consentProblem, hostOf, newSince } from './assistants-texts.ts';
         <app-notice wrong>We could not load the connection.</app-notice>
         <button type="button" (click)="list.reload()">Try again</button>
       } @else if (wanted(); as connection) {
-        <p>You allowed <strong>{{ host(connection.client) }}</strong> before this could be done with what you ticked. It can now also read:</p>
+        <p>This was added to what you ticked after you allowed <strong>{{ host(connection.client) }}</strong>:</p>
         <ul>
           @for (words of added(connection.scopes, connection.levels); track words) {
             <li>{{ words }}</li>
           }
         </ul>
-        <p>Until you allow it, it may do what it could before. Allowing changes nothing else: the same ticks, ending on the same day.</p>
+        <p>Until you allow it, it keeps to what it could do before. Allowing changes nothing else: the same ticks, ending on the same day.</p>
         <form novalidate (submit)="allow($event, connection.id, connection.scopes)">
           <label>Code from your authenticator app <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="12" /></label>
           <app-no-authenticator then=", then come back to this page" />
