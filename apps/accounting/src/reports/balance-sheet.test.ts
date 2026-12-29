@@ -146,16 +146,18 @@ test('a difference is shown, and a foreign balance is listed and left out', () =
     changedWhileReading: false,
     unsettled: { count: 0, postings: [] },
     closedThrough: null,
+    uncoded: 2,
   });
   assert.match(csv, /^section,line,box,code,name,currency,amount,previous balance date,change,note\r\n/);
-  assert.match(csv, /\r\n,,,,Assets less liabilities and equity,NZD,4\.00,,,not final: a rate can be added or corrected later\r\n/);
+  assert.match(csv, /\r\n,,,,Assets less liabilities and equity,NZD,4\.00,,,2 bank lines not coded yet are not in these figures; not final: a rate can be added or corrected later\r\n/);
   assert.match(csv, /\r\nnot converted,,,200,Account 200,USD,2\.50,/);
 });
 
 const march = { startsOn: '2000-01-01', balanceMonth: 3 };
 
-function books(history: object[], opened?: string, imports: Record<string, object[]> = {}, rates: object[] = [], wanted: unknown[][] = [], late: object[] = [], moved: object[] = []) {
+function books(history: object[], opened?: string, imports: Record<string, object[]> = {}, rates: object[] = [], wanted: unknown[][] = [], late: object[] = [], moved: object[] = [], uncoded = 0, counted: unknown[][] = []) {
   const answers: [RegExp, object[]][] = [
+    [/^SELECT count\(\*\)::int AS lines/, [{ lines: uncoded }]],
     [/^SELECT country/, [{ country: 'NZ' }]],
     [/^SELECT starts_on/, history],
     [/^SELECT r\.id/, []],
@@ -171,6 +173,7 @@ function books(history: object[], opened?: string, imports: Record<string, objec
   ];
   const query = async (text: string, values: string[] = []) => {
     if (/FROM rates/.test(text)) wanted.push(values.slice(1));
+    if (text.startsWith('SELECT count(*)::int AS lines')) counted.push(values);
     return {
       rows: text.startsWith('SELECT i.starts_on') ? (imports[values[1]] ?? []) : answers.find(([asked]) => asked.test(text))![1],
     };
@@ -193,6 +196,15 @@ async function asked(date: string, { compare = true, history = [march] as object
   assert.ok(!('refused' in found), JSON.stringify(found));
   return found;
 }
+
+test('bank lines not coded up to the day are counted, on accounts in every currency', async () => {
+  const counted: unknown[][] = [];
+  const given = books([march], undefined, {}, [], [], [], [], 2, counted);
+  const found = await balanceSheet(given, ledger(() => [], ''), 'tenant', { date: '2027-05-31', compare: false, maxAgeDays: 7 });
+  assert.ok(!('refused' in found), JSON.stringify(found));
+  assert.equal(found.uncoded, 2);
+  assert.deepEqual(counted, [['tenant', '2027-05-31', null, null]]);
+});
 
 test('the sheet lists what left a bank account before its date and was booked after it', async () => {
   const row = { account: 'a', role: null, bank: true, code: '100', name: 'Cheque', kind: 'bank', currency: 'NZD' };
@@ -303,15 +315,17 @@ const filed = {
   '2027-03-31': [balance('100', '1000'), balance('900', '0', '100'), balance('400', '0', '900')],
 };
 
-async function imported(date: string, { opened = '2027-03-31', rows = (_: string): [string, string][] => [], compare = true, locked = '' } = {}) {
+async function imported(date: string, { opened = '2027-03-31', rows = (_: string): [string, string][] => [], compare = true, locked = '', uncoded = 0, counted = [] as unknown[][] } = {}) {
   const read = ledger(rows, locked);
-  return balanceSheet(books([march], opened || undefined, filed), read, 'tenant', { date, compare, maxAgeDays: 7 });
+  return balanceSheet(books([march], opened || undefined, filed, [], [], [], [], uncoded, counted), read, 'tenant', { date, compare, maxAgeDays: 7 });
 }
 
 test('a balance date before the books comes from the imported trial balance, compared with the one before it', async () => {
-  const found = await imported('2027-03-31', { opened: '2027-06-30' });
+  const counted: unknown[][] = [];
+  const found = await imported('2027-03-31', { opened: '2027-06-30', uncoded: 4, counted });
   assert.ok(!('refused' in found), JSON.stringify(found));
   assert.deepEqual([found.comparedWith, found.imported, found.final], ['2026-03-31', { amount: true, earlier: true, notAdded: false }, false]);
+  assert.deepEqual([found.uncoded, counted], [0, []]);
   assert.deepEqual(
     found.sections[2].lines.map(({ key, amount, earlier }) => [key, amount.amount, earlier?.amount]),
     [
@@ -469,6 +483,7 @@ test('each column is translated at its own rates, and the file says which', () =
     changedWhileReading: false,
     unsettled: { count: 0, postings: [] },
     closedThrough: null,
+    uncoded: 0,
   });
   const usd = file.split('\n').filter((row) => row.includes('converted at closing rate') && row.includes('USD'));
   assert.equal(usd.length, 2);

@@ -1,6 +1,6 @@
 import { formatDay } from '../../../../../libs/web/src/format.ts';
 import type { ProfitAndLoss } from '../../../../../libs/api/src/routes.ts';
-import { closedNote, standing, unsettledNotes } from './report-texts.ts';
+import { closedNote, standing, uncodedNote, unsettledNotes } from './report-texts.ts';
 import { otherBalances, statementRows } from './statement.ts';
 
 const sections: Record<string, string> = { sales: 'Sales', direct_costs: 'Direct costs', other_income: 'Other income', expenses: 'Expenses', income_tax: 'Income tax' };
@@ -46,6 +46,7 @@ export function profitView(report: ProfitAndLoss, compare: boolean) {
     title: `${days(report)}. ${standing(report, report.to, 'period')}`,
     warnings: warnings.filter(Boolean),
     notes: notes.filter(Boolean),
+    uncoded: uncodedNote(report.uncoded),
     compared: report.comparedWith !== null,
     caption: `Amounts in ${report.currency}${report.decimals === null ? ', in the smallest unit' : ''}`,
     empty: !booked && report.unconverted.length === 0,

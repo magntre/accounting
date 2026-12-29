@@ -1,5 +1,5 @@
 import { Component, computed, inject, input, type OnChanges } from '@angular/core';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { API, SESSION } from '../services.ts';
 import { RateLinkComponent } from '../rates/rate-link.component.ts';
@@ -13,7 +13,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 
 @Component({
   selector: 'app-balance-sheet',
-  imports: [BusinessNameComponent, NoticeComponent, StatementComponent, PageComponent, RateLinkComponent],
+  imports: [RouterLink, BusinessNameComponent, NoticeComponent, StatementComponent, PageComponent, RateLinkComponent],
   template: `
     @let now = store.state();
     <app-page heading="Balance sheet">
@@ -52,6 +52,9 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
           }
           @for (note of view.notes; track note) {
             <p>{{ note }}</p>
+          }
+          @if (view.uncoded) {
+            <p>{{ view.uncoded }} <a class="no-print" routerLink="/bank/lines">Lines to code</a></p>
           }
           @if (view.empty) {
             <p>Nothing is booked up to this day.</p>

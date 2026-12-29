@@ -56,7 +56,7 @@ const atYearEnd = {
 };
 
 const unsettled = { count: 0, postings: [] };
-const read = { oneMoment: true, changedWhileReading: false, unsettled, closedThrough: null };
+const read = { oneMoment: true, changedWhileReading: false, unsettled, closedThrough: null, uncoded: 0 };
 
 const pack = (at = net(atYearEnd), typed: YearEndLine[] = [], moved?: Parameters<typeof buildYearEnd>[4]): YearEnd => {
   const profit: ProfitAndLoss = {
@@ -246,6 +246,7 @@ async function yearRead(answered: [RegExp, object[]][] = [], asked: { to?: strin
   const movement = { code: '100', name: 'Account 100', currency: 'USD', balance: '1000', carried: '1700' };
   const answers: [RegExp, object[]][] = [
     ...answered,
+    [/^SELECT count\(\*\)::int AS lines/, [{ lines: 0 }]],
     [/^SELECT country/, [{ country: 'NZ' }]],
     [/^SELECT starts_on/, [{ startsOn: '2000-01-01', balanceMonth: 3 }]],
     [/^SELECT ledger_id/, [{ ledgerId: 'ledger', currency: 'NZD' }]],

@@ -1,6 +1,6 @@
 import { formatDay } from '../../../../../libs/web/src/format.ts';
 import type { BalanceSheet } from '../../../../../libs/api/src/routes.ts';
-import { closedNote, standing, unsettledNotes } from './report-texts.ts';
+import { closedNote, standing, uncodedNote, unsettledNotes } from './report-texts.ts';
 import { convertedBalances, otherBalances, statementRows } from './statement.ts';
 
 const sections: Record<string, string> = { assets: 'Assets', liabilities: 'Liabilities', equity: 'Equity' };
@@ -43,6 +43,7 @@ export function balanceSheetView(report: BalanceSheet, compare: boolean) {
     title: `At ${day(report.date)}. ${standing(report, report.date, 'day')}`,
     warnings: warnings.filter(Boolean),
     notes: notes.filter(Boolean),
+    uncoded: uncodedNote(report.uncoded, 'up to this day'),
     compared: report.comparedWith !== null,
     headings: [report.comparedWith === null ? 'Amount' : day(report.date), report.comparedWith === null ? '' : day(report.comparedWith)] as const,
     caption: `Amounts in ${report.currency}${report.decimals === null ? ', in the smallest unit' : ''}`,

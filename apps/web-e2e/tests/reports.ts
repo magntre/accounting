@@ -77,6 +77,7 @@ const profit = (from: string, to: string): ProfitAndLoss => ({
   changedWhileReading: false,
   unsettled: { count: 0, postings: [] },
   closedThrough: null,
+  uncoded: 3,
 });
 
 const sheet = (date: string): BalanceSheet => {
@@ -99,6 +100,7 @@ const sheet = (date: string): BalanceSheet => {
     changedWhileReading: false,
     unsettled: { count: 0, postings: [] },
     closedThrough: null,
+    uncoded: 3,
   };
 };
 

@@ -31,6 +31,7 @@ test('an account of the profit and loss opens its lines for the same period, and
   await standInReports(page);
   await page.route('**/export?**', (route) => route.fulfill({ contentType: 'text/csv', body: 'date\r\n' }));
   await page.goto('/reports/profit?from=2025-04-01&to=2026-03-31&compare=true');
+  await expect(page.getByRole('link', { name: 'Lines to code' })).toBeVisible();
   const saved = page.waitForEvent('download');
   await page.getByRole('link', { name: 'Download general ledger (CSV)' }).press('Enter');
   expect((await saved).suggestedFilename()).toBe('general-ledger.csv');
@@ -46,6 +47,7 @@ test('an account of the balance sheet opens its lines up to that day, and leads 
   await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
   await standInReports(page);
   await page.goto('/reports/balance-sheet?date=2026-03-31&compare=true');
+  await expect(page.getByRole('link', { name: 'Lines to code' })).toBeVisible();
   await page.getByRole('link', { name: 'Everyday account' }).press('Enter');
   await expect(page).toHaveURL(/account-lines\?account=1000&to=2026-03-31&asOf=2026-03-31&back=balance-sheet&compare=true$/);
   await expect(page.getByRole('navigation', { name: 'Reports' }).getByRole('link', { name: 'Balance sheet' })).toHaveClass(/marked/);

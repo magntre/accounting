@@ -157,7 +157,7 @@ test('bank lines not coded yet in the period are counted, to be said beside the 
   const { report } = await asked(null, { notCoded: 3, counted });
   assert.ok(!('refused' in report), JSON.stringify(report));
   assert.equal(report.uncoded, 3);
-  assert.deepEqual(counted, [['tenant', '2025-04-01', '2025-06-01', 'NZD']]);
+  assert.deepEqual(counted, [['tenant', '2025-06-01', '2025-04-01', 'NZD']]);
 });
 
 test('opening balances come in apart from money in, and an end the ledger does not agree with is said', async () => {

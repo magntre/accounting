@@ -25,6 +25,7 @@ const report: BalanceSheet = {
   changedWhileReading: false,
   unsettled: { count: 0, postings: [] },
   closedThrough: null,
+  uncoded: 0,
 };
 
 test('the three sections are listed with their lines, accounts and totals', () => {
@@ -49,6 +50,14 @@ test('the three sections are listed with their lines, accounts and totals', () =
   );
   assert.equal(view.title, 'At 31 Mar 2026. These figures may still change.');
   assert.deepEqual([view.warnings, view.notes, view.headings], [[], [], ['Amount', '']]);
+});
+
+test('bank lines not coded up to the day of the sheet are said beside the figures', () => {
+  assert.deepEqual([0, 1, 2].map((uncoded) => balanceSheetView({ ...report, uncoded }, false).uncoded), [
+    '',
+    '1 bank line up to this day is not coded yet, so its money is not in these figures.',
+    '2 bank lines up to this day are not coded yet, so their money is not in these figures.',
+  ]);
 });
 
 test('a difference is shown and said, and so is what a comparison cannot give', () => {
@@ -142,6 +151,7 @@ test('the sheet is asked with its day and comparison, and one not as agreed is a
   assert.equal(balanceSheetExport(asked), '/api/reports/balance-sheet/export?date=2026-03-31&compare=true');
   const held = { code: '1010', name: 'Euro account', currency: 'EUR', decimals: 2, yearEarlier: false, debit: money('5000', 'EUR'), credit: null, value: money('9750'), rate: '1.95', quote: 'home_per_foreign', rateDate: '2026-03-30' };
   const wrong = [
+    { uncoded: undefined },
     { date: '2026-03-30' },
     { comparedWith: undefined },
     { comparedWith: 5 },

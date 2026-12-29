@@ -59,11 +59,11 @@ export function closedNote(report: Closing & { final?: boolean }, end?: string):
   return report.closedThrough && !inTitle ? closedWords(report.closedThrough) : '';
 }
 
-export function uncodedNote(lines: number): string {
+export function uncodedNote(lines: number, when = 'in this period'): string {
   if (!lines) return '';
   return lines === 1
-    ? '1 bank line in this period is not coded yet, so its money is not in these figures.'
-    : `${lines} bank lines in this period are not coded yet, so their money is not in these figures.`;
+    ? `1 bank line ${when} is not coded yet, so its money is not in these figures.`
+    : `${lines} bank lines ${when} are not coded yet, so their money is not in these figures.`;
 }
 
 const hopeless = ['date', 'range', 'before_opening', 'opening_split', 'no_balance_date', 'no_books', 'no_account', 'too_large', 'too_many_months', 'too_large_for_months', 'no_months_in_imported_year', 'imported_year', 'no_role', 'not_year_end'];

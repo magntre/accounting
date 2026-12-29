@@ -112,6 +112,7 @@ test('the month columns of a profit and loss end each row, under the range of th
     unconverted: [{ code: '210', name: 'Abroad', currency: 'AUD', decimals: 2, yearEarlier: false, debit: null, credit: { amount: '9', currency: 'AUD' } }],
     unsettled,
     closedThrough: null,
+    uncoded: 0,
     final: true,
     oneMoment: true,
     changedWhileReading: false,

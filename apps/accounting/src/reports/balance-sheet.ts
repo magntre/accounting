@@ -10,6 +10,7 @@ import { rateOn } from '../fx/rates.ts';
 import { decimalsOf } from '../money.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { lineOf } from './lines.ts';
+import { notCoded } from './not-coded.ts';
 import { held, movement, unconvertedOf, type Net, type PlacedAccount } from './profit-and-loss.ts';
 import { books } from './reports.ts';
 import { foreignHeld, translate, type Rates } from './translate.ts';
@@ -183,6 +184,7 @@ export async function balanceSheet(
   const byRate = built.converted.length > 0 || built.unconverted.length > 0;
   const banks = bankBookedLater(await database.withTenant(tenant, (client) => lateRows(client, tenant, date)));
   return {
+    uncoded: current.imported ? 0 : await notCoded(database, tenant, date),
     ...(banks.length && { bookedLater: banks }),
     date,
     comparedWith: earlier ? previous : null,

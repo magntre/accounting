@@ -9,6 +9,7 @@ import { refused, type Refused } from '../refusal.ts';
 import { registration } from '../tax/settings.ts';
 import { holds, importedYear, marksOf, placedEverywhere } from './imported.ts';
 import { lineOf, type Placed } from './lines.ts';
+import { notCoded } from './not-coded.ts';
 import { books } from './reports.ts';
 import { dayBefore, readRange, readRows, tooManyRows, type ChartAccount, type Range, type Read, type Reads } from './trial-balance.ts';
 import { yearStart, type BalanceMonth } from './years.ts';
@@ -247,6 +248,7 @@ export async function profitAndLoss(
   const earlier = compare ? await column() : undefined;
   const reads = [booked, earlier?.reads].filter((range) => range !== undefined);
   return {
+    uncoded: current.imported ? 0 : await notCoded(database, tenant, to, from),
     from,
     to,
     comparedWith: earlier ? earlierRange : null,

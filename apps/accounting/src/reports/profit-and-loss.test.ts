@@ -110,8 +110,9 @@ test('a foreign balance is listed and left out of the totals', () => {
     changedWhileReading: true,
     unsettled: { count: 0, postings: [] },
     closedThrough: null,
+    uncoded: 2,
   });
-  assert.match(csv, /\r\n,,,,Net profit before tax,NZD,0\.00,,,the books changed while they were read\r\n/);
+  assert.match(csv, /\r\n,,,,Net profit before tax,NZD,0\.00,,,2 bank lines not coded yet are not in these figures; the books changed while they were read\r\n/);
   assert.match(csv, /\r\nnot converted,,,400,Account 400,USD,9\.00,,,"credit, not in the totals"\r\n/);
   const before = buildProfitAndLoss(chart, reportLines, 'NZD', new Map(), net);
   assert.deepEqual(before.unconverted.map(({ code, yearEarlier }) => [code, yearEarlier]), [['400', true]]);
@@ -274,6 +275,7 @@ test('each month takes its own income tax off, and gross profit has its own colu
 
 async function asksNoDates(now: string, opening?: { date: string; profit: boolean }) {
   const answers: [RegExp, object[]][] = [
+    [/^SELECT count\(\*\)::int AS lines/, [{ lines: 0 }]],
     [/^SELECT country/, [{ country: 'NZ' }]],
     [/^SELECT starts_on/, [{ startsOn: '2000-01-01', balanceMonth: 3 }]],
     [/^SELECT p\.posting_date/, opening ? [opening] : []],
@@ -303,8 +305,9 @@ const filed: Record<string, object[]> = {
   '2027-03-31': sold('900', '2026-04-01'),
 };
 
-async function imported(from: string, to: string, { opened = '2027-03-31', booked = 0n, carried = 0n, before = 0n, lastYear = 0n, byMonth = false, locked = false, profit = false, balanceMonth = 3, accounts = chart, years = filed } = {}) {
+async function imported(from: string, to: string, { opened = '2027-03-31', booked = 0n, carried = 0n, before = 0n, lastYear = 0n, byMonth = false, locked = false, profit = false, balanceMonth = 3, accounts = chart, years = filed, uncoded = 0, counted = [] as unknown[][] } = {}) {
   const answers: [RegExp, object[]][] = [
+    [/^SELECT count\(\*\)::int AS lines/, [{ lines: uncoded }]],
     [/^SELECT country/, [{ country: 'NZ' }]],
     [/^SELECT starts_on/, [{ startsOn: '2000-01-01', balanceMonth }]],
     [/^SELECT p\.posting_date/, opened ? [{ date: opened, profit }] : []],
@@ -312,9 +315,10 @@ async function imported(from: string, to: string, { opened = '2027-03-31', booke
     [/^SELECT a\.id, a\.code/, accounts],
     [/^SELECT (r\.id|external_id)/, []],
   ];
-  const query = async (text: string, values: string[] = []) => ({
-    rows: text.startsWith('SELECT i.starts_on') ? (years[values[1]] ?? []) : answers.find(([asked]) => asked.test(text))![1],
-  });
+  const query = async (text: string, values: string[] = []) => {
+    if (text.startsWith('SELECT count(*)::int AS lines')) counted.push(values);
+    return { rows: text.startsWith('SELECT i.starts_on') ? (years[values[1]] ?? []) : answers.find(([asked]) => asked.test(text))![1] };
+  };
   const books = { withTenant: async (_: string, work: (client: object) => unknown) => work({ query }) } as unknown as Database;
   const ledger = asTheLedger({
     getTrialBalance: async (_: string, __: string, date: string) => ({
@@ -336,6 +340,21 @@ async function figures(...asked: Parameters<typeof imported>) {
   assert.ok(!('refused' in found), JSON.stringify(found));
   return [found.netProfit.amount.amount, found.netProfit.earlier?.amount ?? null, found.imported];
 }
+
+test('a year whose figures come from a file says nothing about lines not coded', async () => {
+  const counted: unknown[][] = [];
+  const found = await imported('2026-04-01', '2027-03-31', { uncoded: 4, counted });
+  assert.ok(!('refused' in found), JSON.stringify(found));
+  assert.deepEqual([found.uncoded, counted], [0, []]);
+});
+
+test('bank lines not coded in the period are counted, on accounts in every currency', async () => {
+  const counted: unknown[][] = [];
+  const found = await imported('2027-04-01', '2027-06-30', { uncoded: 4, counted });
+  assert.ok(!('refused' in found), JSON.stringify(found));
+  assert.equal(found.uncoded, 4);
+  assert.deepEqual(counted, [['tenant', '2027-06-30', '2027-04-01', null]]);
+});
 
 test('a whole imported year comes from the file, whatever the books hold for it', async () => {
   const both = { amount: true, earlier: true, notAdded: false };
