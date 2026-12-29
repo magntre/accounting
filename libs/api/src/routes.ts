@@ -152,6 +152,8 @@ export const routes = {
   yearEndLineRemovals: 'api/reports/year-end/lines/remove',
   yearEndVersions: 'api/reports/year-end/versions',
   yearEndTakeBacks: 'api/reports/year-end/versions/take-back',
+  assets: 'api/assets',
+  assetRemovals: 'api/assets/remove',
   fxPosition: 'api/fx/position',
   fxPositionExport: 'api/fx/position/export',
   heldInvoices: 'api/invoices/held',
@@ -241,6 +243,8 @@ export const shownPermissions = [
   'reports.year_end.export',
   'reports.year_end.update',
   'reports.year_end.finalise',
+  'assets.read',
+  'assets.update',
   'reports.balance_sheet.export',
   'reports.fx_position.read',
   'reports.fx_position.export',
@@ -1774,3 +1778,25 @@ export type Comparison = {
   unmatched: { code: string; name: string; theirs: string }[];
   pairs: [string, string][];
 };
+
+export type AssetMethod = 'diminishing_value' | 'straight_line';
+export type NewFixedAsset = {
+  id: string;
+  name: string;
+  account: string;
+  accumulated?: string;
+  building: boolean;
+  bought: string;
+  available: string;
+  cost: string;
+  method: AssetMethod;
+  rate: string;
+  start: { claimBoost: boolean } | { at: string; taxValue: string; boostToDate: string };
+};
+export type FixedAsset = Omit<NewFixedAsset, 'account' | 'accumulated' | 'cost' | 'start'> & {
+  account: { code: string; name: string };
+  accumulated?: { code: string; name: string };
+  cost: Money;
+  start: { claimBoost: boolean } | { at: string; taxValue: Money; boostToDate: Money };
+};
+export type FixedAssets = { assets: FixedAsset[] };

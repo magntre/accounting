@@ -15,9 +15,10 @@ export type Holders = {
   billDraft: boolean;
   invoiceDraft: boolean;
   yearEnd: boolean;
+  asset: boolean;
 };
 
-export function heldBy({ role, bank, gateway, payroll, repeating, billDraft, invoiceDraft, yearEnd }: Holders): Refused | undefined {
+export function heldBy({ role, bank, gateway, payroll, repeating, billDraft, invoiceDraft, yearEnd, asset }: Holders): Refused | undefined {
   const held = (code: string, why: string, value?: string) =>
     refused({ code, message: `the account stays in use: ${why}${value ? ` ${value}` : ''}`, ...(value && { value }) });
   if (role) return held('held_role', 'it has the role', role);
@@ -28,6 +29,7 @@ export function heldBy({ role, bank, gateway, payroll, repeating, billDraft, inv
   if (billDraft) return held('held_bill_draft', 'a bill not yet approved names it');
   if (invoiceDraft) return held('held_invoice_draft', 'an invoice not yet approved names it');
   if (yearEnd) return held('held_year_end', 'a typed year-end line names it');
+  if (asset) return held('held_asset', 'an asset in the register names it');
 }
 
 export const holders = `SELECT a.id, a.role, a.stopped_at IS NOT NULL AS stopped,
@@ -41,7 +43,9 @@ export const holders = `SELECT a.id, a.role, a.stopped_at IS NOT NULL AS stopped
   EXISTS (SELECT FROM bill_drafts d WHERE d.tenant_id = $1 AND d.discarded_at IS NULL AND d.approved_at IS NULL AND d.lines @> named.line) AS "billDraft",
   EXISTS (SELECT FROM invoice_drafts d WHERE d.tenant_id = $1 AND d.discarded_at IS NULL AND d.approved_at IS NULL AND d.lines @> named.line) AS "invoiceDraft",
   EXISTS (SELECT FROM year_end_lines y WHERE y.tenant_id = $1 AND y.account_id = a.id
-     AND NOT EXISTS (SELECT FROM year_end_removals r WHERE r.tenant_id = y.tenant_id AND r.line_id = y.id)) AS "yearEnd"
+     AND NOT EXISTS (SELECT FROM year_end_removals r WHERE r.tenant_id = y.tenant_id AND r.line_id = y.id)) AS "yearEnd",
+  EXISTS (SELECT FROM fixed_assets f WHERE f.tenant_id = $1 AND a.id IN (f.account_id, f.accumulated_id)
+     AND NOT EXISTS (SELECT FROM fixed_asset_removals r WHERE r.tenant_id = f.tenant_id AND r.asset_id = f.id)) AS "asset"
   FROM accounts a, LATERAL (SELECT jsonb_build_array(jsonb_build_object('account', a.code)) AS line) named
   WHERE a.tenant_id = $1 AND a.code = $2`;
 
