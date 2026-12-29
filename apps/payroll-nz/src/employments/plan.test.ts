@@ -119,3 +119,31 @@ test('each refusal names its row and column', () => {
     assert.match(refusals([row!]), new RegExp(`^row 2, ${column}: `), row);
   }
 });
+
+test('an end recorded by mistake or on the wrong day is put right only as a correction', () => {
+  const later = 'E1,Cook,2024-01-08,2025-04-30,resigned,none,none';
+  const running = 'E1,Cook,2024-01-08,none,none,none,none';
+  for (const row of [later, running]) {
+    const read = readEmployments(file(row));
+    assert.ok('values' in read);
+    const plan = planEmployments(read.values, [ended], people, () => 'n1', { correct: true });
+    assert.ok('writes' in plan);
+    assert.deepEqual(
+      plan.writes.map(({ kind, was, employment }) => [kind, was?.ends, employment.ends]),
+      [['end', '2025-03-31', row === later ? '2025-04-30' : null]],
+    );
+  }
+  assert.match(refusals([later], [ended]), /set once/);
+  assert.match(refusals([running], [ended]), /set once/);
+  const follower: Stored = { ...open, id: 'm2', role: 'Chef', starts: parseDate('2025-04-01'), continuesId: 'm1' };
+  const read = readEmployments(file(later));
+  assert.ok('values' in read);
+  const plan = planEmployments(read.values, [ended, follower], people, () => 'n1', { correct: true });
+  assert.match('refused' in plan ? plan.refused.join() : '', /continues this one starts/);
+  const earlier = readEmployments(file('E1,Cook,2024-01-08,2025-03-30,resigned,none,none'));
+  assert.ok('values' in earlier);
+  assert.ok('writes' in planEmployments(earlier.values, [ended, follower], people, () => 'n1', { correct: true }));
+  const removed = readEmployments(file(running));
+  assert.ok('values' in removed);
+  assert.ok('refused' in planEmployments(removed.values, [ended, follower], people, () => 'n1', { correct: true }));
+});

@@ -23,6 +23,8 @@ import { loadMigrations } from '../../src/database/migrations.ts';
 import { exportedTables, leftOutTables } from '../../src/export/export.ts';
 import { termsColumns } from '../../src/terms/file.ts';
 import { importTerms } from '../../src/terms/store.ts';
+import { importEmployees, listEmployees } from '../../src/employees/store.ts';
+import { importEmployments, listEmployments } from '../../src/employments/store.ts';
 import { journalId } from '../../src/journal/id.ts';
 import { sendAgain, sendJournals } from '../../src/journal/send.ts';
 import { keepMissingJournals, recordLost } from '../../src/journal/store.ts';
@@ -174,18 +176,19 @@ test('a changed name or number is recorded by column, and a date of birth never 
 });
 
 test('another tenant sees no employees, and the records cannot be removed or rewritten', async () => {
+  assert.equal(await count(theirs, 'replaced_values'), 0);
   for (const table of ['employees', 'imports', 'employee_events']) {
     assert.equal(await count(theirs, table), 0, table);
     await assert.rejects(all(server, mine, `DELETE FROM ${table}`), /permission denied/, table);
     await assert.rejects(all(owner, mine, `DELETE FROM ${table}`), /is not allowed/, table);
   }
-  await assert.rejects(all(server, mine, "UPDATE employees SET born = '2000-01-01'"), /permission denied/);
-  for (const set of ["code = 'E9'", "born = '2000-01-01'", 'id = gen_random_uuid()']) {
+  for (const set of ["code = 'E9'", 'id = gen_random_uuid()']) {
     await assert.rejects(all(owner, mine, `UPDATE employees SET ${set}`), /is not allowed/, set);
   }
+  await assert.rejects(all(server, mine, "UPDATE employees SET born = '2000-01-01'"), /only where the old one is kept/);
   await assert.rejects(all(owner, mine, "UPDATE imports SET imported_by = 'someone'"), /is not allowed/);
   await assert.rejects(all(owner, mine, "UPDATE employee_events SET changed = '{}'"), /is not allowed/);
-  for (const table of ['employees', 'imports', 'employee_events']) {
+  for (const table of ['employees', 'imports', 'employee_events', 'replaced_values']) {
     await assert.rejects(all(owner, mine, `TRUNCATE ${table} CASCADE`), new RegExp(`TRUNCATE on ${table} is not allowed`));
   }
   await assert.rejects(all(server, mine, "UPDATE employee_events SET kind = 'employee-added'"), /permission denied/);
@@ -229,9 +232,9 @@ test('employments are imported, ended once, and kept', async () => {
     { kind: 'employment-added', role: 'Cook' },
     { kind: 'employment-ended', role: 'Cook' },
   ]);
+  await assert.rejects(all(server, mine, 'UPDATE employments SET ends = NULL, end_reason = NULL'), /only where the old one is kept/);
   await assert.rejects(all(server, mine, 'DELETE FROM employments'), /permission denied/);
   await assert.rejects(all(server, mine, "UPDATE employments SET role = 'x'"), /permission denied/);
-  await assert.rejects(all(server, mine, 'UPDATE employments SET ends = NULL, end_reason = NULL'), /set once/);
   for (const column of ['tenant_id', 'id', 'employee_id', 'role', 'starts', 'continues_id']) {
     const rewritten = `UPDATE employments SET ${column} = ${column} WHERE role = 'Chef'`;
     await assert.rejects(all(owner, mine, rewritten), /is not allowed/, column);
@@ -241,6 +244,8 @@ test('employments are imported, ended once, and kept', async () => {
   await assert.rejects(all(server, mine, repeated), /duplicate key/);
   await assert.rejects(all(owner, mine, 'DELETE FROM employments'), /is not allowed/);
   await assert.rejects(all(owner, mine, 'TRUNCATE employments CASCADE'), /TRUNCATE on employments is not allowed/);
+  const born = importEmployees(server, mine, 'operator', `${header}\n${aroha.replace('1990-05-05', '2025-01-01')}`, { correct: true });
+  assert.match(JSON.stringify(await born), /is after the start of an employment on record/);
 });
 
 test('declarations are imported once and kept', async () => {
@@ -811,6 +816,34 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
     return shown.run.changed.map(({ hours, leave, rate, added }) => ({ hours, leave, rate, ...(added && { added }) }));
   };
   assert.deepEqual(await changed(again), []);
+  const correcting = async (list: typeof listEmployees, load: typeof importEmployees | typeof importEmployments, was: string | RegExp, now: string) => {
+    const [header, ...rows] = await list(server, tenant);
+    const row = rows.find((line) => line.startsWith('E1,') && line.match(was))!;
+    return load(server, tenant, 'operator', `${header}\n${row.replace(was, now)}`, { correct: true });
+  };
+  const born = /\d{4}-\d{2}-\d{2}/;
+  const was = born.exec((await listEmployees(server, tenant))[1]!)![0];
+  assert.match(JSON.stringify(await correcting(listEmployees, importEmployees, born, '2011-06-01')), /cannot be corrected: the approved pay run for 2027-03-01/);
+  assert.deepEqual(await correcting(listEmployees, importEmployees, born, '1970-01-02'), { added: 0, changed: 1, unchanged: 0 });
+  await correcting(listEmployees, importEmployees, born, was);
+  const running = 'Cook,2027-01-04,none,none';
+  const wrongEnd = 'Cook,2027-01-04,2027-03-03,moved';
+  await correcting(listEmployments, importEmployments, running, wrongEnd);
+  assert.deepEqual(await correcting(listEmployments, importEmployments, wrongEnd, running), { added: 0, ended: 1, unchanged: 0 }, 'approved before the end was recorded');
+  await correcting(listEmployments, importEmployments, running, wrongEnd);
+  await all(server, tenant, "UPDATE employments SET ends_recorded_at = '2020-01-01' WHERE ends IS NOT NULL");
+  assert.match(JSON.stringify(await correcting(listEmployments, importEmployments, wrongEnd, running)), /cannot be corrected: the approved pay run for 2027-03-01/);
+  await all(server, tenant, 'UPDATE employments SET ends_recorded_at = clock_timestamp() WHERE ends IS NOT NULL');
+  await correcting(listEmployments, importEmployments, wrongEnd, running);
+  assert.deepEqual(
+    await all(server, tenant, 'SELECT born::text, ends::text, end_reason AS reason FROM replaced_values ORDER BY born NULLS LAST'),
+    [
+      ...[was, '1970-01-02'].toSorted().map((value) => ({ born: value, ends: null, reason: null })),
+      { born: null, ends: '2027-03-03', reason: 'moved' },
+      { born: null, ends: '2027-03-03', reason: 'moved' },
+    ],
+  );
+  await assert.rejects(all(owner, tenant, 'DELETE FROM replaced_values'), /is not allowed/);
   const imported = (role: string, dated: string, region: string, overtime = '45.00', rate = '30.00') =>
     importTerms(server, tenant, 'operator', `${termsColumns.join()}\nE1,${role},2027-01-04,${dated},hour-or-piece,${rate},hour,${overtime},weekly,mon=8,none,none,none,none,${region}`, { correct: true });
   const workedOutOn = /approved run was worked out on, so they cannot be corrected/;
