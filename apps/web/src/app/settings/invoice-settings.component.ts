@@ -4,10 +4,11 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { journalSession } from '../journals/session.ts';
 import { API } from '../services.ts';
 import { InvoiceSettingsStore } from './invoice-settings-state.ts';
+import { SayDirective } from '../../../../../libs/web/src/say.directive.ts';
 
 @Component({
   selector: 'app-invoice-settings',
-  imports: [NoticeComponent, PageComponent],
+  imports: [NoticeComponent, PageComponent, SayDirective],
   host: { '(window:beforeunload)': 'unload($event)' },
   template: `
     @let now = store.shown();
@@ -38,7 +39,7 @@ import { InvoiceSettingsStore } from './invoice-settings-state.ts';
               <app-notice wrong>{{ saving.words }}</app-notice>
             }
             @if (saving.kind === 'saved') {
-              <p class="muted" role="status">Saved.</p>
+              <p class="muted" appSay>Saved.</p>
             }
             @if (session.may('sales.invoices.settings.update')) {
               <p><button class="go" type="submit" [disabled]="saving.kind === 'saving'">Save</button></p>

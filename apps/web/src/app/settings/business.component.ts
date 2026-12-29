@@ -1,13 +1,14 @@
 import { Component, computed, inject } from '@angular/core';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
+import { SayDirective } from '../../../../../libs/web/src/say.directive.ts';
 import { API, SESSION } from '../services.ts';
 import { BalanceDateComponent } from './balance-date.component.ts';
 import { BusinessNameStore } from './business-state.ts';
 
 @Component({
   selector: 'app-business',
-  imports: [BalanceDateComponent, NoticeComponent, PageComponent],
+  imports: [BalanceDateComponent, NoticeComponent, PageComponent, SayDirective],
   host: { '(window:beforeunload)': 'unload($event)' },
   template: `
     @let saving = store.saving();
@@ -19,7 +20,7 @@ import { BusinessNameStore } from './business-state.ts';
           <app-notice wrong>{{ saving.words }}</app-notice>
         }
         @if (saving.kind === 'saved') {
-          <p class="muted" role="status">Saved.</p>
+          <p class="muted" appSay>Saved.</p>
         }
         <p><button class="go" type="submit" [disabled]="saving.kind === 'saving'">Save</button></p>
       </form>

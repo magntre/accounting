@@ -15,10 +15,11 @@ import { unrated } from '../rates/rates-texts.ts';
 import { RateLinkComponent } from '../rates/rate-link.component.ts';
 import { ChartLinkComponent } from '../chart-link.component.ts';
 import { FinalYearComponent } from '../final-year.ts';
+import { SayDirective } from '../../../../../libs/web/src/say.directive.ts';
 
 @Component({
   selector: 'app-waiting',
-  imports: [BookingComponent, FinalYearComponent, NoticeComponent, PageComponent, RateLinkComponent, ChartLinkComponent],
+  imports: [BookingComponent, FinalYearComponent, NoticeComponent, PageComponent, RateLinkComponent, ChartLinkComponent, SayDirective],
   template: `
     <app-page heading="Waiting for you">
       <p say class="muted">What your assistants have prepared. Nothing is booked until you confirm it.</p>
@@ -119,7 +120,7 @@ import { FinalYearComponent } from '../final-year.ts';
             </p>
           </section>
         } @empty {
-          <p role="status">Nothing is waiting for you.</p>
+          <p appSay>Nothing is waiting for you.</p>
         }
       } @else {
         <p class="muted" role="status">Loading…</p>

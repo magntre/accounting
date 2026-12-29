@@ -1,12 +1,13 @@
 import { Component, inject } from '@angular/core';
 import { formatDay } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
+import { SayDirective } from '../../../../../libs/web/src/say.directive.ts';
 import { API } from '../services.ts';
 import { BalanceDateStore, balanceDays, lastChangeWords } from './balance-date-state.ts';
 
 @Component({
   selector: 'app-balance-date',
-  imports: [NoticeComponent],
+  imports: [NoticeComponent, SayDirective],
   template: `
     <h2>Balance date</h2>
     <p class="muted">The day your financial year ends.</p>
@@ -40,7 +41,7 @@ import { BalanceDateStore, balanceDays, lastChangeWords } from './balance-date-s
           <app-notice wrong>{{ preview.words }}</app-notice>
         }
         @if (preview.kind === 'planned' && preview.words) {
-          <p role="status">{{ preview.words }}</p>
+          <p appSay>{{ preview.words }}</p>
           <p class="muted">{{ choice.words.joined }}</p>
         }
         @if (store.asksApproval() && preview.kind !== 'refused') {
@@ -59,7 +60,7 @@ import { BalanceDateStore, balanceDays, lastChangeWords } from './balance-date-s
         <app-notice wrong>{{ store.refused() }}</app-notice>
       }
       @if (store.saved()) {
-        <p class="muted" role="status">Saved.</p>
+        <p class="muted" appSay>Saved.</p>
       }
     }
   `,

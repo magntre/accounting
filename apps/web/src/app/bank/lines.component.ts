@@ -15,6 +15,7 @@ import type { BankLine } from './bank-api.ts';
 import { rowInHand } from '../../../../../libs/web/src/row-in-hand.ts';
 import type { Line, Typed } from './entry-state.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
+import { ANNOUNCER, found } from '../../../../../libs/web/src/announcer.ts';
 
 @Component({
   selector: 'app-bank-lines',
@@ -47,7 +48,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
         </div>
       }
       @if (notice()) {
-        <app-notice role="status">{{ notice() }}</app-notice>
+        <app-notice>{{ notice() }}</app-notice>
       }
       <app-waiting-transfers [changed]="moves()" />
       @switch (now.kind) {
@@ -225,6 +226,7 @@ export class BankLinesComponent {
   protected readonly notice = signal('');
   readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly #injector = inject(Injector);
+  readonly #announcer = inject(ANNOUNCER);
   readonly #year = new Date().getFullYear();
   readonly #entries = new WeakMap<BankLine, Line>();
   protected readonly typed = new Map<string, Typed>();
@@ -275,7 +277,11 @@ export class BankLinesComponent {
     this.held.set(0);
     this.open.set('');
     this.#location.replaceState(this.#location.path().split('?')[0]!, only ? '' : 'show=all');
-    void this.store.showOnlyOpen(only).then(() => this.#focus('input[type="checkbox"]'));
+    void this.store.showOnlyOpen(only).then(() => {
+      const now = this.store.state();
+      if (now.kind === 'ready' && now.lines.length && this.store.onlyOpen() === only) this.#announcer.say(found(now.lines.length, now.older !== null, 'line', 'lines'));
+      this.#focus('input[type="checkbox"]');
+    });
   }
 
   protected async older(shown: number): Promise<void> {

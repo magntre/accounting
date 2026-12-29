@@ -7,10 +7,11 @@ import { RolesStore } from './roles-state.ts';
 import { AddExchangeComponent } from './add-exchange.component.ts';
 import { AddTransfersComponent } from './add-transfers.component.ts';
 import { eligible, firstMissingExchange, forGood, forGoodWords, missingRole, roleLabel, saveProblem } from './roles-texts.ts';
+import { SayDirective } from '../../../../../libs/web/src/say.directive.ts';
 
 @Component({
   selector: 'app-chart-roles',
-  imports: [AddExchangeComponent, AddTransfersComponent, NoticeComponent],
+  imports: [AddExchangeComponent, AddTransfersComponent, NoticeComponent, SayDirective],
   template: `
     @let now = store.roles();
     @let step = store.saving();
@@ -21,7 +22,7 @@ import { eligible, firstMissingExchange, forGood, forGoodWords, missingRole, rol
       <p class="muted" role="status">Loading…</p>
     } @else if (now.kind === 'failed') {
       @if (step.kind === 'saved') {
-        <p class="muted" role="status">Saved.</p>
+        <p class="muted" appSay>Saved.</p>
       }
       <app-notice wrong>These could not be loaded.</app-notice>
       <p><button type="button" (click)="store.load()">Try again</button></p>
@@ -59,7 +60,7 @@ import { eligible, firstMissingExchange, forGood, forGoodWords, missingRole, rol
                 <p class="muted" role="status">Saving…</p>
               }
               @case ('saved') {
-                <p class="muted" role="status">Saved.</p>
+                <p class="muted" appSay>Saved.</p>
               }
               @case ('failed') {
                 <app-notice wrong>{{ problem(step.error) }}</app-notice>

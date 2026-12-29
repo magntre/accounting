@@ -97,3 +97,9 @@ test.describe('a signed-out answer after a session', () => {
     await second;
   });
 });
+
+test('text looked for in the page leaves out what is said to a screen reader', async ({ page }) => {
+  await page.setContent('<main><p>Saved.</p></main><div role="status" data-announcer>Saved.</div>');
+  await expect(page.getByText('Saved.')).toHaveCount(1);
+  await expect(page.getByRole('status')).toHaveText('Saved.');
+});

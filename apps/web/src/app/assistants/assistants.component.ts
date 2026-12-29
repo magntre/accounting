@@ -6,10 +6,11 @@ import { ApiError } from '../api.ts';
 import { API, SESSION } from '../services.ts';
 import { connections, end } from './assistants-api.ts';
 import { dayOf, hostOf, mayPrepare, mayRead, newSince } from './assistants-texts.ts';
+import { SayDirective } from '../../../../../libs/web/src/say.directive.ts';
 
 @Component({
   selector: 'app-assistants',
-  imports: [NoticeComponent, PageComponent, RouterLink],
+  imports: [NoticeComponent, PageComponent, RouterLink, SayDirective],
   template: `
     <app-page heading="Assistants">
       <p say class="muted">AI assistants that may read these books. What they read leaves this server.</p>
@@ -56,7 +57,7 @@ import { dayOf, hostOf, mayPrepare, mayRead, newSince } from './assistants-texts
             </tbody>
           </table>
         } @else {
-          <p role="status">No assistant is connected.</p>
+          <p appSay>No assistant is connected.</p>
         }
         @if (now.address) {
           <p>To connect one, add this address in your assistant, as a connector that signs in:</p>

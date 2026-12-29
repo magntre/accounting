@@ -6,10 +6,11 @@ import { chart, failure, saveRole, type Account } from './books-api.ts';
 import { addExchangeAccounts, exchangeOffers, type Offer } from './exchange-accounts.ts';
 import { addAccountFor } from './role-accounts.ts';
 import { forGood, forGoodWords } from './roles-texts.ts';
+import { SayDirective } from '../../../../../libs/web/src/say.directive.ts';
 
 @Component({
   selector: 'app-add-exchange',
-  imports: [NoticeComponent],
+  imports: [NoticeComponent, SayDirective],
   template: `
     @if (session.may('accounts.import') && session.may('accounts.roles.update')) {
       @if (!offers().length) {
@@ -36,7 +37,7 @@ import { forGood, forGoodWords } from './roles-texts.ts';
       @if (state() === 'working') {
         <p class="muted" role="status">Adding…</p>
       } @else if (state() === 'done' && !held().length) {
-        <p class="muted" role="status">Added. Carry on where you were.</p>
+        <p class="muted" appSay>Added. Carry on where you were.</p>
       } @else if (state() === 'failed') {
         <app-notice wrong>The accounts could not be set up. Try again.</app-notice>
       }

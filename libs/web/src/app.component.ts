@@ -2,6 +2,7 @@ import { Component, effect, inject, Injector } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { filter, map, pairwise } from 'rxjs';
+import { ANNOUNCER } from './announcer.ts';
 import { focusAfterNavigation } from './focus.ts';
 import { NoticeComponent } from './notice.component.ts';
 import { SESSION } from './services.ts';
@@ -16,6 +17,7 @@ import { opening, unopened } from './unopened.ts';
         <span>Loading…</span>
       }
     </div>
+    <div class="said" role="status" data-announcer>{{ said() }}</div>
     @if (unopenedUrl(); as url) {
       <div class="unopened">
         <app-notice wrong>That page could not be loaded.</app-notice>
@@ -46,6 +48,14 @@ import { opening, unopened } from './unopened.ts';
     }
   `,
   styles: `
+    .said {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
     .opening {
       position: fixed;
       inset: var(--s2) 0 auto;
@@ -76,6 +86,8 @@ import { opening, unopened } from './unopened.ts';
 })
 export class AppComponent {
   protected readonly session = inject(SESSION);
+  readonly #announcer = inject(ANNOUNCER);
+  protected readonly said = this.#announcer.words;
   readonly #router = inject(Router);
   protected readonly unopenedUrl = toSignal(unopened(this.#router.events));
   protected readonly slow = toSignal(opening(this.#router.events));
@@ -92,7 +104,9 @@ export class AppComponent {
       .subscribe(([from, to]) => focusAfterNavigation(from !== to, injector));
     effect(() => {
       const state = this.session.state();
-      if (state.kind === 'signed-out' && state.ended) void this.#router.navigateByUrl('/signin');
+      if (state.kind !== 'signed-out') return;
+      this.#announcer.clear();
+      if (state.ended) void this.#router.navigateByUrl('/signin');
     });
   }
 
