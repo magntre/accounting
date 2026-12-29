@@ -26,7 +26,7 @@ import { sideRows, sideWords } from './unpaid-texts.ts';
         }
       </tbody>
     </table>
-    @for (words of sideWords({ sides: sides() }, decimals()); track words) {
+    @for (words of sideWords({ sides: sides(), savable: savable() }, decimals()); track words) {
       <p>{{ words }}</p>
     }
   `,
@@ -42,6 +42,7 @@ export class UnpaidSidesComponent {
   readonly decimals = input.required<number>();
   readonly caption = input.required<string>();
   readonly heading = input.required<string>();
+  readonly savable = input.required<boolean>();
   protected readonly sideRows = sideRows;
   protected readonly sideWords = sideWords;
 }

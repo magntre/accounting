@@ -47,7 +47,8 @@ const choices = {
   accounts: [{ code: '200', name: 'Sales', type: 'income', role: null }],
   taxCodes: [{ code: 'standard_sale', label: 'Sale with GST', direction: 'sale', supplyInfo: false, reasons: [] }],
 };
-const compared = { added: 1, known: 0, contacts: 1, sides: [], gstDiffers: false, gstToMove: false };
+const owed = (amount: string) => ({ amount, currency: 'NZD' });
+const compared = { added: 1, known: 0, contacts: 1, sides: [{ side: 'receivable', file: owed('11500'), opening: owed('0'), difference: owed('11500') }], gstDiffers: false, gstToMove: false };
 
 test('one typed by hand is checked, saved and the form cleared, and typed text is not dropped unasked', async ({ page }) => {
   await page.route('**/api/session', (route) => route.fulfill({ json: { ...owner, permissions: [...owner.permissions, 'journals.read'] } }));
@@ -87,6 +88,7 @@ test('one typed by hand is checked, saved and the form cleared, and typed text i
   await expect(page.getByText('1 invoice or bill new. 1 new contact. Nothing is saved yet.')).toBeVisible();
   await expect(page.getByRole('status').filter({ hasText: 'Nothing is saved yet.' })).toContainText('1 invoice or bill new. 1 new contact. Nothing is saved yet.');
   expect(sent[0]).toContain('"invoice","7","Example Customer","2026-03-12","200","standard_sale","115.00","15.00"');
+  await expect(page.getByText(/than the opening balances have\. You can still save\./)).toBeVisible();
   await page.getByRole('button', { name: 'Save 1 invoice or bill' }).click();
   await expect(page.getByText('Saved 1 invoice or bill. Nothing was posted to the ledger.')).toBeVisible();
   await expect(page.getByRole('status').filter({ hasText: 'Nothing was posted to the ledger.' })).toContainText('Saved 1 invoice or bill. Nothing was posted to the ledger.');

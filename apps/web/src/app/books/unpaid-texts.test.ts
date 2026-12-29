@@ -71,12 +71,16 @@ test('the difference from the opening balances is said in words and stops nothin
     { side: 'payable', file: money('100', 'EUR'), opening: money('100', 'EUR'), difference: money('0', 'EUR'), atHome: { file: money('200'), opening: money('200'), difference: money('0') } },
     { side: 'payable', file: money('900', 'EUR'), opening: money('100', 'EUR'), difference: money('800', 'EUR'), atHome: { file: money('1800'), opening: money('200'), difference: money('1600') } },
   ];
-  assert.deepEqual(sideWords({ sides } as OpeningItems, 2), [
+  const said = (savable: boolean) => ({ sides, savable }) as Parameters<typeof sideWords>[0];
+  assert.deepEqual(sideWords(said(true), 2), [
     'For what you are owed, this is 150.00 more than the opening balances have. You can still save.',
     'For what you owe, this is 2.00 less than the opening balances have. You can still save.',
     'For what you owe, this agrees with the opening balances.',
-    'For what you are owed in the value of USD, this is 5.00 NZD more than the opening balances have. You can still save.',
+    'For what you are owed in USD, the amounts agree, but their value is 5.00 NZD more than the opening balances have. You can still save.',
     'For what you owe in EUR, this agrees with the opening balances.',
     'For what you owe in EUR, this is 8.00 more than the opening balances have. You can still save.',
   ]);
+  const listed = sideWords(said(false), 2);
+  assert.equal(listed[0], 'For what you are owed, this is 150.00 more than the opening balances have.');
+  assert.equal(listed[3], 'For what you are owed in USD, the amounts agree, but their value is 5.00 NZD more than the opening balances have.');
 });
