@@ -27,6 +27,17 @@ test('a chart file is checked, then imported', async ({ page }) => {
   expect(sent).toEqual([file, file]);
   await page.getByLabel('Chart file (CSV)').setInputFiles({ name: 'corrected.csv', mimeType: 'text/csv', buffer: Buffer.from(file) });
   await expect(page.getByRole('button', { name: 'Check file' })).toBeVisible();
+  const own = 'Our chart,,\nAccount Code,Account Name,Account Type\n200,Sales,Revenue\n600,Owed to us,Receivable\n';
+  await page.getByLabel('Chart file (CSV)').setInputFiles({ name: 'old.csv', mimeType: 'text/csv', buffer: Buffer.from(own) });
+  await expect(page.getByRole('button', { name: 'Check file' })).toBeDisabled();
+  await page.getByRole('combobox', { name: 'Receivable' }).selectOption('asset');
+  await expect(page.getByRole('region', { name: 'Accounts as read' })).toContainText('Owed to us');
+  await page.getByRole('button', { name: 'Check file' }).click();
+  await expect(page.getByText('Nothing is imported yet.')).toBeVisible();
+  expect(sent.at(-1)).toBe('code,name,type\n"200","Sales","income"\n"600","Owed to us","asset"\n');
+  await page.getByLabel('Chart file (CSV)').setInputFiles({ name: 'huge.csv', mimeType: 'text/csv', buffer: Buffer.alloc(256 * 1024 + 1, 'a') });
+  await expect(page.getByText('Nothing was sent.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Check file' })).toBeDisabled();
 });
 
 test('a role choice that cannot be undone waits for a yes', async ({ page }) => {

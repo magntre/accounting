@@ -64,7 +64,9 @@ than yours: `code`, `name`, `type`, `debit` or `credit`, where an `amount` that
 is not a number counts as `debit`. A row with no amount, or a
 zero one, is left out without its code being checked. The command lists the rows
 left out by number. The limits are those of the file without a
-mapping, and the browser interface takes only that file.
+mapping. The browser interface takes no mapping: for a chart it asks for the
+columns and the types on the page, and for opening balances it takes only that
+file.
 
 ## Book the opening balances
 
