@@ -72,7 +72,7 @@ test('a version is kept as it was, shows what moved since, and is taken back by 
   assert.equal(codeOf(await keptFigures(server, randomUUID(), first)), 'no_version');
   assert.equal(codeOf(await takeBackFinal(server, randomUUID(), first, { by: { user }, now })), 'no_version');
   assert.deepEqual(await mark(first, 'Sent on 7 Jul', '999'), kept);
-  assert.deepEqual(await keptFigures(server, tenant, first), figures('100'));
+  assert.deepEqual(await keptFigures(server, tenant, first), { figures: figures('100'), marked: { day: '2026-05-01', by: 'Ari', takenBack: false } });
   const page = await keptYearEnd(server, tenant, figures('130'));
   assert.equal(page.final, first);
   assert.deepEqual(page.changed.map((one) => [one.then?.amount, one.now?.amount]), [['100', '130']]);
@@ -81,6 +81,8 @@ test('a version is kept as it was, shows what moved since, and is taken back by 
   assert.equal((await mark(second, longest, '130') as { note: string }).note, longest);
   assert.deepEqual(await takeBackFinal(server, tenant, second, { by: { user }, now }), { changed: true });
   assert.deepEqual(await takeBackFinal(server, tenant, second, { by: { user }, now }), { changed: false });
+  const gone = await keptFigures(server, tenant, second);
+  assert.equal('marked' in gone && gone.marked.takenBack, true);
   const after = await keptYearEnd(server, tenant, figures('100'));
   assert.equal(after.final, first);
   assert.deepEqual(after.changed, []);

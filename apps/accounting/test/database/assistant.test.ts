@@ -11,8 +11,8 @@ import { findSession, startSession } from '../../../../libs/signin/src/sessions.
 import { stepAt, totpCode } from '../../../../libs/signin/src/totp.ts';
 import { held, withdraw } from '../../src/assistants/connections.ts';
 import { assistantCommands } from '../../src/assistant-commands.ts';
-import { allowAssistant, cancelAssistant, type Consent } from '../../src/assistants/consent.ts';
-import { assistantStore, mayAssist } from '../../src/assistants/store.ts';
+import { allowAssistant, allowMore, cancelAssistant, refuseMore, type Consent } from '../../src/assistants/consent.ts';
+import { assistantStore, levelsOf, mayAssist } from '../../src/assistants/store.ts';
 import { exit } from '../../src/command.ts';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
@@ -136,9 +136,10 @@ test('allowing takes a code, is refused at five connections, and is recorded', a
   };
   const given: string[][] = [];
   let asked = 0;
+  let admittedAs = '';
   let meanwhile = 0;
   let requested = ['books.reports'];
-  let overlapping: ((admit: () => Promise<boolean>) => Promise<boolean>) | undefined;
+  let overlapping: ((admit: (connection: string) => Promise<boolean>) => Promise<boolean>) | undefined;
   const access: Consent['access'] = {
     asked: async () => ({ client: 'c', name: null, redirectHost: 'a.example', local: false, scopes: requested }),
     allow: async (_request, _response, _id, _account, ticked, admit) => {
@@ -146,7 +147,8 @@ test('allowing takes a code, is refused at five connections, and is recorded', a
         return (await overlapping(admit!)) ? 'admitted' : false;
       }
       for (let extra = 0; extra <= meanwhile; extra++) await connect(8 + asked++, 'Grant', grantSeconds);
-      if (!(await admit!())) return false;
+      admittedAs = digestOf(`connection ${user} ${8 + asked - 1}`).toString('hex');
+      if (!(await admit!(admittedAs))) return false;
       given.push(ticked);
       return 'https://books.example/oauth/authorize/r';
     },
@@ -165,12 +167,12 @@ test('allowing takes a code, is refused at five connections, and is recorded', a
   assert.deepEqual(await allow(code(), ['books.bank' as never]), { refused: 'bad_request' });
   assert.deepEqual(await allow(code() === '000000' ? '111111' : '000000'), { refused: { refused: 'wrong' } });
   assert.deepEqual(given, []);
-  const during = (change: string) => async (admit: () => Promise<boolean>) => {
+  const during = (change: string) => async (admit: (connection: string) => Promise<boolean>) => {
     let admitted: Promise<boolean> | undefined;
     await server.withTenant(tenant, async (client) => {
       await client.query('SELECT 1 FROM users WHERE tenant_id = $1 AND id = $2 FOR UPDATE', [tenant, user]);
       await client.query(change, [tenant, user, now()]);
-      admitted = admit();
+      admitted = admit('00'.repeat(32));
       assert.equal(await Promise.race([admitted, setTimeout(200, 'waiting')]), 'waiting');
     });
     return admitted!;
@@ -186,6 +188,7 @@ test('allowing takes a code, is refused at five connections, and is recorded', a
   overlapping = undefined;
   clock.now += 61_000;
   assert.deepEqual(await allow(code()), { redirect: 'https://books.example/oauth/authorize/r' });
+  assert.deepEqual(await levelsOf(server, tenant, admittedAs), { 'books.reports': 1 });
   clock.now += 61_000;
   assert.deepEqual(await allow(code()), { refused: 'too_many_connections' });
   assert.deepEqual(given, [['books.reports']]);
@@ -214,6 +217,27 @@ test('allowing takes a code, is refused at five connections, and is recorded', a
   const listed = (of?: string) => server.withTenant(tenant, (client) => held(client, tenant, now(), { user: of }));
   const [first, ...rest] = await listed(user);
   assert.deepEqual([first!.client, first!.user, first!.scopes, rest.length > 0], ['c', 'Kim', ['books.reports'], true]);
+  const list = [{ tick: 'books.reports' as const, words: 'more' }];
+  const more = () => ({ database: server, session, id: first!.id, now: now(), list });
+  assert.deepEqual(first!.levels, {});
+  const others = { ...more(), session: { ...session, user: other.user } };
+  assert.deepEqual(await allowMore(others, keys, { code: code() }), { refused: 'not_found' });
+  assert.equal(await refuseMore(others), false);
+  clock.now += 61_000;
+  assert.deepEqual(await allowMore(more(), keys, { code: code() }), { refused: 'bad_request' });
+  const wrong = code() === '000000' ? '111111' : '000000';
+  assert.deepEqual(await allowMore(more(), keys, { code: wrong, levels: { 'books.reports': 2 } }), { refused: { refused: 'wrong' } });
+  assert.deepEqual((await listed(user))[0]!.levels, {});
+  assert.equal(await refuseMore(more()), true);
+  assert.deepEqual(await allowMore(more(), keys, { code: code(), levels: { 'books.reports': 9, 'books.bank': 2 } }), {});
+  const [raised] = await listed(user);
+  assert.deepEqual([raised!.levels, raised!.ends], [{ 'books.reports': 2 }, first!.ends]);
+  await connect(1, 'RefreshToken', 3600);
+  assert.deepEqual((await listed(user))[0]!.levels, { 'books.reports': 2 });
+  assert.deepEqual(await levelsOf(server, tenant, first!.id), { 'books.reports': 2 });
+  assert.deepEqual(await levelsOf(server, randomUUID(), first!.id), {});
+  assert.deepEqual(await allowMore(more(), keys, { code: code() }), { refused: 'not_found' });
+  assert.equal(await refuseMore(more()), false);
   const end = (from = tenant) =>
     server.withTenant(from, (client) => withdraw(client, { tenant: from, by: { user }, now: now(), why: 'by_user' }, { id: first!.id }));
   assert.deepEqual([await end(randomUUID()), await end(), await end()], [0, 1, 0]);

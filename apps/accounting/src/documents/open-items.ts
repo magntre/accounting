@@ -15,6 +15,7 @@ import { creditedOn, creditsOf } from './credited.ts';
 import { atTheStart } from './opening-gst.ts';
 import { typedInvoice } from './unheld.ts';
 import { judgeItems, openingTotals, openItemsFile, totalsOf, type Account, type Item, type Summed, type Totals } from './items.ts';
+import { invoiceBasisAtTheStart } from './tax-day.ts';
 import { inCurrency, itemRows, type ItemsMapping } from './own-items.ts';
 import { latestSupply, supplyInfoNow } from '../tax/supply.ts';
 import { dealtWith } from '../menu/dealt.ts';
@@ -106,9 +107,13 @@ export async function openList(database: Database, tenant: string): Promise<Open
       [tenant, opening?.date ?? null],
     );
     if (!opening) return { currency, items: rows };
-    const totals = totalsOf(await savedAtTheStart(client, tenant, opening.date, currency));
+    const totals = await notReturned(client, tenant, totalsOf(await savedAtTheStart(client, tenant, opening.date, currency)));
     return { currency, items: rows, compared: { totals, opening: opening.balances } };
   });
+}
+
+async function notReturned(client: PoolClient, tenant: string, totals: Totals): Promise<Totals> {
+  return (await invoiceBasisAtTheStart(client, tenant)) ? { ...totals, taxPending: 0n } : totals;
 }
 
 async function savedAtTheStart(client: PoolClient, tenant: string, date: string, home: string): Promise<Summed[]> {
@@ -175,7 +180,7 @@ async function plan(client: PoolClient, tenant: string, file: Read, own: boolean
   const known = items.length - added.length;
   const { unused, left } = file;
   const contacts = await unnamed(client, tenant, added.map(({ party }) => party));
-  const totals = totalsOf([...(await savedAtTheStart(client, tenant, opening.date, currency)), ...added]);
+  const totals = await notReturned(client, tenant, totalsOf([...(await savedAtTheStart(client, tenant, opening.date, currency)), ...added]));
   return { currency, registration: found.id, added, known, contacts, totals, opening: opening.balances, unused, left };
 }
 

@@ -1,6 +1,6 @@
 import { firstDay, lastDay, type Amount, type Foreign, type Payment } from './steps.ts';
 
-export type Line = { net: bigint; tax: bigint; credited: bigint; credits: bigint };
+export type Line = { net: bigint; tax: bigint; credited: bigint; credits: bigint; creditedHome: bigint };
 export type Currency = 'NZD' | Foreign;
 export type Invoice = {
   number: string;
@@ -11,6 +11,7 @@ export type Invoice = {
   lines: Line[];
   paid: bigint;
   received: bigint;
+  released?: bigint;
   unbooked: boolean;
 };
 
@@ -74,8 +75,11 @@ export function payoutFrom(held: Carried, step: { currency: Foreign; amount: Amo
   return { currency: step.currency, taken, value, received, fee, feeHome: partOf(received, fee, taken - fee) };
 }
 
+const creditedHome = ({ lines }: Pick<Invoice, 'lines'>) => sum(lines.map((line) => line.creditedHome));
+export const homeLeft = (invoice: Invoice) => homeOf(total(invoice), invoice.currency, invoice.supplied) - creditedHome(invoice);
+
 export const released = (invoice: Invoice) =>
-  partOf(homeOf(total(invoice), invoice.currency, invoice.supplied), invoice.paid, total(invoice));
+  invoice.released ?? partOf(homeOf(total(invoice), invoice.currency, invoice.supplied), invoice.paid, total(invoice));
 
 export function atHome(invoice: Invoice): Invoice {
   if (invoice.currency === 'NZD') return invoice;
@@ -84,7 +88,7 @@ export function atHome(invoice: Invoice): Invoice {
     gross += line.net + line.tax;
     tax += line.tax;
     const upTo = [homeOf(gross, invoice.currency, invoice.supplied), homeOf(tax, invoice.currency, invoice.supplied)] as const;
-    const own = { net: upTo[0] - homeGross - (upTo[1] - homeTax), tax: upTo[1] - homeTax, credited: 0n, credits: 0n };
+    const own = { net: upTo[0] - homeGross - (upTo[1] - homeTax), tax: upTo[1] - homeTax, credited: line.creditedHome, credits: line.credits, creditedHome: line.creditedHome };
     [homeGross, homeTax] = upTo;
     return own;
   });

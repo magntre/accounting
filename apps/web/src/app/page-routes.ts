@@ -65,6 +65,7 @@ const built: Record<string, Pick<Route, 'loadComponent' | 'data' | 'canDeactivat
   'reports/balance-sheet': { loadComponent: () => import('./reports/balance-sheet.component.ts').then((file) => file.BalanceSheetComponent) },
   'reports/owed-by-age': { loadComponent: () => import('./reports/owed.component.ts').then((file) => file.OwedComponent) },
   'reports/bank-reconciliation': { loadComponent: () => import('./reports/bank-reconciliation.component.ts').then((file) => file.BankReconciliationComponent) },
+  'reports/cash-months': { loadComponent: () => import('./reports/cash-months.component.ts').then((file) => file.CashMonthsComponent) },
   'reports/sales-and-spending': { loadComponent: () => import('./reports/party-totals.component.ts').then((file) => file.PartyTotalsComponent) },
   'reports/currency-position': { loadComponent: () => import('./reports/fx-position.component.ts').then((file) => file.FxPositionComponent) },
   'reports/year-end': { loadComponent: () => import('./reports/year-end.component.ts').then((file) => file.YearEndComponent) },
@@ -92,6 +93,11 @@ export const pageRoutes: Routes = [
     path: 'assistants/allow/:id',
     title: titled('Allow an assistant'),
     loadComponent: () => import('./assistants/consent.component.ts').then((file) => file.ConsentComponent),
+  },
+  {
+    path: 'assistants/more/:id',
+    title: titled('Allow more'),
+    loadComponent: () => import('./assistants/more.component.ts').then((file) => file.AllowMoreComponent),
   },
   {
     path: 'overview/refused',
@@ -187,6 +193,11 @@ export const pageRoutes: Routes = [
     path: 'reports/account-lines',
     title: titled('Account lines'),
     loadComponent: () => import('./reports/account-lines.component.ts').then((file) => file.AccountLinesComponent),
+  },
+  {
+    path: 'reports/customer-statement',
+    title: titled('Statement'),
+    loadComponent: () => import('./reports/customer-statement.component.ts').then((file) => file.CustomerStatementComponent),
   },
   {
     path: 'tax/return/:id',

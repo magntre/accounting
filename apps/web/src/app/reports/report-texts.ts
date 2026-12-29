@@ -102,6 +102,7 @@ export function reportProblem(error: ApiError, chosen = true): string {
   if (!chosen && error.details.some(({ code }) => code === 'no_balance_date')) return 'The books have no balance date yet, so the current financial year is not known. Choose From and To, then press Show.';
   const known = Object.entries(reportFaults).find(([given]) => error.details.some(({ code }) => code === given));
   if (known) return known[1];
+  if (error.status === 429) return 'The server is busy with another report. Wait a moment, then try again.';
   if (error.status === 403) return 'You are not allowed to see this report.';
   if (error.code === 'reports_not_set_up') return 'Reports are not set up on this server.';
   if (error.status === 503) return 'The ledger did not answer in time. Try again.';

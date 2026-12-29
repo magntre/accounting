@@ -24,11 +24,16 @@ registration could have none.
 - A change that a tax setting does not fit is stored, and names the setting, so
   neither change has to wait for the other. It is refused where tax is already
   booked under that setting, because neither history can be rewritten.
+- The owner's page refuses a change a setting does not fit, as long as settings
+  cannot be changed there. While nothing is booked it replaces the date for all
+  dates: a later row for the same start day is added, and the latest one counts.
 
 ## Consequences
 
 A report takes the start of a year from the balance dates of the books. Until a
 fitting tax setting follows a change, tax is refused from the date the old one
 stopped fitting. A change dated in the past changes how the reports of those
-years are split the next time they are asked for. A wrong change is repaired by a later one, and the dates
-between keep the wrong month.
+years are split the next time they are asked for. An owner takes back the last change while nothing
+depends on it, by adding rows that give the month before it from its start day
+on; a row that repeats the month before it changes nothing. Otherwise a wrong
+change is repaired by a later one, and the dates between keep the wrong month.

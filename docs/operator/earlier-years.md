@@ -89,3 +89,15 @@ previous balance date to the next one, so it is shorter or longer than a year.
 If a tax setting no longer fits, the change is stored and the command names the
 setting: tax is refused from that date until `tax set` gives one that fits. A
 change that would leave booked tax under such a setting is refused.
+
+An owner can also choose the balance date in the browser, under **Settings**,
+**Your business**. While nothing is booked it holds for all dates and can be
+chosen again. After that it applies from the day after a year end the owner
+picks, and needs the approval of Inland Revenue. The page refuses what the
+command would only warn about: a date the GST periods do not fit. It also
+refuses a year marked final, typed year-end lines, imported history and closed
+days on or after the start.
+
+There the owner can also take back the last change, while nothing depends on it
+in those same ways: the years are then as if it had not been made. Where a first
+choice went on without Inland Revenue's approval, the page records it later.

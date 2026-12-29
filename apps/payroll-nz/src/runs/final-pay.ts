@@ -195,12 +195,12 @@ export function finalPayOf(employed: Employed, ends: CalendarDate, now: InThisPa
   if (employed.hasUnpaidLeave) return 'has unpaid leave on record, which can change annual holidays. This person cannot be paid here yet';
   const uncounted = takenWhileLeftOut(employed.past, 'alternative');
   if (uncounted) return uncounted;
-  const unseen = unansweredHoliday(employed, paying.today);
-  if (unseen) return `was left out of the pay run for ${unseen.from} to ${unseen.to}, which had a public holiday, so the alternative holidays still owing cannot be counted. This person cannot be paid here yet`;
   const earlierPays = earlierPaysOf(employed, paying);
   if (typeof earlierPays === 'string') return earlierPays;
   const annual = annualOf(employed, ends, now, paying);
   if (typeof annual === 'string') return annual;
+  const unseen = unansweredHoliday(employed, paying.today);
+  if (unseen) return `was left out of the pay run for ${unseen.from} to ${unseen.to}, and which public holidays and regional anniversary day they worked in it is not all on record, so the alternative holidays still owing cannot be counted. This person cannot be paid here yet`;
   const alternativeHolidays = alternativeOf(employed, ends, now, paying);
   if (typeof alternativeHolidays === 'string') return alternativeHolidays;
   const since = annual.lastEntitledOn === 'not-yet' ? employed.starts : annual.lastEntitledOn;

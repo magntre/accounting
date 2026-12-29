@@ -178,23 +178,29 @@ saying who was left out. Whoever approves the run ticks each of them by name.
 What they were paid instead can be put on record, so that later runs count it.
 There is no page for it yet: it is sent by whoever set up your payroll. It takes
 the amounts by kind of pay, the days worked or on paid leave, the days of leave
-taken, and for each public holiday in the period whether it was worked and
-whether an alternative holiday is owed. Every day with hours or leave already
-entered is among those days. It books nothing and files nothing. It
-can be corrected, and the old figures stay on record. With it on record a
-correction keeps them out. Sick, bereavement, family violence and alternative
+taken, for each public holiday in the period whether it was worked and whether
+an alternative holiday is owed, and the date of the regional anniversary day in
+the period, or that there was none. Every day with hours or leave already
+entered is among those days, and so is every holiday marked as worked. It books
+nothing and files nothing. It can be corrected, or taken back if it was recorded
+by mistake, and the old figures stay on record. After it is taken back the app
+no longer says they were paid another way, and a correction can pay them. With
+it on record a correction keeps them out. Sick, bereavement, family violence and alternative
 holidays taken in the period then come off their balances. Annual holidays taken
 in it still cannot be counted.
+
+A run for a period that overlaps a recorded one without being the same period
+does not pay the person.
 
 Until it is on record the app does not know what they were paid, and counts no
 leave taken in that period. Later runs pay them their hours, and
 leave at the pay of the day, as usual. They refuse annual holidays, average daily
 pay and final pay while these look back over that period, and a final pay whose
 tax is worked from a pay older than it. If an annual or alternative holiday was
-entered in that period, they also refuse to pay holidays of that kind. If the
-period had a public holiday with no answer on record, they refuse a final pay,
-and an alternative holiday they cannot otherwise find, because one may have been
-earned in it.
+entered in that period, they also refuse to pay holidays of that kind. Until
+the record answers for every public holiday and the regional anniversary day,
+they refuse a final pay, and an alternative holiday they cannot otherwise find,
+because one may have been earned in it.
 
 A correction of the run works the person out once their records allow it. It
 then asks, for each of them, whether they were paid for that period another way,

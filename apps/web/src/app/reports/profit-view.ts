@@ -5,7 +5,7 @@ import { otherBalances, statementRows } from './statement.ts';
 
 const sections: Record<string, string> = { sales: 'Sales', direct_costs: 'Direct costs', other_income: 'Other income', expenses: 'Expenses', income_tax: 'Income tax' };
 
-function monthHeading({ from, to }: { from: string; to: string }): string {
+export function monthHeading({ from, to }: { from: string; to: string }): string {
   const [year, month, last] = to.split('-').map(Number);
   const first = Number(from.slice(8));
   const named = formatDay(from, 0).replace(/^\d+ /, '');

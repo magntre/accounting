@@ -63,7 +63,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
               @if (table.unbooked) {
                 <app-notice wrong>{{ table.unbooked }}</app-notice>
               }
-              <app-owed-table [table]="table" />
+              <app-owed-table [table]="table" [statementAt]="side.key === 'receivable' ? now.report.date : ''" />
               @if (table.matches) {
                 <p class="muted">{{ table.matches }}</p>
               }

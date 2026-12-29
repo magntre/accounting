@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { refusalSentence } from './sentences.ts';
 
-const sources = ['../bank/parts.ts', '../bank/coding.ts', '../bank/transfers.ts', '../bank/allocation.ts', '../bank/annotation.ts', './proposals.ts'];
+const sources = ['../bank/parts.ts', '../bank/coding.ts', '../bank/transfers.ts', '../bank/allocation.ts', '../bank/annotation.ts', '../bank/conversion.ts', '../bank/conversion-screen.ts', './proposals.ts'];
 const taxRaised = /\bno\('([a-zA-Z_-]+)'/g;
 const raised = /(?:code: |bad\([^,()]+, |problem\((?:'[^']*', )?)'([a-zA-Z_-]+)'/g;
 
@@ -13,12 +13,12 @@ test('every code that preparing a coding can refuse with has a sentence', () => 
 
   assert.ok(codes.includes('unknown-tax-code'));
   assert.ok(codes.length > 20);
-  assert.deepEqual(codes.filter((code) => !refusalSentence('prepare_coding', code)), []);
+  for (const tool of ['prepare_coding', 'prepare_conversion'] as const) assert.deepEqual(codes.filter((code) => !refusalSentence(tool, code)), [], tool);
 });
 
 test('a refusal says what the person sees and what has to be done', () => {
   assert.equal(refusalSentence('prepare_coding', 'held'), 'This line is held as a possible duplicate. A person says on the Bank page whether it is a duplicate, before it can be coded.');
-  assert.match(refusalSentence('prepare_coding', 'other_currency')!, /Record this as a conversion instead\. You cannot prepare a conversion/);
+  assert.match(refusalSentence('prepare_coding', 'other_currency')!, /Record this as a conversion instead\. Use prepare_conversion/);
   assert.match(refusalSentence('prepare_coding', 'no_rate', 'USD')!, /USD exchange rate/);
   assert.equal(refusalSentence('trial_balance', 'too_large'), 'Too many documents are open to list at this day. Choose an earlier date.');
   assert.equal(refusalSentence('prepare_coding', 'too_large'), 'This amount is too large to work out in NZ dollars.');

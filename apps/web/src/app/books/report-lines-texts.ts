@@ -17,6 +17,9 @@ export function emptyLabel(account: Held, lines: readonly Line[]): string {
   return 'Not chosen';
 }
 
+export const offerLabel = (account: Held, offer: { verb: string; line: string }, lines: readonly Line[]) =>
+  account.fromName ? offer.verb : `${offer.verb} ${labelOf(lines, offer.line)}`;
+
 export function withoutWords(count: number): string {
   if (!count) return 'No account is waiting for a line.';
   return count === 1 ? '1 account has no line chosen. It is listed first.' : `${count} accounts have no line chosen. They are listed first.`;

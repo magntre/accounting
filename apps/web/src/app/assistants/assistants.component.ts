@@ -1,14 +1,15 @@
 import { Component, inject, resource, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { ApiError } from '../api.ts';
 import { API, SESSION } from '../services.ts';
 import { connections, end } from './assistants-api.ts';
-import { dayOf, hostOf, mayPrepare, mayRead } from './assistants-texts.ts';
+import { dayOf, hostOf, mayPrepare, mayRead, newSince } from './assistants-texts.ts';
 
 @Component({
   selector: 'app-assistants',
-  imports: [NoticeComponent, PageComponent],
+  imports: [NoticeComponent, PageComponent, RouterLink],
   template: `
     <app-page heading="Assistants">
       <p say class="muted">AI assistants that may read these books. What they read leaves this server.</p>
@@ -36,6 +37,14 @@ import { dayOf, hostOf, mayPrepare, mayRead } from './assistants-texts.ts';
                     <span>May read: {{ reads(connection.scopes) }}</span>
                     @if (prepares(connection.scopes)) {
                       <span>May prepare bookings for you to confirm</span>
+                    }
+                    @if (connection.yours) {
+                      @if (added(connection.scopes, connection.levels); as words) {
+                        @if (words.length) {
+                          <span>Added since you allowed it: {{ words.join(' ') }} It gets this only if you allow it.</span>
+                          <a [routerLink]="['/assistants/more', connection.id]">See and allow</a>
+                        }
+                      }
                     }
                     <span class="muted small">Allowed by {{ connection.user }} on {{ day(connection.allowed) }}, ends {{ day(connection.ends) }} or sooner if unused</span>
                   </td>
@@ -96,6 +105,7 @@ export class AssistantsComponent {
   protected readonly host = hostOf;
   protected readonly reads = mayRead;
   protected readonly prepares = mayPrepare;
+  protected readonly added = newSince;
 
   protected day(instant: string): string {
     const state = this.#session.state();

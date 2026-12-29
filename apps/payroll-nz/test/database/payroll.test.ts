@@ -29,6 +29,7 @@ import { entries } from './export-zip.ts';
 import { changedRuns, listRuns, readRun } from '../../src/runs/read.ts';
 import { markRun } from '../../src/runs/marks.ts';
 import { recordElsewhere } from '../../src/runs/elsewhere.ts';
+import { takenBackReason } from '../../src/runs/standing.ts';
 import { approveRun, calculateRun, throwAwayCorrection } from '../../src/runs/store.ts';
 import { runFacts } from '../../src/runs/facts.ts';
 import { averageOf } from '../../src/runs/past.ts';
@@ -1349,7 +1350,37 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
     assert.deepEqual(await kinds(), ['alternative', 'annual']);
     throw rolledBack;
   }), rolledBack);
-  const paidHere = await calculated({ ...nextWeek, replaces: others });
+  const leftFor = async (run: string) => {
+    const read = await readRun(server, one!, run);
+    assert.ok('run' in read);
+    return read.run.leftOut.filter((person) => person.employmentId === driver).map(({ reason }) => reason);
+  };
+  const febRecord = {
+    runId: others,
+    employmentId: driver,
+    replaces: null,
+    record: {
+      paidOn: today,
+      lines: [{ kind: 'time-worked' as const, amountCents: 24_000n, contractual: true, regular: true }],
+      days: [{ date: parseDate('2027-02-22'), day: 'worked' as const, hoursHundredths: 800 }],
+      leave: [],
+      publicHolidays: [],
+      anniversaryDay: null,
+    },
+  };
+  const febRecorded = await recordElsewhere(server, one!, febRecord, today);
+  assert.ok('id' in febRecorded, JSON.stringify(febRecorded));
+  const febDraft = await calculated({ ...nextWeek, replaces: others });
+  assert.deepEqual(await leftFor(febDraft), ['was paid for this period another way']);
+  const febTakeBack = { ...febRecord, replaces: febRecorded.id, record: null };
+  assert.equal(refusal(await recordElsewhere(server, one!, { ...febTakeBack, replaces: null }, today)), 'invalid_record');
+  const febTaken = await recordElsewhere(server, one!, febTakeBack, today);
+  assert.ok('id' in febTaken);
+  assert.deepEqual(await recordElsewhere(server, one!, febTakeBack, today), febTaken);
+  assert.deepEqual(await leftFor(febDraft), [takenBackReason]);
+  assert.deepEqual(await leftFor(others), [takenBackReason], 'the earlier yes is no longer said');
+  assert.equal(refusal(await approveRun(server, two!, febDraft, [], [driver])), 'changed');
+  const paidHere = await calculated({ ...nextWeek, replaces: febDraft });
   const takenInAgain = await readRun(server, one!, paidHere);
   assert.ok('run' in takenInAgain);
   assert.deepEqual([takenInAgain.run.takenIn, takenInAgain.run.leftOut], [[driver], []]);
@@ -1379,6 +1410,7 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
     days: [{ date: parseDate('2027-03-16'), day: 'worked' as const, hoursHundredths: 800 }],
     leave: [{ date: parseDate('2027-03-17'), kind: 'bereavement' as const }],
     publicHolidays: [],
+    anniversaryDay: null,
   };
   const recording = { runId: skipped, employmentId: driver, replaces: null, record };
   assert.equal(refusal(await recordElsewhere(server, asClerk!, recording, paidOn)), 'not_allowed');
@@ -1387,7 +1419,8 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   assert.ok('id' in recorded);
   assert.equal(refusal(await recordElsewhere(server, one!, { ...recording, record: { ...record, leave: [] } }, paidOn)), 'not_current');
   assert.deepEqual(await recordElsewhere(server, one!, recording, paidOn), recorded);
-  assert.ok('id' in (await recordElsewhere(server, one!, { ...recording, replaces: recorded.id }, paidOn)));
+  const amended = await recordElsewhere(server, one!, { ...recording, replaces: recorded.id }, paidOn);
+  assert.ok('id' in amended);
   await assert.rejects(all(owner, tenant, 'UPDATE pay_elsewhere SET record = record'), /is not allowed/);
   await assert.rejects(all(owner, tenant, 'DELETE FROM pay_elsewhere'), /is not allowed/);
   const ahead = { ...recording, record: { ...record, paidOn: parseDate('2999-01-01') } };
@@ -1395,6 +1428,9 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   const afterMarch = await server.withTenant(tenant, (client) => runFacts(client, tenant, parseDate('2027-03-22'), parseDate('2027-03-28')));
   const seen = afterMarch.employments.find((one) => one.id === driver)!;
   assert.deepEqual(seen.past.leftOut.at(-1)!.elsewhere, record);
+  const across = await server.withTenant(tenant, (client) => runFacts(client, tenant, parseDate('2027-03-17'), parseDate('2027-03-23')));
+  assert.ok(across.employments.find((one) => one.id === driver)!.paidAcross, 'an overlapping period finds the record');
+  assert.equal(seen.paidAcross, undefined);
   assert.deepEqual(seen.taken!.map(({ kind, date }) => [date, kind]).filter(([date]) => date! >= '2027-03-15').sort(), [
     ['2027-03-17', 'bereavement'],
     ['2027-03-18', 'sick'],

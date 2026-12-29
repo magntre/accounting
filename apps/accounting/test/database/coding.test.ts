@@ -28,7 +28,7 @@ import { dated, menuFigures } from '../../src/menu/figures.ts';
 import { listRefused } from '../../src/menu/refused.ts';
 import { keyOf } from '../../src/invoices/booking.ts';
 import { partiesOfEntries, partyTotals } from '../../src/reports/party-totals.ts';
-import { cashMonths, openingEntries } from '../../src/reports/cash-months.ts';
+import { cashMonths, openingEntries, reversalEntries } from '../../src/reports/cash-months.ts';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import type { Ledger } from '../../src/ledger.ts';
@@ -1737,7 +1737,15 @@ test('a usual code is offered for an account not coded yet, and not for one on i
     return found.accounts.filter(({ usual, code }) => usual && code.startsWith('599')).map(({ code }) => code);
   };
   assert.deepEqual(await offered(), ['5992']);
-  for (const reportLine of [null, 'salaries']) await setReportLine(server, mine, { code: '5991', line: reportLine }, who);
+  const fromName = async () => {
+    const listed = await reportLineAccounts(server, mine);
+    assert.ok('accounts' in listed);
+    return listed.accounts.filter((each) => each.fromName).map(({ code }) => code);
+  };
+  assert.deepEqual(await fromName(), ['5991']);
+  assert.deepEqual(await setReportLine(server, mine, { code: '5991', line: 'salaries' }, who), { changed: true });
+  assert.deepEqual(await fromName(), []);
+  assert.deepEqual(await setReportLine(server, mine, { code: '5991', line: 'salaries' }, who), { changed: false });
   assert.deepEqual(await offered(), ['5991', '5992']);
   const coded = await saveCoding(server, mine, coding, parts.map((part) => ({ ...part, account: '5992' })), who);
   assert.ok('id' in coded, JSON.stringify(coded));
@@ -1817,6 +1825,9 @@ test('an entry is named by its coded line, its bill, its sent invoice or what it
   const opened = await server.withTenant(mine, (client) =>
     client.query<{ id: string }>(openingEntries, [mine, ['cash-opening', 'cash-opening-undone', 'named-bill']]));
   assert.deepEqual(opened.rows.map(({ id }) => id).sort(), ['cash-opening', 'cash-opening-undone']);
+  const takenBack = await server.withTenant(mine, (client) =>
+    client.query<{ id: string }>(reversalEntries, [mine, ['cash-opening', 'cash-opening-undone', 'named-bill']]));
+  assert.deepEqual(takenBack.rows.map(({ id }) => id), ['cash-opening-undone']);
   const balances = asTheLedger({
     getBalance: async () => ({ totals: [], final: true, locked_through: '' }),
     listAccountLines: async () => ({ lines: [], next_page_token: '', final: true }),

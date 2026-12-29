@@ -77,13 +77,19 @@ function atMost(value: unknown, most: number): readonly Record<string, unknown>[
   return all.map(fields);
 }
 
+const holidayAsked = (one: Readonly<Record<string, unknown>>) => ({
+  date: date(one['date']),
+  worked: flag(one['worked']),
+  alternativeOwed: flag(one['alternativeOwed']),
+});
+
 export function recordingAsked(body: unknown): Recording {
   const asked = fields(body);
   return {
     runId: id(asked['id']),
     employmentId: id(asked['employment']),
     replaces: asked['replaces'] === null ? null : id(asked['replaces']),
-    record: {
+    record: asked['takeBack'] === true ? null : {
       paidOn: date(asked['paidOn']),
       lines: atMost(asked['lines'], 50).map((line) => ({
         kind: oneOf(paymentKinds, line['kind']),
@@ -97,11 +103,10 @@ export function recordingAsked(body: unknown): Recording {
         hoursHundredths: hundredths(day['hoursHundredths']),
       })),
       leave: atMost(asked['leave'], 31).map((one) => ({ date: date(one['date']), kind: oneOf(leaveKinds, one['kind']) })),
-      publicHolidays: atMost(asked['publicHolidays'], 10).map((one) => ({
-        date: date(one['date']),
-        worked: flag(one['worked']),
-        alternativeOwed: flag(one['alternativeOwed']),
-      })),
+      publicHolidays: atMost(asked['publicHolidays'], 10).map(holidayAsked),
+      ...(asked['anniversaryDay'] !== undefined && {
+        anniversaryDay: asked['anniversaryDay'] === null ? null : holidayAsked(fields(asked['anniversaryDay'])),
+      }),
     },
   };
 }
@@ -123,7 +128,7 @@ export function markAsked(body: unknown): Mark {
 
 export function worked<Result>(result: Result | Refused): Result {
   if (typeof result === 'object' && result !== null && 'refused' in result) {
-    const reasons = (result as Refused).refused.filter(({ code }) => code === 'not_worked_out' || code === 'cannot_pay');
+    const reasons = (result as Refused).refused.filter(({ code }) => code === 'not_worked_out' || code === 'cannot_pay' || code === 'invalid_record');
     if (reasons.length) throw new ApiError('refused', { details: reasons.map(({ code, message }) => ({ code, value: message })) });
   }
   return done(result);

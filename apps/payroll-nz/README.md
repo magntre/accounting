@@ -519,10 +519,14 @@ earned by working it (s 56) is on no record.
 for a period an approved run left them out of: `id` of that run, `employment`,
 `replaces` (the record being corrected, or `null`), `paidOn`, `lines` (`kind`,
 `amount`, `contractual`, `regular`), `days` (`date`, `day` of `worked` or
-`paid-leave`, `hoursHundredths`), `leave` (`date`, `kind`) and `publicHolidays`
-(`date`, `worked`, `alternativeOwed`). `paidOn` is from the start of the period
+`paid-leave`, `hoursHundredths`), `leave` (`date`, `kind`), `publicHolidays`
+(`date`, `worked`, `alternativeOwed`) and `anniversaryDay` (the same three, or
+`null` for none in the period). `paidOn` is from the start of the period
 to today, by the employer's time zone. `publicHolidays` takes every public
-holiday in the period, or final pay stays refused. `days` and `leave` between
+holiday in the period other than the regional anniversary day, which goes in
+`anniversaryDay`; while either is missing final pay stays refused. A holiday
+marked `worked` is among `days` as `worked`, and one marked not worked is not.
+`days` and `leave` between
 them take every day of the period with hours or leave on record, or what looks
 back over that day stays refused. `amount` is dollars as a
 string, such as `"450.00"`, up to `9999999.99`. There are at most 50 lines, 62 days, 31 days of leave and 10
@@ -534,10 +538,15 @@ says the employment agreement requires it, `regular` that it is a regular part o
 the pay. A day's `hoursHundredths` is from 1 to 2400 (800 is 8 hours). A leave
 `kind` is `annual`, `sick`, `bereavement`, `family-violence` or
 `alternative`. The answer is the record's `id`; the same record sent again, its lists in
-the same order, gives the same `id`. Keep it: `replaces` names it. It is also in
+any order, gives the same `id`. Keep it: `replaces` names it. It is also in
 the file export, table `pay_elsewhere`; no page or `GET` shows it yet. It is refused as `not_left_out` (never left out, or since paid),
 `invalid_record` or `not_current`. Records are never changed: the newest one for
 a period counts. It books and files nothing.
+
+A record made by mistake is taken back by sending `id`, `employment`,
+`replaces` (that record's id) and `takeBack: true`. It is kept, the newest
+record for the period then says nothing was paid elsewhere, and a run that had
+left the person out as paid another way no longer says so.
 
 `terms import` holds back a row not paid by the hour, naming it, when the person
 has no hourly terms on record or in the file. A change from hourly pay goes in.

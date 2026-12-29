@@ -77,13 +77,14 @@ async function booksOn(client: PoolClient, tenant: string, date: string, needed:
   ]);
   const roles = await client.query<{ role: string; id: string }>(
     `SELECT role, id FROM accounts WHERE tenant_id = $1
-       AND role IN ('receivable', 'sales', 'tax', 'tax_pending', 'fx_clearing', 'fx_result')`,
+       AND role IN ('receivable', 'sales', 'tax', 'tax_pending', 'opening_balances', 'fx_clearing', 'fx_result')`,
     [tenant],
   );
   const account = (role: string) => {
     const held = roles.rows.find((row) => row.role === role);
     if (held) return held.id;
-    const booked = ['receivable', 'sales', 'tax', 'tax_pending', ...(rates ? ['fx_clearing', 'fx_result'] : [])];
+    const unpaid = current?.settings.basis === 'invoice' ? [] : ['tax_pending'];
+    const booked = ['receivable', 'sales', 'tax', ...unpaid, ...(rates ? ['fx_clearing', 'fx_result'] : [])];
     throw new NoRoleAccount(...new Set([role, ...booked.filter((each) => !roles.rows.some((row) => row.role === each))]));
   };
   const gateways = await client.query<{ gateway: string; currency: string; account: string }>(
@@ -122,6 +123,9 @@ async function booksOn(client: PoolClient, tenant: string, date: string, needed:
       },
       get taxPending() {
         return account('tax_pending');
+      },
+      get opening() {
+        return account('opening_balances');
       },
     },
     gateway: (gateway, currency) =>
@@ -365,10 +369,11 @@ async function create(
   const dates = [supplied, ...sale.payments.map(({ date }) => date)];
   const books = await booksOn(client, tenant, sale.date, { currency: sale.currency, dates, maxAgeDays });
   const taxed = taxWithPayment && sale.lines.some(({ tax }) => tax !== 0n);
-  if (taxed && books.settings?.basis !== 'payments') {
+  const returned = taxed && books.settings?.basis === 'invoice';
+  if (taxed && !returned && books.settings?.basis !== 'payments') {
     throw new NotBookable('gst_before_books', 'its GST would belong to a period before these books, as the GST basis for its date is not the payments basis');
   }
-  const booking = bookInvoice(sourceId, sale, books);
+  const booking = bookInvoice(sourceId, sale, returned ? { ...books, returnedGstAccount: books.accounts.opening } : books);
   if ('reason' in booking) return booking.reason;
   const open = await client.query(
     `SELECT FROM documents WHERE tenant_id = $1 AND kind = 'invoice' AND number = $2

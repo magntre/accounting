@@ -2,7 +2,8 @@ import { payslipOf } from '../../../../libs/payroll-nz/src/nz/calc/payslip.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parseDate as day } from '../../../../libs/payroll-nz/src/run/dates.ts';
-import { assembleRun, paidElsewhereReason, type Employed, type RunFacts, type RunRequest } from './assemble.ts';
+import { assembleRun, type Employed, type RunFacts, type RunRequest } from './assemble.ts';
+import { paidElsewhereReason } from './standing.ts';
 import { daysWithoutOvertime } from './day-pay.ts';
 import { takenBy } from './paid-leave.ts';
 
@@ -195,6 +196,12 @@ test('a run goes on without a person it cannot work out, only when that is asked
   assert.deepEqual(waiting, { refused: ['E03 as Cook: has hours or leave waiting for approval'], cannot: [] });
   const nobody = assembleRun(week, { today: day('2027-03-08'), switchesOn: day('2027-03-01'), employments: [salaried] }, [], ['e2']);
   assert.match('refused' in nobody ? nobody.refused.join() : '', /nothing to pay/);
+});
+
+test('pay recorded as paid another way for an overlapping period keeps the person from being paid for the same days', () => {
+  const across = run({ paidAcross: { from: day('2027-01-08'), to: day('2027-01-21') } });
+  assert.ok('refused' in across);
+  assert.match(across.refused[0]!, /paid another way for 2027-01-08 to 2027-01-21, which overlaps this period/);
 });
 
 test('someone paid for the period another way stays out of a correction, though they can be worked out', () => {

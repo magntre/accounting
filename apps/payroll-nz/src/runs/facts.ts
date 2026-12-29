@@ -158,6 +158,13 @@ export async function runFacts(client: PoolClient, tenant: string, from: Calenda
      ORDER BY r.period_from`,
     [tenant, from, to],
   );
+  const across = await rows<{ employmentId: string; from: string; to: string }>(
+    `SELECT e.employment_id AS "employmentId", e.period_from::text AS "from", e.period_to::text AS "to" FROM pay_elsewhere e
+     WHERE e.tenant_id = $1 AND e.record IS NOT NULL AND e.period_from <= $3 AND e.period_to >= $2
+       AND NOT (e.period_from = $2 AND e.period_to = $3)
+       AND NOT EXISTS (SELECT FROM pay_elsewhere n WHERE n.tenant_id = e.tenant_id AND n.replaces = e.id)`,
+    [tenant, from, to],
+  );
   const gaps = unpaidHere.map(({ record, ...gap }) => ({ ...gap, elsewhere: record === null ? undefined : readBack<PaidElsewhere>(record) }));
   return {
     today: on ?? parseDate(employer!.today),
@@ -239,6 +246,9 @@ export async function runFacts(client: PoolClient, tenant: string, from: Calenda
             },
           ]),
       ),
+      paidAcross: across
+        .filter((one) => one.employmentId === id)
+        .map((one) => ({ from: parseDate(one.from), to: parseDate(one.to) }))[0],
       paidElsewhere: gaps.some((one) => one.employmentId === id && one.from === from && one.to === to && one.elsewhere),
       past: {
         ...past(id),

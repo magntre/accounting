@@ -10,7 +10,8 @@ export type Books = {
   settings?: TaxSettings;
   tax: Pick<TaxRules, 'split' | 'paidInPart' | 'documentTaxDue'>;
   dueSinceIssue?: boolean;
-  accounts: { receivable: string; sales: string; tax: string; taxPending: string };
+  returnedGstAccount?: string;
+  accounts: { receivable: string; sales: string; tax: string; taxPending: string; opening?: string };
   gateway: (gateway: string, currency: string) => string | undefined;
   foreign?: Foreign;
 };
@@ -90,9 +91,10 @@ export function bookInvoice(invoiceId: string, sale: Sale, books: Books): Bookin
   if (!books.settings && tax !== 0n) return { reason: 'BAD_VALUE' };
   if (books.settings && refusedForTax(lines, sale.date, books, books.settings)) return { reason: 'BAD_VALUE' };
   const dueSinceIssue = !!books.settings && books.tax.documentTaxDue(books.settings.basis, 'invoice') === 'issued';
+  const returned = books.returnedGstAccount !== undefined;
   const given = { ...books, dueSinceIssue };
   const invoice = gross ? invoiceEntry(keyOf('inv', invoiceId), sale.date, lines, given) : undefined;
-  const issued = dueSinceIssue && invoice ? lines.map(wholeDue) : [];
+  const issued = dueSinceIssue && !returned && invoice ? lines.map(wholeDue) : [];
   const payments = bookPayments(sale.currency, lines, 0n, sale.payments, given);
   return 'reason' in payments ? payments : { lines: payments.lines, invoice, issued, payments: payments.booked };
 }
@@ -103,7 +105,7 @@ const wholeDue = ({ net, tax, gross, home }: BookedLine, line: number): Due =>
 function invoiceEntry(key: string, date: string, lines: BookedLine[], books: Books): Entry {
   const { accounts, foreign } = books;
   const { receivable, sales } = accounts;
-  const gst = books.dueSinceIssue ? accounts.tax : accounts.taxPending;
+  const gst = books.returnedGstAccount ?? (books.dueSinceIssue ? accounts.tax : accounts.taxPending);
   const gross = total(lines.map((line) => line.gross));
   const home = total(lines.map((line) => line.home.gross));
   const tax = total(lines.map((line) => line.home.tax));

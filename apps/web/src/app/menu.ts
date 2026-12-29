@@ -34,6 +34,7 @@ export const menu: readonly Section[] = [
       page('reports', 'balance-sheet', 'Balance sheet'),
       page('reports', 'trial-balance', 'Trial balance'),
       page('reports', 'owed-by-age', 'Owed by age'),
+      { path: 'reports/cash-months', label: 'Cash in and out', permission: 'reports.cash_months.read' },
       { path: 'reports/sales-and-spending', label: 'Sales and spending', permission: 'reports.party_totals.read' },
       { path: 'reports/bank-reconciliation', label: 'Bank reconciliation', permission: 'reports.bank_reconciliation.read' },
       { path: 'reports/year-end', label: 'Year-end figures', permission: 'reports.year_end.read' },
@@ -80,9 +81,10 @@ export function listedAt(url: string): string | undefined {
   if (path === 'overview/refused') return 'overview/summary';
   const listed = /^(sales\/invoices|purchases\/(?:bills|pay-runs)|settings\/journals|(?:sales|purchases)\/contacts)\/./.exec(path!)?.[1];
   if (listed) return listed;
+  if (path === 'reports/customer-statement') return 'reports/owed-by-age';
   if (path !== 'reports/account-lines') return path;
   const asked = new URLSearchParams(query);
   const back = asked.get('back');
-  if (back === 'balance-sheet' || back === 'compare' || back === 'owed-by-age' || back === 'year-end' || back === 'bank-reconciliation') return `reports/${back}`;
+  if (back === 'balance-sheet' || back === 'compare' || back === 'owed-by-age' || back === 'year-end' || back === 'bank-reconciliation' || back === 'cash-months') return `reports/${back}`;
   return asked.get('since') ? 'reports/profit' : 'reports/trial-balance';
 }

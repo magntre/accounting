@@ -5,8 +5,8 @@ import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { journalSession } from '../journals/session.ts';
 import { API } from '../services.ts';
-import { offered, ReportLinesStore, stored, without } from './report-lines-state.ts';
-import { emptyLabel, labelOf, lineLabel, lineProblem, savedWords, saveLabel, withoutWords } from './report-lines-texts.ts';
+import { offered, ReportLinesStore, stored, unsettled, without } from './report-lines-state.ts';
+import { emptyLabel, labelOf, lineLabel, lineProblem, offerLabel, savedWords, saveLabel, withoutWords } from './report-lines-texts.ts';
 
 @Component({
   selector: 'app-report-lines',
@@ -50,10 +50,12 @@ import { emptyLabel, labelOf, lineLabel, lineProblem, savedWords, saveLabel, wit
                     </select>
                     @if (without(account) && !picks.has(account.code)) {
                       <span class="muted why">Counted in {{ labelOf(now.lines, account.line) }} until you choose</span>
+                    } @else if (account.fromName && !picks.has(account.code)) {
+                      <span class="muted why">Taken from its name</span>
                     }
                     @let offer = offered(account);
                     @if (session.may('reports.lines.update') && offer && !picks.has(account.code)) {
-                      <button type="button" class="quiet act" [disabled]="step.kind === 'saving'" (keydown.enter)="once($event)" (click)="accept($event, account.code, offer.line)">{{ offer.verb }} {{ labelOf(now.lines, offer.line) }}</button>
+                      <button type="button" class="quiet act" [disabled]="step.kind === 'saving'" (keydown.enter)="once($event)" (click)="accept($event, account.code, offer.line)">{{ offerLabel(account, offer, now.lines) }}</button>
                     }
                     @if (picks.has(account.code)) {
                       <span class="muted act">Not saved yet</span>
@@ -164,11 +166,12 @@ export class ReportLinesComponent {
   protected readonly session = journalSession();
   protected readonly waiting = computed(() => {
     const now = this.store.shown();
-    return now.kind === 'ready' ? now.accounts.filter(without).length : 0;
+    return now.kind === 'ready' ? now.accounts.filter(unsettled).length : 0;
   });
   protected readonly stored = stored;
   protected readonly without = without;
   protected readonly offered = offered;
+  protected readonly offerLabel = offerLabel;
   protected readonly emptyLabel = emptyLabel;
   protected readonly labelOf = labelOf;
   protected readonly lineLabel = lineLabel;

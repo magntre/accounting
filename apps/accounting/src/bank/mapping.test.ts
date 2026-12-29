@@ -21,7 +21,7 @@ test('a mapping that is incomplete, or says more, is refused', () => {
     { ...good, description: Array(11).fill('P') },
     { ...good, amount: 'x'.repeat(101) },
     { ...good, amount: 'a\tb' },
-    { ...good, date: { column: 'Date', format: 'MM/DD/YYYY' } },
+    { ...good, date: { column: 'Date', format: 'YYYY-DD-MM' } },
     { ...good, date: { column: '', format: 'DD/MM/YYYY' } },
     { ...good, amount: undefined },
     { ...good, description: [] },
@@ -41,4 +41,10 @@ test('amounts may be two different columns, money in and money out', () => {
   for (const amount of [{ in: 'A' }, { in: 'A', out: 'A' }, { in: 'A', out: '' }, { in: 'A', out: 'B', sign: 'C' }, ['A', 'B']]) {
     assert.ok('refused' in judge({ ...good, amount }), JSON.stringify(amount));
   }
+});
+
+test('a bank file may be written month first', () => {
+  const found = judge({ date: { column: 'Date', format: 'MM/DD/YYYY' }, amount: 'Amount', description: ['Payee'] });
+  assert.ok(!('refused' in found));
+  assert.equal(found.date.format, 'MM/DD/YYYY');
 });

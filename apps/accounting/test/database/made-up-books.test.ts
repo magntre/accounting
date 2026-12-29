@@ -81,6 +81,25 @@ test('money a supplier owes on a credited bill is set off against another, refus
   done.forEach((count, what) => reached.set(what, count));
 });
 
+test('a credit of money still owed abroad is valued when the books book it, also when booked again after a payment', async () => {
+  const part = { size: 'part', hundredths: 33 } as const;
+  const done: Reached = new Map();
+  await keep(books.server, [
+    { kind: 'invoice', contact: 0, day: 0, nets: ['20000', '97'], currency: 'USD' },
+    { kind: 'credit', of: 0, day: 0, line: 0, amount: part, refused: true },
+    { kind: 'pay', of: 0, payments: [{ day: 40, amount: part }] },
+    { kind: 'again', of: 0 },
+    { kind: 'pay', of: 0, payments: [{ day: 80, amount: part }] },
+    { kind: 'credit', of: 0, day: 90, line: 1, amount: { size: 'all', hundredths: 1 } },
+    { kind: 'pay', of: 0, payments: [{ day: 120, amount: { size: 'all', hundredths: 1 } }] },
+    { kind: 'invoice', contact: 0, day: 0, nets: ['20000', '97'], currency: 'EUR' },
+    { kind: 'pay', of: 1, payments: [{ day: 40, amount: part }] },
+    { kind: 'credit', of: 1, day: 90, line: 0, amount: { size: 'all', hundredths: 1 } },
+  ], done);
+  assert.deepEqual(['foreign credit', 'foreign credit booked again', 'foreign paid after a credit'].map((what) => done.get(what)), [3, 1, 2]);
+  done.forEach((count, what) => reached.set(what, count));
+});
+
 test('the seeds above reach payouts, bills in NZD and abroad, a close, entries on the first open day and refused entries settled or left out, GST periods filed, bills paid with own money, refunds and set-offs', () => {
   const wanted = [
     'paid out', 'unsettled', 'bill saved', 'bill entry_refused', 'closed', 'first open day', 'held late', 'late payment', 'close waits', 'foreign bill paid',
@@ -91,6 +110,7 @@ test('the seeds above reach payouts, bills in NZD and abroad, a close, entries o
     'refund saved', 'refund refused', 'refund taken back', 'refund outstanding',
     'bill credited', 'bill credit credit_amount', 'set off saved', 'set off not_owed', 'set off taken back',
     'set off outstanding', 'set off paid_already',
+    'foreign credit', 'foreign credit booked again', 'foreign paid after a credit',
   ];
   assert.ok(wanted.every((what) => reached.has(what)), JSON.stringify([...reached]));
 });

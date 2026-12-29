@@ -22,7 +22,20 @@ The accounts come with their report lines, and those the books use for GST and
 for money owed to and by you are already chosen. You can rename any of them and
 add your own.
 
-## Make the file
+## Bring the chart from your old system
+
+Save its chart of accounts as **CSV UTF-8** and choose it under **Chart file
+(CSV)**, as [below](#import-it). The page asks which row has the headings, which
+columns are the code, the name and the type, and what each type word in the file
+is here. Common words such as **Revenue** or **Overheads** are filled in: look at them
+before you go on. Choose **Leave these rows out** for rows that are not accounts.
+A meaning you choose is kept for the next file on the same page, but leaving
+rows out is asked again.
+The page shows every account as it reads it. The file is read in your browser,
+and only the code, name and type of each account are sent. A file the page
+cannot read is not sent.
+
+## Make the file yourself
 
 The first row must be `code,name,type`, and each row after it is one account:
 
@@ -77,7 +90,8 @@ and again for accounts you add.
    that one. Elsewhere a **Keep** button picks the line it is counted in now.
    After either, the cursor moves to the next account, so you can go down the
    list with **Enter**. For another line, choose it in the list beside the
-   account.
+   account. An account you added whose line was only proposed from its name
+   says **Taken from its name**: press **Keep it** if that is right.
 3. Press **Save**. Nothing is saved before that.
 
 An account whose line comes from what it is, such as a bank account or GST,

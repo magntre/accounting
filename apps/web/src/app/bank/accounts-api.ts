@@ -1,3 +1,4 @@
+import { dateFormats } from '../../../../../libs/api/src/bank-text.ts';
 import { routes, type BankAccountAdded, type BankAccountView, type BankBalance, type BankBalances, type BankMapping, type BankMappingBody, type NewBankAccountRequest, type Opening } from '../../../../../libs/api/src/routes.ts';
 import { ApiError, type Api } from '../api.ts';
 import { bankAccounts, isDay } from './bank-api.ts';
@@ -23,7 +24,7 @@ const isColumns = (value: unknown) => {
 };
 
 export const isMapping = (value: Partial<BankMapping> | undefined): value is BankMapping =>
-  Number.isSafeInteger(value?.skip) && text(value?.date?.column) && ['DD/MM/YYYY', 'YYYY-MM-DD'].includes(value.date.format) && isColumns(value.amount) && Array.isArray(value.description) && value.description.every(text);
+  Number.isSafeInteger(value?.skip) && text(value?.date?.column) && dateFormats.some((format) => format === value.date?.format) && isColumns(value.amount) && Array.isArray(value.description) && value.description.every(text);
 
 const mappingPath = (id: string) => `/${routes.bankMapping.replace(':id', encodeURIComponent(id))}`;
 

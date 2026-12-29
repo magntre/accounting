@@ -74,7 +74,9 @@ import { belowMinimum, bringUpToDate, changedSaid, changeSaid, money, settlingSa
           @for (person of run.leftOut; track person.employmentId) {
             <div>
               <p><strong>{{ person.name }}</strong> ({{ person.role }}). {{ said(person.reason, now.view.people) }}
-                @if (!person.paidElsewhere) {
+                @if (person.takenBack) {
+                  <strong>{{ run.approvedBy ? 'To pay them here, correct this run.' : 'Calculate this again before approving it.' }}</strong>
+                } @else if (!person.paidElsewhere) {
                   <strong>Pay them another way.</strong>
                 } @else {
                   If you have not yet, file their pay with Inland Revenue another way.

@@ -7,7 +7,7 @@ import { ApiError } from '../api.ts';
 import { API } from '../services.ts';
 import { today } from '../reports/report-texts.ts';
 import { checkUndo, choices, journal, undoJournal, type Moved } from './journals-api.ts';
-import { problems, stateWords, undoRefused } from './journals-texts.ts';
+import { problems, stateWords, undoRefused, writeAgain } from './journals-texts.ts';
 import { movedWords } from '../moved-words.ts';
 import { lookAgain } from '../look-again.ts';
 import { journalSession } from './session.ts';
@@ -37,7 +37,7 @@ import { FinalYearComponent } from '../final-year.ts';
       } @else if (shown) {
         @if (shown.journal.state === 'refused' && session.may('journals.book')) {
           <app-notice wrong>
-            It is not in the books. <a routerLink="/settings/journals/new" [queryParams]="{ from: shown.journal.id }">Write it again with another date</a>; its lines are filled in.
+            It is not in the books. <a routerLink="/settings/journals/new" [queryParams]="{ from: shown.journal.id }">{{ writeAgain(shown.journal.refusal) }}</a>; its lines are filled in.
           </app-notice>
         }
         @if (shown.journal.undoRefusal !== null) {
@@ -143,6 +143,7 @@ export class JournalComponent {
   readonly #injector = inject(Injector);
   private readonly unlock = viewChild(UnlockComponent);
   protected readonly session = journalSession();
+  protected readonly writeAgain = writeAgain;
   protected readonly stateWords = stateWords;
   protected readonly undoRefused = undoRefused;
   protected readonly asking = signal(false);

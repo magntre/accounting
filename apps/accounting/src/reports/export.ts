@@ -3,6 +3,7 @@ import { writeCsv, type Cell } from '../csv.ts';
 import { formatAmount, knownCurrency } from '../money.ts';
 import type { GeneralLedger, GeneralLedgerLine } from './general-ledger.ts';
 import { ages } from './owed.ts';
+import type { Marked } from './year-end-kept.ts';
 
 type Noted = { unsettled: Unsettled; final: boolean; closedThrough: string | null };
 
@@ -153,11 +154,17 @@ export function cashMonthsCsv(report: CashMonths): string {
     ...rows.map(({ code, name, months: figures, total: all }) => line(side, code, name, figures, all)),
     line(`total: ${side}`, '', '', total.months, total.total),
   ]);
+  const apart = ([['on its way between your accounts', report.between], ['moved to or from accounts in other currencies', report.exchanged]] as const)
+    .flatMap(([row, figures]) => {
+      const total = figures.reduce((sum, { amount }) => sum + BigInt(amount), 0n);
+      return figures.some(({ amount }) => amount !== '0') ? [line(row, '', '', figures, { amount: String(total), currency })] : [];
+    });
   return writeCsv(
     ['row', 'code', 'name', 'currency', ...months.map(({ from, to }) => `${from} to ${to}`), 'total', 'note'],
     [
       line('at the start', '', '', report.start, null),
       line('opening balances', '', '', report.opened, null),
+      ...apart,
       ...sides,
       line('at the end', '', '', report.end, null),
     ],
@@ -413,7 +420,7 @@ const toLookAt = {
 
 const amountText = ({ amount, currency }: Money) => `${formatAmount(BigInt(amount), currency)} ${currency}`;
 
-export function yearEndCsv(report: YearEnd): string {
+export function yearEndCsv(report: YearEnd, marked?: Marked): string {
   const { boxes, checks, unconverted, currency, to, oneMoment, changedWhileReading } = report;
   const imported = report.imported?.amount;
   const why = imported ? 'an import can be withdrawn' : undefined;
@@ -423,7 +430,8 @@ export function yearEndCsv(report: YearEnd): string {
   const note = [
     ...failed,
     unconverted.length ? 'some foreign amounts are not in the boxes' : '',
-    notes(report, to, oneMoment, why),
+    marked ? `figures as marked final on ${marked.day} by ${marked.by}${marked.takenBack ? ', since taken back' : ''}` : '',
+    notes(marked && !marked.takenBack ? { ...report, final: true } : report, to, oneMoment, why),
     changedWhileReading ? 'the books changed while they were read' : '',
     imported ? 'holds figures from an imported file, not proved against the books' : '',
   ].filter(Boolean).join('; ');

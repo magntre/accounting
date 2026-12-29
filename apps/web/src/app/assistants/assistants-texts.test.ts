@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ApiError } from '../api.ts';
-import { consentProblem, dayOf, hostOf, mayPrepare, mayRead, offered } from './assistants-texts.ts';
+import { consentProblem, dayOf, hostOf, mayPrepare, mayRead, newSince, offered } from './assistants-texts.ts';
 
 test('only reports are ticked to begin with, and preparing is said apart from reading', () => {
   assert.deepEqual(offered.map(({ scope, ticked }) => [scope, ticked]), [['books.reports', true], ['books.bank', false], ['books.prepare', false]]);
@@ -9,6 +9,13 @@ test('only reports are ticked to begin with, and preparing is said apart from re
   assert.equal(mayRead(['books.prepare']), 'Nothing yet');
   assert.equal(mayPrepare(['books.reports', 'books.bank']), false);
   assert.equal(mayPrepare(['books.bank', 'books.prepare']), true);
+});
+
+test('what a connection was not asked about is said in the words of its level', () => {
+  const list = [{ tick: 'books.bank' as const, words: 'Attachments.' }];
+  assert.deepEqual(newSince(['books.reports', 'books.bank'], {}, list), ['Attachments.']);
+  assert.deepEqual(newSince(['books.bank'], { 'books.bank': 2 }, list), []);
+  assert.deepEqual(newSince(['books.reports'], {}, list), []);
 });
 
 test('an assistant is known by the host its name comes from', () => {

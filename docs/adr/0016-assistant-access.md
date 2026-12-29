@@ -1,6 +1,6 @@
 # 0016. Access for a user's AI assistant
 
-Status: accepted, 2026-12-26
+Status: accepted, 2026-12-26, amended 2026-12-29
 
 ## Context
 
@@ -21,6 +21,9 @@ a browser window with OAuth.
   digest. A connection ends after 90 days, or after 30 unused, and can be
   withdrawn at once. The tenant comes from the grant alone. A user holds at most
   five.
+- A connection keeps what its ticks meant when it was allowed. What a later
+  version adds to a tick reaches it only after its own user allows it again,
+  with the same fresh proof. A new tick needs a new connection.
 - A code or a refresh token used twice ends the connection. An assistant
   refreshes one request at a time and after `invalid_grant` asks the user again.
 - A callback is on an allowed host, or on the user's own computer.

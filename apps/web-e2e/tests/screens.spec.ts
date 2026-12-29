@@ -31,6 +31,9 @@ test.beforeEach(async ({ page }) => {
   const entry = [side('5300', 'Wages and salaries', 'debit', '1200000'), side('5310', 'KiwiSaver employer contributions', 'debit', '42000'), side('2300', 'PAYE owed to Inland Revenue', 'credit', '238350'), side('2310', 'KiwiSaver owed', 'credit', '70650'), side('2320', 'Wages owed', 'credit', '933000')];
   await page.route('**/api/payroll/runs/2026-09', (route) => route.fulfill({ json: { ...run, bookedDate: '2026-02-27', reversedDate: null, lines: totals, entry, replaces: earlier, replacedBy: [] } }));
   await page.route('**/api/session/authenticator', (route) => route.fulfill({ json: enrolled }));
+  const words = { approved: 'Inland Revenue has approved this balance date.', ask: 'Ask Inland Revenue before you file with it.', joined: 'Inland Revenue may join two years in one return, so you may need the figures of both.' };
+  await page.route('**/api/balance-date', (route) => route.fulfill({ json: { month: 3, first: false, ends: ['2026-03-31', '2027-03-31'], lastEnd: '2026-03-31', usual: 3, words, last: { from: '2025-04-01', was: 6 }, unapproved: true } }));
+  await page.route('**/api/balance-date/plan', (route) => route.fulfill({ json: { from: '2026-04-01', year: { from: '2026-04-01', to: '2026-06-30' } } }));
   const money = (amount: string) => ({ amount, currency: 'NZD' });
   const owed: DocumentRow = { id: 'a', number: 'INV-1042', party: 'Harbour Cafe', date: '2026-07-01', dueDate: '2026-07-20', sent: false, currency: 'NZD', decimals: 2, total: money('23000'), paid: money('0'), credited: money('0'), owing: money('23000'), notBooked: money('11500') };
   const contact = { id: 'a', name: 'Harbour Cafe', email: 'accounts@harbour.example', fromSender: false };
@@ -47,7 +50,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test.beforeEach(async ({ page }) => {
-  const connection = { id: 'ab'.repeat(32), client: 'https://assistant.example/oauth/client.json', user: 'Robin Vale', scopes: ['books.reports', 'books.bank', 'books.prepare'], allowed: '2026-07-01T02:30:00Z', ends: '2026-09-29T02:30:00Z' };
+  const connection = { id: 'ab'.repeat(32), client: 'https://assistant.example/oauth/client.json', user: 'Robin Vale', yours: true, levels: {}, scopes: ['books.reports', 'books.bank', 'books.prepare'], allowed: '2026-07-01T02:30:00Z', ends: '2026-09-29T02:30:00Z' };
   await page.route('**/api/assistants/connections', (route) => route.fulfill({ json: { address: 'https://books.example/api/mcp', connections: [connection] } }));
   const wanted = { client: connection.client, name: 'Kitchen Table Assistant', redirectHost: 'localhost:8765', local: true, scopes: ['books.reports', 'books.bank', 'books.prepare'] };
   await page.route('**/api/assistants/requests/abc/details', (route) => route.fulfill({ json: wanted }));
@@ -65,7 +68,11 @@ test.beforeEach(async ({ page }) => {
   };
   const waiting = { id: 'p', plan: coding.plan, assistant: connection.client, expires: '2026-07-21T00:00:00.000Z', line, coding, problems: [] };
   const overtaken = { ...waiting, id: 'q', line: { ...line, description: 'Paper shop 114', amount: nzd('-11500') }, coding: null, problems: [{ code: 'coded' }] };
-  await page.route('**/api/proposals', (route) => route.fulfill({ json: { proposals: [waiting, overtaken] } }));
+  const usd = { amount: '-10000', currency: 'USD' };
+  const other = { ...line, id: 'm', date: '2026-07-15', amount: nzd('16500'), description: 'FROM DOLLARS' };
+  const plan = { plan: 'c'.repeat(64), date: other.date, home: 'NZD', sold: { ...usd, amount: '10000' }, bought: other.amount, rate: null, entry: coding.entry };
+  const moving = { ...waiting, id: 'r', coding: null, conversion: { other, plan }, line: { ...line, id: 'n', account: 'US dollar account', amount: usd, description: 'TO EVERYDAY' } };
+  await page.route('**/api/proposals', (route) => route.fulfill({ json: { proposals: [waiting, overtaken, moving] } }));
 });
 
 for (const [name, path, heading, value] of [
@@ -106,6 +113,10 @@ for (const [name, path, heading, value] of [
       await expect(page.getByText(/^Loading/)).toHaveCount(0);
     };
     await shown();
+    if (name === 'settings-business') {
+      await page.getByRole('combobox', { name: 'Year ends on' }).selectOption('6');
+      await expect(page.getByText('The year after that is short')).toBeVisible();
+    }
     if (name === 'overview-refused') await expect(page.getByRole('button', { name: 'Mark as dealt with' })).toHaveCount(2);
     if (name === 'overview-refused') await expect(page.getByRole('listitem').filter({ has: page.getByRole('form', { name: 'Unlock journals' }) })).toContainText('Move bond to prepayments');
     if (name === 'overview-refused') await expect(page.getByRole('link', { name: 'Open the pay run' })).toHaveAttribute('href', '/purchases/pay-runs/2026-09');

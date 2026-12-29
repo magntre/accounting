@@ -14,8 +14,14 @@ export type PaidElsewhere = {
   readonly lines: readonly { readonly kind: PaymentKind; readonly amountCents: bigint; readonly contractual: boolean; readonly regular: boolean }[];
   readonly days: readonly { readonly date: CalendarDate; readonly day: 'worked' | 'paid-leave'; readonly hoursHundredths: number }[];
   readonly leave: readonly { readonly date: CalendarDate; readonly kind: LeaveKind }[];
-  readonly publicHolidays: readonly { readonly date: CalendarDate; readonly worked: boolean; readonly alternativeOwed: boolean }[];
+  readonly publicHolidays: readonly PublicHolidayAnswer[];
+  readonly anniversaryDay?: PublicHolidayAnswer | null;
 };
+
+export type PublicHolidayAnswer = { readonly date: CalendarDate; readonly worked: boolean; readonly alternativeOwed: boolean };
+
+export const holidaysAnswered = ({ publicHolidays, anniversaryDay }: Pick<PaidElsewhere, 'publicHolidays' | 'anniversaryDay'>) =>
+  anniversaryDay ? [...publicHolidays, anniversaryDay] : publicHolidays;
 
 export type Past = {
   readonly opening: readonly (Omit<Payment, 'amount'> & {
@@ -66,7 +72,7 @@ export function recordedTaken(gaps: readonly RecordedGap[], employment: string) 
 
 export const recordedEarned = (gaps: readonly RecordedGap[], employment: string) =>
   gaps.flatMap(({ employmentId, elsewhere }) =>
-    employmentId === employment && elsewhere ? elsewhere.publicHolidays.flatMap(({ date, alternativeOwed }) => (alternativeOwed ? [date] : [])) : [],
+    employmentId === employment && elsewhere ? holidaysAnswered(elsewhere).flatMap(({ date, alternativeOwed }) => (alternativeOwed ? [date] : [])) : [],
   );
 
 export const takenWhileLeftOut = ({ leftOut }: Past, kind: HolidayKind) => {

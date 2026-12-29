@@ -10,7 +10,7 @@ test('an assistant is allowed by keyboard with only what is ticked, and ended fr
   const wanted = { client: 'https://assistant.example/client.json', name: 'Helper', redirectHost: 'assistant.example', local: false, scopes: ['books.reports', 'books.bank', 'books.prepare'] };
   await page.route('**/api/assistants/requests/abc/details', (route) => route.fulfill({ json: wanted }));
   await page.route('**/api/assistants/requests/abc/allow', (route) => route.fulfill({ json: { redirect: 'https://accounting:8443/settings/assistants' } }));
-  let connections = [{ id: 'cd'.repeat(32), client: wanted.client, user: 'Robin Vale', scopes: ['books.reports'], allowed: '2026-07-01T02:30:00Z', ends: '2026-09-29T02:30:00Z' }];
+  let connections = [{ id: 'cd'.repeat(32), client: wanted.client, user: 'Robin Vale', yours: true, levels: {}, scopes: ['books.reports'], allowed: '2026-07-01T02:30:00Z', ends: '2026-09-29T02:30:00Z' }];
   await page.route('**/api/assistants/connections', (route) => route.fulfill({ json: { address: null, connections } }));
   await page.route(`**/api/assistants/connections/${'cd'.repeat(32)}`, (route) => {
     connections = [];
@@ -25,7 +25,7 @@ test('an assistant is allowed by keyboard with only what is ticked, and ended fr
   const allowed = page.waitForRequest('**/api/assistants/requests/abc/allow');
   await page.getByLabel('Code from your authenticator app').fill('123456');
   await page.getByLabel('Code from your authenticator app').press('Enter');
-  expect((await allowed).postDataJSON()).toEqual({ code: '123456', ticked: ['books.reports'] });
+  expect((await allowed).postDataJSON()).toEqual({ code: '123456', ticked: ['books.reports'], levels: { 'books.reports': 1 } });
 
   await expect(page).toHaveURL('/settings/assistants');
   await page.getByRole('button', { name: 'End what assistant.example may read' }).press('Enter');
@@ -45,6 +45,14 @@ test('nothing ticked keeps the page, and Cancel leaves it', async ({ page }) => 
   await expect(page.getByText('Tick what it may do, or press Cancel.')).toBeVisible();
   await page.getByRole('button', { name: 'Cancel' }).click();
   await expect(page).toHaveURL('/settings/assistants');
+});
+
+test('the window for allowing more says when there is nothing more to allow', async ({ page }) => {
+  const connection = { id: 'cd'.repeat(32), client: 'https://assistant.example/client.json', user: 'Robin Vale', yours: true, levels: {}, scopes: ['books.reports'], allowed: '2026-07-01T02:30:00Z', ends: '2026-09-29T02:30:00Z' };
+  await page.route('**/api/assistants/connections', (route) => route.fulfill({ json: { address: null, connections: [connection] } }));
+
+  await page.goto(`/assistants/more/${connection.id}`);
+  await expect(page.getByText('There is nothing more to allow for this connection.')).toBeVisible();
 });
 
 test.describe('signed out', () => {

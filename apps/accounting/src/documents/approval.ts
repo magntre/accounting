@@ -9,7 +9,7 @@ import { refused, refusedAll, type Refusal, type Refused } from '../refusal.ts';
 import { documentLineProblem, type Account, type Context, type ItemLine } from './items.ts';
 import { noRole } from '../tax/missing-role.ts';
 
-export type BillContext = Omit<Context, 'openingDate'> & { openingDate?: string; control: { payable: string; taxPending: string; tax?: string };
+export type BillContext = Omit<Context, 'openingDate'> & { openingDate?: string; control: { payable: string; taxPending?: string; tax?: string };
   foreign?: ForeignBill;
 };
 export type ForeignBill = {
@@ -102,7 +102,7 @@ export function judgeTax(side: 'sale' | 'purchase', line: InvoiceDraftLine, gros
 export function gstOf(
   kind: 'bill' | 'invoice',
   settings: TaxSettings | undefined,
-  { country, control }: { country: BillContext['country']; control: { taxPending: string; tax?: string } },
+  { country, control }: { country: BillContext['country']; control: { taxPending?: string; tax?: string } },
 ): { account: string; taxDue: Bill['taxDue'] } | Refused<BillApprovalRefusal> {
   const taxDue = settings ? country.tax.documentTaxDue(settings.basis, kind) : 'paid';
   const account = taxDue === 'issued' ? control.tax : control.taxPending;

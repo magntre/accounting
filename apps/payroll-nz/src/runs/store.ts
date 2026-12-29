@@ -9,11 +9,11 @@ import { notAllowed, type Actor } from '../access/actor.ts';
 import { locked, othersMayApprove } from '../days/store.ts';
 import { keepJournal } from '../journal/store.ts';
 import { refusedOwnEntry } from '../days/rules.ts';
-import { assembleRun, paidElsewhereReason, type Assembled, type RunRequest } from './assemble.ts';
+import { assembleRun, type Assembled, type RunRequest } from './assemble.ts';
 import { runFacts } from './facts.ts';
 import { refusedCover, type Earlier } from './rules.ts';
 import { answersFor, figuresOf, overpaidBy, paysAsPaid, type Answered } from './overpaid.ts';
-import { draftCorrection, replacedRun } from './standing.ts';
+import { draftCorrection, paidElsewhereReason, replacedRun, yesTakenBack } from './standing.ts';
 import { readBack, written } from './stored.ts';
 
 export type LeftOut = { readonly employmentId: string; readonly note: string | null; readonly paidElsewhere?: boolean };
@@ -62,7 +62,9 @@ async function earlierRuns(client: PoolClient, tenant: string, { from, to, repla
 async function leftOutOf(client: PoolClient, tenant: string, run: string | undefined, reason?: string): Promise<string[]> {
   if (run === undefined) return [];
   const { rows } = await client.query<{ employmentId: string }>(
-    'SELECT employment_id AS "employmentId" FROM pay_run_left_out WHERE tenant_id = $1 AND run_id = $2 AND ($3::text IS NULL OR reason = $3)',
+    `SELECT l.employment_id AS "employmentId" FROM pay_run_left_out l
+     JOIN pay_runs r ON r.tenant_id = l.tenant_id AND r.id = l.run_id
+     WHERE l.tenant_id = $1 AND l.run_id = $2 AND ($3::text IS NULL OR (l.reason = $3 AND NOT ${yesTakenBack('l', 'r')}))`,
     [tenant, run, reason ?? null],
   );
   return rows.map(({ employmentId }) => employmentId);
@@ -222,7 +224,7 @@ export function approveRun(
     if (!isDeepStrictEqual(new Set(notElsewhere), new Set(takenIn))) {
       return refused('unasked', 'say for each person this correction takes in whether they were paid for the period another way');
     }
-    const elsewhere = stored.leftOut.filter(({ reason }) => reason === paidElsewhereReason).map(({ employmentId }) => employmentId);
+    const elsewhere = await leftOutOf(client, tenant, id, paidElsewhereReason);
     const now = await assembled(client, tenant, {
       frequency,
       from: parseDate(from),

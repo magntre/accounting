@@ -8,7 +8,7 @@ const pages = readdirSync(import.meta.dirname, { recursive: true, encoding: 'utf
 
 const booksNothingOnItsDates = [
   'bank/accounts', 'books/close', 'documents/repeat-form', 'documents/tax-invoice', 'rates/rates',
-  'reports/account-lines', 'reports/balance-sheet', 'reports/bank-reconciliation', 'reports/compare', 'reports/fx-position', 'reports/owed', 'reports/party-totals', 'reports/profit', 'reports/trial-balance', 'reports/year-end',
+  'reports/account-lines', 'reports/balance-sheet', 'reports/bank-reconciliation', 'reports/cash-months', 'reports/compare', 'reports/customer-statement', 'reports/fx-position', 'reports/owed', 'reports/party-totals', 'reports/profit', 'reports/trial-balance', 'reports/year-end',
   'tax/account', 'tax/amendment', 'tax/filing-form', 'tax/registration', 'tax/return',
 ].map((name) => `${name}.component.ts`);
 
@@ -28,6 +28,7 @@ test('each warning is given the day the booking lands on', () => {
     'documents/approve.component.ts': 'store.moved()?.bookedOn ?? dayOf() ?? \'\'',
     'bank/coded.component.ts': 'now.moved?.bookedOn ?? line().date',
     'bank/conversion.component.ts': 'plan.moved?.bookedOn ?? plan.date',
+    'bank/waiting.component.ts': 'plan.moved?.bookedOn ?? plan.date',
     'bank/entry.component.ts': 'now.plan?.moved?.bookedOn ?? line().date',
     'books/opening.component.ts': 'asAt()',
     'books/unpaid-typed.component.ts': 'item.date',

@@ -1,4 +1,4 @@
-import type { AmountColumns } from './bank-text.ts';
+import type { AmountColumns, DateFormat } from './bank-text.ts';
 import type { AccountRole } from './account-roles.ts';
 import { signInRoutes } from '../../web/src/routes.ts';
 
@@ -17,6 +17,8 @@ export const routes = {
   assistantRequestCancel: 'api/assistants/requests/:request/cancel',
   assistantConnections: 'api/assistants/connections',
   assistantConnection: 'api/assistants/connections/:id',
+  assistantConnectionAllow: 'api/assistants/connections/:id/allow',
+  assistantConnectionKeep: 'api/assistants/connections/:id/keep',
   accounts: 'api/accounts',
   accountsImport: 'api/accounts/import',
   accountsAdd: 'api/accounts/add',
@@ -61,6 +63,7 @@ export const routes = {
   codingSupplyInfo: 'api/bank/lines/:line/coding/supply-info',
   codingSupplyInfoWithdraw: 'api/bank/lines/:line/coding/supply-info/withdraw',
   codingProposal: 'api/bank/lines/:line/coding/proposal',
+  conversionProposal: 'api/bank/lines/:line/conversion/proposal',
   proposals: 'api/proposals',
   proposalConfirm: 'api/proposals/:proposal/confirm',
   proposalReject: 'api/proposals/:proposal/reject',
@@ -174,6 +177,10 @@ export const routes = {
   taxReturnOutcomePlan: 'api/tax/returns/:id/outcome/plan',
   accountRoles: 'api/accounts/roles',
   businessName: 'api/business-name',
+  balanceDate: 'api/balance-date',
+  balanceDatePlan: 'api/balance-date/plan',
+  balanceDateApproval: 'api/balance-date/approval',
+  balanceDateTakeBack: 'api/balance-date/take-back',
   payrollAccounts: 'api/payroll/accounts',
   payrollUnbooked: 'api/payroll/runs/unbooked',
   payrollRuns: 'api/payroll/runs',
@@ -203,6 +210,7 @@ export const shownPermissions = [
   'sales.invoices.settings.update',
   'sales.invoices.void',
   'books.name.update',
+  'books.balance_date.update',
   'reports.lines.read',
   'reports.lines.update',
   'invoices.held.read',
@@ -272,6 +280,10 @@ export type ShownPermission = (typeof shownPermissions)[number];
 
 export type BusinessName = { name: string };
 
+export type BalanceDateWords = { approved: string; ask: string; joined: string };
+export type BalanceDateChoice = { month: number; first: boolean; ends: string[]; lastEnd: string; usual: number; words: BalanceDateWords; last: { from: string; was: number } | null; unapproved: boolean };
+export type BalanceDatePlan = { from: string; year: { from: string; to: string } | null };
+
 export type SessionView = {
   user: { name: string };
   permissions: ShownPermission[];
@@ -314,13 +326,15 @@ export type AssistantRequest = {
   scopes: AssistantScope[];
 };
 
-export type AssistantAllow = { code: string; ticked: AssistantScope[] };
+export type AssistantAllow = { code: string; ticked: AssistantScope[]; levels: Partial<Record<AssistantScope, number>> };
+
+export type AssistantAllowMore = Pick<AssistantAllow, 'code' | 'levels'>;
 
 export type AssistantAnswer = { redirect: string };
 
 export type AssistantRefusal = 'too_many_connections';
 
-export type AssistantConnection = { id: string; client: string; user: string; scopes: AssistantScope[]; allowed: string; ends: string };
+export type AssistantConnection = { id: string; client: string; user: string; yours: boolean; scopes: AssistantScope[]; levels: Partial<Record<AssistantScope, number>>; allowed: string; ends: string };
 
 export type AssistantConnections = { address: string | null; connections: AssistantConnection[] };
 
@@ -422,7 +436,7 @@ export type BankAccounts = { accounts: BankAccountView[] };
 
 export type BankMapping = {
   skip: number;
-  date: { column: string; format: 'DD/MM/YYYY' | 'YYYY-MM-DD' };
+  date: { column: string; format: DateFormat };
   amount: AmountColumns;
   description: string[];
 };
@@ -621,6 +635,7 @@ export type WaitingProposal = {
   expires: string;
   line: { id: string; account: string; date: string; amount: Money; decimals: number; description: string };
   coding: CodingPlan | null;
+  conversion?: { other: WaitingProposal['line']; plan: ConversionPlan | null };
   problems: { code: string; row?: number; value?: string }[];
 };
 
@@ -647,6 +662,8 @@ export type ConversionPlan = {
 };
 
 export type ConversionSaved = CodingSaved;
+
+export type ConversionProposal = Omit<ConversionPlan, 'plan'> & { expires: string };
 
 export type LineCoding = {
   coding: {
@@ -780,7 +797,7 @@ export type TaxAccountCheck = {
 export type ReportLineAccounts = {
   lines: { key: string; name: string; type: string; box: string | null }[];
   banked: boolean;
-  accounts: { code: string; name: string; type: string; line: string; chosen: boolean; general: boolean; given: boolean; suggested: string | null }[];
+  accounts: { code: string; name: string; type: string; line: string; chosen: boolean; general: boolean; given: boolean; suggested: string | null; fromName: boolean }[];
 };
 
 export type ReportLineChoice = { code: string; line: string | null };
@@ -1033,6 +1050,8 @@ export type CashMonths = {
   accounts: { code: string; name: string }[];
   start: Money[];
   opened: Money[];
+  between: Money[];
+  exchanged: Money[];
   moneyIn: CashSide;
   moneyOut: CashSide;
   end: Money[];
