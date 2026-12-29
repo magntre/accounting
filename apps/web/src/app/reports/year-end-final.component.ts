@@ -56,7 +56,7 @@ import { finalProblem, versionToSend, type KeptView } from './year-end-kept-view
             <div class="acts no-print">
               <a [href]="file(view.to, version.id)" download [attr.aria-label]="'Download CSV as marked final on ' + version.day">Download CSV</a>
               @if (may() && !version.takenBack) {
-                <button type="button" class="quiet" [disabled]="busy()" [attr.aria-label]="'Take back the version marked final on ' + version.day" (click)="takeBack(version.id)">Take back</button>
+                <button type="button" [disabled]="busy()" [attr.aria-label]="'Take back the version marked final on ' + version.day" (click)="takeBack(version.id)">Take back</button>
               }
             </div>
           </li>

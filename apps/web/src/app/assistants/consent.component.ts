@@ -92,13 +92,6 @@ import { NoAuthenticatorComponent } from '../settings/no-authenticator.component
       flex-direction: column;
       gap: var(--s3);
       max-width: 34rem;
-      margin: 0;
-      padding: 0;
-      border: 0;
-    }
-    legend {
-      padding: 0;
-      font-weight: var(--strong);
     }
     .about {
       padding-left: calc(1rem + var(--s2));

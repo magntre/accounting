@@ -97,7 +97,7 @@ import { ANNOUNCER } from '../../../../../libs/web/src/announcer.ts';
             <app-notice wrong>{{ change }}</app-notice>
           }
           @if (may()) {
-            <p class="no-print"><button type="button" class="quiet" [disabled]="busy()" (click)="takeBack(last.id)">Take this record back</button></p>
+            <p class="no-print"><button type="button" [disabled]="busy()" (click)="takeBack(last.id)">Take this record back</button></p>
           }
         }
         @if (may()) {

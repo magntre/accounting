@@ -123,14 +123,6 @@ import { choices, toMatch, type Draft, type Theirs } from './compare-matching.ts
       display: flex;
       flex-direction: column;
       gap: var(--s2);
-      margin: 0;
-      padding: 0;
-      border: 0;
-    }
-    legend {
-      margin-bottom: var(--s2);
-      color: var(--ink-2);
-      font-size: var(--label);
     }
     label.check {
       flex-direction: row;

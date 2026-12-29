@@ -25,9 +25,6 @@ import { reasonSaid, toggled, type Cannot, type Runs, type Ticked } from './runs
       display: flex;
       flex-direction: column;
       gap: var(--s2);
-      border: 0;
-      margin: 0;
-      padding: 0;
     }
     p {
       margin: 0;

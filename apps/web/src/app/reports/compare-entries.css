@@ -12,11 +12,6 @@ section,
 .pair {
   align-self: stretch;
 }
-fieldset {
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
 h2,
 h3,
 h4,

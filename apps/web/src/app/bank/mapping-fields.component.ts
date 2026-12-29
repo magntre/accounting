@@ -206,14 +206,6 @@ import { columnsAt, fileRows, headingAt, headingRows, headings, isLine, isUtf8, 
       display: flex;
       flex-wrap: wrap;
       gap: var(--s2) var(--s4);
-      margin: 0;
-      padding: 0;
-      border: 0;
-    }
-    legend {
-      margin-bottom: var(--s2);
-      color: var(--ink-2);
-      font-size: var(--label);
     }
     label.tick {
       flex-direction: row;

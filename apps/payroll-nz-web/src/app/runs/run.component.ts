@@ -225,8 +225,8 @@ import { belowMinimum, bringUpToDate, changedSaid, changeSaid, money, settlingSa
         <dialog #ask aria-labelledby="ask">
           <p id="ask">Make a correction of this approved run? The approved run stands until you approve the correction.</p>
           <form method="dialog" class="actions">
-            <button autofocus>Cancel</button>
             <button class="go" (click)="calculateAgain()">Make the correction</button>
+            <button autofocus>Cancel</button>
           </form>
         </dialog>
       </div>

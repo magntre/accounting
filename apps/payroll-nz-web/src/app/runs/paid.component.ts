@@ -210,9 +210,7 @@ const read = (form: HTMLFormElement) => Object.fromEntries(new FormData(form)) a
       gap: var(--s2);
     }
     fieldset {
-      border: 0;
-      margin: 0;
-      padding: 0;
+      margin-top: var(--s3);
     }
     .line {
       flex-direction: row;

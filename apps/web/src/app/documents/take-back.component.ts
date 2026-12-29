@@ -30,7 +30,7 @@ import { FinalYearComponent } from '../final-year.ts';
         <button type="button" class="quiet" data-keep [disabled]="store.sending()" (click)="ask(false)">Keep it</button>
       </div>
     } @else {
-      <button type="button" class="quiet" data-ask (click)="ask(true)">Take back</button>
+      <button type="button" data-ask (click)="ask(true)">Take back</button>
     }
   `,
   styles: `
