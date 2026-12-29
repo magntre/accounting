@@ -37,7 +37,7 @@ type Sound = { bill: Bill; registration: string | undefined; accounts: Accounts;
 
 type Converting = { currency: string | null; date: string | null; home: string; accounts: Accounts; maxAgeDays: number };
 
-async function foreignOn(client: PoolClient, tenant: string, { currency, date, home, accounts, maxAgeDays }: Converting) {
+export async function foreignOn(client: PoolClient, tenant: string, { currency, date, home, accounts, maxAgeDays }: Converting) {
   if (!date || !currency || currency === home || !foreignCurrencies.includes(currency)) return undefined;
   const rate = await rateOn(client, tenant, currency, date, maxAgeDays);
   if ('refused' in rate) return undefined;
