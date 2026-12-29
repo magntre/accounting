@@ -23,7 +23,7 @@ export const isSharedDraft = (draft: Partial<Omit<BillDraft, 'supplier' | 'numbe
 
 const isDraft = (draft: Partial<BillDraft> | undefined) => isSharedDraft(draft, draft?.supplier, draft?.number);
 
-const money = (value: Partial<Money> | undefined) => typeof value?.amount === 'string' && /^-?\d{1,30}$/.test(value.amount) && text(value.currency);
+export const money = (value: Partial<Money> | undefined) => typeof value?.amount === 'string' && /^-?\d{1,30}$/.test(value.amount) && text(value.currency);
 const all = <T>(list: readonly T[] | undefined, is: (each: Partial<T> | undefined) => boolean) => Array.isArray(list) && list.every(is);
 
 export const isPlan = (plan: Partial<BillPlan> | undefined): plan is BillPlan =>

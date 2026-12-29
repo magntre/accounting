@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Account } from '../../../../../libs/api/src/routes.ts';
 import { fileRows } from '../bank/file-columns.ts';
-import { accountFor, accountWords, beside, entries, fileProblems, firstColumns, firstNamed, mostAssets, noAnswers, openingLines, stillNeeded, dateAsked, unknownMethods, written } from './assets-file.ts';
+import { accountFor, accountWords, beside, entries, fileProblems, firstColumns, firstNamed, mostAssets, noAnswers, keptColumns, openingLines, stillNeeded, totalProblems, totalRows, dateAsked, unknownMethods, written } from './assets-file.ts';
 
 const account = (code: string, name: string): Account => ({ code, name, type: 'asset' }) as Account;
 const choices = [account('1500', 'Vehicles'), account('1510', 'Vehicles depreciation'), account('1600', 'Tools')];
@@ -161,4 +161,41 @@ test('a file with no account column takes the one account said for every row', (
   const done = written(rows, choice, said, choices);
   assert.ok('csv' in done && done.csv.includes('\nA,1600,1510,no,'));
   assert.deepEqual(beside(rows, choice, said, choices, [], 'NZD', 2), [{ codes: ['1600'], taxValue: 54000n, opening: 0n }]);
+});
+
+test('a total row is left out of the assets and checked against what the rows add up to', () => {
+  const text = 'Item,Purchase date,Cost,Dep Type,Dep %,Closing tax value\nVan,31/01/2024,"$42,000.00",DV,30%,"20,580.00"\nSaw,02/03/2025,900,SL,40,540\nTotal,,"$42,900.00",,,"21,120.00"';
+  const rows = fileRows(new TextEncoder().encode(text))!;
+  const choice = firstColumns(rows);
+  assert.deepEqual([choice.name, choice.method, choice.rate], ['Item', 'Dep Type', 'Dep %']);
+  const found = entries(rows, choice);
+  const totals = totalRows(rows, choice);
+  assert.deepEqual([found.map(({ row }) => row), totals.map(({ row }) => row)], [[2, 3], [4]]);
+  assert.deepEqual(totalProblems(totals, found, choice, 'NZD', 2), []);
+  assert.deepEqual(totalProblems(totals, found.slice(1), choice, 'NZD', 2), [
+    'The total row, row 4, says 42,900.00 for “Cost”. The rows read add up to 900.00.',
+    'The total row, row 4, says 21,120.00 for “Closing tax value”. The rows read add up to 540.00.',
+  ]);
+  assert.deepEqual(totalProblems([totals[0]!, totals[0]!], found, choice, 'NZD', 2), ['Rows 4, 4 of the file all read as a total row. Leave one, for the whole file.']);
+  assert.deepEqual(totalProblems([{ ...totals[0]!, cost: 'n/a', taxValue: '' }], found, choice, 'NZD', 2), ['Row 4 of the file is the total row, and its “Cost” cannot be read.']);
+});
+
+test('an asset called Total with a day bought stays an asset', () => {
+  const { entries: rows } = read('name,account,bought,cost\nTotal,1500,2024-01-31,900');
+  assert.equal(rows.length, 1);
+});
+
+test('a corrected file with the same headings keeps what was chosen, the date order only where it is still asked', () => {
+  const file = (day: string) => fileRows(new TextEncoder().encode(`Schedule\nAsset name,Purchase date,Cost\nVan,${day},1`))!;
+  const before = { ...firstColumns(file('02/06/2024')), cost: '', order: 'MM/DD/YYYY' as const };
+  const names = ['Asset name', 'Purchase date', 'Cost'];
+  assert.deepEqual(keptColumns(file('03/06/2024'), names, before), before);
+  assert.equal(keptColumns(file('2024-06-02'), names, before)?.order, '');
+  assert.equal(keptColumns(file('02/06/2024'), ['Asset name', 'Price'], before), undefined);
+});
+
+test('the Investment Boost in a total row is checked too', () => {
+  const rows = fileRows(new TextEncoder().encode('name,bought,boost\nVan,2025-06-02,200\nSaw,2025-06-02,\nTotals,,300'))!;
+  const choice = firstColumns(rows);
+  assert.deepEqual(totalProblems(totalRows(rows, choice), entries(rows, choice), choice, 'NZD', 2), ['The total row, row 4, says 300.00 for “boost”. The rows read add up to 200.00.']);
 });

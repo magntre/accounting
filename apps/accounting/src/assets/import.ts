@@ -9,13 +9,14 @@ import type { Actor } from '../users/events.ts';
 import { addAssets } from './register.ts';
 
 export const assetColumns = ['name', 'account', 'accumulated', 'building', 'bought', 'available', 'cost', 'method', 'rate', 'at', 'tax_value', 'boost_to_date'];
-const limits = { header: assetColumns, maxBytes: 1024 * 1024, maxRows: 2000 };
+const limits = { header: assetColumns, optional: ['claimed_to_date'], maxBytes: 1024 * 1024, maxRows: 2000 };
 
 export function assetRow({ row, fields }: CsvRow, currency: string, id: string) {
   const given = Object.fromEntries(Object.entries(fields).map(([column, value]) => [column, value.trim()]));
   const unread = (code: string, column: string, message: string) => ({ row, problem: { code, column, message, value: fields[column] } });
   const amounts: Record<string, string> = {};
-  for (const column of ['cost', 'tax_value', 'boost_to_date']) {
+  for (const column of ['cost', 'tax_value', 'boost_to_date', 'claimed_to_date']) {
+    if (column === 'claimed_to_date' && !given[column]) continue;
     const written = bare(given[column]!, currency) || (column === 'boost_to_date' ? '0' : '');
     const amount = signedAmount(written, currency);
     if (amount === undefined) return unread('invalid_amount', column, 'this is not an amount in the currency of the books');
@@ -33,7 +34,12 @@ export function assetRow({ row, fields }: CsvRow, currency: string, id: string) 
     cost: amounts['cost']!,
     method: given['method'] as NewFixedAsset['method'],
     rate: given['rate']!,
-    start: { at: given['at']!, taxValue: amounts['tax_value']!, boostToDate: amounts['boost_to_date']! },
+    start: {
+      at: given['at']!,
+      taxValue: amounts['tax_value']!,
+      boostToDate: amounts['boost_to_date']!,
+      ...(amounts['claimed_to_date'] !== undefined && { claimedToDate: amounts['claimed_to_date'] }),
+    },
   };
   return { row, asset };
 }

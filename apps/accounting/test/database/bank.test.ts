@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 import pg from 'pg';
-import { bankAccounts } from '../../src/bank/accounts.ts';
+import { addBankAccount, bankAccounts, setCanOwe } from '../../src/bank/accounts.ts';
 import { heldAt } from '../../src/reports/fx-position.ts';
 import { bankBalances } from '../../src/bank/balances.ts';
 import { decideHeld, heldCandidates } from '../../src/bank/held.ts';
@@ -1126,4 +1126,43 @@ test('a held line is offered the lines it may be, and each decision and mark is 
   ]);
   const imported = await inTenant(`SELECT operator FROM events WHERE action = 'file_imported' AND subject = '${upload}'`, theirs);
   assert.deepEqual(imported, [{ operator: 'operator' }]);
+});
+
+test('the mark of an account that can owe money is set and taken off again by the server’s own role', async () => {
+  const tenant = randomUUID();
+  await server.withTenant(tenant, async (client) => {
+    await client.query("INSERT INTO books VALUES ($1, 'ledger', 'NZ', 'NZD', 'Pacific/Auckland')", [tenant]);
+    await client.query("INSERT INTO accounts (tenant_id, id, code, name, type) VALUES ($1, $2, '300', 'Card', 'liability')", [tenant, randomUUID()]);
+  });
+  const card = { code: '300', label: 'Card', currency: 'USD', firstDate: '2026-04-01', canOwe: true, mapping: mapping as never };
+  const added = await addBankAccount(server, tenant, card, { operator: 'operator' });
+  assert.ok('id' in added);
+  const marked = async () => (await bankAccounts(server, tenant)).map(({ canOwe }) => canOwe);
+  assert.deepEqual(await marked(), [true]);
+  assert.equal(await setCanOwe(server, tenant, added.id, false, { operator: 'operator' }), undefined);
+  assert.deepEqual(await marked(), [false]);
+  assert.equal((await command('bank owing --account 300', '', tenant))[0], exit.done);
+  assert.deepEqual(await marked(), [true]);
+  assert.equal((await command('bank owing --account 300 --off', '', tenant))[0], exit.done);
+  assert.deepEqual(await marked(), [false]);
+
+  await server.withTenant(tenant, async (client) => {
+    for (const [day, foreign, home] of [['2026-04-02', -100, -170], ['2026-04-03', 300, 510]] as const) {
+      const posting = randomUUID();
+      await client.query("INSERT INTO postings (tenant_id, id, kind, external_id, posting_date) VALUES ($1, $2, 'bank', $3, $4)", [tenant, posting, day, day]);
+      await client.query(
+        `INSERT INTO money_movements (tenant_id, posting_id, account_id, currency, moved_on, foreign_amount, home_amount)
+         SELECT $1, $2, account_id, currency, $3, $4, $5 FROM bank_accounts WHERE tenant_id = $1`,
+        [tenant, posting, day, foreign, home],
+      );
+    }
+  });
+  assert.equal(await setCanOwe(server, tenant, added.id, true, { operator: 'operator' }), undefined);
+  const kept = await setCanOwe(server, tenant, added.id, false, { operator: 'operator' });
+  assert.deepEqual(kept?.refused.map(({ code }) => code), ['has_owed']);
+  assert.deepEqual(await marked(), [true]);
+
+  const [{ id: inHomeMoney }] = await bankAccounts(server, mine);
+  const home = await setCanOwe(server, mine, inHomeMoney, true, { operator: 'operator' });
+  assert.deepEqual(home?.refused.map(({ code }) => code), ['can_owe']);
 });

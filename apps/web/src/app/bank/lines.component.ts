@@ -1,9 +1,11 @@
-import { Location } from '@angular/common';
+import { Location, NgTemplateOutlet } from '@angular/common';
 import { afterNextRender, Component, ElementRef, inject, Injector, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { formatAmount, formatDay } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
+import { lookAgain } from '../look-again.ts';
 import { API } from '../services.ts';
+import { BookedStore, bookedAmount, bookedWord } from './booked-state.ts';
 import { CodedComponent } from './coded.component.ts';
 import { EntryComponent } from './entry.component.ts';
 import { HeldComponent } from './held.component.ts';
@@ -13,13 +15,13 @@ import { codable, LinesStore, nextToCode } from './lines-state.ts';
 import { WaitingTransfersComponent } from './waiting-transfers.component.ts';
 import type { BankLine } from './bank-api.ts';
 import { rowInHand } from '../../../../../libs/web/src/row-in-hand.ts';
-import type { Line, Typed } from './entry-state.ts';
+import type { Line, Made, Typed } from './entry-state.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { ANNOUNCER, found } from '../../../../../libs/web/src/announcer.ts';
 
 @Component({
   selector: 'app-bank-lines',
-  imports: [CodedComponent, EntryComponent, HeldComponent, LeaveOutComponent, LineFilesComponent, NoticeComponent, RouterLink, PageComponent, WaitingTransfersComponent],
+  imports: [CodedComponent, EntryComponent, HeldComponent, LeaveOutComponent, LineFilesComponent, NgTemplateOutlet, NoticeComponent, RouterLink, PageComponent, WaitingTransfersComponent],
   template: `
     @let now = store.state();
     <app-page heading="Lines to code">
@@ -51,6 +53,11 @@ import { ANNOUNCER, found } from '../../../../../libs/web/src/announcer.ts';
         <app-notice>{{ notice() }}</app-notice>
       }
       <app-waiting-transfers [changed]="moves()" />
+      <ng-template #said>
+        @if (last.last(); as made) {
+          {{ word(made) }}: <a [routerLink]="[]" [queryParams]="{ account: made.account, line: made.line, show: 'all' }" (click)="openBooked($event)">{{ made.payee }}</a>, {{ made.amount }}, to {{ made.to }}.
+        }
+      </ng-template>
       @switch (now.kind) {
         @case ('loading') {
           <p class="muted" role="status">Loading lines…</p>
@@ -68,6 +75,9 @@ import { ANNOUNCER, found } from '../../../../../libs/web/src/announcer.ts';
           @if (!now.account) {
             <p>There is no bank account yet. <a routerLink="/bank/accounts">Add a bank account</a></p>
           } @else if (!now.lines.length && store.onlyOpen()) {
+            @if (last.last()) {
+              <p class="muted said"><ng-container [ngTemplateOutlet]="said" /></p>
+            }
             <p>
               Nothing left to code in {{ now.account.label }}.
               @if (now.elsewhere; as other) {
@@ -80,7 +90,13 @@ import { ANNOUNCER, found } from '../../../../../libs/web/src/announcer.ts';
             @if (now.newer) {
               <p><button type="button" (click)="newest()">Show the newest lines</button></p>
             }
-            <p class="muted">{{ store.onlyOpen() ? (now.held ? 'Choose a line to code it, or a held one to say what it is.' : 'Choose a line to code it.') : 'Choose a line to code it, a coded one to take it back, a held one to say what it is, or a left-out one to put it back.' }}</p>
+            <p class="muted said hint">
+              @if (last.last()) {
+                <ng-container [ngTemplateOutlet]="said" />
+              } @else {
+                {{ store.onlyOpen() ? (now.held ? 'Choose a line to code it, or a held one to say what it is.' : 'Choose a line to code it.') : 'Choose a line to code it, a coded one to take it back, a held one to say what it is, or a left-out one to put it back.' }}
+              }
+            </p>
             <table class="rows">
               <caption class="muted">{{ now.account.label }}, newest first</caption>
               <thead>
@@ -204,6 +220,14 @@ import { ANNOUNCER, found } from '../../../../../libs/web/src/announcer.ts';
         align-content: flex-start;
       }
     }
+    .said {
+      overflow-wrap: anywhere;
+    }
+    @media (max-width: 700px) {
+      .hint {
+        min-height: 2lh;
+      }
+    }
     .refused {
       color: var(--late);
     }
@@ -237,9 +261,57 @@ export class BankLinesComponent {
   readonly #entries = new WeakMap<BankLine, Line>();
   protected readonly typed = new Map<string, Typed>();
   protected readonly amount = formatAmount;
+  protected readonly last = new BookedStore(inject(API));
+  protected readonly word = bookedWord;
+  readonly #looked = signal(0);
 
   constructor() {
+    lookAgain(() => this.last.last()?.state === 'pending', () => void this.#look(), this.#looked);
     this.load();
+  }
+
+  protected openBooked(event: MouseEvent): void {
+    const made = this.last.last();
+    const now = this.store.state();
+    if (!made || now.kind !== 'ready' || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    this.notice.set('');
+    this.unasked.set('');
+    const index = now.account?.id === made.account ? now.lines.findIndex((line) => line.id === made.line) : -1;
+    if (index >= 0) return this.#openAt(made.line, index);
+    this.open.set('');
+    void this.store.find(made.account, made.line).then(() => {
+      this.#tally();
+      this.#point();
+      const found = this.store.state();
+      if (found.kind === 'ready' && found.asked === made.line) this.open.set(made.line);
+    });
+  }
+
+  #openAt(id: string, index: number): void {
+    this.held.set(index);
+    this.open.set(id);
+    this.#focus(`tr[data-line="${CSS.escape(id)}"]`);
+  }
+
+  async #look(): Promise<void> {
+    const before = this.last.last()?.state;
+    await this.last.look();
+    const made = this.last.last();
+    if (made && made.state !== before) this.#say();
+  }
+
+  #say(): void {
+    const made = this.last.last();
+    if (made) this.#announcer.say(`${bookedWord(made)}: ${made.payee}, ${made.amount}, to ${made.to}.`);
+  }
+
+  #remember(id: string, made: Made): void {
+    const now = this.store.state();
+    const line = now.kind === 'ready' ? now.lines.find((each) => each.id === id) : undefined;
+    if (now.kind !== 'ready' || !now.account || !line) return;
+    this.#looked.set(0);
+    this.last.made({ ...made, line: id, account: now.account.id, amount: bookedAmount(line.amount.amount, now.account.decimals) });
+    this.#say();
   }
 
   protected load(): void {
@@ -348,7 +420,8 @@ export class BankLinesComponent {
 
   protected readonly moves = signal(0);
 
-  protected readonly booked = (id: string): void => {
+  protected readonly booked = (id: string, made: Made): void => {
+    this.#remember(id, made);
     this.moves.update((count) => count + 1);
     this.notice.set('');
     this.#leave(id);
@@ -403,6 +476,7 @@ export class BankLinesComponent {
   };
 
   protected readonly reopened = (id: string, inHand: boolean): void => {
+    this.last.forget(id);
     this.unasked.set(inHand ? '' : id);
     this.moves.update((count) => count + 1);
     this.store.reopened(id);

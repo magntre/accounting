@@ -67,6 +67,7 @@ export const loadOrder = [
   'bank_transfers',
   'fixed_assets',
   'fixed_asset_removals',
+  'fixed_asset_uses',
   'money_held',
   'money_held_use',
   'year_end_lines',

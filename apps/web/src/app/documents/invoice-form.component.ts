@@ -4,11 +4,11 @@ import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { today } from '../reports/report-texts.ts';
 import { API, SESSION } from '../services.ts';
-import { typedTotal } from './bill-draft.ts';
+import { currenciesFor, typedTotal } from './bill-draft.ts';
 import { BillLinesComponent } from './bill-lines.component.ts';
 import { DraftForm } from './draft-form.ts';
-import { mayApproveInvoices, mayDraftInvoices } from './draft-view.ts';
-import { InvoiceFormStore } from './invoice-form-state.ts';
+import { decimalsFor, mayApproveInvoices, mayDraftInvoices } from './draft-view.ts';
+import { InvoiceFormStore, paidLate } from './invoice-form-state.ts';
 import { FinalYearComponent } from '../final-year.ts';
 
 @Component({
@@ -43,13 +43,30 @@ import { FinalYearComponent } from '../final-year.ts';
               </datalist>
               <label>Invoice date <input #date name="date" type="date" [value]="text.date" (change)="store.date(date.value)" /></label>
               <label>Due date <input #due name="dueDate" type="date" [value]="text.dueDate" (change)="store.change({ dueDate: due.value })" /></label>
+              <label>
+                Currency
+                <select #currency name="currency" (change)="store.change({ currency: currency.value })">
+                  @for (each of currencies(); track each) {
+                    <option [value]="each" [selected]="each === text.currency">{{ each }}</option>
+                  }
+                </select>
+              </label>
+              @if (foreign()) {
+                <label>Money received before this date, first on <input #money name="moneyFrom" type="date" [value]="text.moneyFrom" (change)="store.change({ moneyFrom: money.value })" /></label>
+              }
               <label>Reference, printed on the invoice <input #reference name="reference" maxlength="100" autocomplete="off" [value]="text.reference" (input)="store.change({ reference: reference.value })" /></label>
               <label class="wide">Note, for you only <input #note name="note" maxlength="500" autocomplete="off" [value]="text.note" (input)="store.change({ note: note.value })" /></label>
             </div>
             <app-final-year [date]="text.date" />
-            <p class="muted">Write amounts in {{ home() }}{{ now.choices.registered ? ', with GST' : '' }}.</p>
+            <p class="muted">Write amounts in {{ text.currency }}{{ now.choices.registered ? ', with GST' : '' }}.</p>
+            @if (foreign()) {
+              <p class="muted">The books keep it in {{ home() }} at the exchange rate of the invoice date. If your customer paid you anything before that date, give the day the first money came: the rate{{ now.choices.registered ? ' and the GST' : '' }} then go by that day. Otherwise leave it empty.</p>
+              @if (late()) {
+                <app-notice>If paid this late, the sale may come under the financial arrangements rules for income tax, unless the work is done within 93 days. Accounting does not work those out. Ask Inland Revenue or a tax adviser.</app-notice>
+              }
+            }
             <app-bill-lines [lines]="text.lines" [choices]="now.choices" selling (changed)="store.line($event.key, $event.change)" (added)="form.addLine()" (removed)="form.removeLine($event)" />
-            <p class="total">Total {{ home() }} <strong>{{ total() }}</strong></p>
+            <p class="total">Total {{ text.currency }} <strong>{{ total() }}</strong></p>
           </fieldset>
           @if (saving.kind === 'writing' && saving.problem) {
             <app-notice wrong>{{ saving.problem }}</app-notice>
@@ -111,9 +128,13 @@ export class InvoiceFormComponent implements OnInit {
     return now.kind === 'signed-in' ? now.session.currency : '';
   });
 
+  protected readonly foreign = computed(() => this.store.text().currency !== this.home());
+  protected readonly currencies = computed(() => currenciesFor(this.home()));
+  protected readonly late = computed(() => paidLate(this.store.text().date, this.store.text().dueDate));
+
   protected readonly total = computed(() => {
     const now = this.#session.state();
-    return now.kind === 'signed-in' ? typedTotal(this.store.text().lines, now.session.decimals) : '';
+    return now.kind === 'signed-in' ? typedTotal(this.store.text().lines, decimalsFor(this.store.text().currency, now.session) ?? now.session.decimals) : '';
   });
 
   ngOnInit(): void {

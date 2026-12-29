@@ -53,7 +53,11 @@ the top of **Lines to code** leads there.
    reads the same, so check it. A name you type yourself stays.
 6. Press **Show what will be booked**. Read the two sides of the entry.
 7. Press **Book**. The next line to code opens: the one below, or, when there is
-   none below, the nearest one above.
+   none below, the nearest one above. Above the list, one line says what you
+   just did, such as **Booked: Harbour Hardware, 46.00, to 6200 Repairs.** It
+   reads **Being booked** until the ledger has the entry, and **Not booked** if
+   the ledger refuses it. The name on it opens that line again. The next line
+   you book takes its place, and it is gone when you leave the page.
 
 What you type on a line is kept while you close it, open another line or read
 the list again. It is not saved: booking the line, or going to another page,
@@ -233,6 +237,22 @@ transfer.
 A transfer with only one side coded for more than five days is listed above the
 lines, under **Money on the way between your accounts**, with what to do about
 it. Until both sides are coded, the balance sheet shows the money on the way.
+
+### Between two accounts in the same foreign currency
+
+Money moved from one US dollar account to another, or from one euro account to
+another, is a transfer too, with these differences. Code the side the money left
+first; the page refuses the side it arrived on until then, and says which
+amount, account and days to look for. If that account's bank file is not in the
+books yet, leave the arriving line until it is. Do not code it as income.
+
+Nothing is gained or lost: the money keeps the value in New Zealand dollars it
+was held at. If the bank took a fee, make the first part the amount that moved
+and add the fee as a second part on an expense account, on whichever of the two
+lines the bank took it from. If the page says the account does not hold that
+much, its earlier money in is not all coded yet: code that, then come back. To
+take back the side that left, take back the arriving side first. Money that
+arrives in two parts cannot be recorded yet: leave those lines for now.
 
 ### Between accounts in different currencies
 

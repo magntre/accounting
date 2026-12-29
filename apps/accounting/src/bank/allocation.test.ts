@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { newZealand } from '../countries/nz/index.ts';
 import type { Dated } from '../tax/settings.ts';
-import { judgeAllocation, type OpenDocument } from './allocation.ts';
+import { judgeAllocation, ownSigned, type OpenDocument } from './allocation.ts';
 import { judgeCoding, readParts, type Account, type Part } from './parts.ts';
 
 const account = (code: string, role: string | null = null, bank = false): Account => ({ id: code, code, role, bank });
@@ -262,4 +262,38 @@ test('a bill on the invoice basis still says its GST waits for the tax invoice',
   const result = judgeAllocation(-115000n, issued, { currency: 'NZD', country: newZealand, registered: true });
   assert.ok('dues' in result);
   assert.deepEqual([result.dues, result.warnings], [[], ['the GST of bill 1 is not claimed until you have its tax invoice']]);
+});
+
+function afterUndo(paid: bigint, amount: bigint, kind: 'invoice' | 'bill', home = false) {
+  const line = { taxRow: 'row', gross: 92n, tax: 12n, dueGross: paid, dueTax: paid === 92n ? 12n : 2n, supplyInfo: 'held' as const };
+  const valued = home ? { ...line, home: { gross: 184n, tax: 24n, dueGross: paid * 2n, dueTax: line.dueTax * 2n } } : line;
+  const document: OpenDocument = { ...(kind === 'invoice' ? invoice : bill), paid, lines: [valued] };
+  const result = judgeAllocation(kind === 'invoice' ? amount : -amount, document, { currency: 'NZD', country: newZealand, registered: true });
+  assert.ok('dues' in result);
+  return result.dues.map(({ net, tax, gross, home }) => [net, tax, gross, home?.tax]);
+}
+
+test('a payment after an undo never claims GST below zero, and the settling payment brings the total to the document GST', () => {
+  for (const kind of ['invoice', 'bill'] as const) {
+    assert.deepEqual(afterUndo(10n, 1n, kind), [[1n, 0n, 1n, undefined]]);
+    assert.deepEqual(afterUndo(10n, 1n, kind, true), [[1n, 0n, 1n, 0n]]);
+    assert.deepEqual(afterUndo(11n, 81n, kind, true), [[71n, 10n, 81n, 20n]]);
+  }
+});
+
+test('with several lines a payment clamps each line by its own sign and the whole by the document sign', () => {
+  const held = (gross: bigint, tax: bigint, dueGross: bigint, dueTax: bigint) => ({ gross, tax, dueGross, dueTax });
+  const moved = (gross: bigint, tax: bigint) => ({ net: gross - tax, tax, gross });
+  const sale = held(230n, 30n, 10n, 2n);
+  const discount = held(-23n, -3n, 0n, 0n);
+  assert.deepEqual(ownSigned([sale, discount], [moved(6n, 0n), moved(-1n, -1n)]), [moved(6n, 0n), moved(-1n, 0n)]);
+  assert.deepEqual(ownSigned([sale, sale], [moved(39n, -1n), moved(23n, 3n)]), [moved(39n, 0n), moved(23n, 3n)]);
+  assert.deepEqual(ownSigned([sale, discount], [moved(220n, -1n), moved(-23n, -3n)]), [moved(220n, -1n), moved(-23n, -3n)]);
+});
+
+test('the home figures are clamped too where their rounding leaves more claimed than their share', () => {
+  const line = { taxRow: 'row', gross: 92n, tax: 12n, dueGross: 10n, dueTax: 2n, home: { gross: 146n, tax: 19n, dueGross: 16n, dueTax: 4n }, supplyInfo: 'held' as const };
+  const result = judgeAllocation(1n, { ...invoice, paid: 10n, lines: [line] }, { currency: 'NZD', country: newZealand, registered: true });
+  assert.ok('dues' in result);
+  assert.deepEqual(result.dues.map(({ tax, home }) => [tax, home?.tax, home?.gross]), [[0n, 0n, 1n]]);
 });

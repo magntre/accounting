@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import { Api, ApiError } from '../api.ts';
 import { codingProblems, changedText, earlierText, differenceText, exchangeText, paidAbroadText, preparedPaidText, settledText, taxedText } from './coding-texts.ts';
 import type { CodingChoices } from './coding-api.ts';
-import { EntryStore, firstAsked, offered, soleOffer, takesShare, transferHints, payeeName, earlierFocus, fromEarlier, leftByChange, type EntryState, type Typed } from './entry-state.ts';
+import { EntryStore, firstAsked, offered, soleOffer, takesShare, transferHints, payeeName, earlierFocus, fromEarlier, leftByChange, paidInto, type EntryState, type Typed } from './entry-state.ts';
+import type { Entered } from './parts-draft.ts';
 import { found, options } from './find.ts';
 import { codingChoices } from './coding-api.ts';
 
@@ -33,8 +34,22 @@ test('what will be booked is shown first, and booking sends the plan that was se
   entry.change(0, { pays: { account: '4000' } });
   assert.equal(await entry.go(), 'stays');
   assert.equal(ready().plan?.plan, 'seen');
-  assert.equal(await entry.go(), 'booked');
+  assert.deepEqual(await entry.go(), { booked: { payee: 'Direct credit', to: '4000 Sales', state: 'pending' } });
   assert.deepEqual(sent.at(-1), ['/api/bank/lines/b/coding', { parts: [{ account: '4000', amount: '-5.00' }], plan: 'seen' }]);
+});
+
+test('a booking is told as going to an account, a document, a transfer or several', () => {
+  const found = {
+    ...choices,
+    documents: [{ id: 'i', kind: 'invoice', number: 'INV-7', party: 'Harbour Hardware', outstanding: money('500') }],
+    transfers: { accounts: [{ code: '1010', name: 'Savings', currency: 'NZD' }], waiting: [], coded: [] },
+  } as unknown as CodingChoices;
+  const to = (...pays: object[]) => paidInto(found, pays.map((each) => ({ pays: each }) as Entered));
+  assert.equal(to({ account: '4000' }), '4000 Sales');
+  assert.equal(to({ document: 'i' }), 'invoice INV-7');
+  assert.equal(to({ transfer: '1010' }), '1010 Savings');
+  assert.equal(to({ account: '4000' }, { account: '4000' }, { account: '4000' }), '3 accounts');
+  assert.equal(to({ account: '4000' }, { document: 'i' }), '2 parts');
 });
 
 test('nothing is sent while a part is unfinished, and a change drops the plan', async () => {
@@ -68,7 +83,7 @@ test('what was typed on a line is there when it is opened again and on no other 
   assert.deepEqual([parts[0]?.pays, parts[0]?.amount, payee, note, seen], [{ account: '4000' }, '4', 'Vale', 'half', undefined]);
   again.entry.change(0, { amount: '5' });
   await again.entry.go();
-  assert.equal(await again.entry.go(), 'booked');
+  assert.ok('booked' in Object(await again.entry.go()));
   assert.equal(typed.size, 0);
 });
 
@@ -289,7 +304,7 @@ test('a line in a locked period is booked on the day that was shown', async () =
   const { entry, sent } = await opened((path) => (path.endsWith('plan') ? [200, { ...plan, moved }] : undefined));
   entry.change(0, { pays: { account: '4000' } });
   await entry.go();
-  assert.equal(await entry.go(), 'booked');
+  assert.ok('booked' in Object(await entry.go()));
   assert.equal(sent.at(-1)![0], '/api/bank/lines/b/coding?bookOn=2026-04-01');
 });
 
@@ -500,11 +515,11 @@ test('money moved to another own account fills from the waiting side, is sent wi
 
 test('a transfer that is refused says it in words about the two accounts, once', async () => {
   const known = { ...choices, transfers: { accounts: [{ code: '120', name: 'Credit card', currency: 'USD' }], waiting: [], coded: [] } };
-  const answer = (path: string): [number, unknown] | undefined => (path.endsWith('choices') ? [200, known] : path.endsWith('plan') ? refusal(409, { code: 'not-built' }, { code: 'not-built' }) : undefined);
+  const answer = (path: string): [number, unknown] | undefined => (path.endsWith('choices') ? [200, known] : path.endsWith('plan') ? refusal(409, { code: 'other_currency' }, { code: 'other_currency' }) : undefined);
   const { entry, ready } = await opened(answer);
   entry.change(0, { pays: { transfer: '120' } });
   await entry.go();
-  assert.deepEqual(ready().problems, ['Money between two accounts in the same foreign currency cannot be recorded as a transfer yet.']);
+  assert.deepEqual(ready().problems, ['The two accounts have different currencies. Record this as a conversion instead.']);
   assert.deepEqual(codingProblems(new ApiError(409, 'refused', 'r', [{ code: 'which_side' }, { code: 'which_side' }]), false), [
     'More than one transfer could be the other side of this one. Say which above.',
   ]);

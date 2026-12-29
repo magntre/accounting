@@ -3,7 +3,9 @@ import type { ErrorDetail } from '../../../../../libs/api/src/errors.ts';
 import type { Account, NewFixedAsset, OpeningEntry, OpeningLine } from '../../../../../libs/api/src/routes.ts';
 import { headingAt, headings, type FileRow } from '../bank/file-columns.ts';
 import { typedAmount } from '../bank/parts-draft.ts';
+import { formatFigure } from '../../../../../libs/web/src/format.ts';
 import { column, quoted } from './chart-file.ts';
+import { totalWord } from './opening-file.ts';
 import { orderExample, type DateOrder } from './date-order.ts';
 
 export const mostAssets = 2000;
@@ -12,14 +14,14 @@ const mostMethodNames = 10;
 const mostNamed = 20;
 
 export const assetFileColumns = [
-  { key: 'name', label: 'Asset name column', guesses: [/^(asset )?(name|description)$/i, /name|description|^asset$/i] },
+  { key: 'name', label: 'Asset name column', guesses: [/^(asset )?(name|description)$/i, /name|description|^asset$/i, /^item$/i] },
   { key: 'account', label: 'Asset account column, if any', none: 'One account for every row', guesses: [/^(asset )?account( code)?$/i, /account|class|group|categor/i] },
   { key: 'building', label: 'Building column, if any', none: 'No asset here is a building', guesses: [/building/i] },
   { key: 'bought', label: 'Bought on column', guesses: [/^(date )?(bought|purchased|acquired)$|^(purchase|acquisition) date$/i, /bought|purchase|acqui/i] },
   { key: 'available', label: 'In use from column, if any', none: 'The same day as bought', guesses: [/in use|available|start/i] },
   { key: 'cost', label: 'Cost column', guesses: [/^(original )?cost( price)?$/i, /cost/i] },
-  { key: 'method', label: 'Method column', guesses: [/method/i] },
-  { key: 'rate', label: 'Rate column', guesses: [/^(dep(reciation|n)? )?rate( ?%)?$/i, /rate/i] },
+  { key: 'method', label: 'Method column', guesses: [/method/i, /^dep(reciation|n)?\.? type$/i] },
+  { key: 'rate', label: 'Rate column', guesses: [/^(dep(reciation|n)? )?rate( ?%)?$/i, /rate/i, /^dep(reciation|n)?\.? ?%$/i] },
   { key: 'taxValue', label: 'Tax value at the year end column', guesses: [/(tax|closing|adjusted).*(value|wdv)/i, /tax value|book value|written down|wdv|closing/i] },
   { key: 'boost', label: 'Investment Boost claimed column, if any', none: 'No Investment Boost was claimed', guesses: [/boost/i] },
 ] as const;
@@ -49,12 +51,42 @@ export const firstColumns = (rows: readonly FileRow[]) => chosenColumns(rows, he
 
 export type AssetEntry = { row: number } & Record<AssetColumn, string>;
 
-export function entries(rows: readonly FileRow[], choice: AssetChoice): readonly AssetEntry[] {
+function fileEntries(rows: readonly FileRow[], choice: AssetChoice) {
   const names = rows[choice.at]!.cells;
   return rows.slice(choice.at + 1).map(({ skip, cells }) => {
     const read = (name: string) => (name ? (cells[names.indexOf(name)] ?? '').trim() : '');
-    return { row: skip + 1, ...(Object.fromEntries(assetFileColumns.map(({ key }) => [key, read(choice[key])])) as Record<AssetColumn, string>) };
+    const entry: AssetEntry = { row: skip + 1, ...(Object.fromEntries(assetFileColumns.map(({ key }) => [key, read(choice[key])])) as Record<AssetColumn, string>) };
+    return { entry, total: !entry.bought && cells.some((cell) => totalWord.test(cell.trim())) };
   });
+}
+
+export const entries = (rows: readonly FileRow[], choice: AssetChoice): readonly AssetEntry[] => fileEntries(rows, choice).flatMap(({ entry, total }) => (total ? [] : [entry]));
+
+export const totalRows = (rows: readonly FileRow[], choice: AssetChoice): readonly AssetEntry[] => fileEntries(rows, choice).flatMap(({ entry, total }) => (total ? [entry] : []));
+
+const amountIn = (text: string, currency: string, decimals: number) => typedAmount(currency === 'NZD' ? text.replace(/^([+-]?)\$/, '$1') : text, decimals);
+
+export function totalProblems(totals: readonly AssetEntry[], read: readonly AssetEntry[], choice: AssetChoice, currency: string, decimals: number): readonly string[] {
+  if (totals.length > 1) return [`Rows ${totals.map(({ row }) => row).join(', ')} of the file all read as a total row. Leave one, for the whole file.`];
+  const [total] = totals;
+  if (!total) return [];
+  return (['cost', 'taxValue', 'boost'] as const).flatMap((key) => {
+    if (!total[key]) return [];
+    const claimed = amountIn(total[key], currency, decimals);
+    if (claimed === undefined) return [`Row ${total.row} of the file is the total row, and its “${choice[key]}” cannot be read.`];
+    const amounts = read.map((entry) => (entry[key] ? amountIn(entry[key], currency, decimals) : 0n));
+    if (amounts.includes(undefined)) return [];
+    const sum = amounts.reduce<bigint>((all, amount) => all + amount!, 0n);
+    const figure = (minor: bigint) => formatFigure(String(minor), decimals);
+    return claimed === sum ? [] : [`The total row, row ${total.row}, says ${figure(claimed)} for “${choice[key]}”. The rows read add up to ${figure(sum)}.`];
+  });
+}
+
+export function keptColumns(rows: readonly FileRow[], names: readonly string[], before: AssetChoice): AssetChoice | undefined {
+  const at = rows.findIndex((row) => JSON.stringify(headings(row)) === JSON.stringify(names));
+  if (at < 0) return undefined;
+  const kept = { ...before, at };
+  return dateAsked(entries(rows, kept), kept) ? kept : { ...kept, order: '' };
 }
 
 export function accountFor(word: string, answers: Answers, choices: readonly Account[]): string {
@@ -194,7 +226,6 @@ export type Beside = { codes: readonly string[]; taxValue: bigint; opening: bigi
 export function beside(read: readonly AssetEntry[], choice: AssetChoice, answers: Answers, choices: readonly Account[], lines: readonly OpeningLine[] | null, currency: string, decimals: number): readonly Beside[] {
   const groups = new Map<string, { codes: Set<string>; accounts: Set<string>; taxValue: bigint }>();
   for (const entry of read) {
-    const typed = currency === 'NZD' ? entry.taxValue.replace(/^([+-]?)\$/, '$1') : entry.taxValue;
     const code = accountOf(entry, choice, answers, choices);
     const accumulated = answers.accumulated[code] ?? '';
     const key = accumulated || code;
@@ -202,7 +233,7 @@ export function beside(read: readonly AssetEntry[], choice: AssetChoice, answers
     group.codes.add(code);
     group.accounts.add(code);
     if (accumulated) group.accounts.add(accumulated);
-    group.taxValue += typedAmount(typed, decimals) ?? 0n;
+    group.taxValue += amountIn(entry.taxValue, currency, decimals) ?? 0n;
     groups.set(key, group);
   }
   const balance = (code: string) => (lines ?? []).filter((line) => line.code === code).reduce((sum, { side, amount, home }) => sum + (side === 'debit' ? 1n : -1n) * BigInt((home ?? amount).amount), 0n);

@@ -44,8 +44,19 @@ const dates: Words = {
 
 const codesToWrite = (codes: string) => `Write one of these: ${codes.split(' ').map((code) => `${code} (${codeLabels[code] ?? code})`).join(', ')}.`;
 
+export function creditWords(row: number | undefined, kind: string, amount: string, party: string): string {
+  const bill = kind === 'bill';
+  const why = bill ? `you paid ${party} too much, or were credited` : `${party} paid too much or was credited`;
+  const next = row === undefined ? 'Do not enter it' : 'Take it out of the file';
+  return `${row === undefined ? 'This' : `Row ${row}`} is a credit of ${amount}: ${why}. It cannot be brought in here yet. ${next}, and keep a note of it: the opening balance for what ${bill ? 'you owe' : 'you are owed'} already counts it if it came from your old system’s trial balance.`;
+}
+
 export function rowProblem(detail: ErrorDetail): string {
   const { code, column, value } = detail;
+  if (code === 'credit' && value) {
+    const [kind, amount, ...party] = value.split('\t');
+    return creditWords(detail.row, kind!, amount!, party.join('\t'));
+  }
   if (code === 'no_role') return booksNeedSentence(value);
   if (code === 'bad_date') return describe(detail, { ...words, bad_date: dates[column ?? 'date'] ?? dates['date']! });
   const said = describe(detail, words);
@@ -102,16 +113,38 @@ export function savedVisible<Item>(items: readonly Item[], totalled: boolean, sh
   return { items: printing ? items : items.slice(0, shown), more: items.length > shown ? note : '' };
 }
 
+type Side = OpeningItems['sides'][number];
+
+function inOneTotal(sides: readonly Side[], side: Side['side']) {
+  const home = sides.find((each) => each.side === side && !each.atHome);
+  const others = sides.filter((each) => each.side === side && each.atHome && !BigInt(each.atHome.opening.amount) && !BigInt(each.opening.amount));
+  const worth = others.reduce((sum, each) => sum + BigInt(each.atHome!.file.amount), 0n);
+  return home && others.length && worth > 0n && BigInt(home.difference.amount) === -worth ? { others, worth } : undefined;
+}
+
+export function oneTotalWords({ sides }: Pick<OpeningItems, 'sides'>, decimals: number): readonly string[] {
+  return (['receivable', 'payable'] as const).flatMap((side) => {
+    const found = inOneTotal(sides, side);
+    if (!found) return [];
+    const home = found.others[0]!.atHome!.file.currency;
+    const lines = found.others.map(({ file, atHome }) => `a line of ${formatFigure(file.amount, 2)} ${file.currency} worth ${formatFigure(atHome!.file.amount, decimals)} ${home}`);
+    const owed = side === 'receivable' ? 'what you are owed' : 'what you owe';
+    return [`These look like the same money seen twice: the ${home} opening balance for ${owed} seems to include what is in ${found.others.map(({ file }) => file.currency).join(' and ')}. Correct the opening balances: lower the ${home} amount by ${formatFigure(String(found.worth), decimals)} and add ${lines.join(', and ')}.`];
+  });
+}
+
 export function sideWords({ sides, savable }: Pick<OpeningItems, 'sides'> & { savable: boolean }, decimals: number): readonly string[] {
-  return sides.map(({ side, file, difference, atHome }) => {
+  return sides.map(({ side, file, opening, difference, atHome }) => {
     const owed = side === 'receivable' ? 'what you are owed' : 'what you owe';
     const inCurrency = BigInt(difference.amount);
-    const gap = inCurrency || !atHome ? inCurrency : BigInt(atHome.difference.amount);
+    const valueOnly = atHome && !inCurrency ? atHome : undefined;
+    const gap = valueOnly ? BigInt(valueOnly.difference.amount) : inCurrency;
     const about = `For ${owed}${atHome ? ` in ${file.currency}` : ''}`;
     if (!gap) return `${about}, this agrees with the opening balances.`;
     const size = formatFigure(String(gap < 0n ? -gap : gap), inCurrency && atHome ? 2 : decimals);
-    const figure = atHome && !inCurrency ? `${size} ${atHome.difference.currency}` : size;
-    const said = atHome && !inCurrency ? 'the amounts agree, but their value is' : 'this is';
-    return `${about}, ${said} ${figure} ${gap > 0n ? 'more' : 'less'} than the opening balances have.${savable ? ' You can still save.' : ''}`;
+    const figure = valueOnly ? `${size} ${valueOnly.difference.currency}` : size;
+    const said = valueOnly ? 'the amounts agree, but their value is' : 'this is';
+    const credit = gap > 0n && BigInt(opening.amount) && !valueOnly ? ' A credit you left out of the file may explain it: the opening balance already counts it.' : '';
+    return `${about}, ${said} ${figure} ${gap > 0n ? 'more' : 'less'} than the opening balances have.${credit}${savable ? ' You can still save.' : ''}`;
   });
 }

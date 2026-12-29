@@ -182,10 +182,15 @@ const inDollars: SaleContext = {
   },
 };
 
+test('an invoice in NZD has no second figure for the books', () => {
+  assert.ok(!booked(sale({ lines: [line({ amount: '11500' })] })).inBooks);
+});
+
 test('an invoice in USD is owed in USD, and its income and GST are booked in NZD at the rate of its day', () => {
   const zero = line({ account: '260', amount: '3333', taxCode: 'zero_sale', taxReason: 'exported_goods' });
   const result = booked(sale({ currency: 'USD', lines: [line({ amount: '11500' }), zero] }), {}, inDollars);
   assert.deepEqual([result.currency, result.total, result.rate?.quoted], ['USD', 14833n, '1.6549']);
+  assert.deepEqual(result.inBooks, { currency: 'NZD', total: 24547n, tax: 2482n });
   assert.deepEqual(result.lines.map(({ net, tax, home }) => [net, tax, home?.net, home?.tax]), [
     [10000n, 1500n, 16549n, 2482n],
     [3333n, 0n, 5516n, 0n],

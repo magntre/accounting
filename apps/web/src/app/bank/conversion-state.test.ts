@@ -26,10 +26,10 @@ async function opened(refusals: Record<string, string> = {}) {
 test('nothing is chosen until a line is pressed, and booking sends the line and the plan that were seen', async () => {
   const { store, sent, ready } = await opened();
   assert.equal(ready().chosen, undefined);
-  assert.equal(await store.book(), false);
+  assert.equal(await store.book(), undefined);
   await store.choose('two');
   assert.equal(ready().plan?.plan, 'seen');
-  assert.equal(await store.book(), true);
+  assert.equal(await store.book(), 'pending');
   assert.deepEqual(sent.map(([path]) => path), ['/api/bank/lines/one/conversion/sides?account=1100', '/api/bank/lines/one/conversion/plan', '/api/bank/lines/one/conversion']);
   assert.deepEqual(sent.at(-1)?.[1], { other: 'two', plan: 'seen' });
 });
@@ -38,7 +38,7 @@ test('a refused plan says why and names the currency without a rate, and there i
   const { store, ready } = await opened({ plan: 'no_rate' });
   await store.choose('two');
   assert.deepEqual([ready().plan, ready().unrated, ready().problems.length, ready().busy], [undefined, ['USD'], 1, false]);
-  assert.equal(await store.book(), false);
+  assert.equal(await store.book(), undefined);
 });
 
 test('a booking still on its way is waited for, another refusal is not', async () => {
@@ -53,13 +53,13 @@ test('a booking still on its way is waited for, another refusal is not', async (
 test('a conversion refused as still on its way drops the plan and is waited for', async () => {
   const { store, ready } = await opened({ save: 'unsettled' });
   await store.choose('two');
-  assert.equal(await store.book(), false);
+  assert.equal(await store.book(), undefined);
   assert.deepEqual([ready().waiting, ready().plan, ready().chosen], [true, undefined, 'two']);
 });
 
 test('a plan that changed under the person is dropped, so it is chosen and seen again', async () => {
   const { store, ready } = await opened({ save: 'plan_changed' });
   await store.choose('two');
-  assert.equal(await store.book(), false);
+  assert.equal(await store.book(), undefined);
   assert.deepEqual([ready().plan, ready().chosen, ready().problems.length], [undefined, 'two', 1]);
 });

@@ -115,8 +115,9 @@ const usage = `usage: accounting migrate | check | serve | listen
        accounting opening add --tenant T [--book [--difference=X]] [--by NAME] < balances.csv
        accounting reverse --tenant T --posting KEY [--book] [--book-on DAY] [--by NAME]
        accounting journal book --tenant T [--book] [--book-on DAY] [--by NAME] < journal.json
-       accounting bank add --tenant T --account CODE --label L [--currency C] [--first-date D] [--kind call|term] [--by NAME] < mapping.json
+       accounting bank add --tenant T --account CODE --label L [--currency C] [--first-date D] [--kind call|term] [--can-owe] [--by NAME] < mapping.json
        accounting bank mapping --tenant T --account CODE [--by NAME] < mapping.json
+       accounting bank owing --tenant T --account CODE [--off] [--by NAME]
        accounting bank feed --tenant T --account CODE --sub S | --unbind [--by NAME]
        accounting bank list --tenant T
        accounting bank import --tenant T --account CODE [--save] [--add ROWS] [--by NAME] < statement.csv

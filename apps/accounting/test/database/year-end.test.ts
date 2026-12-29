@@ -8,7 +8,7 @@ import { reportLines } from '../../src/countries/nz/report-lines.ts';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import { assetColumns, importAssets } from '../../src/assets/import.ts';
-import { addAsset, fixedAssets, removeAsset } from '../../src/assets/register.ts';
+import { addAsset, fixedAssets, removeAsset, setBusinessUse } from '../../src/assets/register.ts';
 import { setInUse } from '../../src/books/account-use.ts';
 import { balanceDateChoice } from '../../src/books/balance-date-choice.ts';
 import { movementsOf, type Chart } from '../../src/reports/year-end-moved.ts';
@@ -184,6 +184,14 @@ test('the register keeps an asset once, holds its account in use and never chang
   assert.ok('id' in carried);
   assert.deepEqual(carried.start, { at: start.at, taxValue: { amount: '100000', currency: 'NZD' }, boostToDate: { amount: '50000', currency: 'NZD' } });
   assert.deepEqual(await add(brought), carried);
+  const partly = { ...brought, id: randomUUID(), start: { ...start, claimedToDate: '30000' } };
+  const claimed = await add(partly);
+  assert.ok('id' in claimed && 'at' in claimed.start);
+  assert.deepEqual(claimed.start.claimedToDate, { amount: '30000', currency: 'NZD' });
+  assert.deepEqual(await add(partly), claimed);
+  const changed = await add({ ...partly, start: { ...start, claimedToDate: '20000' } });
+  assert.equal('refused' in changed && changed.refused[0]!.code, 'id_used');
+  assert.deepEqual(await removeAsset(server, tenant, partly.id, asked), { changed: true });
   const midYear = await add({ ...brought, id: randomUUID(), start: { ...start, at: '2028-03-30' } });
   assert.equal('refused' in midYear && midYear.refused[0]!.code, 'not_a_year_end');
   for (const [change, code, column] of [
@@ -223,6 +231,27 @@ test('the register keeps an asset once, holds its account in use and never chang
   assert.deepEqual((await fixedAssets(server, randomUUID())).assets, []);
   assert.ok('refused' in (await removeAsset(server, randomUUID(), id, asked)));
   assert.deepEqual((await fixedAssets(server, tenant)).assets, [first]);
+  const later = { ...asked, now: new Date('2029-06-01') };
+  const use = (share: string, yearEnd = '2029-03-31') => setBusinessUse(server, tenant, { id, yearEnd, share }, later);
+  const refusedUse = async (share: string, yearEnd?: string) => {
+    const done = await use(share, yearEnd);
+    return 'refused' in done && done.refused[0]!.code;
+  };
+  assert.ok('refused' in (await setBusinessUse(server, randomUUID(), { id, yearEnd: '2029-03-31', share: '60' }, later)));
+  for (const end of ['2027-03-31', '2029-03-30', '2031-03-31']) assert.equal(await refusedUse('60', end), 'not_a_year_of_the_asset', end);
+  assert.equal(await refusedUse('0', '2028-03-31'), 'boost_not_in_business');
+  for (const share of ['60', '75.5', '75.50']) await use(share);
+  const used = await use('100', '2028-03-31');
+  assert.ok('id' in used);
+  assert.deepEqual(used.businessUse, { '2029-03-31': '75.5' });
+  const kept = await run('SELECT share FROM fixed_asset_uses WHERE tenant_id = $1 ORDER BY version', []);
+  assert.deepEqual(kept.rows.map(({ share }) => share), [6000, 7550]);
+  const current = await use('50', '2030-03-31');
+  assert.ok('id' in current);
+  await use('100', '2030-03-31');
+  const sentAgain = await add();
+  assert.ok('id' in sentAgain);
+  assert.deepEqual(sentAgain.businessUse, { '2029-03-31': '75.5', '2030-03-31': '100' });
   const stop = async () => {
     const done = await setInUse(server, tenant, { code: '160', inUse: false, dryRun: true, ...asked });
     return 'refused' in done ? done.refused[0]!.code : 'free';

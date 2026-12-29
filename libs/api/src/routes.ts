@@ -55,6 +55,7 @@ export const routes = {
   bankAccounts: 'api/bank/accounts',
   bankBalances: 'api/bank/balances',
   bankMapping: 'api/bank/accounts/:id/mapping',
+  bankOwing: 'api/bank/accounts/:id/owing',
   bankLines: 'api/bank/accounts/:id/lines',
   waitingTransfers: 'api/bank/transfers/waiting',
   codingChoices: 'api/bank/lines/:line/choices',
@@ -160,6 +161,7 @@ export const routes = {
   assets: 'api/assets',
   assetsImport: 'api/assets/import',
   assetRemovals: 'api/assets/remove',
+  assetUses: 'api/assets/use',
   fxPosition: 'api/fx/position',
   fxPositionExport: 'api/fx/position/export',
   heldInvoices: 'api/invoices/held',
@@ -487,11 +489,14 @@ export type NewBankAccountRequest = {
   firstDate?: string;
   kind?: 'call' | 'term';
   mapping: BankMapping;
+  canOwe?: boolean;
 };
 
 export type BankAccountAdded = { id: string; firstDate: string };
 
 export type BankMappingBody = { mapping: BankMapping };
+
+export type BankOwingBody = { canOwe: boolean };
 
 export type BankBalance = {
   id: string;
@@ -1521,7 +1526,7 @@ export type BillPlan = {
 
 export const invoiceApprovalRefusals = [...billApprovalRefusals, 'customer', 'buyer_contact', 'email_form', 'address_lines', 'money_from'] as const;
 export type InvoiceApprovalRefusal = (typeof invoiceApprovalRefusals)[number];
-export type InvoicePlan = BillPlan & { number: string };
+export type InvoicePlan = BillPlan & { number: string; inBooks?: { total: Money; tax: Money } };
 export type InvoiceSettings = { addressLines: string[]; email: string; phone: string; website: string; prefix: string; dueDays: number };
 export type InvoiceApproved = { id: string; number: string };
 export type InvoiceBuyer = { email: string; addressLines: string[] };
@@ -1866,13 +1871,15 @@ export type NewFixedAsset = {
   cost: string;
   method: AssetMethod;
   rate: string;
-  start: { claimBoost: boolean } | { at: string; taxValue: string; boostToDate: string };
+  start: { claimBoost: boolean } | { at: string; taxValue: string; boostToDate: string; claimedToDate?: string };
 };
 export type FixedAsset = Omit<NewFixedAsset, 'account' | 'accumulated' | 'cost' | 'start'> & {
   account: { code: string; name: string };
   accumulated?: { code: string; name: string };
   cost: Money;
-  start: { claimBoost: boolean } | { at: string; taxValue: Money; boostToDate: Money };
+  start: { claimBoost: boolean } | { at: string; taxValue: Money; boostToDate: Money; claimedToDate?: Money };
+  businessUse?: Record<string, string>;
 };
+export type AssetUse = { id: string; yearEnd: string; share: string };
 export type FixedAssets = { assets: FixedAsset[] };
 export type FixedAssetsImported = { added: number };

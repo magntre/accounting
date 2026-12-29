@@ -13,7 +13,14 @@ export const openingGstWords = `the GST of the unpaid invoices and bills at the 
 
 const noRate = (currency = '') => `there is no ${currency && `${currency} `}exchange rate for this date. Add the rate in Settings, Exchange rates`;
 
+const sideNotCoded = (moved = 'the money') =>
+  `the money that left your other account is not coded yet. Code that line first: ${moved}. If that account’s bank file is not taken in up to then, leave this line until it is. If the bank took a fee on the way, give what left as the amount moved and the fee as a second part`;
+
 const codingFaults: Record<string, string> = {
+  only_fee: 'the money moved is the first part, and only a bank fee on an expense account may go beside it',
+  left_first: 'the side that left is coded first: it names no line of the other account',
+  wrong_way: 'the amount moved goes the same way as the line: money in for a line of money in, money out for money out',
+  answered: 'the other side of this transfer is coded. Take that back first',
   already_reversed: 'the ledger already has this as taken back, and will not do it twice. Tell the person who runs the server',
   coded: 'this line is coded already. To change it, take the coding back first',
   excluded: 'this line is left out',
@@ -70,7 +77,6 @@ const codingFaults: Record<string, string> = {
 
 export const transferFaults: Record<string, string> = {
   bad_parts: 'money moved between your own accounts is the whole line, in one part',
-  'not-built': 'money between two accounts in the same foreign currency cannot be recorded as a transfer yet',
 };
 
 export const reportFaults: Record<string, string> = {
@@ -92,5 +98,6 @@ export const reportFaults: Record<string, string> = {
 export function faultWords(code: string, value?: string): string | undefined {
   if (code === 'no_role' || code === 'no_tax_account') return booksNeed(value);
   if (code === 'no_rate') return noRate(value);
+  if (code === 'side_not_coded') return sideNotCoded(value);
   return Object.hasOwn(codingFaults, code) ? codingFaults[code] : undefined;
 }

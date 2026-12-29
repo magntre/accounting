@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { ownSigned } from '../bank/allocation.ts';
 import type { PaidLine, TaxRules, TaxSettings } from '../countries/tax.ts';
 import { moneyIn, type Held } from '../fx/carried.ts';
 import { halfDown } from '../fx/rate.ts';
@@ -213,5 +214,5 @@ const paidUp = ({ dueGross, dueTax }: Shares, moved: Amounts) => ({ dueGross: du
 function movedBy(lines: Shares[], paid: bigint, currency: string, { tax }: Books): Amounts[] | undefined {
   const paidLines: PaidLine[] = lines.map(({ gross, tax, dueGross, dueTax }) => ({ currency, gross, tax, dueGross, dueTax }));
   const moved = tax.paidInPart(paidLines, { minor: paid, currency });
-  return 'refused' in moved ? undefined : moved.map(({ net, tax, gross }) => ({ net, tax, gross }));
+  return 'refused' in moved ? undefined : ownSigned(lines, moved).map(({ net, tax, gross }) => ({ net, tax, gross }));
 }

@@ -1,9 +1,9 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { PoolClient } from 'pg';
-import type { FixedAsset, FixedAssets, NewFixedAsset } from '../../../../libs/api/src/routes.ts';
+import type { AssetUse, FixedAsset, FixedAssets, NewFixedAsset } from '../../../../libs/api/src/routes.ts';
 import { lockPostings } from '../books/opening-balances.ts';
 import type { Database } from '../database/database.ts';
-import { dayAfter, isDate } from '../dates.ts';
+import { dayAfter, isDate, today } from '../dates.ts';
 import { refused, refusedAll, type Refusal, type Refused } from '../refusal.ts';
 import { yearEnd } from '../reports/years.ts';
 import { registration, type Registration } from '../tax/settings.ts';
@@ -18,6 +18,9 @@ const stillThere = `NOT EXISTS (SELECT FROM fixed_asset_removals r WHERE r.tenan
 
 const selected = `SELECT f.id, f.name, f.building, f.bought::text, f.available::text, f.cost::text, f.currency, f.method, f.rate,
     f.claim_boost AS "claimBoost", f.carried_at::text AS at, f.tax_value::text AS "taxValue", f.boost_to_date::text AS "boostToDate",
+    f.claimed_to_date::text AS "claimedToDate",
+    (SELECT jsonb_object_agg(u.year_end, u.share) FROM (SELECT DISTINCT ON (year_end) year_end, share FROM fixed_asset_uses
+       WHERE tenant_id = f.tenant_id AND asset_id = f.id ORDER BY year_end, version DESC) u) AS uses,
     a.code, a.name AS "accountName", c.code AS "accumulatedCode", c.name AS "accumulatedName", ${stillThere} AS there
   FROM fixed_assets f
   JOIN accounts a ON a.tenant_id = f.tenant_id AND a.id = f.account_id
@@ -26,12 +29,15 @@ const selected = `SELECT f.id, f.name, f.building, f.bought::text, f.available::
 type Stored = {
   id: string; name: string; building: boolean; bought: string; available: string; cost: string; currency: string;
   method: FixedAsset['method']; rate: number; claimBoost: boolean; at: string | null; taxValue: string | null; boostToDate: string | null;
+  claimedToDate: string | null; uses: Record<string, number> | null;
   code: string; accountName: string; accumulatedCode: string | null; accumulatedName: string | null; there: boolean;
 };
 
 const percent = (hundredths: number) => `${Math.floor(hundredths / 100)}.${String(hundredths % 100).padStart(2, '0')}`.replace(/\.?0+$/, '');
 
-function shown({ id, name, building, bought, available, cost, currency, method, rate, claimBoost, at, taxValue, boostToDate, code, accountName, accumulatedCode, accumulatedName }: Stored): FixedAsset {
+const percentages = (uses: Record<string, number>) => Object.fromEntries(Object.entries(uses).map(([yearEnd, share]) => [yearEnd, percent(share)]));
+
+function shown({ id, name, building, bought, available, cost, currency, method, rate, claimBoost, at, taxValue, boostToDate, claimedToDate, uses, code, accountName, accumulatedCode, accumulatedName }: Stored): FixedAsset {
   const money = (amount: string) => ({ amount, currency });
   return {
     id,
@@ -44,7 +50,10 @@ function shown({ id, name, building, bought, available, cost, currency, method, 
     cost: money(cost),
     method,
     rate: percent(rate),
-    start: at === null ? { claimBoost } : { at, taxValue: money(taxValue!), boostToDate: money(boostToDate!) },
+    start: at === null
+      ? { claimBoost }
+      : { at, taxValue: money(taxValue!), boostToDate: money(boostToDate!), ...(claimedToDate !== null && { claimedToDate: money(claimedToDate) }) },
+    ...(uses !== null && { businessUse: percentages(uses) }),
   };
 }
 
@@ -70,7 +79,10 @@ function problem({ id, name, account, accumulated, bought, available, cost, meth
   if (available < bought) return refusedField('available_before_bought', 'available', 'an asset is not available for use before it is bought');
   if (method !== 'diminishing_value' && method !== 'straight_line') return refusedField('method', 'method', 'the method is diminishing value or straight line');
   if (!percentage.test(rate)) return refusedField('invalid_rate', 'rate', 'the rate is a percentage from 0 to 100 with at most two decimals');
-  const amounts = [['cost', cost], ...('at' in start ? [['start.taxValue', start.taxValue], ['start.boostToDate', start.boostToDate]] : [])] as [string, string][];
+  const carried: [string, string | undefined][] = 'at' in start
+    ? [['start.taxValue', start.taxValue], ['start.boostToDate', start.boostToDate], ['start.claimedToDate', start.claimedToDate ?? '0']]
+    : [];
+  const amounts = [['cost', cost], ...carried] as [string, string][];
   const wrong = amounts.find(([, amount]) => !written.test(amount));
   if (wrong) return refusedField('invalid_amount', wrong[0], 'an amount is a whole number of the smallest unit, of at most 15 digits');
   if ('at' in start && !isDate(start.at)) return notADate('start.at');
@@ -81,27 +93,38 @@ async function sentBefore(client: PoolClient, tenant: string, asset: NewFixedAss
   const { rows } = await client.query<Stored>(`${selected} WHERE f.tenant_id = $1 AND f.id = $2`, [tenant, asset.id]);
   if (!rows.length) return undefined;
   const kept = shown(rows[0]!);
-  const { account, accumulated, cost, start, ...plain } = kept;
+  const { account, accumulated, cost, start, businessUse, ...plain } = kept;
   const asSent = {
     ...plain,
     account: account.code,
     ...(accumulated && { accumulated: accumulated.code }),
     cost: cost.amount,
-    start: 'at' in start ? { at: start.at, taxValue: start.taxValue.amount, boostToDate: start.boostToDate.amount } : start,
+    start: 'at' in start
+      ? { at: start.at, taxValue: start.taxValue.amount, boostToDate: start.boostToDate.amount, ...(start.claimedToDate && { claimedToDate: start.claimedToDate.amount }) }
+      : start,
   };
   const amount = (sent: string) => String(BigInt(sent));
   const asStored = {
     ...asset,
     cost: amount(asset.cost),
     rate: percent(Math.round(Number(asset.rate) * 100)),
-    start: 'at' in asset.start ? { at: asset.start.at, taxValue: amount(asset.start.taxValue), boostToDate: amount(asset.start.boostToDate) } : asset.start,
+    start: 'at' in asset.start
+      ? {
+        at: asset.start.at,
+        taxValue: amount(asset.start.taxValue),
+        boostToDate: amount(asset.start.boostToDate),
+        ...(asset.start.claimedToDate !== undefined && { claimedToDate: amount(asset.start.claimedToDate) }),
+      }
+      : asset.start,
   };
   const same = rows[0]!.there && isDeepStrictEqual(asSent, asStored);
   return same ? kept : refused({ code: 'id_used', message: 'this id belongs to another asset or to a removed one' });
 }
 
 function carriedOver({ start }: NewFixedAsset) {
-  return 'at' in start ? { at: start.at, taxValue: BigInt(start.taxValue), boostToDate: BigInt(start.boostToDate) } : undefined;
+  if (!('at' in start)) return undefined;
+  const claimed = start.claimedToDate === undefined ? undefined : BigInt(start.claimedToDate);
+  return { at: start.at, taxValue: BigInt(start.taxValue), boostToDate: BigInt(start.boostToDate), claimedToDate: claimed };
 }
 
 function yearProblem(asset: NewFixedAsset, { balances, country }: Registration): Refused | undefined {
@@ -148,10 +171,11 @@ async function store(client: PoolClient, tenant: string, asset: NewFixedAsset, a
   const { start } = asset;
   await client.query(
     `INSERT INTO fixed_assets (tenant_id, id, name, account_id, accumulated_id, building, bought, available, cost, currency, method, rate,
-       claim_boost, carried_at, tax_value, boost_to_date, added_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)`,
+       claim_boost, carried_at, tax_value, boost_to_date, claimed_to_date, added_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)`,
     [tenant, asset.id, asset.name, accounts.get(asset.account), asset.accumulated === undefined ? null : accounts.get(asset.accumulated), asset.building,
       asset.bought, asset.available, asset.cost, currency, asset.method, Math.round(Number(asset.rate) * 100), 'claimBoost' in start && start.claimBoost,
-      carried?.at ?? null, carried?.taxValue ?? null, carried?.boostToDate ?? null, now],
+      carried?.at ?? null, carried?.taxValue ?? null, carried?.boostToDate ?? null, carried?.claimedToDate ?? null, now],
   );
   await record(client, { tenant, at: now, by, action: 'asset_added', subject: asset.id });
 }
@@ -180,7 +204,7 @@ export async function addAsset(database: Database, tenant: string, asset: NewFix
   });
 }
 
-const fileColumns: Record<string, string> = { 'start.at': 'at', 'start.taxValue': 'tax_value', 'start.boostToDate': 'boost_to_date' };
+const fileColumns: Record<string, string> = { 'start.at': 'at', 'start.taxValue': 'tax_value', 'start.boostToDate': 'boost_to_date', 'start.claimedToDate': 'claimed_to_date' };
 type ReadRows = (currency: string) => ({ row: number } & ({ asset: NewFixedAsset } | { problem: Refusal }))[];
 
 const likeness = (name: string, bought: string, cost: string) => JSON.stringify([name, bought, String(BigInt(cost))]);
@@ -240,5 +264,53 @@ export async function removeAsset(database: Database, tenant: string, id: string
     if (!removal.rowCount) return { changed: false };
     await record(client, { tenant, at: now, by, action: 'asset_removed', subject: id });
     return { changed: true };
+  });
+}
+
+function firstEnd({ available, start }: FixedAsset, { balances }: Pick<Registration, 'balances'>): string {
+  return yearEnd('at' in start ? dayAfter(start.at) : available, balances);
+}
+
+function useProblem(asset: FixedAsset, businessUse: Record<string, string>, { balances, country }: Registration): Refused | undefined {
+  const last = Object.keys(businessUse).sort().at(-1)!;
+  const ends = [firstEnd(asset, { balances })];
+  while (ends.at(-1)! < last) ends.push(yearEnd(dayAfter(ends.at(-1)!), balances));
+  const { building, available, cost, method, rate, start } = asset;
+  const from = 'at' in start
+    ? { at: start.at, taxValue: BigInt(start.taxValue.amount), boostToDate: BigInt(start.boostToDate.amount), ...(start.claimedToDate && { claimedToDate: BigInt(start.claimedToDate.amount) }) }
+    : start;
+  const worked = country.assets.year({ building, available, cost: BigInt(cost.amount), method, rate, businessUse, start: from }, ends);
+  return 'refused' in worked ? worked : undefined;
+}
+
+export async function setBusinessUse(database: Database, tenant: string, { id, yearEnd: end, share }: AssetUse, { by, now }: { by: Actor; now: Date }): Promise<FixedAsset | Refused> {
+  const missing = () => refused({ code: 'no_asset', message: 'there is no such asset in the register' });
+  if (!uuid.test(id)) return missing();
+  if (!isDate(end)) return refused(notADate('yearEnd'));
+  if (!percentage.test(share)) return refused({ code: 'invalid_business_use', column: 'share', message: 'the business use is a percentage from 0 to 100 with at most two decimals' });
+  return database.withTenant(tenant, async (client) => {
+    await client.query("SET LOCAL lock_timeout = '8s'");
+    await lockPostings(client, tenant);
+    const read = async () => (await client.query<Stored>(`${selected} WHERE f.tenant_id = $1 AND f.id = $2 AND ${stillThere}`, [tenant, id])).rows[0];
+    const stored = await read();
+    if (!stored) return missing();
+    const found = await asked(client, tenant);
+    if ('refused' in found) return found;
+    const asset = shown(stored);
+    const { rows } = await client.query<{ zone: string }>('SELECT time_zone AS zone FROM books WHERE tenant_id = $1', [tenant]);
+    if (yearEnd(end, found.balances) !== end || end < firstEnd(asset, found) || end > yearEnd(today(rows[0]!.zone, now), found.balances)) {
+      return refused({ code: 'not_a_year_of_the_asset', column: 'yearEnd', message: 'give the end of a financial year the asset was held in, up to the current one' });
+    }
+    const hundredths = Math.round(Number(share) * 100);
+    if ((stored.uses?.[end] ?? 10_000) === hundredths) return asset;
+    const unfit = useProblem(asset, { ...asset.businessUse, [end]: percent(hundredths) }, found);
+    if (unfit) return unfit;
+    await client.query(
+      `INSERT INTO fixed_asset_uses (tenant_id, asset_id, year_end, version, share, set_at)
+       SELECT $1, $2, $3, coalesce(max(version), 0) + 1, $4, $5 FROM fixed_asset_uses WHERE tenant_id = $1 AND asset_id = $2 AND year_end = $3`,
+      [tenant, id, end, hundredths, now],
+    );
+    await record(client, { tenant, at: now, by, action: 'asset_use_set', subject: id });
+    return shown((await read())!);
   });
 }

@@ -106,6 +106,11 @@ bill,B-31,Example Supplier,2026-03-20,400,standard_purchase,230.00,30.00,held
 | `supply_info` | On a bill line with tax, `held` or `not_held`: whether its tax invoice is held. Empty on every other line. On the invoice basis only `held` is taken. |
 
 - A line may be negative, such as a discount, but a document totals more than zero.
+  A document whose rows are in one currency and total less than zero is a credit,
+  which cannot be carried in yet: it is refused as `credit`, whose `value` holds
+  `invoice` or `bill`, the amount (a plain decimal such as `1234.50`, followed by
+  the currency when it is not the books' own) and the party, separated by tabs.
+  Any other document that does not total more than zero is refused as `total`.
 - Where the books were registered for GST on the document's date, each line names a
   tax code. A code with tax takes `tax`, which is kept as written. It is refused
   when it differs from the rate's figure by more than 1% of that figure and a cent,

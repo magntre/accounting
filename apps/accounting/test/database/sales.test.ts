@@ -2120,6 +2120,7 @@ test('a typed invoice paid from the bank and credited moves its GST, and a refun
   assert.ok('number' in planned, JSON.stringify(planned));
   assert.deepEqual([planned.rate?.date, planned.total.currency, planned.tax[0]!.tax], ['2026-07-19', 'USD', { amount: '3000', currency: 'USD' }]);
   assert.deepEqual(planned.entry.map(({ amount }) => `${amount.amount} ${amount.currency}`), ['23000 USD', '23000 USD', '36800 NZD', '32000 NZD', '4800 NZD']);
+  assert.deepEqual(planned.inBooks, { total: { amount: '36800', currency: 'NZD' }, tax: { amount: '4800', currency: 'NZD' } });
   assert.ok('number' in (await approveInvoice(server, null, tenant, { id: dollars, revision: 1 }, context)));
   const [sent] = await inTenant(`SELECT id FROM postings WHERE external_id = 'acc:inv/${dollars}/1'`);
   await booked(String(sent!.id));

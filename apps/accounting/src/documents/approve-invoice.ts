@@ -163,6 +163,7 @@ export async function planInvoice(
       date: sale.date,
       dueDate: sale.dueDate,
       total: money(sale.total),
+      ...(sale.inBooks && { inBooks: { total: money(sale.inBooks.total, sale.inBooks.currency), tax: money(sale.inBooks.tax, sale.inBooks.currency) } }),
       rate: sale.rate ? { quoted: sale.rate.quoted, quote: sale.rate.quote, date: sale.rate.date, source: sale.rate.source } : null,
       contact: contact ?? { id: null, name: tidyName(sale.party) },
       entry: sale.entry.lines.map(({ account, side, amount, currency }) => {

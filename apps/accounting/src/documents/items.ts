@@ -133,6 +133,7 @@ function judgeTax(read: Read, documentGross: bigint, context: Context, bad: Repo
   if (tax === undefined) return void bad('tax', 'bad_amount', `an amount is digits with the decimals of the currency, ${atMost(currency)}`);
   const home = (taxed: bigint) =>
     value === undefined ? {} : { home: { net: value - shareOf(value, taxed, gross), tax: shareOf(value, taxed, gross), gross: value } };
+  if (!isDate(date)) return undefined;
   const settings = context.settingsAt(date);
   if (settings && 'refused' in settings) return void bad('date', settings.refused[0].code, settings.refused[0].message);
   if (!settings) {
@@ -179,7 +180,16 @@ export function judgeItems(rows: CsvRow[], context: Context): Item[] | Refused {
   const keyOf = ({ kind, number, party }: Read) => JSON.stringify([kind, party, number]);
   const reads = rows.flatMap((row) => readRow(row, context, report(row.row)) ?? []);
   const totals = new Map<string, bigint>();
-  for (const read of reads) totals.set(keyOf(read), (totals.get(keyOf(read)) ?? 0n) + (read.value ?? read.gross));
+  const inOwn = new Map<string, { sum: bigint; currencies: Set<string>; below?: number }>();
+  for (const read of reads) {
+    const key = keyOf(read);
+    totals.set(key, (totals.get(key) ?? 0n) + (read.value ?? read.gross));
+    const own = inOwn.get(key) ?? { sum: 0n, currencies: new Set<string>() };
+    own.sum += read.gross;
+    own.currencies.add(read.currency);
+    if (read.gross < 0n) own.below ??= read.row;
+    inOwn.set(key, own);
+  }
   const items = new Map<string, Item>();
   for (const read of reads) {
     const { row, kind, number, party, date, fields } = read;
@@ -198,7 +208,17 @@ export function judgeItems(rows: CsvRow[], context: Context): Item[] | Refused {
     if (account && amounts && supplyInfo !== undefined) item.lines.push({ account: account.id, ...amounts, supplyInfo });
   }
   for (const [key, total] of totals) {
-    if (total <= 0n) report(items.get(key)!.row)('gross', 'total', 'a document totals more than zero');
+    if (total > 0n) continue;
+    const { row, kind, party } = items.get(key)!;
+    const { sum, currencies, below } = inOwn.get(key)!;
+    if (!total || currencies.size > 1 || sum >= 0n) {
+      report(row)('gross', 'total', 'a document totals more than zero');
+      continue;
+    }
+    const [currency] = currencies;
+    const size = formatAmount(-sum, currency!);
+    const amount = currency === context.currency ? size : `${size} ${currency}`;
+    report(below!)('gross', 'credit', 'a document that totals less than zero is a credit, which cannot be carried in yet', [kind, amount, party].join('\t'));
   }
   if (!rows.length) problems.push({ code: 'nothing', message: 'the file has no rows' });
   return problems.length ? refused(...problems) : [...items.values()];
