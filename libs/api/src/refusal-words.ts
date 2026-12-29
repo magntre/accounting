@@ -82,7 +82,7 @@ export const reportFaults: Record<string, string> = {
   date: 'This is not a date the books can use. Choose another date.',
   range: 'Choose a period of at most ten years that does not end before it starts.',
   before_opening: 'The books were not open yet then. Choose a later date.',
-  imported_year: 'An imported year has no entries to name anyone by. Choose a period after the imported years.',
+  imported_year: 'An imported year has no entries, so this report cannot be made for it. Choose a period after the imported years.',
   opening_split: 'This period splits the opening balances. Start at the start of that financial year, or after the opening date.',
   no_balance_date: 'The books have no balance date yet, so this period cannot be shown. A period within one financial year may work.',
   too_large: 'Too many documents are open to list at this day. Choose an earlier date.',

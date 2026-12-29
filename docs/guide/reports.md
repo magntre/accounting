@@ -6,6 +6,7 @@ and saved with **Download CSV**, which a spreadsheet can open.
 | Report | What it tells you |
 |---|---|
 | Profit and loss | Income less expenses between two dates |
+| Cash in and out | Where the money went each month, and what was left |
 | Balance sheet | What the business has and owes, on one day |
 | Trial balance | Every account's balance on one day, debits against credits |
 | Owed by age | Who owes you and whom you owe, by how late |
@@ -199,6 +200,16 @@ exchange rate of the day with its own date and source, what it is worth at that
 rate, and the gain or loss between the two. Nothing is booked and no tax is
 worked out. A currency with no rate for the day or the few days before it stops
 the whole report. [Add the rate](exchange-rates.md), or choose another day.
+
+## Cash in and out
+
+Under Reports, Cash in and out shows the money in your bank accounts, credit cards included: what there was
+at the start of each month, where money came from, where it went, and what was left at the end. Each line is
+the account on the other side of a bank transaction; press its name to see all the entries of that account.
+Those include entries where no money moved, such as an invoice not yet paid, so their sum can differ from the
+figure here. Money moved between your own accounts is not listed. A paid invoice or bill is listed under money owed to you or by you, not
+under its sales or expense account. Money held in another currency is not in the figures, and the page names
+the currency. An imported year has no entries, so it cannot be shown.
 
 ## Sales and spending by name
 
