@@ -16,7 +16,7 @@ export function typedAccounts(accounts: readonly Account[]) {
 const grouped = /^\d{1,3}(,\d{3})+(\.\d+)?$/;
 const plain = (value = '') => (grouped.test(value.trim()) ? value.trim().replaceAll(',', '') : value.trim());
 
-const sendable = (written: string, decimals: number) => {
+export const sendable = (written: string, decimals: number) => {
   const sent = plain(written);
   return /^\d+(\.\d+)?$/.test(sent) ? typedAmount(sent, decimals) : undefined;
 };

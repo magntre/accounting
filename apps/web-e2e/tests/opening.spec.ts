@@ -90,6 +90,37 @@ test('a trial balance is read by its own headings and shown before it is sent', 
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
 });
 
+test('an old account in another currency is asked how much of that money it held', async ({ page }) => {
+  await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
+  await standInBooks(page);
+  await page.route('**/api/bank/accounts', (route) => route.fulfill({ json: { accounts: [{ id: 'usd', label: 'Dollars', code: '1000', currency: 'USD', decimals: 2 }] } }));
+  await page.route('**/api/rates?**', (route) => route.fulfill({ json: { rates: [{ currency: 'USD', date: '2026-03-31', quote: 'home_per_foreign', rate: '1.62', source: 'typed' }], next: null } }));
+  await page.route('**/api/opening', (route) => route.fulfill({ json: { opening: null, sends: true } }));
+  let sent = '';
+  await page.route('**/api/opening?**', (route) => {
+    sent = route.request().postData() ?? '';
+    const money = (amount: string) => ({ amount, currency: 'NZD' });
+    const lines = [{ code: '1000', side: 'debit', amount: { amount: '100000', currency: 'USD' }, home: money('162340') }, { code: '4000', side: 'credit', amount: money('162340') }];
+    return route.fulfill({ json: { date: openingEntry.date, lines, debits: money('162340'), credits: money('162340'), difference: money('0') } });
+  });
+  await page.goto('/settings/opening');
+  await page.getByLabel('Balances as at the end of').fill(openingEntry.date);
+  const file = 'Account Code,Account,Debit,Credit\n1000,US dollar account,"1,623.40",\n4000,Sales,,"1,623.40"\n';
+  await page.getByLabel('Balances file (CSV)').setInputFiles({ name: 'trial.csv', mimeType: 'text/csv', buffer: Buffer.from(file) });
+  const held = page.getByLabel(/How much USD was in it on/);
+  await held.fill('100');
+  await expect(page.getByText(/That is more than 10% from 1.6200/)).toBeVisible();
+  await held.fill('1,000');
+  await expect(page.getByText('1 USD = 1.6234 NZD')).toBeVisible();
+  await expect(page.getByText(/more than 10%/)).toHaveCount(0);
+  await page.screenshot({ path: '/results/shots/foreign-laptop.png', fullPage: true, animations: 'disabled' });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: '/results/shots/foreign-phone.png', fullPage: true, animations: 'disabled' });
+  await page.getByRole('button', { name: 'Check file' }).press('Enter');
+  await expect(page.getByRole('button', { name: 'Book opening balances' })).toBeVisible();
+  expect(sent).toBe('code,debit,credit,currency,home_value\n"1000","1000.00","","USD","1623.40"\n"4000","","1623.40","",""\n');
+});
+
 test('a balances file too large, or read after a later one was chosen, is not taken', async ({ page }) => {
   await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
   await standInBooks(page);
