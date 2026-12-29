@@ -53,12 +53,6 @@ import { SayDirective } from '../../../../../libs/web/src/say.directive.ts';
     form {
       max-width: 34rem;
     }
-    fieldset {
-      min-width: 0;
-      margin: 0;
-      padding: 0;
-      border: 0;
-    }
     label {
       display: grid;
       gap: var(--s1);

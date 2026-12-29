@@ -26,7 +26,7 @@ import { FinalYearComponent } from '../final-year.ts';
         <button type="button" class="quiet" data-keep [disabled]="store.sending()" (click)="ask(false)">Keep it</button>
       </div>
     } @else {
-      <button type="button" class="quiet" data-ask [attr.aria-label]="'Undo credit note ' + number()" (click)="ask(true)">Undo</button>
+      <button type="button" data-ask [attr.aria-label]="'Undo credit note ' + number()" (click)="ask(true)">Undo</button>
     }
   `,
   styles: `

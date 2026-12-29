@@ -5,11 +5,6 @@ fieldset,
   align-items: start;
   gap: var(--s3);
 }
-fieldset {
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
 ul,
 h2,
 p {

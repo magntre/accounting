@@ -233,11 +233,6 @@ import { lookAgain } from '../look-again.ts';
     button {
       align-self: start;
     }
-    fieldset {
-      margin: 0;
-      padding: 0;
-      border: 0;
-    }
     .rows {
       align-self: stretch;
     }

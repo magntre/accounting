@@ -20,8 +20,8 @@ const most = 1000;
       <form aria-labelledby="outcome" (submit)="decide($event, accepted.checked, on.value)" (change)="accepting.set(accepted.checked)">
         <fieldset>
           <legend>Answer</legend>
-          <label class="choice"><input #accepted type="radio" name="outcome" required /> Accepted</label>
-          <label class="choice"><input type="radio" name="outcome" /> Declined</label>
+          <label class="check"><input #accepted type="radio" name="outcome" required /> Accepted</label>
+          <label class="check"><input type="radio" name="outcome" /> Declined</label>
         </fieldset>
         <label>
           Date of the answer
@@ -54,7 +54,7 @@ const most = 1000;
           <fieldset>
             <legend>What the request adds</legend>
             @for (item of items(); track item.id) {
-              <label class="choice check">
+              <label class="check due">
                 <input type="checkbox" name="due" [value]="item.id" checked />
                 <span class="what">{{ item.date }} {{ item.what }}<span class="muted">{{ item.kind }}</span></span>
                 <span class="amount">{{ item.amount }}</span>
@@ -97,34 +97,20 @@ const most = 1000;
     }
     fieldset {
       justify-self: stretch;
-      margin: 0;
-      padding: 0;
-      border: 0;
+      max-width: 24rem;
     }
-    label:not(.choice) {
+    label:not(.check) {
       display: grid;
       gap: var(--s1);
       width: 100%;
       max-width: 24rem;
     }
-    .choice {
-      flex-direction: row;
-      gap: var(--s3);
-      align-items: center;
-      min-height: var(--control);
-      color: var(--ink);
-      font-size: var(--body);
+    .due {
+      align-items: flex-start;
+      padding-block: var(--s1);
     }
-    .choice input {
-      flex: none;
-      width: 1.1rem;
-      height: 1.1rem;
-      min-height: 0;
-      margin: 0;
-    }
-    legend {
-      padding: 0;
-      font-weight: 600;
+    .due input {
+      margin-top: 2px;
     }
     .what {
       flex: 1;

@@ -318,10 +318,6 @@ const firstFields = { pays: '.pays input', tax: '.tax', match: '.match', go: 'bu
       padding: 0;
       border: 0;
     }
-    legend {
-      font-size: var(--label);
-      color: var(--ink-2);
-    }
     label {
       max-width: 100%;
     }

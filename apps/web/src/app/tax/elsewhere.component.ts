@@ -53,8 +53,8 @@ import { offered } from './elsewhere-texts.ts';
             <p>{{ step.plan.note }}</p>
           }
           <p class="actions">
-            <button type="button" class="cancel" (click)="cancel()">Cancel</button>
             <button type="button" class="go" [disabled]="store.busy()" (click)="record()">{{ step.plan.taking ? 'Take back' : 'Record' }}</button>
+            <button type="button" class="cancel" (click)="cancel()">Cancel</button>
           </p>
         }
         @if (store.problem()) {

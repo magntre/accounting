@@ -52,16 +52,11 @@ export type Reasoned = { readonly end: string; readonly ids: readonly string[]; 
       display: grid;
       gap: var(--s3);
     }
+    h2 {
+      margin-bottom: 0;
+    }
     fieldset {
       margin: 0 0 var(--s3);
-      padding: 0;
-      border: 0;
-      min-width: 0;
-    }
-    legend {
-      padding: 0;
-      font-weight: var(--strong);
-      overflow-wrap: anywhere;
     }
     .choice {
       display: flex;
@@ -78,6 +73,9 @@ export type Reasoned = { readonly end: string; readonly ids: readonly string[]; 
       height: 1.1rem;
       min-height: 0;
       margin: 0;
+    }
+    ul {
+      margin-top: 0;
     }
     p:empty {
       display: none;

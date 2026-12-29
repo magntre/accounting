@@ -42,8 +42,8 @@ import { askedOf, frequencies, historyWords, monthNames, periodWords, unpaidWord
                   <h2 id="take-back">Take back the GST registration from {{ day(now.history[0]!.from) }}?</h2>
                   <p>The books are then as before you registered, and you can register again. Accounts in the chart stay.</p>
                   <p class="actions">
-                    <button type="button" class="cancel" (click)="keep()">Cancel</button>
                     <button type="button" class="go" [disabled]="store.busy()" (click)="store.takeBack()">Take back</button>
+                    <button type="button" class="cancel" (click)="keep()">Cancel</button>
                   </p>
                 </section>
               } @else {
@@ -110,8 +110,8 @@ import { askedOf, frequencies, historyWords, monthNames, periodWords, unpaidWord
                   <p>You can take this back until GST is booked or a return is recorded. After that this start stays. You can change how often you file.</p>
                   <p>What is already in the books carries no GST and stays so. Take a coded bank line back and code it again to count its GST.</p>
                   <p class="actions">
-                    <button type="button" class="cancel" (click)="back(step.asked)">Cancel</button>
                     <button type="button" class="go" [disabled]="store.busy()" (click)="store.register()">Record</button>
+                    <button type="button" class="cancel" (click)="back(step.asked)">Cancel</button>
                   </p>
                 </section>
               }
