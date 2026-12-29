@@ -4,6 +4,7 @@ import { headingAt, headings, type FileRow } from '../bank/file-columns.ts';
 import { wireAmount } from '../bank/parts-draft.ts';
 import { taxed } from '../documents/repeat-draft.ts';
 import { column, quoted } from './chart-file.ts';
+import { orderExample } from './date-order.ts';
 import { amountRead, currencyHeading, homeWritten, otherCurrency, totalWord, type Money } from './opening-file.ts';
 import type { Kind } from './unpaid-typed.ts';
 
@@ -111,16 +112,8 @@ function cellsOf(rows: readonly FileRow[], choice: ItemChoice) {
   });
 }
 
-const numeric = /^(\d{1,2})[-/.](\d{1,2})[-/.]\d{4}$/;
-
-export function orderAsked(rows: readonly FileRow[], choice: ItemChoice): string | undefined {
-  const dates = (cellsOf(rows, choice) ?? []).flatMap(({ date, due }) => [date, due]).flatMap((written) => {
-    const [, first, second] = numeric.exec(written) ?? [];
-    return first ? [{ written, first: Number(first), second: Number(second) }] : [];
-  });
-  if (dates.some(({ first, second }) => first > 12 || second > 12)) return undefined;
-  return dates.find(({ first, second }) => first !== second)?.written;
-}
+export const orderAsked = (rows: readonly FileRow[], choice: ItemChoice): string | undefined =>
+  orderExample((cellsOf(rows, choice) ?? []).flatMap(({ date, due }) => [date, due]));
 
 export function readItems(rows: readonly FileRow[], choice: ItemChoice, money: Money) {
   const cells = cellsOf(rows, choice) ?? [];

@@ -1,9 +1,9 @@
 import { Component, computed, input, output } from '@angular/core';
-import { writtenDay } from '../../../../../libs/api/src/bank-text.ts';
 import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
 import { ColumnChooserComponent } from '../bank/column-chooser.component.ts';
 import { headings, type FileRow } from '../bank/file-columns.ts';
 import type { JournalChoices } from '../journals/journals-api.ts';
+import { orderWays } from './date-order.ts';
 import type { Money } from './opening-file.ts';
 import { answered, asksHeld, forKind, itemsAt, mostSent, orderAsked, picked, readItems, type ColumnKey, type Held, type Item, type ItemChoice, type Order } from './unpaid-file.ts';
 import { typedChoices } from './unpaid-typed.ts';
@@ -214,9 +214,7 @@ export class UnpaidColumnsComponent {
   ]);
   protected readonly asked = computed(() => {
     const written = orderAsked(this.rows(), this.choice());
-    if (!written) return undefined;
-    const way = (order: Exclude<Order, ''>) => ({ order, day: formatDay(writtenDay(written, order)!, 0) });
-    return { written, ways: [way('DD/MM/YYYY'), way('MM/DD/YYYY')] };
+    return written ? { written, ways: orderWays(written) } : undefined;
   });
 
   protected value(event: Event): string {
