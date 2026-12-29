@@ -203,6 +203,9 @@ import { lookAgain } from '../look-again.ts';
                         <td class="details">
                           {{ credit.number }}
                           <span class="muted">{{ credit.reason }}</span>
+                          @if (credit.closing) {
+                            <span class="muted">{{ credit.closing }}</span>
+                          }
                           @if (credit.state) {
                             <span [class]="credit.wrong ? 'wrong' : 'muted'">{{ credit.state }}</span>
                           }

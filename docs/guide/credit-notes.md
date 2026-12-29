@@ -65,11 +65,34 @@ see the next section.
 
 To undo the coding of the original payment after a refund, undo the refund first.
 
-One credit is not built yet: one that leaves nothing owed on the invoice while
-the sales and GST already counted for your return do not match, to the cent,
-what the invoice keeps under each GST code. It can happen when one line is
-credited past what is unpaid on it and another is not, or on an invoice with a
-discount line. The books refuse it, saying it is not built.
+### When the credit leaves nothing owed
+
+GST is worked out payment by payment, so what your returns have counted can be a
+cent away from what the invoice keeps. One line credited past what is unpaid on
+it, or a discount line, can also leave a difference under a GST code. The credit
+note that leaves nothing owed books the difference, so that both agree. It goes
+in the period of the credit note's date, or for a supplier's credit note the day
+you received it. If that return is already recorded as filed, the difference
+goes in a later one. A recorded return is never changed.
+
+The page says which it is before you book:
+
+- an amount on your GST return changes: it says by how much the GST changes, or
+  that it stays the same, and in which period;
+- only the tax differs by rounding: the cent moves to the GST account, your
+  return does not change, and the [GST account check](gst-account-check.md)
+  lists it under **Rounding from credit notes**.
+
+The history of the invoice or bill keeps the same sentence. Undoing the credit
+note takes the difference back with it. GST that is off from what the
+difference in price carries, at the rate of the lines, by more than a cent for
+each line, payment and credit, this one included, is not rounding: the books
+refuse the credit and name the invoice or bill. Sending it again does not
+help. The person who runs the server has to look at it.
+
+On a supplier's bill, tax still waiting for its tax invoice, or written off, is
+left as it is. A bill whose GST counted from its issue, and that would need such
+a difference, is refused as not built yet.
 
 A discount line takes no credit of its own. The credits of the lines under one
 GST code are never more, together, than the invoice holds under that code with
@@ -211,10 +234,6 @@ Writing the line off afterwards writes off what is left.
 While the GST of the line is written off, such a credit is not
 taken: undo the write-off on the bill, enter the credit note, then write
 off what is left.
-
-Also not taken is the case under
-[Refunding money already paid](#refunding-money-already-paid) where the GST
-counted and what the bill keeps under a GST code differ by a cent.
 
 ## What a sales credit note does to the GST return
 

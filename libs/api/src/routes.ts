@@ -805,6 +805,7 @@ export type TaxAccountCheck = {
     unlisted: number;
   } | null;
   bookedLater?: BookedLater;
+  closingRounding?: { id: string; kind: 'invoice' | 'bill'; number: string; credit: string; date: string; amount: Money }[];
   unsettled: Unsettled;
 };
 
@@ -1505,6 +1506,7 @@ export type DocumentCredit = {
   tax: Money;
   booked: 'booked' | 'pending' | 'not_booked';
   undoing?: true;
+  closing?: ClosingGst;
 };
 
 export type CreditNoteFields = { id: string; number: string; date: string; received?: string; reason: string; lines: { line: number; gross: string }[] };
@@ -1515,7 +1517,10 @@ export type CreditPlan = {
   tax: Money;
   warnings: { code: string; value: string; message: string; on?: string }[];
   moved?: Moved;
+  closing?: ClosingGst & { periodEnd?: string; filed?: boolean };
 };
+
+export type ClosingGst = { tax: Money; box: boolean };
 
 export type DocumentContact = { email: string; country: string; addressLines: string[]; taxNumber: string };
 

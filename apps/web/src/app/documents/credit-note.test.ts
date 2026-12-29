@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Api, ApiError } from '../api.ts';
-import { bookingLines, creditedLines, CreditNoteStore, creditStopped, creditWarnings } from './credit-note-state.ts';
+import { bookingLines, closingWords, creditedLines, CreditNoteStore, creditStopped, creditWarnings } from './credit-note-state.ts';
 import { planCredit } from './documents-api.ts';
 
 const invoice = '1f0c0000-0000-4000-8000-000000000001';
@@ -254,4 +254,26 @@ test('a sales credit note sends no day received', async () => {
   store.received.set('2026-08-03');
   await store.look(invoice, 2);
   assert.equal((sent[0]!.body as { received?: string }).received, undefined);
+});
+
+test('the preview says whether closing the document changes the return or only moves rounding', () => {
+  const said = (tax: string, box: boolean, period: { periodEnd?: string; filed?: boolean } = {}, kind: 'sales' | 'purchases' = 'sales') =>
+    closingWords({ ...plan, closing: { tax: money(tax), box, ...period } } as never, kind, 'NZD', 2, (date) => date);
+  assert.equal(closingWords(plan as never, 'sales', 'NZD', 2, (date) => date), '');
+  assert.equal(said('-1', false), '0.01 of GST moves to the GST account as rounding. Your return does not change.');
+  assert.equal(said('1', true, { periodEnd: '2026-07-31', filed: false }), 'Booking this also counts GST of 0.01 more, in the period to 2026-07-31.');
+  assert.equal(said('-13', true), 'Booking this also counts GST of 0.13 less.');
+  assert.equal(said('0', true), 'Booking this also changes an amount on your GST return. The GST stays the same.');
+  assert.equal(said('0', true, { periodEnd: '2026-07-31' }),
+    'Booking this also changes an amount on your GST return, in the period to 2026-07-31. The GST stays the same.');
+  assert.equal(said('0', true, { periodEnd: '2026-07-31', filed: true }),
+    'Booking this also changes an amount on your GST return. The GST stays the same. The return to 2026-07-31 is recorded, so the change goes in a later return as a late item.');
+  assert.equal(said('1', true, {}, 'purchases'), 'Booking this also claims 0.01 more GST.');
+  assert.equal(said('-1', true, { periodEnd: '2026-07-31' }, 'purchases'), 'Booking this also claims 0.01 less GST, in the period to 2026-07-31.');
+  assert.equal(said('1', true, { periodEnd: '2026-07-31', filed: true }, 'purchases'),
+    'Booking this also claims 0.01 more GST. The return to 2026-07-31 is recorded, so it goes in a later return as a late item.');
+  assert.equal(closingWords({ ...plan, tax: { amount: '1500', currency: 'USD' }, closing: { tax: money('1'), box: false } } as never, 'sales', 'NZD', 2, (date) => date),
+    '0.01 NZD of GST moves to the GST account as rounding. Your return does not change.');
+  assert.equal(said('1', true, { periodEnd: '2026-07-31', filed: true }),
+    'Booking this also counts GST of 0.01 more. The return to 2026-07-31 is recorded, so it goes in a later return as a late item.');
 });
