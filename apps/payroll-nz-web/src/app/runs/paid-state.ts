@@ -28,6 +28,10 @@ export class PaidStore extends ScreenStore<ToRecord, object> {
     return (await this.send(() => this.#api.recordElsewhere(recording), 'leave')) !== undefined;
   }
 
+  changed(): void {
+    this.put({ problem: '' });
+  }
+
   async takeBack(): Promise<boolean> {
     const now = this.state();
     const asked = now.kind === 'ready' ? takingBack(this.#run, now.view) : undefined;
