@@ -64,13 +64,24 @@ export function chosenAt(rows: readonly FileRow[], at: number, before?: Choice):
 
 export const firstChoice = (rows: readonly FileRow[], before?: Choice): Choice => chosenAt(rows, headingAt(rows), before);
 
-export const homeWritten = (written: string, { currency }: Money) =>
-  /^-?$|\d/.test(written) || [currency, ...(currency === 'NZD' ? ['NZ$', '$'] : [])].includes(written);
+const signsOf = new Map<string, readonly string[]>();
 
-const foreignSign = /(?!\$)\p{Sc}|\b(?!(?:NZ|NZD|DR|CR|GST|TAX|NET|DUE|AMT|INC|EX|NO)\$)[a-z]{1,3}\$/iu;
+function homeSigns(currency: string): readonly string[] {
+  const known = signsOf.get(currency);
+  if (known) return known;
+  const symbol = new Intl.NumberFormat('en', { style: 'currency', currency }).formatToParts(0).find(({ type }) => type === 'currency')!.value;
+  const signs = [symbol, `${currency.slice(0, 2)}$`, `${currency}$`, ...(symbol.endsWith('$') ? ['$'] : [])];
+  signsOf.set(currency, signs);
+  return signs;
+}
+
+export const homeWritten = (written: string, { currency }: Money) =>
+  /^-?$|\d/.test(written) || [currency, ...homeSigns(currency)].includes(written);
+
+const currencySigns = /(?!\$)\p{Sc}|\b(?!(?:DR|CR|GST|TAX|NET|DUE|AMT|INC|EX|NO)\$)[a-z]{1,3}\$/giu;
 
 export const otherCurrency = (heading: string, { currency }: Money) =>
-  foreignSign.exec(heading)?.[0] ??
+  heading.match(currencySigns)?.find((sign) => !homeSigns(currency).includes(sign.toUpperCase())) ??
   (heading.toUpperCase().match(/\b[A-Z]{3}\b/g) ?? []).find((word) => word !== currency && Intl.supportedValuesOf('currency').includes(word));
 
 export function amountRead(written: string, { currency, decimals }: Money): bigint | undefined {
@@ -78,7 +89,7 @@ export function amountRead(written: string, { currency, decimals }: Money): bigi
   if (text === '' || text === '-') return 0n;
   const [, bracketed] = /^\((.*)\)$/.exec(text) ?? [];
   const inner = bracketed ?? text;
-  const plain = currency === 'NZD' ? inner.replace(/^([+\-−]?)\$/, '$1') : inner;
+  const plain = homeSigns(currency).includes('$') ? inner.replace(/^([+\-−]?)\$/, '$1') : inner;
   if (bracketed !== undefined && !/^\d/.test(plain)) return undefined;
   const value = typedAmount(plain, decimals);
   return value !== undefined && bracketed !== undefined ? -value : value;
