@@ -9,6 +9,8 @@ export type Role = Person['employments'][number];
 export type Held = { state: 'given-and-valid'; lastDigits: string; reference: string } | { state: 'not-given' };
 export type NewPerson = { code: string; name: string; born: string; ird: Held; bank: Held };
 export type NewRole = { code: string; role: string; start: string; end: null };
+export type End = { code: string; role: string; start: string; end: string | null; endReason: string | null };
+export type Paid = { from: string; to: string };
 
 export type Fields = Readonly<Record<string, string>>;
 
@@ -42,6 +44,21 @@ export function roleOf(code: string, fields: Fields): NewRole | string {
   return role && start ? { code, role, start, end: null } : 'Give the role and the day they started.';
 }
 
+export function endOf(code: string, { role, start }: Role, fields: Fields): End | string {
+  const end = fields['end'] ?? '';
+  const endReason = (fields['endReason'] ?? '').trim();
+  if (!end || !endReason) return 'Give the last day and why they left.';
+  return end < start ? 'The last day is on or after the first day.' : { code, role, start, end, endReason };
+}
+
+export const noEnd = (code: string, { role, start }: Role): End => ({ code, role, start, end: null, endReason: null });
+
+export function paidAfterSaid(end: string, paid: readonly Paid[], year: number): string {
+  if (!paid.length) return '';
+  const periods = paid.map(({ from, to }) => `${formatDay(from, year)} to ${formatDay(to, year)}`);
+  return `The last day is saved. Approved pay already covers days after ${formatDay(end, year)}: ${periods.join(', ')}. Check whether that day is wrong, or pay went out after they left.`;
+}
+
 const columns: Readonly<Record<string, string>> = {
   employee: 'Code',
   name: 'Name',
@@ -52,6 +69,8 @@ const columns: Readonly<Record<string, string>> = {
   bank_reference: 'Bank account, where it is kept',
   role: 'Role',
   start: 'First day',
+  end: 'Last day',
+  end_reason: 'Why they left',
 };
 
 const noEmployer =
@@ -71,7 +90,8 @@ export function peopleProblem({ requestId, details }: Failure): string {
     if (!column || !Object.hasOwn(columns, column)) return [];
     return [column === 'employee' && code === 'is already used' ? 'This code is already used.' : `${columns[column]}: ${code}.`];
   });
-  if (said.length) return said.join(' ');
+  const year = new Date().getFullYear();
+  if (said.length) return said.join(' ').replace(/\d{4}-\d{2}-\d{2}/g, (day) => formatDay(day, year));
   if (details.length) return details.map(({ code }) => reasonSaid(code)).join(' ');
   return requestId ? `That did not work. Try again. Reference: ${requestId}` : 'That did not work. Try again.';
 }

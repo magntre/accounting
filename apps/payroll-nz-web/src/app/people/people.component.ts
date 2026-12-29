@@ -5,11 +5,12 @@ import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { API, SESSION } from '../services.ts';
 import { PeopleStore } from './people-state.ts';
-import { numbers, roleSaid, type Fields } from './people.ts';
+import { NumberFieldsComponent } from './number-fields.component.ts';
+import { roleSaid, type Fields } from './people.ts';
 
 @Component({
   selector: 'app-people',
-  imports: [NoticeComponent, PageComponent, RouterLink],
+  imports: [NoticeComponent, NumberFieldsComponent, PageComponent, RouterLink],
   template: `
     <app-page heading="People">
       @let now = store.state();
@@ -57,8 +58,8 @@ import { numbers, roleSaid, type Fields } from './people.ts';
           <p>Nobody is on record yet.</p>
         }
         @if (mayManage) {
-          @if (!now.adding) {
-            <p><button type="button" data-opener="add" (click)="store.open(true)">Add a person</button></p>
+          @if (!now.form) {
+            <p><button type="button" data-opener="add" (click)="store.open('add')">Add a person</button></p>
           } @else {
             <form (submit)="save($event)">
               <h2>Add a person</h2>
@@ -74,24 +75,7 @@ import { numbers, roleSaid, type Fields } from './people.ts';
                 Date of birth
                 <input name="born" type="date" />
               </label>
-              @for (number of numbers; track number.key) {
-                <fieldset>
-                  <legend>{{ number.label }}</legend>
-                  <label class="check"><input type="radio" [name]="number.key + 'State'" value="given-and-valid" /> They have given it and it is valid</label>
-                  <label class="check"><input type="radio" [name]="number.key + 'State'" value="not-given" /> They have not given it</label>
-                  <div class="given">
-                    <p class="muted">The full number is not stored here.</p>
-                    <label>
-                      Last {{ number.digits }} digits
-                      <input [name]="number.key + 'Digits'" inputmode="numeric" autocomplete="off" [attr.maxlength]="number.digits" />
-                    </label>
-                    <label>
-                      Where you keep the full number, such as folder-3
-                      <input [name]="number.key + 'Reference'" autocomplete="off" maxlength="64" />
-                    </label>
-                  </div>
-                </fieldset>
-              }
+              <app-number-fields />
               @if (now.problem) {
                 <app-notice wrong>{{ now.problem }}</app-notice>
               }
@@ -108,18 +92,11 @@ import { numbers, roleSaid, type Fields } from './people.ts';
     </app-page>
   `,
   styles: `
-    form,
-    fieldset,
-    .given {
+    form {
       display: flex;
       flex-direction: column;
       gap: var(--s2);
-    }
-    form {
       max-width: 44rem;
-    }
-    fieldset:not(:has([value='given-and-valid']:checked)) .given {
-      display: none;
     }
     .actions {
       display: flex;
@@ -146,7 +123,6 @@ import { numbers, roleSaid, type Fields } from './people.ts';
 })
 export class PeopleComponent {
   protected readonly store = new PeopleStore(inject(API));
-  protected readonly numbers = numbers;
   protected readonly mayManage: boolean;
   private readonly firstField = viewChild<ElementRef<HTMLInputElement>>('first');
   readonly #year = new Date().getFullYear();
@@ -173,7 +149,7 @@ export class PeopleComponent {
   }
 
   protected cancel(): void {
-    this.store.open(false);
+    this.store.open('');
     focusAfterRender(this.#host, '[data-opener="add"]', this.#injector);
   }
 }

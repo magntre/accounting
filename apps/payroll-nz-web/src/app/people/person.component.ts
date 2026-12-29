@@ -1,15 +1,17 @@
-import { Component, computed, effect, ElementRef, inject, input, untracked, viewChild } from '@angular/core';
+import { Component, computed, effect, ElementRef, inject, Injector, input, untracked, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { focusAfterRender } from '../../../../../libs/web/src/focus.ts';
 import { formatDay } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { API } from '../services.ts';
-import { PersonStore } from './people-state.ts';
-import { fromFile, missingSaid, numbers, roleSaid, type Fields, type Person } from './people.ts';
+import { NumberFieldsComponent } from './number-fields.component.ts';
+import { PersonStore, type Form } from './people-state.ts';
+import { fromFile, missingSaid, numbers, roleSaid, type Fields, type Person, type Role } from './people.ts';
 
 @Component({
   selector: 'app-person',
-  imports: [NoticeComponent, PageComponent, RouterLink],
+  imports: [NoticeComponent, NumberFieldsComponent, PageComponent, RouterLink],
   template: `
     @let now = store.state();
     <app-page [heading]="now.kind === 'ready' ? now.view.name : 'Person'">
@@ -48,14 +50,68 @@ import { fromFile, missingSaid, numbers, roleSaid, type Fields, type Person } fr
             </dd>
           }
         </dl>
+        @if (now.form !== 'details') {
+          <p><button type="button" data-opener="details" (click)="store.open('details')">Change name, date of birth or numbers</button></p>
+        } @else {
+          <form (submit)="change($event)">
+            <h2>Change their details</h2>
+            <label>
+              Name
+              <input #first name="name" autocomplete="off" maxlength="100" [value]="person.name" />
+            </label>
+            <label>
+              Date of birth
+              <input name="born" type="date" [value]="person.born" />
+            </label>
+            <app-number-fields [person]="person" />
+            @if (now.problem) {
+              <app-notice wrong>{{ now.problem }}</app-notice>
+            }
+            <p class="actions">
+              <button class="go" type="submit" [disabled]="now.busy">Save</button>
+              <button type="button" (click)="cancel('details')">Cancel</button>
+            </p>
+          </form>
+        }
         <h2>Roles</h2>
-        @for (role of person.employments; track role.role + role.start) {
+        @if (now.said) {
+          <app-notice>{{ now.said }}</app-notice>
+        }
+        @for (role of person.employments; track role.role + role.start; let at = $index) {
           <p>{{ said(role) }}</p>
+          @if (now.form !== end(at)) {
+            <p>
+              <button type="button" [attr.data-opener]="end(at)" (click)="store.open(end(at))">
+                {{ role.end ? 'Correct the last day' : 'Record the last day' }}
+              </button>
+            </p>
+          } @else {
+            <form (submit)="saveEnd($event, role)">
+              <label>
+                Last day
+                <input #first name="end" type="date" [value]="role.end ?? ''" />
+              </label>
+              <label>
+                Why they left
+                <input name="endReason" autocomplete="off" maxlength="200" [value]="role.endReason ?? ''" />
+              </label>
+              @if (now.problem) {
+                <app-notice wrong>{{ now.problem }}</app-notice>
+              }
+              <p class="actions">
+                <button class="go" type="submit" [disabled]="now.busy">Save the last day</button>
+                @if (role.end) {
+                  <button type="button" [disabled]="now.busy" (click)="store.removeEnd(role)">They have not left: remove it</button>
+                }
+                <button type="button" (click)="cancel(end(at))">Cancel</button>
+              </p>
+            </form>
+          }
         } @empty {
           <p class="muted">No role yet.</p>
         }
-        @if (!now.adding && person.employments.length) {
-          <p><button type="button" (click)="store.open(true)">Add a role</button></p>
+        @if (now.form !== 'role' && person.employments.length) {
+          <p><button type="button" data-opener="role" (click)="store.open('role')">Add a role</button></p>
         } @else {
           <form (submit)="save($event)">
             <label>
@@ -66,13 +122,13 @@ import { fromFile, missingSaid, numbers, roleSaid, type Fields, type Person } fr
               First day
               <input name="start" type="date" />
             </label>
-            @if (now.problem) {
+            @if (now.problem && (now.form === 'role' || !now.form)) {
               <app-notice wrong>{{ now.problem }}</app-notice>
             }
             <p class="actions">
               <button class="go" type="submit" [disabled]="now.busy">Save the role</button>
               @if (person.employments.length) {
-                <button type="button" (click)="store.open(false)">Cancel</button>
+                <button type="button" (click)="cancel('role')">Cancel</button>
               }
             </p>
           </form>
@@ -130,6 +186,8 @@ export class PersonComponent {
   protected readonly numbers = numbers;
   private readonly firstField = viewChild<ElementRef<HTMLInputElement>>('first');
   readonly #year = new Date().getFullYear();
+  readonly #host: HTMLElement = inject(ElementRef).nativeElement;
+  readonly #injector = inject(Injector);
 
   constructor() {
     effect(() => {
@@ -156,8 +214,29 @@ export class PersonComponent {
     return formatDay(date, this.#year);
   }
 
+  protected end(at: number): Form {
+    return `end${at}`;
+  }
+
   protected async save(event: Event): Promise<void> {
+    await this.store.addRole(this.typed(event));
+  }
+
+  protected async change(event: Event): Promise<void> {
+    await this.store.change(this.typed(event));
+  }
+
+  protected async saveEnd(event: Event, role: Role): Promise<void> {
+    await this.store.recordEnd(role, this.typed(event));
+  }
+
+  protected cancel(opener: Form): void {
+    this.store.open('');
+    focusAfterRender(this.#host, `[data-opener="${opener}"]`, this.#injector);
+  }
+
+  private typed(event: Event): Fields {
     event.preventDefault();
-    await this.store.addRole(Object.fromEntries(new FormData(event.target as HTMLFormElement)) as Fields);
+    return Object.fromEntries(new FormData(event.target as HTMLFormElement)) as Fields;
   }
 }
