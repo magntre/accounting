@@ -1,6 +1,7 @@
 # 0015. Carrying money in another currency
 
 Status: accepted with the plan for EUR and USD, 2026-12-26, amended 2026-12-28
+and 2026-12-29 (accounts that can owe money)
 
 ## Context
 
@@ -25,12 +26,60 @@ currency, and money leaving it gives up part of that value
   proportion to what has been paid of it, so the payment that clears it gives up
   all that is left. What each payment gave up is kept with it. The difference
   from the money paid is a gain or loss.
-- A bank account does not go below zero. A clearing account may, because a payout
+- A bank account does not go below zero, unless it is marked as one that can owe
+  money (below). A clearing account may, because a payout
   can arrive before the payments it holds: the excess is valued at the payout's
   rate. When money in brings the balance back to zero or past it, what is over is
   carried at that money's own rate and the rest of the value is a gain or loss,
   taken from that movement's home value in the same posting.
 - A clearing account takes its role only before anything is booked to it.
+
+## An account that can owe money
+
+A credit card or an account with an overdraft, in USD or EUR, is marked as one
+that can owe money. The mark is asked when the account is added, is not ticked
+beforehand, and can be set later. It can be taken off only if the account never
+went below zero. Without it, money out that the account does not hold stays
+refused, and the refusal points to the mark.
+
+- Money out past zero takes all that is carried, and what is owed beyond it is
+  carried at that day's rate.
+- Money in while the account owes, whether a repayment or a shop's refund, is
+  valued as any money in. It releases the debt at the weighted average, and the
+  difference is a gain or loss at once. This differs from a clearing account,
+  which waits for zero: a card paid down but never to nothing would hold its
+  difference for years.
+- Money in that clears the debt releases all that is carried for it, also when
+  found late. What is over past zero is held at its own cost.
+- A repayment from another account of the same currency takes both sides at
+  their carried values, and the difference between them is booked that day.
+- A line found late, or two lines on one day, follow the rule for money held: a
+  line is valued from what is booked up to the end of its date, and nothing booked
+  is computed again. A late repayment that settles more debt than was owed on its
+  date releases the average owed now. A debt already cleared is not released
+  again: a repayment found after that is money held. An entry undone gives back what it booked. On such an account
+  money in may be undone after it was used, since the account may go below zero.
+- GST on a card purchase stays at the day's rate. Interest and card fees are
+  ordinary purchases.
+- That the part of a debt repaid counts at once is our reading of how to keep
+  books, not advice about income tax.
+
+An example with invented rates, in USD for one NZD:
+
+| Date | What happens | Card USD | Carried NZD | Loss NZD |
+|---|---|---|---|---|
+| 31 March | Owes USD 1,000.00 at the opening | -1,000.00 | -1,650.00 | |
+| 10 April | Purchase of USD 200.00 at 0.5900 | -1,200.00 | -1,988.98 | |
+| 20 April | USD 500.00 repaid, costing NZD 862.07 | -700.00 | -1,160.24 | 33.33 |
+| 30 April | USD 1,000.00 repaid, costing NZD 1,785.71 | 300.00 | 535.71 | 89.76 |
+| 2 May | Purchase of USD 500.00 at 0.5800, NZD 862.07 | -200.00 | -344.83 | 18.47 |
+
+The 2 May purchase is booked at its day's rate, NZD 862.07. The card gives up
+NZD 880.54 for it (535.71 held and 344.83 now owed), and the loss is the
+difference.
+
+At a closing rate of 0.5700 the USD 200.00 owed is NZD 350.88, an unrealised loss
+of 6.05: below zero a dearer dollar is a loss.
 
 ## A credit note on a document in another currency
 

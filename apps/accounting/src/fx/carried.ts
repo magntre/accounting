@@ -35,6 +35,20 @@ export function moneyOut(held: Held, amount: bigint, valueExcess?: (excess: bigi
   return moved(held, -amount, -(coveredValue + valueExcess(amount - covered)));
 }
 
+export function paidIn(balances: Held[], amount: bigint, value: bigint): Movement {
+  checked(amount, value);
+  const [dated, now] = [balances[0]!, balances[balances.length - 1]!];
+  if (now.foreign >= 0n) return moved(now, amount, value);
+  const settled = amount < -now.foreign ? amount : -now.foreign;
+  const average = ({ foreign, home }: Held) => share(home, settled, -foreign);
+  const late = -dated.foreign >= settled ? average(dated) : undefined;
+  const fits = late !== undefined && late < 0n && late > now.home;
+  const released = settled === -now.foreign ? now.home : fits ? late : average(now);
+  const over = value - share(value, settled, amount);
+  const after = { foreign: now.foreign + amount, home: now.home - released + over };
+  return { after, foreign: amount, home: after.home - now.home, remainder: now.home + value - after.home };
+}
+
 export function balancesFrom(days: (Held & { day: string })[], date: string): Held[] {
   let running: Held = { foreign: 0n, home: 0n };
   let byDate = running;
