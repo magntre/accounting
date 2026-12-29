@@ -1328,7 +1328,26 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   assert.equal(await approveLeave(server, one!, [sickDay]), undefined);
   const marchRun = await calculateRun(server, one!, { ...request, from: parseDate('2027-03-01'), to: parseDate('2027-03-07'), payDate: parseDate('2027-03-10') }, today);
   assert.ok('refused' in marchRun);
-  assert.match(marchRun.refused.map(({ message }) => message).join(), /Driver: was left out of the pay run for 2027-02-22 to 2027-02-28/);
+  const overMarch = marchRun.refused.map(({ message }) => message).join();
+  assert.match(overMarch, /Driver: has paid leave on 2027-03-01 before it is earned/);
+  assert.doesNotMatch(overMarch, /left out/, 'a sick day does not look back over the period left out');
+  const rolledBack = new Error('rolled back');
+  await assert.rejects(server.withTenant(tenant, async (client) => {
+    const enter = (entry: string, on: string, kind: string, seconds: number, replaces: string | null = null) =>
+      client.query(`INSERT INTO leave (tenant_id, id, employment_id, taken_on, kind, taken_seconds, entered_by, replaces)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`, [tenant, entry, driver, on, kind, seconds, clerk, replaces]);
+    const withdrawn = id();
+    await enter(id(), '2027-02-23', 'annual', 28800);
+    await enter(id(), '2027-02-24', 'sick', 28800);
+    await enter(withdrawn, '2027-02-25', 'alternative', 28800);
+    await enter(id(), '2027-02-25', 'alternative', 0, withdrawn);
+    const kinds = async () => (await runFacts(client, tenant, parseDate('2027-03-01'), parseDate('2027-03-07')))
+      .employments.find((one) => one.id === driver)!.past.leftOut.flatMap(({ holidays }) => holidays).sort();
+    assert.deepEqual(await kinds(), ['annual']);
+    await enter(id(), '2027-02-26', 'alternative', 28800);
+    assert.deepEqual(await kinds(), ['alternative', 'annual']);
+    throw rolledBack;
+  }), rolledBack);
   const paidHere = await calculated({ ...nextWeek, replaces: others });
   const takenInAgain = await readRun(server, one!, paidHere);
   assert.ok('run' in takenInAgain);

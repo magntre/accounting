@@ -506,9 +506,14 @@ of the pay: terms cannot yet say that it is included.
 Whoever asks for the run may
 leave out a person it cannot work out, though not one whose hours or leave wait
 for approval. The run then holds no pay for them, records why
-(`pay_run_left_out`), and whoever approves it confirms each by employment. Leave,
-average daily pay and final pay that would look back over a period a person was
-left out of are refused, because what they were paid for it is not on record.
+(`pay_run_left_out`), and whoever approves it confirms each by employment. What
+they were paid for that period is not on record, so annual holidays (s 21),
+average daily pay (s 9A) and final pay (ss 23 to 25) are refused while the
+earnings they look back over reach into it. Relevant daily pay (s 9) looks back
+over no period and is worked out. An annual or alternative holiday entered in a
+left-out period is counted by no run, so that balance is refused too. A public
+holiday in such a period refuses final pay, because an alternative holiday
+earned by working it (s 56) is on no record.
 
 `terms import` holds back a row not paid by the hour, naming it, when the person
 has no hourly terms on record or in the file. A change from hourly pay goes in.
