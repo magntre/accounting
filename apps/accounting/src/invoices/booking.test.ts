@@ -85,6 +85,19 @@ test('without registration no tax moves, and an invoice with no money has no ent
   assert.equal(booked({ lines: [] }).invoice, undefined);
 });
 
+test('a sent payment never releases GST below zero, and the settling one releases the rest', () => {
+  const [line] = booked({ lines: [{ code: 'standard_sale', net: 80n, tax: 12n }] }).lines;
+  const undone = (paid: bigint) => ({ dueGross: paid, dueTax: 2n });
+  const released = (before: bigint, applied: bigint) => {
+    const standing = { ...line!, ...undone(before), home: { ...line!.home, ...undone(before) } };
+    const found = bookPayments('NZD', [standing], before, [payment('a', '2026-07-09', applied)], books);
+    assert.ok('booked' in found);
+    return found.booked[0]!.dues.map(({ net, tax, gross }) => [net, tax, gross]);
+  };
+  assert.deepEqual(released(10n, 1n), [[1n, 0n, 1n]]);
+  assert.deepEqual(released(11n, 81n), [[71n, 10n, 81n]]);
+});
+
 test('what cannot be booked names why', () => {
   assert.equal(reason({ currency: 'USD' }), 'NO_RATE');
   assert.equal(reason({ payments: [{ ...payment('a', '2026-07-09', 1n), currency: 'USD' }] }), 'NO_RATE');
