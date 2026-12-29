@@ -32,6 +32,10 @@ test('money, hours and standing are shown in words and figures', () => {
 test('why a run is refused is told in words, with each reason given', () => {
   const failure = { code: 'refused', requestId: 'q', details: [{ code: 'not_worked_out', value: 'E1 as Cook: has overtime' }] };
   assert.deepEqual(payProblem(failure), { problem: 'This run cannot be worked out yet.', reasons: ['E1 as Cook: has overtime'], cannot: [] });
+  const paid = payProblem({ ...failure, details: [{ code: 'cannot_correct', value: 'b E2 as Cook: has no terms' }] });
+  assert.deepEqual([paid.cannot, paid.reasons], [[{ employmentId: 'b', reason: 'E2 as Cook: has no terms', paid: true }], []]);
+  assert.equal(paid.problem, 'This run cannot be worked out with everyone in it.');
+  assert.deepEqual(leaveOutOf(paid.cannot, { b: '' }), []);
   const cannot = payProblem({ ...failure, details: [{ code: 'cannot_pay', value: 'a E1 as Cook: has no terms' }] });
   assert.deepEqual([cannot.cannot, cannot.reasons], [[{ employmentId: 'a', reason: 'E1 as Cook: has no terms' }], []]);
   assert.match(payProblem({ ...failure, details: [{ code: 'constructor' }] }).problem, /Reference: q/);
@@ -175,7 +179,8 @@ test('a last day recorded after a run says what to do, by whether it is approved
   const before = 'Aroha (Cook): the pay for <2027-03-01> to <2027-03-07> was approved before the last day, <2027-03-03>, was recorded, so it has no final pay, such as holiday pay owed.';
   assert.equal(said(approved), `${before} If the day is right, calculate a correction.`);
   assert.equal(said({ ...approved, correction: 'r2' }), before);
-  assert.match(said({ ...approved, from: '2027-03-08', to: '2027-03-14' }), /was recorded, and is for days after it\. If the day is wrong, correct it\. If it is right, this pay cannot be taken back here yet\.$/);
+  assert.match(said({ ...approved, from: '2027-03-08', to: '2027-03-14' }), /was recorded, and is for days after it\. If the day is wrong, correct it\. If it is right, calculate a correction: it brings this pay to \$0\.00\.$/);
+  assert.match(said({ ...approved, from: '2027-03-08', to: '2027-03-14', correction: 'r2' }), /If it is right, the correction waiting for approval brings this pay to \$0\.00\.$/);
   const draft = 'Aroha (Cook): the last day, <2027-03-03>, was recorded after this run was calculated.';
   assert.equal(said({ ...approved, approvedBy: null }), `${draft} Calculate it again before you approve it.`);
   const changed = [{ name: 'Aroha', role: 'Cook', what: ['hours'], added: false }] as unknown as Parameters<typeof pastLastDaySaid>[1]['changed'];

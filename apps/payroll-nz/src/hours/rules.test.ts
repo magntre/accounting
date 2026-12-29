@@ -39,6 +39,12 @@ test('a correction may take a day away, and a first entry holds hours', () => {
   assert.equal(code({ ...none, replaces: 'first' }, { current: 'first' }), undefined);
 });
 
+test('a day outside the employment may still be taken off, and nothing else', () => {
+  const ended = { current: 'first', employment: { starts: day('2027-01-11'), ends: day('2027-05-03') } };
+  assert.equal(code({ replaces: 'first', ordinarySeconds: 0n, overtimeSeconds: 0n }, ended), undefined);
+  assert.equal(code({ replaces: 'first' }, ended), 'not_employed');
+});
+
 test('a day holds at most 24 hours and none below zero', () => {
   assert.equal(code({ ordinarySeconds: 84_600n }), undefined);
   assert.equal(code({ ordinarySeconds: 84_660n }), 'bad_hours');

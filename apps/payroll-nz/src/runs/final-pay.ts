@@ -191,7 +191,6 @@ function paymentsFor(employed: Employed, since: CalendarDate, ends: CalendarDate
 
 export function finalPayOf(employed: Employed, ends: CalendarDate, now: InThisPay, paying: Paying): Ending | string {
   if (employed.continues) return 'was employed in this job before, under an earlier employment. This person cannot be paid here yet';
-  if ([...employed.hours, ...employed.leave].some(({ date }) => date > ends)) return `has hours or leave after ${ends}, when the employment ends. If the end date is right, correct those days; if it is wrong, this person cannot be paid here yet`;
   if (employed.hasUnpaidLeave) return 'has unpaid leave on record, which can change annual holidays. This person cannot be paid here yet';
   const uncounted = takenWhileLeftOut(employed.past, 'alternative');
   if (uncounted) return uncounted;

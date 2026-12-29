@@ -12,6 +12,7 @@ const week = [0, 1, 2, 3, 4, 5, 6];
 function unworked(employed: Employed, { from, to }: Span, today: CalendarDate): Unworked | undefined {
   const first = employed.starts > from ? employed.starts : from;
   const last = employed.ends && employed.ends < to ? employed.ends : to;
+  if (first > last) return undefined;
   const holidays = holidayDates(employed, { from, to: last }, today);
   const holiday = new Set(typeof holidays === 'string' ? [] : holidays);
   const worked = new Set(employed.hours.filter((one) => one.date >= from && one.date <= to && hasHoursWorked(one)).map(({ date }) => date));

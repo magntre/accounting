@@ -158,29 +158,23 @@ type PayWorkedOut = { readonly pay: Paid; readonly alternativeDates: readonly Ca
 
 const waiting = 'has hours or leave waiting for approval';
 
-function payOf(employed: Employed, request: RunRequest, facts: RunFacts, paidBefore: boolean): PayWorkedOut | string | undefined {
-  const { frequency, from, to, payDate } = request;
-  const { today, switchesOn } = facts;
-  const hours = inPeriod(employed.hours, request);
-  const leave = inPeriod(employed.leave, request);
-  if ([...hours, ...leave].some(({ approved }) => !approved)) return waiting;
-  if ([...employed.hours, ...employed.leave].some(({ date }) => !termsAt(employed, date))) {
-    return 'has hours or leave dated before any terms of employment. If those days are right, ask whoever set up your payroll to add terms from an earlier date; if not, correct them';
-  }
-  const unrated = hours.find(({ date, overtimeSeconds }) => overtimeSeconds > 0n && !termsAt(employed, date)!.overtimeRateCents);
-  if (unrated) return `has overtime on ${unrated.date} and the terms of that day give no overtime rate. If a rate was agreed, ask whoever set up your payroll to add employment terms with it, from a later date than those on record and no later than that day; if the time was not overtime, correct the hours`;
-  const paying = { request, today, switchesOn };
-  const ends = employed.ends && employed.ends <= to ? employed.ends : undefined;
-  const holidays = holidaysOf(employed, paying);
-  if (typeof holidays === 'string') return holidays;
-  const stray = leave.find(({ kind, date, seconds }) => kind === 'public-holiday' && seconds !== 0n && !holidays.dates.has(date));
-  if (stray) return `has a public holiday entered on ${stray.date}, which is not one. If the holiday was moved to that day by agreement, this person cannot be paid here yet; if not, correct the leave`;
-  const annualLeave = annualLeaveOf(employed, holidays, paying);
-  if (typeof annualLeave === 'string') return annualLeave;
-  const paidLeave = paidLeaveOf(employed, holidays, paying);
-  if (typeof paidLeave === 'string') return paidLeave;
-  const worked = hours.filter((one) => hasHoursWorked(one) && !holidays.dates.has(one.date));
-  if (!paidBefore && !ends && !worked.length && !holidays.lines.length && !paidLeave.length && !annualLeave.length) return undefined;
+const endedBefore = ({ ends }: Employed, { from }: RunRequest) => ends !== null && ends < from;
+
+function upToLastDay(employed: Employed): Employed {
+  const { ends, taken = [], earned = [] } = employed;
+  if (ends === null) return employed;
+  return { ...employed, taken: taken.filter(({ date }) => date <= ends), earned: earned.filter((date) => date <= ends) };
+}
+
+function daysAfterEnd({ ends, hours, leave }: Employed): string | undefined {
+  if (ends === null) return undefined;
+  const entered = [...hours.filter(hasHoursWorked), ...leave.filter(({ seconds }) => seconds !== 0n)];
+  const days = [...new Set(entered.flatMap(({ date }) => (date > ends ? [date] : [])))].sort();
+  if (!days.length) return undefined;
+  return `has hours or leave on ${days.join(', ')}, after their last day, ${ends}. Either those days are wrong or the last day is: correct one of them. Entering 0 hours takes a day off the record`;
+}
+
+function deductedFrom(employed: Employed, { frequency, from, to, payDate }: RunRequest, { today }: RunFacts) {
   const declared = employed.declarations
     .filter(({ received }) => received <= payDate)
     .sort((one, other) => one.received.localeCompare(other.received))
@@ -189,20 +183,7 @@ function payOf(employed: Employed, request: RunRequest, facts: RunFacts, paidBef
   const notices = employed.declarations.flatMap(({ received, rate }) =>
     rate === null ? [] : [{ receivedOn: received, deduct: notice(rate) }],
   );
-  const earnings: readonly Earning[] = [
-    ...worked.flatMap(({ date, ordinarySeconds, overtimeSeconds }) => [
-      ...(ordinarySeconds
-        ? [{ kind: 'time' as const, name: employed.role, workedOn: date, minutes: minutesOf(ordinarySeconds), rate: rateAt(employed, date) }]
-        : []),
-      ...(overtimeSeconds
-        ? [{ kind: 'time' as const, name: `${employed.role}, overtime`, workedOn: date, minutes: minutesOf(overtimeSeconds), rate: overtimeRateAt(employed, date) }]
-        : []),
-    ]),
-    ...holidays.lines,
-    ...paidLeave,
-    ...annualLeave,
-  ];
-  const run: Omit<PayRun, 'earnings' | 'endsEmployment' | 'earlierPays'> = {
+  return {
     payDate,
     calculatedOn: today,
     period: { from, to },
@@ -219,7 +200,53 @@ function payOf(employed: Employed, request: RunRequest, facts: RunFacts, paidBef
     },
     esct: { thresholdAmount: nzd(declared.esctCents ?? 0n), pastEmployee: false },
     deductions: [],
-  };
+  } satisfies Omit<PayRun, 'earnings' | 'endsEmployment' | 'earlierPays'>;
+}
+
+function payOf(employed: Employed, request: RunRequest, facts: RunFacts, paidBefore: boolean): PayWorkedOut | string | undefined {
+  const { to } = request;
+  const { today, switchesOn } = facts;
+  const hours = inPeriod(employed.hours, request);
+  const leave = inPeriod(employed.leave, request);
+  if ([...hours, ...leave].some(({ approved }) => !approved)) return waiting;
+  if ([...employed.hours, ...employed.leave].some(({ date }) => !termsAt(employed, date))) {
+    return 'has hours or leave dated before any terms of employment. If those days are right, ask whoever set up your payroll to add terms from an earlier date; if not, correct them';
+  }
+  const unrated = hours.find(({ date, overtimeSeconds }) => overtimeSeconds > 0n && !termsAt(employed, date)!.overtimeRateCents);
+  if (unrated) return `has overtime on ${unrated.date} and the terms of that day give no overtime rate. If a rate was agreed, ask whoever set up your payroll to add employment terms with it, from a later date than those on record and no later than that day; if the time was not overtime, correct the hours`;
+  const late = daysAfterEnd(employed);
+  if (late) return late;
+  const run = deductedFrom(employed, request, facts);
+  if (endedBefore(employed, request)) {
+    if (typeof run === 'string') return run;
+    return { pay: calculatePay({ ...run, earnings: [], endsEmployment: false, earlierPays: [] }), alternativeDates: [] };
+  }
+  const paying = { request, today, switchesOn };
+  const ends = employed.ends && employed.ends <= to ? employed.ends : undefined;
+  const holidays = holidaysOf(employed, paying);
+  if (typeof holidays === 'string') return holidays;
+  const stray = leave.find(({ kind, date, seconds }) => kind === 'public-holiday' && seconds !== 0n && !holidays.dates.has(date));
+  if (stray) return `has a public holiday entered on ${stray.date}, which is not one. If the holiday was moved to that day by agreement, this person cannot be paid here yet; if not, correct the leave`;
+  const annualLeave = annualLeaveOf(employed, holidays, paying);
+  if (typeof annualLeave === 'string') return annualLeave;
+  const paidLeave = paidLeaveOf(employed, holidays, paying);
+  if (typeof paidLeave === 'string') return paidLeave;
+  const worked = hours.filter((one) => hasHoursWorked(one) && !holidays.dates.has(one.date));
+  if (!paidBefore && !ends && !worked.length && !holidays.lines.length && !paidLeave.length && !annualLeave.length) return undefined;
+  if (typeof run === 'string') return run;
+  const earnings: readonly Earning[] = [
+    ...worked.flatMap(({ date, ordinarySeconds, overtimeSeconds }) => [
+      ...(ordinarySeconds
+        ? [{ kind: 'time' as const, name: employed.role, workedOn: date, minutes: minutesOf(ordinarySeconds), rate: rateAt(employed, date) }]
+        : []),
+      ...(overtimeSeconds
+        ? [{ kind: 'time' as const, name: `${employed.role}, overtime`, workedOn: date, minutes: minutesOf(overtimeSeconds), rate: overtimeRateAt(employed, date) }]
+        : []),
+    ]),
+    ...holidays.lines,
+    ...paidLeave,
+    ...annualLeave,
+  ];
   const withoutOvertime = daysWithoutOvertime(employed, [...holidays.lines, ...paidLeave]);
   const noted = (pay: CalculatedPay): Paid => (withoutOvertime.length ? { ...pay, withoutOvertime } : pay);
   const ordinary = calculatePay({ ...run, earnings, endsEmployment: false, earlierPays: [] });
@@ -233,6 +260,8 @@ function payOf(employed: Employed, request: RunRequest, facts: RunFacts, paidBef
 
 const paidOn = ({ starts, ends }: Employed, { from, to }: RunRequest) => starts <= to && (!ends || ends >= from);
 
+type CannotPay = { readonly employmentId: string; readonly message: string; readonly paid?: true };
+
 export function assembleRun(
   request: RunRequest,
   facts: RunFacts,
@@ -240,16 +269,17 @@ export function assembleRun(
   leaveOut: readonly string[] = [],
   elsewhere: readonly string[] = [],
   saidElsewhereBefore: readonly string[] = [],
-): Assembled | { readonly refused: readonly string[]; readonly cannot: readonly { readonly employmentId: string; readonly message: string }[] } {
+): Assembled | { readonly refused: readonly string[]; readonly cannot: readonly CannotPay[] } {
   const period = refusedPeriod(request, facts);
   if (period) return { refused: [period], cannot: [] };
   const refused: string[] = [];
-  const cannot: { employmentId: string; message: string }[] = [];
+  const cannot: CannotPay[] = [];
   const leftOut: Assembled['leftOut'][number][] = [];
   const pays: Assembled['pays'][number][] = [];
   const withoutHours: string[] = [];
   const noHours: string[] = [];
-  for (const employed of facts.employments.filter((one) => paidOn(one, request))) {
+  const owedNothing = (one: Employed) => paidBefore.includes(one.id) && endedBefore(one, request);
+  for (const employed of facts.employments.filter((one) => paidOn(one, request) || owedNothing(one)).map(upToLastDay)) {
     if (employed.paidElsewhere || elsewhere.includes(employed.id)) {
       leftOut.push({ employmentId: employed.id, reason: paidElsewhereReason });
       continue;
@@ -264,34 +294,37 @@ export function assembleRun(
         leftOut.push({ employmentId: employed.id, reason: paidElsewhereReason });
         return;
       }
-      if (leaveOut.includes(employed.id)) {
+      const paid = paidBefore.includes(employed.id);
+      if (leaveOut.includes(employed.id) && !paid) {
         leftOut.push({ employmentId: employed.id, reason });
         return;
       }
       refused.push(`${name}: ${reason}`);
-      cannot.push({ employmentId: employed.id, message: `${name}: ${reason}` });
+      cannot.push({ employmentId: employed.id, message: `${name}: ${reason}`, ...(paid && { paid }) });
     };
     if (employed.paidAcross) {
       const { from, to } = employed.paidAcross;
       stop(`has pay recorded as paid another way for ${from} to ${to}, which overlaps this period without being it. This person cannot be paid here for this period`);
       continue;
     }
-    if (!known.length) {
-      stop('has no terms of employment on record: ask whoever set up your payroll to add them');
-      continue;
-    }
-    if (during.every(({ payCycle }) => payCycle !== request.frequency)) continue;
-    if (changes.length === known.length) {
-      stop('has no terms of employment on record for the start of the period: ask whoever set up your payroll to add them');
-      continue;
-    }
-    if (during.some(({ payCycle }) => payCycle !== request.frequency)) {
-      stop('changes pay cycle within the period. This person cannot be paid here yet');
-      continue;
-    }
-    if (during.some(({ ratePer }) => ratePer !== 'hour')) {
-      stop('is not paid by the hour. This person cannot be paid here yet');
-      continue;
+    if (!endedBefore(employed, request)) {
+      if (!known.length) {
+        stop('has no terms of employment on record: ask whoever set up your payroll to add them');
+        continue;
+      }
+      if (during.every(({ payCycle }) => payCycle !== request.frequency)) continue;
+      if (changes.length === known.length) {
+        stop('has no terms of employment on record for the start of the period: ask whoever set up your payroll to add them');
+        continue;
+      }
+      if (during.some(({ payCycle }) => payCycle !== request.frequency)) {
+        stop('changes pay cycle within the period. This person cannot be paid here yet');
+        continue;
+      }
+      if (during.some(({ ratePer }) => ratePer !== 'hour')) {
+        stop('is not paid by the hour. This person cannot be paid here yet');
+        continue;
+      }
     }
     try {
       const worked = payOf(employed, request, facts, paidBefore.includes(employed.id));

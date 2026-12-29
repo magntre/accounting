@@ -24,7 +24,7 @@ export function refusedCover({ frequency, from, to, replaces, paid }: Cover, ear
       return refused('other_period', 'a run is replaced by one for the same pay cycle and period');
     }
     if (old.paid.some((employment) => !paid.includes(employment))) {
-      return refused('would_drop', 'someone the replaced run pays is not in this one, and a run cannot take a pay back yet');
+      return refused('would_drop', 'someone the replaced run pays is not in this one');
     }
   }
   if (earlier.some((run) => run.id !== replaces && run.paid.some((employment) => paid.includes(employment)))) {
