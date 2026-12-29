@@ -13,8 +13,8 @@ const refusals = (noun: string): Record<string, string> => ({
   not_booked: `The books have not answered for this ${noun} yet: try again shortly.`,
   conflicted: `The books hold another entry for this ${noun}: an operator has to settle it first.`,
   open_item: noun === 'bill'
-    ? 'This bill was loaded with your opening balances, so it cannot be voided here. Ask the person who runs the server to remove it.'
-    : 'This invoice was not raised here, so it cannot be voided here.',
+    ? 'This bill was loaded with your opening balances, so it cannot be voided here. Remove it on Settings, Unpaid invoices and bills.'
+    : 'This invoice was not raised here, so it cannot be voided here. If you loaded it with your opening balances, remove it on Settings, Unpaid invoices and bills.',
 });
 
 export function notVoided(error: ApiError, year: number, kind: Kind): Stopped {
