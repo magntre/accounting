@@ -61,7 +61,7 @@ test('a late entry is put in a request to amend a filed return, and the outcome 
   await expect(page.getByRole('checkbox', { name: /Late sale/ })).toBeChecked();
   await page.getByLabel('Date Inland Revenue got the request').fill('2026-04-01');
   await page.getByRole('button', { name: 'Record the request' }).press('Enter');
-  await expect(page.getByRole('main').getByText('The request is recorded')).toBeVisible();
+  await expect(page.getByText('The request is recorded')).toBeVisible();
   await expect(page.getByRole('status').filter({ hasText: 'The request is recorded' })).toBeVisible();
   await page.getByLabel('Accepted').check();
   await page.getByLabel('Date of the answer').fill('2026-04-09');

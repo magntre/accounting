@@ -31,13 +31,13 @@ test('a bank file is checked, taken in with a doubtful line added, and removed a
   await page.getByLabel('Bank file (CSV)').setInputFiles({ name: 'statement.csv', mimeType: 'text/csv', buffer: Buffer.from('Date,Amount,Details\n') });
   await expect(page.getByText('Choose a file first.')).toHaveCount(0);
   await page.getByRole('button', { name: 'Check file' }).click();
-  await expect(page.getByRole('main').getByText('Nothing is taken in yet.')).toBeVisible();
+  await expect(page.getByText('Nothing is taken in yet.')).toBeVisible();
   expect(stored).toBe(0);
   await page.getByRole('checkbox', { name: /Take in anyway: Monthly account fee/ }).check();
   const sent = page.waitForRequest('**/uploads?add=3');
   await page.getByRole('button', { name: 'Take in 2 lines' }).click();
   expect((await sent).headers()['content-type']).toBe('text/csv');
-  await expect(page.getByRole('main').getByText('Took in 2 lines.')).toBeVisible();
+  await expect(page.getByText('Took in 2 lines.')).toBeVisible();
   const ask = page.getByRole('button', { name: /^Remove: File taken in/ });
   await ask.click();
   await expect(page.getByRole('button', { name: 'Keep' })).toBeFocused();
@@ -47,6 +47,6 @@ test('a bank file is checked, taken in with a doubtful line added, and removed a
   await expect(page.getByRole('button', { name: 'Keep' })).toBeFocused();
   expect(removed).toBe(false);
   await page.getByRole('button', { name: 'Remove', exact: true }).click();
-  await expect(page.getByRole('main').getByText('Removed 2 lines.')).toBeVisible();
+  await expect(page.getByText('Removed 2 lines.')).toBeVisible();
   await expect(page.getByText('Nothing has been taken into this account yet.')).toBeVisible();
 });

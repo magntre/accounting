@@ -20,6 +20,7 @@ test('the app serves its page under its policy', async ({ page }) => {
   expect(answer?.headers()['content-security-policy']).toContain('frame-src blob:');
   await expect(page).toHaveURL('/overview/summary');
   await expect(page.getByRole('heading', { name: 'Summary' })).toBeVisible();
+  await expect(page.locator('[role="status"][data-announcer]')).toBeAttached();
   expect(await page.evaluate(() => document.documentElement.clientWidth)).toBe(page.viewportSize()?.width);
   const fonts = await page.evaluate(async () => {
     await document.fonts.ready;

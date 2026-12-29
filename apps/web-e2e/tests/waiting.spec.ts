@@ -87,6 +87,6 @@ test('one proposal is confirmed as shown, and one that no longer holds is only r
   await page.getByRole('button', { name: 'Confirm and book' }).press('Enter');
   expect((await confirmed).postDataJSON()).toEqual({ plan: 'b'.repeat(64) });
   await expect(page.getByText('Confirmed. The booking is on its way to the ledger.')).toBeVisible();
-  await expect(page.getByRole('main').getByText('Nothing is waiting for you.')).toBeVisible();
+  await expect(page.getByText('Nothing is waiting for you.')).toBeVisible();
   await expect(page.getByRole('status').filter({ hasText: 'Confirmed.' })).toBeFocused();
 });

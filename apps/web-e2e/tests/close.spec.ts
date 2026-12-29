@@ -52,7 +52,7 @@ test('the books are closed by keyboard after seeing what is left', async ({ page
   await page.keyboard.press('Enter');
   await page.getByLabel('Code from your authenticator app').fill('654321');
   await page.getByLabel('Code from your authenticator app').press('Enter');
-  await expect(page.getByRole('main').getByText('The books are open again, except for')).toBeVisible();
+  await expect(page.getByText('The books are open again, except for')).toBeVisible();
   expect(sent).toEqual([{ through: '2026-03-31', code: '123456' }, { through: null, code: '654321' }]);
   session.permissions = ['books.closes.read'];
   await page.reload();

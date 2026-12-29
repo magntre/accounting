@@ -103,7 +103,7 @@ test('a journal is written by keyboard, and nothing typed is lost when journals 
   await page.getByLabel('Code', { exact: true }).fill('654321');
   await page.getByLabel('Code', { exact: true }).press('Enter');
   await page.getByRole('button', { name: 'Check journal' }).press('Enter');
-  await expect(page.getByRole('main').getByText('Nothing is booked yet.')).toBeVisible();
+  await expect(page.getByText('Nothing is booked yet.')).toBeVisible();
   expect(await accessibilityFaults(page)).toEqual([]);
   await page.getByRole('button', { name: 'Write journal' }).press('Enter');
   await expect(page.getByRole('heading', { name: 'Year end accrual' })).toBeVisible();
@@ -154,7 +154,7 @@ test('a journal for a locked day is written and undone on the first open day, na
   await second.getByLabel('GST code').selectOption('outside');
   await page.getByRole('button', { name: 'Check journal' }).press('Enter');
   await expect(page.getByText('it is booked on 1 Apr 2026, the first day that is open.')).toBeVisible();
-  await expect(page.getByRole('main').getByText('not in the year to 31 Mar 2026')).toBeVisible();
+  await expect(page.getByText('not in the year to 31 Mar 2026')).toBeVisible();
   expect(await accessibilityFaults(page)).toEqual([]);
   await page.screenshot({ path: '/results/pictures/1-write-late.png', fullPage: true, animations: 'disabled' });
   await page.getByRole('button', { name: 'Book on 1 Apr 2026' }).press('Enter');

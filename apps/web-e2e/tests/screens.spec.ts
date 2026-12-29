@@ -115,7 +115,7 @@ for (const [name, path, heading, value] of [
     await shown();
     if (name === 'settings-business') {
       await page.getByRole('combobox', { name: 'Year ends on' }).selectOption('6');
-      await expect(page.getByRole('main').getByText('The year after that is short')).toBeVisible();
+      await expect(page.getByText('The year after that is short')).toBeVisible();
     }
     if (name === 'overview-refused') await expect(page.getByRole('button', { name: 'Mark as dealt with' })).toHaveCount(2);
     if (name === 'overview-refused') await expect(page.getByRole('listitem').filter({ has: page.getByRole('form', { name: 'Unlock journals' }) })).toContainText('Move bond to prepayments');

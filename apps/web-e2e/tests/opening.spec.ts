@@ -40,7 +40,7 @@ test('opening balances are checked, then booked', async ({ page }) => {
   await expect(page.getByText('Choose a file first.')).toBeVisible();
   await page.getByLabel('Balances file (CSV)').setInputFiles({ name: 'opening.csv', mimeType: 'text/csv', buffer: Buffer.from('code,debit,credit\n1000,12500.00,\n') });
   await page.getByRole('button', { name: 'Check file' }).press('Enter');
-  await expect(page.getByRole('main').getByText('10,659.50 credit')).toBeVisible();
+  await expect(page.getByText('10,659.50 credit')).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByText('1,234,567.89 USD (1,987,654.32 NZD)')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
@@ -50,6 +50,6 @@ test('opening balances are checked, then booked', async ({ page }) => {
   await page.getByLabel('Balances as at the end of').fill(openingEntry.date);
   await page.getByRole('button', { name: 'Check file' }).press('Enter');
   await page.getByRole('button', { name: 'Book opening balances' }).press('Enter');
-  await expect(page.getByRole('main').getByText('Booked, as at the end of 31 Mar 2026.')).toBeVisible();
+  await expect(page.getByText('Booked, as at the end of 31 Mar 2026.')).toBeVisible();
   await expect(page.locator('.entry')).toBeFocused();
 });

@@ -31,7 +31,7 @@ test('a saved item is removed only after asking, and pressing Enter twice does n
   expect(removed).toEqual([]);
   await page.keyboard.press('Enter');
   await page.getByRole('button', { name: 'Remove it' }).press('Enter');
-  await expect(page.getByRole('main').getByText('Removed Invoice 7 to Example Customer. Nothing was posted to the ledger.')).toBeVisible();
+  await expect(page.getByText('Removed Invoice 7 to Example Customer. Nothing was posted to the ledger.')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Saved already' })).toBeFocused();
   await expect(page.getByRole('row', { name: 'Invoice 7 to Example Customer' })).toHaveCount(0);
   expect(removed).toEqual(['/api/opening/items/a1']);
@@ -84,11 +84,11 @@ test('one typed by hand is checked, saved and the form cleared, and typed text i
   await expect(form.getByLabel('Its number')).toHaveValue('7');
 
   await form.getByRole('button', { name: 'Check it' }).click();
-  await expect(page.getByRole('main').getByText('1 invoice or bill new. 1 new contact. Nothing is saved yet.')).toBeVisible();
+  await expect(page.getByText('1 invoice or bill new. 1 new contact. Nothing is saved yet.')).toBeVisible();
   await expect(page.getByRole('status').filter({ hasText: 'Nothing is saved yet.' })).toHaveText('1 invoice or bill new. 1 new contact. Nothing is saved yet.');
   expect(sent[0]).toContain('"invoice","7","Example Customer","2026-03-12","200","standard_sale","115.00","15.00"');
   await page.getByRole('button', { name: 'Save 1 invoice or bill' }).click();
-  await expect(page.getByRole('main').getByText('Saved 1 invoice or bill. Nothing was posted to the ledger.')).toBeVisible();
+  await expect(page.getByText('Saved 1 invoice or bill. Nothing was posted to the ledger.')).toBeVisible();
   await expect(page.getByRole('status').filter({ hasText: 'Nothing was posted to the ledger.' })).toHaveText('Saved 1 invoice or bill. Nothing was posted to the ledger.');
   await expect(form.getByLabel('Its number')).toHaveValue('');
 });

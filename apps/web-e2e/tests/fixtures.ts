@@ -13,6 +13,11 @@ export function dismissedDialog(page: Page): () => string {
 }
 
 export const test = base.extend<{ expectedProblems: RegExp[]; signsIn: boolean; watched: void }>({
+  page: async ({ page }, use) => {
+    const getByText = page.getByText.bind(page);
+    page.getByText = (text, options) => getByText(text, options).and(page.locator(':not([data-announcer])'));
+    await use(page);
+  },
   expectedProblems: [[], { option: true }],
   signsIn: [false, { option: true }],
   watched: [

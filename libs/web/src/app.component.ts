@@ -17,7 +17,7 @@ import { opening, unopened } from './unopened.ts';
         <span>Loading…</span>
       }
     </div>
-    <div class="said" role="status">{{ said() }}</div>
+    <div class="said" role="status" data-announcer>{{ said() }}</div>
     @if (unopenedUrl(); as url) {
       <div class="unopened">
         <app-notice wrong>That page could not be loaded.</app-notice>

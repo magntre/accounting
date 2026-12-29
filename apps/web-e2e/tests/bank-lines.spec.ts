@@ -108,7 +108,7 @@ test('all lines are walked, decided on and older ones asked for, by keyboard', a
   const decided = page.waitForRequest((request) => request.url().endsWith('/api/bank/lines/c/held') && request.method() === 'POST');
   await page.getByRole('button', { name: 'It is a different line' }).press('Enter');
   expect((await decided).postDataJSON()).toEqual({ same: null });
-  await expect(page.getByRole('main').getByText('Counted as a different line.')).toBeVisible();
+  await expect(page.getByText('Counted as a different line.')).toBeVisible();
   await expect(rows.nth(2)).toBeFocused();
   await expect(rows.nth(2)).not.toContainText('Held');
   await rows.nth(3).focus();

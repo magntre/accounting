@@ -20,9 +20,9 @@ test('a chart file is checked, then imported', async ({ page }) => {
   await expect(page.getByText('Choose a file first.')).toBeVisible();
   await page.getByLabel('Chart file (CSV)').setInputFiles({ name: 'chart.csv', mimeType: 'text/csv', buffer: Buffer.from(file) });
   await page.getByRole('button', { name: 'Check file' }).press('Enter');
-  await expect(page.getByRole('main').getByText('Nothing is imported yet.')).toBeVisible();
+  await expect(page.getByText('Nothing is imported yet.')).toBeVisible();
   await page.getByRole('button', { name: 'Import 4 accounts' }).press('Enter');
-  await expect(page.getByRole('main').getByText('Imported. 4 new accounts')).toBeVisible();
+  await expect(page.getByText('Imported. 4 new accounts')).toBeVisible();
   await expect(page.getByRole('row')).toHaveCount(chartAccounts.length + 1);
   expect(sent).toEqual([file, file]);
   await page.getByLabel('Chart file (CSV)').setInputFiles({ name: 'corrected.csv', mimeType: 'text/csv', buffer: Buffer.from(file) });
