@@ -35,7 +35,8 @@ async function assembled(
 ): Promise<(Assembled & { readonly on: CalendarDate }) | Refused> {
   const facts = await runFacts(client, tenant, request.from, request.to, on);
   const before = corrected === undefined ? [] : await paysAsPaid(client, tenant, corrected);
-  const run = assembleRun(request, facts, before.map(({ employmentId }) => employmentId), leaveOut, elsewhere);
+  const saidElsewhere = corrected === undefined ? [] : await leftOutOf(client, tenant, corrected, paidElsewhereReason);
+  const run = assembleRun(request, facts, before.map(({ employmentId }) => employmentId), leaveOut, elsewhere, saidElsewhere);
   if (!('refused' in run)) return { ...run, on: facts.today };
   const named = new Set(run.cannot.map(({ message }) => message));
   const refused = [
@@ -58,11 +59,11 @@ async function earlierRuns(client: PoolClient, tenant: string, { from, to, repla
   return rows;
 }
 
-async function leftOutOf(client: PoolClient, tenant: string, run: string | undefined): Promise<string[]> {
+async function leftOutOf(client: PoolClient, tenant: string, run: string | undefined, reason?: string): Promise<string[]> {
   if (run === undefined) return [];
   const { rows } = await client.query<{ employmentId: string }>(
-    'SELECT employment_id AS "employmentId" FROM pay_run_left_out WHERE tenant_id = $1 AND run_id = $2',
-    [tenant, run],
+    'SELECT employment_id AS "employmentId" FROM pay_run_left_out WHERE tenant_id = $1 AND run_id = $2 AND ($3::text IS NULL OR reason = $3)',
+    [tenant, run, reason ?? null],
   );
   return rows.map(({ employmentId }) => employmentId);
 }

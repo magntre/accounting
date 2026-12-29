@@ -1,3 +1,5 @@
+import type { PaymentKind } from '../../../../libs/payroll-nz/src/nz/calc/earnings.ts';
+import { parseNzd } from '../../../../libs/payroll-nz/src/run/money.ts';
 import type { Database } from '../../../../libs/database/src/database.ts';
 import type { PayFrequency } from '../../../../libs/payroll-nz/src/nz/rules/paye.ts';
 import type { Refused } from '../../../../libs/signin/src/refused.ts';
@@ -5,7 +7,9 @@ import type { Session } from '../../../../libs/signin/src/sessions.ts';
 import { ApiError } from '../../../../libs/signin/src/web/errors.ts';
 import type { Role } from '../access/permissions.ts';
 import { periodEnd } from '../runs/assemble.ts';
+import { recordElsewhere, type Recording } from '../runs/elsewhere.ts';
 import { markKinds, markRun, type Mark } from '../runs/marks.ts';
+import type { LeaveKind } from '../runs/past.ts';
 import { isAnswer, type Answered } from '../runs/overpaid.ts';
 import { listRuns, readRun } from '../runs/read.ts';
 import { approveRun, calculateRun, throwAwayCorrection, type Calculation, type LeftOut } from '../runs/store.ts';
@@ -41,6 +45,64 @@ export function calculationAsked(body: unknown): Calculation {
     anniversaryDayInPeriod: flag(asked['anniversaryDayInPeriod']),
     ...(asked['replaces'] !== undefined && { replaces: id(asked['replaces']) }),
     ...(asked['leaveOut'] !== undefined && { leaveOut: leaveOutAsked(asked['leaveOut']) }),
+  };
+}
+
+const paymentKinds: readonly PaymentKind[] = ['time-worked', 'paid-leave', 'other-pay', 'reimbursement', 'employer-superannuation', 'acc-weekly-compensation', 'cash-up'];
+const leaveKinds: readonly LeaveKind[] = ['annual', 'alternative', 'sick', 'bereavement', 'family-violence'];
+const dayKinds = ['worked', 'paid-leave'] as const;
+const mostCents = 999_999_999n;
+
+function oneOf<Kind extends string>(kinds: readonly Kind[], value: unknown): Kind {
+  const known = kinds.find((one) => one === value);
+  if (!known) throw new ApiError('bad_request');
+  return known;
+}
+
+function cents(value: unknown): bigint {
+  if (typeof value !== 'string' || !/^\d{1,7}(\.\d{2})?$/.test(value)) throw new ApiError('bad_request');
+  const { minor } = parseNzd(value);
+  if (minor > mostCents) throw new ApiError('bad_request');
+  return minor;
+}
+
+function hundredths(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1 || value > 2400) throw new ApiError('bad_request');
+  return value;
+}
+
+function atMost(value: unknown, most: number): readonly Record<string, unknown>[] {
+  const all = list(value);
+  if (all.length > most) throw new ApiError('bad_request');
+  return all.map(fields);
+}
+
+export function recordingAsked(body: unknown): Recording {
+  const asked = fields(body);
+  return {
+    runId: id(asked['id']),
+    employmentId: id(asked['employment']),
+    replaces: asked['replaces'] === null ? null : id(asked['replaces']),
+    record: {
+      paidOn: date(asked['paidOn']),
+      lines: atMost(asked['lines'], 50).map((line) => ({
+        kind: oneOf(paymentKinds, line['kind']),
+        amountCents: cents(line['amount']),
+        contractual: flag(line['contractual']),
+        regular: flag(line['regular']),
+      })),
+      days: atMost(asked['days'], 62).map((day) => ({
+        date: date(day['date']),
+        day: oneOf(dayKinds, day['day']),
+        hoursHundredths: hundredths(day['hoursHundredths']),
+      })),
+      leave: atMost(asked['leave'], 31).map((one) => ({ date: date(one['date']), kind: oneOf(leaveKinds, one['kind']) })),
+      publicHolidays: atMost(asked['publicHolidays'], 10).map((one) => ({
+        date: date(one['date']),
+        worked: flag(one['worked']),
+        alternativeOwed: flag(one['alternativeOwed']),
+      })),
+    },
   };
 }
 
@@ -108,6 +170,13 @@ export function payRunRoutes(database: Database): Record<string, Route> {
         worked(await markRun(database, session, markAsked(request.body)));
         response.statusCode = 204;
         response.end();
+      },
+    },
+    'POST /api/pay-runs/paid-elsewhere': {
+      needs: 'pay.run',
+      act: async (request, response, session) => {
+        const { id: made } = worked(await recordElsewhere(database, session, recordingAsked(request.body)));
+        json(response, { id: made }, 201);
       },
     },
     'POST /api/pay-runs/discards': {

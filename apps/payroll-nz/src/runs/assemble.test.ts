@@ -2,7 +2,7 @@ import { payslipOf } from '../../../../libs/payroll-nz/src/nz/calc/payslip.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parseDate as day } from '../../../../libs/payroll-nz/src/run/dates.ts';
-import { assembleRun, type Employed, type RunFacts, type RunRequest } from './assemble.ts';
+import { assembleRun, paidElsewhereReason, type Employed, type RunFacts, type RunRequest } from './assemble.ts';
 import { daysWithoutOvertime } from './day-pay.ts';
 import { takenBy } from './paid-leave.ts';
 
@@ -218,6 +218,8 @@ test('pay a person was left out of stops only what looks back over it', () => {
   const alternative = [{ ...leave[0]!, kind: 'alternative' as const }];
   const uncounted = { ...off, leave: alternative, past: { ...past, leftOut: [{ ...past.leftOut[0]!, holidays: ['alternative' as const] }] } };
   assert.match(refusal(uncounted, {}, { switchesOn: undefined }), /has alternative holidays entered for 2027-02-15 to 2027-02-21/);
+  const holidayWeek = { ...past, leftOut: [{ from: day('2027-02-08'), to: day('2027-02-14'), holidays: [] }] };
+  assert.match(refusal({ ...off, leave: alternative, past: holidayWeek }, {}, { switchesOn: undefined }), /may have earned an alternative holiday from 2027-02-08 to 2027-02-14/);
   const averaged = new Map([[day('2027-03-04'), { working: true, average: true }]]);
   assert.match(refusal({ ...off, answers: averaged }, {}, { switchesOn: undefined }), /average daily pay cannot be worked out: they were left out of the pay run for 2027-02-15 to 2027-02-21/);
 });
@@ -669,4 +671,16 @@ test('someone the corrected run paid, with nothing left in the period, is in the
   const { employmentId, pay, hoursIds } = corrected.pays[0]!;
   assert.deepEqual([employmentId, pay.lines, pay.gross.minor, pay.paye.minor, pay.net.minor, hoursIds], [cook.id, [], 0n, 0n, 0n, []]);
   assert.deepEqual([corrected.pays.length, corrected.withoutHours], [1, ['other']]);
+});
+
+test('pay recorded as paid elsewhere keeps someone out of that period, and an earlier yes holds where they cannot be worked out', () => {
+  const second: Employed = { ...cook, id: 'e2', employee: 'E02' };
+  const facts = { today: day('2027-03-08'), switchesOn: day('2027-03-01'), employments: [cook, second] };
+  const salaried: Employed = { ...second, terms: [{ ...second.terms[0]!, ratePer: 'year' }] };
+  const recorded = assembleRun(week, { ...facts, employments: [cook, { ...second, paidElsewhere: true }] });
+  const unworkable = assembleRun(week, { ...facts, employments: [cook, salaried] }, [], [], [], ['e2']);
+  for (const result of [recorded, unworkable]) {
+    assert.ok('pays' in result);
+    assert.deepEqual(result.leftOut, [{ employmentId: 'e2', reason: paidElsewhereReason }]);
+  }
 });

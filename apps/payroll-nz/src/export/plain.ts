@@ -232,7 +232,7 @@ export const plainFiles: PlainFile[] = [
       ['approved', 'Whether the run is approved: yes or no.'],
       ['replaced', 'yes when an approved correction has taken the place of the run.'],
       ['why', 'Why the run could not work their pay out, as it stood then.'],
-      ['note', 'What was written when they were left out. It is not a record of a payment.'],
+      ['note', 'What was written when they were left out. It is not a record of a payment. What was recorded as paid for it is in the table pay_elsewhere, not here.'],
     ],
     values: [],
     query: `SELECT r.pay_date::text AS date, r.period_from::text AS "from", r.period_to::text AS "to", e.code, e.name, m.role,

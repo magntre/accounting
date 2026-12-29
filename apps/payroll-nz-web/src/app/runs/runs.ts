@@ -33,6 +33,8 @@ const stillLeftOut = ({ employmentId, note, paidElsewhere }: Summary['leftOut'][
   ...(paidElsewhere && { paidElsewhere }),
 });
 
+export const toPayElsewhere = (leftOut: Summary['leftOut']) => leftOut.some((one) => !one.paidElsewhere);
+
 export type Elsewhere = Readonly<Record<string, boolean>>;
 
 export const answeredSo = (elsewhere: Elsewhere, so: boolean) => Object.keys(elsewhere).filter((id) => elsewhere[id] === so);

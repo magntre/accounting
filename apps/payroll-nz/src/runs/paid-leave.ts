@@ -6,7 +6,7 @@ import { nzd } from '../../../../libs/payroll-nz/src/run/money.ts';
 import { Refusal } from '../../../../libs/payroll-nz/src/nz/refusals.ts';
 import type { Away, Employed, Taken } from './assemble.ts';
 import { dayNotWorked, hasHoursWorked, hoursOfTheDay, longerThanADay, otherwiseWorking, overtimeRateAt, rateAt, timingOf, type Paying } from './day-pay.ts';
-import type { Holidays } from './holidays.ts';
+import { unansweredHoliday, type Holidays } from './holidays.ts';
 import { minutesOf } from './minutes.ts';
 import { takenWhileLeftOut } from './past.ts';
 
@@ -45,7 +45,10 @@ function refusedAlternative(employed: Employed, dates: readonly CalendarDate[], 
   const taken = [...(employed.taken ?? []).filter((one) => one.kind === 'alternative').map((one) => one.date), ...dates].sort();
   for (const [index, date] of taken.entries()) {
     const before = gained.filter((one) => one < date).length;
-    if (brought + BigInt(before - index - 1) * 100n < 0n) return beyond(dates.includes(date) ? date : dates[0]!);
+    if (brought + BigInt(before - index - 1) * 100n >= 0n) continue;
+    const unseen = unansweredHoliday(employed, paying.today);
+    if (unseen) return `may have earned an alternative holiday from ${unseen.from} to ${unseen.to}, when they were left out of the pay run, and whether one is owed is not on record. This person cannot be paid here yet`;
+    return beyond(dates.includes(date) ? date : dates[0]!);
   }
   return undefined;
 }

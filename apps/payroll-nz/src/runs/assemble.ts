@@ -87,6 +87,7 @@ export type Employed = {
   readonly leave: readonly Away[];
   readonly answers: ReadonlyMap<CalendarDate, Confirmed>;
   readonly past: Past;
+  readonly paidElsewhere?: boolean;
   readonly continues?: boolean;
   readonly openingLeave?: {
     readonly sickSince: CalendarDate | null;
@@ -238,6 +239,7 @@ export function assembleRun(
   paidBefore: readonly string[] = [],
   leaveOut: readonly string[] = [],
   elsewhere: readonly string[] = [],
+  saidElsewhereBefore: readonly string[] = [],
 ): Assembled | { readonly refused: readonly string[]; readonly cannot: readonly { readonly employmentId: string; readonly message: string }[] } {
   const period = refusedPeriod(request, facts);
   if (period) return { refused: [period], cannot: [] };
@@ -248,7 +250,7 @@ export function assembleRun(
   const withoutHours: string[] = [];
   const noHours: string[] = [];
   for (const employed of facts.employments.filter((one) => paidOn(one, request))) {
-    if (elsewhere.includes(employed.id)) {
+    if (employed.paidElsewhere || elsewhere.includes(employed.id)) {
       leftOut.push({ employmentId: employed.id, reason: paidElsewhereReason });
       continue;
     }
@@ -258,6 +260,10 @@ export function assembleRun(
     const during = [...known.filter(({ dated }) => dated <= opening).slice(-1), ...changes];
     const name = `${employed.employee} as ${employed.role}`;
     const stop = (reason: string) => {
+      if (saidElsewhereBefore.includes(employed.id)) {
+        leftOut.push({ employmentId: employed.id, reason: paidElsewhereReason });
+        return;
+      }
       if (leaveOut.includes(employed.id)) {
         leftOut.push({ employmentId: employed.id, reason });
         return;

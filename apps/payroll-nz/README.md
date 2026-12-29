@@ -507,13 +507,37 @@ Whoever asks for the run may
 leave out a person it cannot work out, though not one whose hours or leave wait
 for approval. The run then holds no pay for them, records why
 (`pay_run_left_out`), and whoever approves it confirms each by employment. What
-they were paid for that period is not on record, so annual holidays (s 21),
+they were paid for that period is not on record until it is recorded as below, so annual holidays (s 21),
 average daily pay (s 9A) and final pay (ss 23 to 25) are refused while the
 earnings they look back over reach into it. Relevant daily pay (s 9) looks back
 over no period and is worked out. An annual or alternative holiday entered in a
 left-out period is counted by no run, so that balance is refused too. A public
 holiday in such a period refuses final pay, because an alternative holiday
 earned by working it (s 56) is on no record.
+
+`POST /api/pay-runs/paid-elsewhere` (`pay.run`) records what someone was paid
+for a period an approved run left them out of: `id` of that run, `employment`,
+`replaces` (the record being corrected, or `null`), `paidOn`, `lines` (`kind`,
+`amount`, `contractual`, `regular`), `days` (`date`, `day` of `worked` or
+`paid-leave`, `hoursHundredths`), `leave` (`date`, `kind`) and `publicHolidays`
+(`date`, `worked`, `alternativeOwed`). `paidOn` is from the start of the period
+to today, by the employer's time zone. `publicHolidays` takes every public
+holiday in the period, or final pay stays refused. `days` and `leave` between
+them take every day of the period with hours or leave on record, or what looks
+back over that day stays refused. `amount` is dollars as a
+string, such as `"450.00"`, up to `9999999.99`. There are at most 50 lines, 62 days, 31 days of leave and 10
+public holidays, and at least one amount above zero that is not a
+`reimbursement` or `employer-superannuation`. A line's `kind` is
+`time-worked`, `paid-leave`, `other-pay`, `reimbursement`,
+`employer-superannuation`, `acc-weekly-compensation` or `cash-up`; `contractual`
+says the employment agreement requires it, `regular` that it is a regular part of
+the pay. A day's `hoursHundredths` is from 1 to 2400 (800 is 8 hours). A leave
+`kind` is `annual`, `sick`, `bereavement`, `family-violence` or
+`alternative`. The answer is the record's `id`; the same record sent again, its lists in
+the same order, gives the same `id`. Keep it: `replaces` names it. It is also in
+the file export, table `pay_elsewhere`; no page or `GET` shows it yet. It is refused as `not_left_out` (never left out, or since paid),
+`invalid_record` or `not_current`. Records are never changed: the newest one for
+a period counts. It books and files nothing.
 
 `terms import` holds back a row not paid by the hour, naming it, when the person
 has no hourly terms on record or in the file. A change from hourly pay goes in.

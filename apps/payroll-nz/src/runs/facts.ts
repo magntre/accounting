@@ -2,8 +2,8 @@ import type { PoolClient } from 'pg';
 import { addDays, parseDate, type CalendarDate } from '../../../../libs/payroll-nz/src/run/dates.ts';
 import type { CalculatedPay, PartDay } from '../../../../libs/payroll-nz/src/nz/calc/pay-run.ts';
 import type { PaymentKind } from '../../../../libs/payroll-nz/src/nz/calc/earnings.ts';
-import type { Away, Declared, Employed, RunFacts, Terms, Worked } from './assemble.ts';
-import type { Past } from './past.ts';
+import type { Away, Declared, Employed, RunFacts, Taken, Terms, Worked } from './assemble.ts';
+import { recordedEarned, recordedTaken, uncounted, type LeaveKind, type PaidElsewhere, type Past } from './past.ts';
 import { replacedRun } from './standing.ts';
 import { extraCentsOf, type Figures } from './overpaid.ts';
 import { readBack } from './stored.ts';
@@ -118,25 +118,47 @@ export async function runFacts(client: PoolClient, tenant: string, from: Calenda
   const taking = [...leave.filter(({ kind }) => isPaidByTheDay(kind) || kind === 'annual').map(({ employmentId }) => employmentId), ...leaving];
   const taken = taking.length ? await takenElsewhere(rows, tenant, from, to, taking) : [];
 
-  const unpaidHere = await rows<{ employmentId: string; from: string; to: string; holidays: ('annual' | 'alternative')[] }>(
+  const unpaidHere = await rows<{
+    employmentId: string;
+    from: string;
+    to: string;
+    holidays: ('annual' | 'alternative')[];
+    entered: { date: CalendarDate; kind: LeaveKind }[];
+    record: string | null;
+    waiting: boolean;
+  }>(
     `SELECT l.employment_id AS "employmentId", r.period_from::text AS "from", r.period_to::text AS "to",
        ARRAY(SELECT DISTINCT v.kind FROM leave v
          WHERE v.tenant_id = l.tenant_id AND v.employment_id = l.employment_id AND v.kind IN ('annual', 'alternative')
            AND v.taken_on BETWEEN r.period_from AND r.period_to AND v.taken_seconds > 0
-           AND NOT EXISTS (SELECT FROM leave n WHERE n.tenant_id = v.tenant_id AND n.replaces = v.id)) AS holidays
+           AND NOT EXISTS (SELECT FROM leave n WHERE n.tenant_id = v.tenant_id AND n.replaces = v.id)) AS holidays,
+       COALESCE((SELECT json_agg(json_build_object('date', v.taken_on, 'kind', v.kind)) FROM leave v
+         WHERE v.tenant_id = l.tenant_id AND v.employment_id = l.employment_id AND v.kind NOT IN ('annual', 'unpaid')
+           AND v.taken_on BETWEEN r.period_from AND r.period_to AND v.taken_seconds > 0
+           AND EXISTS (SELECT FROM leave_approvals g WHERE g.tenant_id = v.tenant_id AND g.leave_id = v.id)
+           AND NOT EXISTS (SELECT FROM leave n WHERE n.tenant_id = v.tenant_id AND n.replaces = v.id)), '[]') AS entered,
+       EXISTS (SELECT FROM leave v
+         WHERE v.tenant_id = l.tenant_id AND v.employment_id = l.employment_id AND v.kind = 'alternative'
+           AND v.taken_on BETWEEN r.period_from AND r.period_to AND v.taken_seconds > 0
+           AND NOT EXISTS (SELECT FROM leave_approvals g WHERE g.tenant_id = v.tenant_id AND g.leave_id = v.id)
+           AND NOT EXISTS (SELECT FROM leave n WHERE n.tenant_id = v.tenant_id AND n.replaces = v.id)) AS waiting,
+       (SELECT e.record::text FROM pay_elsewhere e
+         WHERE e.tenant_id = l.tenant_id AND e.employment_id = l.employment_id
+           AND e.period_from = r.period_from AND e.period_to = r.period_to
+           AND NOT EXISTS (SELECT FROM pay_elsewhere n WHERE n.tenant_id = e.tenant_id AND n.replaces = e.id)) AS record
      FROM pay_run_left_out l
      JOIN pay_runs r ON r.tenant_id = l.tenant_id AND r.id = l.run_id
      JOIN pay_run_approvals a ON a.tenant_id = r.tenant_id AND a.run_id = r.id
-     WHERE l.tenant_id = $1 AND r.period_to < $2 AND NOT ${replacedRun('r')}
+     WHERE l.tenant_id = $1 AND (r.period_to < $2 OR (r.period_from = $2 AND r.period_to = $3)) AND NOT ${replacedRun('r')}
        AND NOT EXISTS (SELECT FROM pay_run_pays p
          JOIN pay_runs o ON o.tenant_id = p.tenant_id AND o.id = p.run_id
          JOIN pay_run_approvals b ON b.tenant_id = o.tenant_id AND b.run_id = o.id
          WHERE p.tenant_id = l.tenant_id AND p.employment_id = l.employment_id
            AND o.period_from <= r.period_to AND o.period_to >= r.period_from AND NOT ${replacedRun('o')})
      ORDER BY r.period_from`,
-    [tenant, from],
+    [tenant, from, to],
   );
-
+  const gaps = unpaidHere.map(({ record, ...gap }) => ({ ...gap, elsewhere: record === null ? undefined : readBack<PaidElsewhere>(record) }));
   return {
     today: on ?? parseDate(employer!.today),
     switchesOn: employer!.switches ? parseDate(employer!.switches) : undefined,
@@ -162,8 +184,8 @@ export async function runFacts(client: PoolClient, tenant: string, from: Calenda
         .filter((one) => one.employmentId === id)
         .map(({ agreedOn }) => (agreedOn === null ? null : parseDate(agreedOn)))[0],
       hasUnpaidLeave: unpaid.some((one) => one.employmentId === id),
-      taken: taken.flatMap((one) => (one.employmentId === id ? one.taken : [])),
-      earned: taken.flatMap((one) => (one.employmentId === id ? one.earned : [])),
+      taken: [...taken.flatMap((one) => (one.employmentId === id ? one.taken : [])), ...recordedTaken(gaps, id)],
+      earned: [...taken.flatMap((one) => (one.employmentId === id ? one.earned : [])), ...recordedEarned(gaps, id)],
       terms: terms
         .filter((one) => one.employmentId === id)
         .map(({ dated, rate, overtimeRate, ratePer, payCycle, workPattern, weekDays, dayHours, agreedBy, agreedOn }) => ({
@@ -217,11 +239,17 @@ export async function runFacts(client: PoolClient, tenant: string, from: Calenda
             },
           ]),
       ),
+      paidElsewhere: gaps.some((one) => one.employmentId === id && one.from === from && one.to === to && one.elsewhere),
       past: {
         ...past(id),
-        leftOut: unpaidHere
-          .filter((one) => one.employmentId === id)
-          .map(({ from: first, to: last, holidays }) => ({ from: parseDate(first), to: parseDate(last), holidays })),
+        leftOut: gaps
+          .filter((one) => one.employmentId === id && one.to < from)
+          .map(({ from: first, to: last, holidays, elsewhere, waiting }) => ({
+            from: parseDate(first),
+            to: parseDate(last),
+            holidays: elsewhere ? uncounted(holidays, elsewhere, waiting) : holidays,
+            ...(elsewhere && { elsewhere }),
+          })),
       },
     })),
   };

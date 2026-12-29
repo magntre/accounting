@@ -73,3 +73,11 @@ export function holidaysOf(employed: Employed, paying: Paying): Holidays | strin
   }
   return { lines, dates: new Set(found), alternative };
 }
+
+export function unansweredHoliday(employed: Employed, today: CalendarDate) {
+  return employed.past.leftOut.find((gap) => {
+    const holidays = holidayDates(employed, gap, today);
+    if (typeof holidays === 'string') return true;
+    return holidays.some((date) => !gap.elsewhere?.publicHolidays.some((answer) => answer.date === date));
+  });
+}
