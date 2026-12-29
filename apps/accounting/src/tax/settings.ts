@@ -122,7 +122,7 @@ export async function setTax(database: Database, tenant: string, given: Given, {
   });
 }
 
-async function taxUsed(client: PoolClient, tenant: string, registrationId: string): Promise<boolean> {
+export async function taxUsed(client: PoolClient, tenant: string, registrationId: string): Promise<boolean> {
   const { rows } = await client.query<{ used: boolean }>(
     `SELECT EXISTS (SELECT FROM tax_rows WHERE tenant_id = $1 AND registration_id = $2)
        OR EXISTS (SELECT FROM tax_returns WHERE tenant_id = $1 AND registration_id = $2) AS used`,
