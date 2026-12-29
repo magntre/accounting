@@ -52,6 +52,7 @@ export const approveSalesDrafts = 'sales.drafts.approve';
 export const readInvoiceSettings = 'sales.invoices.settings.read';
 export const changeInvoiceSettings = 'sales.invoices.settings.update';
 export const renameBooks = 'books.name.update';
+export const changeBalanceDate = 'books.balance_date.update';
 export const readPurchases = 'purchases.read';
 export const writeDrafts = 'purchases.drafts.write';
 export const approveDrafts = 'purchases.drafts.approve';
@@ -168,6 +169,7 @@ const owner = [
   readInvoiceSettings,
   changeInvoiceSettings,
   renameBooks,
+  changeBalanceDate,
   approveSalesDrafts,
   readPurchases,
   writeDrafts,

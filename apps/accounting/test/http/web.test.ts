@@ -272,6 +272,9 @@ test('every route is listed with its permission', () => {
     ['GET /api/assistants/connections', 'assistants.read'],
     ['DELETE /api/assistants/connections/:id', 'assistants.withdraw'],
     ['POST /api/business-name', 'books.name.update'],
+    ['GET /api/balance-date', 'books.balance_date.update'],
+    ['POST /api/balance-date/plan', 'books.balance_date.update'],
+    ['POST /api/balance-date', 'books.balance_date.update'],
     ['GET /api/accounts', 'accounts.read'],
     ['POST /api/accounts/use', 'accounts.import'],
     ['GET /api/accounts/roles', 'accounts.read'],
@@ -486,6 +489,14 @@ test('the name of the session’s business is changed by its user, and a blank o
   assert.deepEqual(codeOf(await send('POST', '/api/business-name', own, '{"name":"  "}')), [400, 'refused']);
   const again = { ...json, cookie: `__Host-session=${'o'.repeat(43)}` };
   assert.deepEqual(codeOf(await send('POST', '/api/business-name', again, '{}')), [400, 'bad_request']);
+});
+
+test('a balance date takes a month as a number, a day for the year end and a yes or no for approval', async () => {
+  const { askedBalanceDate } = await built('web/books.controller.js');
+  for (const body of [{}, { month: '6' }, { month: 6, approved: 'true' }, { month: 6, lastEnd: '' }, { month: 6, lastEnd: '2026-02-30' }]) {
+    assert.throws(() => askedBalanceDate(body), { code: 'bad_request' }, JSON.stringify(body));
+  }
+  assert.deepEqual(askedBalanceDate({ month: 6 }), { month: 6, lastEnd: undefined, approved: false });
 });
 
 test('refused codes are dismissed up to a time, written as the server writes times', async () => {

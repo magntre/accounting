@@ -174,6 +174,8 @@ export const routes = {
   taxReturnOutcomePlan: 'api/tax/returns/:id/outcome/plan',
   accountRoles: 'api/accounts/roles',
   businessName: 'api/business-name',
+  balanceDate: 'api/balance-date',
+  balanceDatePlan: 'api/balance-date/plan',
   payrollAccounts: 'api/payroll/accounts',
   payrollUnbooked: 'api/payroll/runs/unbooked',
   payrollRuns: 'api/payroll/runs',
@@ -203,6 +205,7 @@ export const shownPermissions = [
   'sales.invoices.settings.update',
   'sales.invoices.void',
   'books.name.update',
+  'books.balance_date.update',
   'reports.lines.read',
   'reports.lines.update',
   'invoices.held.read',
@@ -271,6 +274,10 @@ export const shownPermissions = [
 export type ShownPermission = (typeof shownPermissions)[number];
 
 export type BusinessName = { name: string };
+
+export type BalanceDateWords = { approved: string; ask: string; joined: string };
+export type BalanceDateChoice = { month: number; first: boolean; ends: string[]; lastEnd: string; usual: number; words: BalanceDateWords };
+export type BalanceDatePlan = { from: string; year: { from: string; to: string } | null };
 
 export type SessionView = {
   user: { name: string };
