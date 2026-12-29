@@ -269,7 +269,19 @@ account's list.
 Press an item's details to deal with it: it opens the bank line, Refused bookings,
 or the account's entries for that day.
 
-Nothing is stored or booked: the report is worked out each time you open it.
+The report is worked out each time you open it, and booking is never part of it.
+
+### Recording that you checked it
+
+When the day is over, every bank line up to it is coded and booked, no entry differs from
+its line and nothing is left **Not explained**, press **Record as reconciled to** the balance. It notes the
+balance, the day, your name and when you pressed it. It closes and locks
+nothing.
+
+The report for that day or a later one shows the latest record. It says when the
+books or the bank lines up to the recorded day have changed since, so you know to
+check again. **Take this record back** when you recorded it by mistake; the one
+before it then shows. A record taken back is kept, and is no longer shown.
 
 ## Check what is not in them
 

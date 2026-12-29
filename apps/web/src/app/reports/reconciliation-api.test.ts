@@ -12,6 +12,7 @@ const answer = {
   decimals: 2,
   books: nzd('100'),
   statement: null,
+  reconciled: null,
   difference: null,
   groups: [{ why: 'uncoded', total: nzd('-5'), items: [{ date: '2026-04-29', otherDate: null, description: 'Card', amount: nzd('-5'), lineId: 'l', entryId: null }] }],
   unexplained: null,
@@ -29,6 +30,10 @@ test('an answer for another day or account, or with a word this page does not kn
   assert.equal((await answering(answer)).books.amount, '100');
   await answering(answer, { ...asked, statement: '-50' });
   assert.deepEqual(paths, ['/api/reports/bank-reconciliation?account=a&date=2026-04-30', '/api/reports/bank-reconciliation?account=a&date=2026-04-30&statement=-50']);
+  const record = { id: 'r', date: '2026-04-30', statement: nzd('1'), books: nzd('1'), by: 'Aroha', at: '2026-05-02T00:00:00Z' };
+  for (const changed of [null, { books: null, lines: true }, { books: nzd('2'), lines: false }]) {
+    assert.deepEqual((await answering({ ...answer, reconciled: { ...record, changed } })).reconciled, { ...record, changed });
+  }
   for (const wrong of [
     { date: '2026-04-29' },
     { account: { ...answer.account, id: 'b' } },
@@ -42,6 +47,7 @@ test('an answer for another day or account, or with a word this page does not kn
     { groups: [{ ...answer.groups[0], items: [{ ...answer.groups[0]!.items[0], date: 'April' }] }] },
     { books: { amount: '100', currency: 'USD' } },
     { causes: ['weather'] },
+    { reconciled: { id: 'r', date: '2026-04-30', statement: nzd('1'), books: nzd('1'), by: 'Aroha', at: '2026-05-02T00:00:00Z', changed: {} } },
     { groups: [{ ...answer.groups[0], why: 'lost' }] },
   ]) await assert.rejects(answering({ ...answer, ...wrong }), { status: 502 });
 });

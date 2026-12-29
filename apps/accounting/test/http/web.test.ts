@@ -416,6 +416,8 @@ test('every route is listed with its permission', () => {
     ['POST /api/reports/year-end/lines/remove', 'reports.year_end.update'],
     ['POST /api/reports/year-end/versions', 'reports.year_end.finalise'],
     ['POST /api/reports/year-end/versions/take-back', 'reports.year_end.finalise'],
+    ['POST /api/reports/bank-reconciliation/reconciled', 'reports.bank_reconciliation.record'],
+    ['POST /api/reports/bank-reconciliation/reconciled/take-back', 'reports.bank_reconciliation.record'],
     ['GET /api/reports/profit-and-loss', 'reports.profit_and_loss.read'],
     ['GET /api/reports/profit-and-loss/export', 'reports.profit_and_loss.export'],
     ['GET /api/reports/balance-sheet', 'reports.balance_sheet.read'],

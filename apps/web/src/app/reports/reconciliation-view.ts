@@ -1,7 +1,7 @@
 import type { BankReconciliation, Money, ReconciliationCause, ReconciliationItem, ReconciliationWhy } from '../../../../../libs/api/src/routes.ts';
 import { formatDay } from '../../../../../libs/web/src/format.ts';
 import { typedAmount } from '../bank/parts-draft.ts';
-import { closedNote, figure, unsettledNotes } from './report-texts.ts';
+import { closedNote, figure, today, unsettledNotes } from './report-texts.ts';
 
 export const headings: Record<ReconciliationWhy, string> = {
   uncoded: 'Bank lines not coded yet',
@@ -40,7 +40,54 @@ function wayTo({ account, date, statement }: BankReconciliation, why: Reconcilia
   return { path: '/reports/account-lines', query };
 }
 
-export function reconciliationView(report: BankReconciliation) {
+const unfinished: ReconciliationWhy[] = ['uncoded', 'held', 'waiting', 'refused', 'differs'];
+
+const refusals: Record<string, string | undefined> = {
+  day_not_reached: 'That day has not ended yet.',
+  no_statement: 'Type the balance on the statement first.',
+  books_changed: 'The books changed since this page was shown. Look at the figures again.',
+  not_all_booked: 'Code and book every bank line up to that day, and correct any entry that differs from its line.',
+  not_explained: 'Part of the difference is not explained.',
+  unbooked: 'A booking up to that day is not in the ledger yet.',
+};
+
+export const reconciledProblem = (code: string | undefined, otherwise: string) => (code && Object.hasOwn(refusals, code) && refusals[code]) || otherwise;
+
+function lastReconciled({ reconciled, decimals }: BankReconciliation, timeZone: string) {
+  if (!reconciled) return null;
+  const { id, date, statement, books, by, at, changed } = reconciled;
+  const amount = (money: Money) => figure(money, decimals);
+  const on = formatDay(today(timeZone, new Date(at)), 0);
+  const entered = !changed?.books
+    ? ''
+    : changed.books.amount === books.amount
+      ? `Entries up to that day have been added since. The books still hold ${amount(books)}.`
+      : `The books up to that day have changed since: they held ${amount(books)} then and hold ${amount(changed.books)} now.`;
+  return {
+    id,
+    said: `Reconciled to ${amount(statement)} at the end of ${formatDay(date, 0)}. Recorded by ${by} on ${on}.`,
+    changed: [entered, changed?.lines ? 'The bank lines up to that day have changed since.' : ''].filter(Boolean),
+  };
+}
+
+function toRecord(report: BankReconciliation, day: string) {
+  const { date, statement, unexplained, groups, reconciled, books, account, decimals } = report;
+  if (!statement) return { asked: null, label: '', needs: '' };
+  if (date >= day) return { asked: null, label: '', needs: 'This can be recorded as reconciled once this day is over.' };
+  const already = reconciled?.date === date && !reconciled.changed && reconciled.statement.amount === statement.amount.amount;
+  if (already) return { asked: null, label: '', needs: '' };
+  if (unexplained?.amount !== '0' || groups.some(({ why }) => unfinished.includes(why))) {
+    const needs = 'This can be recorded as reconciled when every bank line up to this day is coded and booked, no entry differs from its line and nothing is left unexplained.';
+    return { asked: null, label: '', needs };
+  }
+  return {
+    asked: { account: account.id, date, statement: statement.amount.amount, books: books.amount },
+    label: `Record as reconciled to ${figure(statement.amount, decimals)}`,
+    needs: '',
+  };
+}
+
+export function reconciliationView(report: BankReconciliation, timeZone = 'UTC', day = today(timeZone)) {
   const { decimals, currency, statement, difference, unexplained } = report;
   const { refused, waiting } = unsettledNotes(report.unsettled);
   const amount = (money: Money) => figure(money, decimals);
@@ -52,6 +99,8 @@ export function reconciliationView(report: BankReconciliation) {
     ...(difference ? [{ key: 'difference', label: 'Difference, statement less books', value: amount(difference) }] : []),
   ];
   return {
+    reconciled: lastReconciled(report, timeZone),
+    record: toRecord(report, day),
     title: `${report.account.code} ${report.account.label}, at the end of ${formatDay(report.date, 0)}, in ${currency}.`,
     warnings: refused ? [refused] : [],
     waiting,

@@ -7,10 +7,10 @@ import { bankAccounts, type BankAccount } from '../bank/bank-api.ts';
 import { wireAmount } from '../bank/parts-draft.ts';
 import { API, SESSION } from '../services.ts';
 import { BusinessNameComponent } from './business-name.component.ts';
-import { reconciliationView, statementGiven, statementTyped } from './reconciliation-view.ts';
+import { reconciledProblem, reconciliationView, statementGiven, statementTyped } from './reconciliation-view.ts';
 import { ReportStore } from './report-state.ts';
 import { dayAsked, lastMonthEnd, reportProblem, today, worthRetrying } from './report-texts.ts';
-import { bankReconciliation, bankReconciliationExport, type ReconciliationAsked } from './reports-api.ts';
+import { bankReconciliation, bankReconciliationExport, markBankReconciled, takeBackBankReconciled, type ReconciledAsked, type ReconciliationAsked } from './reports-api.ts';
 
 @Component({
   selector: 'app-bank-reconciliation',
@@ -89,6 +89,27 @@ import { bankReconciliation, bankReconciliationExport, type ReconciliationAsked 
         }
         @if (view.ask) {
           <p>{{ view.ask }}</p>
+        }
+        @if (view.reconciled; as last) {
+          <p>{{ last.said }}</p>
+          @for (change of last.changed; track change) {
+            <app-notice wrong>{{ change }}</app-notice>
+          }
+          @if (may()) {
+            <p class="no-print"><button type="button" class="quiet" [disabled]="busy()" (click)="takeBack(last.id)">Take this record back</button></p>
+          }
+        }
+        @if (may()) {
+          @if (view.record.asked; as asked) {
+            <p class="no-print"><button type="button" [disabled]="busy()" (click)="record(asked)">{{ view.record.label }}</button></p>
+            <p class="muted no-print">It notes that you checked this. Nothing is closed or locked.</p>
+          }
+          @if (view.record.needs) {
+            <p class="muted no-print">{{ view.record.needs }}</p>
+          }
+          @if (refusal()) {
+            <app-notice wrong>{{ refusal() }}</app-notice>
+          }
         }
         @for (group of view.groups; track group.why) {
           <h2>{{ group.heading }}</h2>
@@ -189,8 +210,15 @@ export class BankReconciliationComponent implements OnChanges {
   protected readonly unreadable = signal(false);
   protected readonly shown = computed(() => {
     const now = this.store.state();
-    return now.kind === 'ready' ? reconciliationView(now.report) : undefined;
+    const session = this.#session.state();
+    return now.kind === 'ready' ? reconciliationView(now.report, session.kind === 'signed-in' ? session.session.timeZone : 'UTC') : undefined;
   });
+  protected readonly may = computed(() => {
+    const now = this.#session.state();
+    return now.kind === 'signed-in' && !!now.session.permissions?.includes('reports.bank_reconciliation.record');
+  });
+  protected readonly busy = signal(false);
+  protected readonly refusal = signal('');
   protected readonly problem = reportProblem;
   protected readonly worthRetrying = worthRetrying;
   protected readonly file = bankReconciliationExport;
@@ -216,6 +244,7 @@ export class BankReconciliationComponent implements OnChanges {
     const statement = statementGiven(this.statement());
     this.typed.set(statement === undefined ? '' : wireAmount(BigInt(statement), account.decimals));
     this.unreadable.set(false);
+    this.refusal.set('');
     this.asked.set({ account: account.id, date, statement });
     await this.store.load(this.asked()!);
   }
@@ -231,6 +260,27 @@ export class BankReconciliationComponent implements OnChanges {
     const asked = this.asked();
     if (asked?.account === id && asked.date === date && asked.statement === statement) void this.store.load(asked);
     else void this.#router.navigate([], { queryParams: { account: id, date, statement } });
+  }
+
+  protected record(asked: ReconciledAsked): void {
+    void this.#send(() => markBankReconciled(this.#api, asked));
+  }
+
+  protected takeBack(id: string): void {
+    void this.#send(() => takeBackBankReconciled(this.#api, id));
+  }
+
+  async #send(work: () => Promise<void>): Promise<void> {
+    this.busy.set(true);
+    this.refusal.set('');
+    try {
+      await work();
+    } catch (error) {
+      const failed = error instanceof ApiError ? error : new ApiError(0, 'unreachable', '');
+      this.refusal.set(reconciledProblem(failed.details[0]?.code, reportProblem(failed)));
+    }
+    await this.store.load(this.asked()!);
+    this.busy.set(false);
   }
 
   protected print(): void {
