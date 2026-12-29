@@ -61,19 +61,18 @@ export class ConversionStore {
     }
   }
 
-  async book(): Promise<boolean> {
+  async book(): Promise<'pending' | 'booked' | undefined> {
     const now = this.#state();
-    if (now.kind !== 'ready' || now.busy || !now.plan || !now.chosen) return false;
+    if (now.kind !== 'ready' || now.busy || !now.plan || !now.chosen) return undefined;
     const { chosen, plan } = now;
     this.#state.set({ ...now, problems: [], waiting: false, busy: true });
     try {
-      await saveConversion(this.#api, this.#line, chosen, plan.plan, plan.moved?.bookedOn);
-      return true;
+      return await saveConversion(this.#api, this.#line, chosen, plan.plan, plan.moved?.bookedOn);
     } catch (error) {
       const found = failure(error);
       const problems = codingProblems(found, true);
       this.#state.set({ ...now, plan: found.details.length ? undefined : plan, problems, waiting: onItsWay(found), busy: false });
-      return false;
+      return undefined;
     }
   }
 }

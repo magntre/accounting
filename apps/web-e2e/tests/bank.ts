@@ -112,6 +112,7 @@ export async function standIn(page: Page): Promise<void> {
       '/api/bank/accounts/1010/uploads': { uploads: [], next: null },
       '/api/bank/accounts/1000/lines': { lines: newest, next: 'older', open: null, held: null, newer: false },
       '/api/bank/accounts/1000/lines?open=true': { lines: newest.filter((line) => line.held || (line.excluded === null && !line.coding)), next: null, open: 2, held: 1, newer: false },
+      '/api/bank/accounts/1000/lines?line=b': { lines: newest, next: 'older', open: null, held: null, newer: false },
       '/api/bank/accounts/1000/lines?before=older': { lines: older, next: null, open: null, held: null, newer: false },
       '/api/bank/accounts/1010/lines': { lines: [], next: null, open: null, held: null, newer: false },
       '/api/bank/accounts/1010/lines?open=true': { lines: [], next: null, open: 0, held: 0, newer: false },

@@ -54,6 +54,18 @@ test('a followed line is asked for once, and marked', async () => {
   assert.deepEqual([paths.at(-1), ready(lines).asked], ['/api/bank/accounts/two/lines', '']);
 });
 
+test('a line just booked is found again on its account, with every line shown', async () => {
+  const paths: string[] = [];
+  const api = new Api(async (path) => {
+    paths.push(path);
+    return new Response(JSON.stringify(served(path)));
+  });
+  const lines = new LinesStore(api, true);
+  await lines.load();
+  await lines.find('two', 'x1');
+  assert.deepEqual([paths.at(-1), lines.onlyOpen(), ready(lines).account?.id, ready(lines).asked], ['/api/bank/accounts/two/lines?line=x1', false, 'two', 'x1']);
+});
+
 test('an answer that starts further down says newer lines come first', async () => {
   const { lines } = store((path) => ({ ...(served(path) as object), newer: path.includes('line=') }), null, 'x1');
   await lines.load();

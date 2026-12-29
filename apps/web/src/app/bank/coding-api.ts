@@ -110,16 +110,18 @@ export async function conversionPlan(api: Api, line: string, other: string): Pro
   return body!;
 }
 
-export async function saveConversion(api: Api, line: string, other: string, plan: string, bookOn?: string): Promise<void> {
+export async function saveConversion(api: Api, line: string, other: string, plan: string, bookOn?: string): Promise<'pending' | 'booked'> {
   const body = (await api.post(`${linePath(routes.conversion, line)}${onDay(bookOn)}`, { other, plan })) as Partial<ConversionSaved> | undefined;
   const state = body?.coding?.state;
   if (state !== 'pending' && state !== 'booked') throw badAnswer();
+  return state;
 }
 
-export async function saveCoding(api: Api, line: string, parts: readonly object[], about: Annotation, plan: string, bookOn?: string): Promise<void> {
+export async function saveCoding(api: Api, line: string, parts: readonly object[], about: Annotation, plan: string, bookOn?: string): Promise<'pending' | 'booked'> {
   const body = (await api.post(`${linePath(routes.coding, line)}${onDay(bookOn)}`, { parts, ...about, plan })) as Partial<CodingSaved> | undefined;
   const state = body?.coding?.state;
   if (state !== 'pending' && state !== 'booked') throw badAnswer();
+  return state;
 }
 
 const states: readonly unknown[] = ['pending', 'booked', 'refused', 'conflicted'] satisfies CodingState[];
