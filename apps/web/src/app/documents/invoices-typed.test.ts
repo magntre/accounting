@@ -3,16 +3,16 @@ import { test } from 'node:test';
 import { Api } from '../api.ts';
 import { draftRow, mayApproveInvoices, mayDraftInvoices } from './draft-view.ts';
 import { DraftsStore } from './drafts-state.ts';
-import { invoiceDraftPage, oneInvoiceDraft } from './invoice-drafts-api.ts';
-import { warned } from './approve-texts.ts';
+import { invoiceDraftPage, oneInvoiceDraft, planInvoiceDraft } from './invoice-drafts-api.ts';
+import { owedInBooks, warned } from './approve-texts.ts';
 import { InvoiceApproveStore } from './invoice-approve-state.ts';
-import { dueFrom, InvoiceFormStore, invoiceFields, invoiceProblem, type InvoiceText } from './invoice-form-state.ts';
+import { dueFrom, InvoiceFormStore, invoiceFields, paidLate, invoiceProblem, type InvoiceText } from './invoice-form-state.ts';
 import { textOf } from './bill-draft.ts';
 import { changedLine, forSales, needsReason } from './repeat-draft.ts';
 import type { InvoiceDraftFields } from '../../../../../libs/api/src/routes.ts';
 
 const line = { key: 1, description: 'Painting', account: '4000', taxCode: 'standard_sale', amount: '115.00', tax: null };
-const typed: InvoiceText = { customer: ' Harbour Cafe ', date: '2026-12-20', dueDate: '2027-01-03', reference: '', note: '', lines: [line] };
+const typed: InvoiceText = { customer: ' Harbour Cafe ', date: '2026-12-20', dueDate: '2027-01-03', currency: 'NZD', moneyFrom: '', reference: '', note: '', lines: [line] };
 
 test('an invoice falls due 14 days after its date, over a month and a year', () => {
   assert.deepEqual(['2026-12-20', '2028-02-20', '2026-07-01', ''].map((date) => dueFrom(date, 14)), ['2027-01-03', '2028-03-05', '2026-07-15', '']);
@@ -157,8 +157,8 @@ test('a discard of a draft already gone is done, and a failed one is said', asyn
   assert.deepEqual(sent.map((each) => each.path), ['/api/sales/drafts/d/discard', '/api/sales/drafts/d/discard']);
 });
 
-test('a draft in another currency is not changed here, and an answer of another shape is not read', async () => {
-  const store = await opened(server(() => [200, saved], () => ({ ...saved, currency: 'USD' })).api);
+test('a draft in a currency the books do not take is not changed here, and an answer of another shape is not read', async () => {
+  const store = await opened(server(() => [200, saved], () => ({ ...saved, currency: 'JPY' })).api);
   assert.equal(store.opened().kind, 'closed');
   await assert.rejects(oneInvoiceDraft(server(() => [200, saved], () => ({ ...saved, customer: 7 }) as unknown as typeof saved).api, 'd'));
 });
@@ -169,6 +169,7 @@ const planned = {
   date: '2026-12-20',
   dueDate: '2027-01-03',
   total: money('11500'),
+  rate: null,
   contact: { id: null, name: 'Harbour Cafe', email: '', addressLines: [] },
   entry: [{ code: '1200', name: 'Owed by customers', side: 'debit', amount: money('11500') }],
   tax: [],
@@ -199,6 +200,13 @@ test('an invoice is approved at the revision shown, with the number and the day 
     { path: '/api/sales/drafts/d/approve/plan', body: { revision: 3 } },
     { path: '/api/sales/drafts/d/approve', body: { revision: 3, bookOn: '2026-12-28' } },
   ]);
+});
+
+test('the rate of an invoice in another currency and its day are shown before it is approved', async () => {
+  const rate = { quoted: '1.6', quote: 'home_per_foreign', date: '2026-12-19', source: 'typed' };
+  const store = new InvoiceApproveStore(new Api(async (_path, init) => new Response(JSON.stringify(init?.method === 'POST' ? { ...planned, rate } : saved), { headers: { 'content-type': 'application/json' } })), 'd', () => '20 Dec');
+  await store.load();
+  assert.deepEqual(store.plan()?.rate, rate);
 });
 
 test('a customer with no address or email is asked for one where the invoice is approved, and it is sent along', async () => {
@@ -276,7 +284,7 @@ test('a refused approval is said in the words of an invoice', async () => {
   assert.deepEqual(store.refusal()?.said, [
     'A tax invoice this large shows the customer\u2019s address or email. Give one below.',
     'Line 2 is zero-rated and does not say why. Choose the reason on the line.',
-    'Only an invoice in the currency of your books can be approved.',
+    'Only invoices in EUR, USD and the currency of your books can be approved.',
   ]);
   assert.equal(store.sending(), false);
   assert.deepEqual([mayApproveInvoices(['sales.drafts.approve']), mayApproveInvoices(['purchases.drafts.approve'])], [true, false]);
@@ -359,4 +367,71 @@ test('any other failure to read the settings offers to try again instead of leav
   }));
   await store.load(books);
   assert.equal(store.opened().kind, 'failed');
+});
+
+test('a sale in another currency is sent with the day money first came, and one in your own is not', () => {
+  const early = { ...typed, moneyFrom: '2026-12-01' };
+  const sent = (text: InvoiceText) => {
+    const fields = invoiceFields(text, 'NZD', 2, true, '') as InvoiceDraftFields;
+    return [fields.currency, fields.moneyFrom];
+  };
+  assert.deepEqual([sent({ ...early, currency: 'USD' }), sent(early), sent({ ...typed, currency: 'USD' })], [['USD', '2026-12-01'], ['NZD', undefined], ['USD', undefined]]);
+});
+
+test('money received on or after the invoice date stops the save for a sale in another currency', () => {
+  const sent = (moneyFrom: string, currency: string) => invoiceFields({ ...typed, date: '2026-12-20', dueDate: '', currency, moneyFrom }, 'NZD', 2, true, '');
+  const refused = '\u201cMoney received before this date\u201d must be a day before the invoice date.';
+  assert.deepEqual([sent('2026-12-20', 'USD'), sent('2026-12-21', 'USD')], [refused, refused]);
+  assert.equal(typeof sent('2026-12-21', 'NZD'), 'object');
+});
+
+test('another currency clears the GST typed on each line', async () => {
+  const store = await opened(server(() => [200, saved], () => saved).api);
+  store.line(store.text().lines[0]!.key, { tax: '15.00' });
+  store.change({ currency: 'NZD' });
+  assert.equal(store.text().lines[0]!.tax, '15.00');
+  store.change({ currency: 'USD' });
+  assert.equal(store.text().lines[0]!.tax, null);
+});
+
+test('a refusal about money received early is said, and a missing rate is named for that day', async () => {
+  const foreign = { ...saved, currency: 'USD', date: '2026-12-20', moneyFrom: '2026-12-01' };
+  const store = new InvoiceApproveStore(new Api(async (_path, init) => init?.method === 'POST'
+    ? new Response(JSON.stringify({ error: { code: 'refused', message: 'm', requestId: 'r', details: [{ code: 'money_from', column: 'moneyFrom' }, { code: 'no_rate', column: 'currency', value: 'USD' }] } }), { status: 400, headers: { 'content-type': 'application/json' } })
+    : new Response(JSON.stringify(foreign), { headers: { 'content-type': 'application/json' } })), 'd', (day) => String(day));
+  await store.load();
+  const preview = store.preview();
+  const said = preview.kind === 'refused' ? preview.said.join(' ') : '';
+  assert.match(said, /must be a day before the invoice date and after the opening date/);
+  assert.match(said, /2026-12-01/);
+});
+
+test('a draft in US dollars opens with its currency and the day money came', async () => {
+  const store = await opened(server(() => [200, saved], () => ({ ...saved, currency: 'USD', moneyFrom: '2026-12-01' })).api);
+  assert.deepEqual([store.opened().kind, store.text().currency, store.text().moneyFrom, store.text().lines[0]!.amount], ['ready', 'USD', '2026-12-01', '115.00']);
+});
+
+test('a due date more than 93 days after the invoice date is pointed out', () => {
+  assert.deepEqual(['2027-03-23', '2027-03-24', ''].map((due) => paidLate('2026-12-20', due)), [false, true, false]);
+});
+
+test('the approve screen of an invoice in another currency says what is owed and what the books count', () => {
+  const usd = (amount: string) => ({ amount, currency: 'USD' });
+  const nzd = (amount: string) => ({ amount, currency: 'NZD' });
+  const plan = { total: usd('115000') };
+  assert.equal(owedInBooks({ ...plan, inBooks: { total: nzd('184000'), tax: nzd('24000') } }, 2), 'Your customer owes USD 1,150.00. The books count it as NZD 1,840.00, of which GST 240.00.');
+  assert.equal(owedInBooks({ ...plan, inBooks: { total: nzd('184000'), tax: nzd('0') } }, 2), 'Your customer owes USD 1,150.00. The books count it as NZD 1,840.00.');
+  assert.equal(owedInBooks(plan, 2), '');
+});
+
+test('a plan keeps the figure for the books, and is refused when that is not money', async () => {
+  const usd = { amount: '115000', currency: 'USD' };
+  const books = { total: { amount: '184000', currency: 'NZD' }, tax: { amount: '24000', currency: 'NZD' } };
+  const answer = (inBooks: object) => {
+    const plan = { number: 'INV-0001', date: '2026-12-01', dueDate: '2026-12-15', total: usd, rate: null, contact: { id: null, name: 'Harbour Cafe', email: '', addressLines: [] }, entry: [], tax: [], warnings: [], inBooks };
+    return planInvoiceDraft({ post: async () => plan } as unknown as Api, 'd1', 1);
+  };
+  assert.deepEqual((await answer(books)).inBooks, books);
+  await assert.rejects(answer({ ...books, total: { amount: 184000, currency: 'NZD' } }));
+  await assert.rejects(answer({ total: books.total }));
 });

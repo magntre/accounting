@@ -1526,7 +1526,7 @@ export type BillPlan = {
 
 export const invoiceApprovalRefusals = [...billApprovalRefusals, 'customer', 'buyer_contact', 'email_form', 'address_lines', 'money_from'] as const;
 export type InvoiceApprovalRefusal = (typeof invoiceApprovalRefusals)[number];
-export type InvoicePlan = BillPlan & { number: string };
+export type InvoicePlan = BillPlan & { number: string; inBooks?: { total: Money; tax: Money } };
 export type InvoiceSettings = { addressLines: string[]; email: string; phone: string; website: string; prefix: string; dueDays: number };
 export type InvoiceApproved = { id: string; number: string };
 export type InvoiceBuyer = { email: string; addressLines: string[] };

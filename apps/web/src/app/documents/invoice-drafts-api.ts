@@ -2,7 +2,7 @@ import type { InvoiceDraft, InvoiceDraftFields, InvoiceDraftList, InvoiceDraftRe
 import { routes } from '../../../../../libs/api/src/routes.ts';
 import { badAnswer } from '../../../../../libs/web/src/api.ts';
 import type { Api } from '../api.ts';
-import { isPlan, isSharedDraft, optional, path, type BillDraftList, type BillPlan } from './drafts-api.ts';
+import { isPlan, isSharedDraft, money, optional, path, type BillDraftList, type BillPlan } from './drafts-api.ts';
 
 const isDraft = (draft: Partial<InvoiceDraft> | undefined): draft is InvoiceDraft => isSharedDraft(draft, draft?.customer);
 
@@ -35,12 +35,13 @@ export async function discardInvoiceDraft(api: Api, id: string): Promise<void> {
   await api.post(path(routes.salesDraftDiscard, id), {});
 }
 
-export type InvoiceShown = BillPlan & { readonly number: string };
+export type InvoiceShown = BillPlan & Pick<InvoicePlan, 'number' | 'inBooks'>;
 
 export async function planInvoiceDraft(api: Api, id: string, revision: number, buyer?: InvoiceBuyer): Promise<InvoiceShown> {
-  const body = (await api.post(path(routes.salesDraftApprovePlan, id), { revision, ...(buyer && { buyer }) })) as Partial<InvoicePlan> | undefined;
-  const plan = { ...body, rate: null } as Partial<InvoiceShown>;
-  if (!isPlan(plan) || typeof body?.number !== 'string') throw badAnswer();
+  const plan = (await api.post(path(routes.salesDraftApprovePlan, id), { revision, ...(buyer && { buyer }) })) as Partial<InvoiceShown> | undefined;
+  if (typeof plan?.number !== 'string' || !isPlan(plan)) throw badAnswer();
+  const { inBooks } = plan as Partial<InvoiceShown>;
+  if (inBooks && !(money(inBooks.total) && money(inBooks.tax))) throw badAnswer();
   return plan as InvoiceShown;
 }
 

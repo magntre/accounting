@@ -9,7 +9,7 @@ import { exchangeText } from '../bank/coding-texts.ts';
 import { today } from '../reports/report-texts.ts';
 import { SESSION } from '../services.ts';
 import { codeLabels } from '../tax/nz-boxes.ts';
-import { taxed, warned, type Preview } from './approve-texts.ts';
+import { owedInBooks, taxed, warned, type Preview } from './approve-texts.ts';
 import type { BillPlan } from './drafts-api.ts';
 
 @Component({
@@ -24,6 +24,9 @@ import type { BillPlan } from './drafts-api.ts';
       }
       @case ('ready') {
         @let plan = now.plan;
+        @if (owed(plan); as words) {
+          <p>{{ words }}</p>
+        }
         <app-booking caption="What will be booked" [entry]="plan.entry" [decimals]="decimals()" />
         <p class="muted">{{ booked(plan) }}</p>
         @if (plan.rate; as rate) {
@@ -108,6 +111,10 @@ export class PreviewComponent {
 
   protected decimals(): number {
     return this.#books().decimals;
+  }
+
+  protected owed(plan: BillPlan): string {
+    return owedInBooks(plan, this.decimals());
   }
 
   protected sum(tax: BillPlan['tax'][number]): string {
