@@ -118,15 +118,15 @@ async function savePreview(client: PoolClient, tenant: string, registration: str
   );
   const same = await client.query<{ id: string }>(
     `SELECT id FROM return_previews WHERE tenant_id = $1 AND registration_id = $2 AND period_end = $3
-       AND due_ids = $4::uuid[] AND late_reasons = $5::jsonb LIMIT 1`,
-    [tenant, registration, preview.period.end, ids, reasons],
+       AND due_ids = $4::uuid[] AND late_reasons = $5::jsonb AND period_start = $6 LIMIT 1`,
+    [tenant, registration, preview.period.end, ids, reasons, preview.period.start],
   );
   if (same.rows[0]) return same.rows[0].id;
   const id = randomUUID();
   await client.query(
-    `INSERT INTO return_previews (tenant_id, id, registration_id, period_end, due_ids, late_reasons)
-     VALUES ($1, $2, $3, $4, $5, $6)`,
-    [tenant, id, registration, preview.period.end, ids, reasons],
+    `INSERT INTO return_previews (tenant_id, id, registration_id, period_end, due_ids, late_reasons, period_start)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+    [tenant, id, registration, preview.period.end, ids, reasons, preview.period.start],
   );
   return id;
 }

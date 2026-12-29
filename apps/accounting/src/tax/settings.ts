@@ -11,6 +11,7 @@ import { isDate } from '../dates.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { monthOn, type BalanceMonth } from '../reports/years.ts';
 import { record, type Actor } from '../users/events.ts';
+import { addSetting, storedSettings } from './stored-settings.ts';
 
 export type Dated = TaxSettings & { startsOn: Day };
 export type Registration = { id?: string; country: Country; history: Dated[]; balances: BalanceMonth[] };
@@ -23,15 +24,8 @@ export async function registration(client: PoolClient, tenant: string): Promise<
   const country = countries.find(({ code }) => code === books.rows[0]?.country);
   if (!country) return refused({ code: 'no_books', message: 'the books are not set up' });
   const balances = await balanceDates(client, tenant);
-  const { rows } = await client.query<Omit<Dated, 'balanceMonth'> & { id: string }>(
-    `SELECT r.id, s.starts_on::text AS "startsOn", true AS registered, s.basis, s.filing_months AS "filingMonths",
-       s.cycle_end_month AS "cycleEndMonth", s.rounding
-     FROM tax_registrations r JOIN tax_settings s ON s.tenant_id = r.tenant_id AND s.registration_id = r.id
-     WHERE r.tenant_id = $1 AND r.country = $2 ORDER BY s.starts_on`,
-    [tenant, country.code],
-  );
-  const history = rows.map(({ id, ...dated }) => ({ ...dated, balanceMonth: monthOn(dated.startsOn, balances)! }));
-  return { id: rows[0]?.id, country, history, balances };
+  const { id, history } = await storedSettings(client, tenant, country.code);
+  return { id, country, history: history.map((dated) => ({ ...dated, balanceMonth: monthOn(dated.startsOn, balances)! })), balances };
 }
 
 export async function lastTaxed(client: PoolClient, tenant: string): Promise<string | null> {
@@ -55,11 +49,11 @@ export async function lastTaxed(client: PoolClient, tenant: string): Promise<str
   return rows[0].date;
 }
 
-export function settingsOn({ country, history, balances }: Registration, day: Day): { settings: Dated; registeredOn: Day } | Refused {
+export function settingsOn({ country, history, balances }: Registration, day: Day): { settings: Dated; since: Day } | Refused {
   const dated = history.findLast(({ startsOn }) => startsOn <= day);
   if (!dated) return refused({ code: 'not-registered', message: 'not registered for tax on this date' });
   const settings = { ...dated, balanceMonth: monthOn(day, balances) ?? dated.balanceMonth };
-  return country.tax.checkSettings(settings) ?? { settings, registeredOn: history[0].startsOn };
+  return country.tax.checkSettings(settings) ?? { settings, since: dated.startsOn };
 }
 
 export function parsed({ from, basis, ...months }: Given): Omit<Dated, 'balanceMonth'> | Refused {
@@ -116,11 +110,7 @@ export async function setTax(database: Database, tenant: string, given: Given, {
       ]);
       if (next.basis === 'payments') await addUnpaidAccount(client, tenant);
     }
-    await client.query(
-      `INSERT INTO tax_settings (tenant_id, registration_id, starts_on, basis, filing_months, cycle_end_month,
-         rounding) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-      [tenant, id, next.startsOn, next.basis, next.filingMonths, next.cycleEndMonth, next.rounding],
-    );
+    await addSetting(client, tenant, id, next);
     await record(client, { tenant, at: now, by: typeof by === 'string' ? { operator: by } : by, action: 'tax_set', subject: id });
     return true;
   });

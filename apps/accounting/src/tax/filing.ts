@@ -214,8 +214,8 @@ export async function fileReturn(
   const done = await whole(database, tenant, async (client) => {
     const found = await registration(client, tenant);
     if ('refused' in found) return found;
-    const { rows } = await client.query<{ end: Day; ids: string[]; reasons: Record<string, string> }>(
-      `SELECT period_end::text AS "end", due_ids AS ids, late_reasons AS reasons FROM return_previews
+    const { rows } = await client.query<{ start: Day | null; end: Day; ids: string[]; reasons: Record<string, string> }>(
+      `SELECT period_start::text AS "start", period_end::text AS "end", due_ids AS ids, late_reasons AS reasons FROM return_previews
        WHERE tenant_id = $1 AND id = $2 AND registration_id = $3`,
       [tenant, previewId, found.id],
     );
@@ -223,6 +223,9 @@ export async function fileReturn(
     if (!preview) return refused({ code: 'no_preview', message: 'preview the return again' });
     const period = periodHolding(found, preview.end);
     if ('refused' in period) return period;
+    if (preview.start !== period.start || preview.end !== period.end) {
+      return refused({ code: 'no_preview', message: 'the filing periods have changed: preview the return again' });
+    }
     const known = await facts(client, tenant, found, period, now);
     if ('refused' in known) return known;
     const unfit = judgePeriod(known) ?? judgeFiledOn(filedOn, period.end, known.today);

@@ -113,8 +113,22 @@ If you saved the wrong answer, press **Take back the registration…** and recor
 it again. This is possible until GST is booked or a return is recorded, filed
 elsewhere included: take those back first, on the
 [GST return](gst-return.md#returns-filed-in-your-old-system) page. After that the
-start stays, and a change of how often you file is recorded by the person running
-the server.
+start stays.
+
+## Change how often you file
+
+Ask Inland Revenue first. When they have confirmed the change, press **Change how
+often you file…**, choose the new periods and the period they start after, and
+tick **Inland Revenue has confirmed this change.** A period with a filed return,
+booked GST or closed books stays as it is.
+
+While no return is recorded and the books are not closed, you can also choose
+**From the day you registered**. Inland Revenue does this only if you asked
+within 35 days after the month you registered in (by 20 January if that was
+November). GST already booked is then counted in the new periods.
+
+A change from a later period can be taken back until GST is booked, a return is
+recorded or the books are closed from the day it starts.
 
 Say there, too, which account in your chart holds GST.
 

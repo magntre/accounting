@@ -21,20 +21,45 @@ is a month, 1 to 12, in which a taxable period ends. It has to fit the month of
 the balance date of the books: with a balance date in March, 2-monthly periods
 take an odd month, such as 3 or 5. A setting is never changed, and is removed only with the whole registration. A new
 one starts after the latest, and after the last date that tax is booked or a
-return is recorded for. A change of the filing frequency starts where a
-period ends and a period starts. The invoice and hybrid bases, a change of
+return is recorded for. The one exception is a change of the filing periods from
+the day of registration on the GST page, which may go over booked tax while no
+return is recorded and the books are not closed. A change of the filing frequency starts where a
+period ends, and its first period is shorter when that day is partway through
+one of the new periods. The invoice and hybrid bases, a change of
 basis and cancelling a registration are not built yet and are refused.
 
 `tax show` lists the settings, the period that holds today with its due date,
 and the tax codes.
 
 The owner can record the first registration on the GST page instead, on the
-payments basis, or record there that the business is not registered. Later
-changes of the setting stay with this command.
+payments basis, or record there that the business is not registered, and later
+change how often it files. Other changes of the setting stay with this command.
+The page records a change with `POST /api/tax/filing-period` and takes the last
+one back with `POST /api/tax/filing-period/take-back`, both with
+`tax.registration.record`. The first takes `filingMonths`, `cycleEndMonth` and
+`after`, all strings, and `confirmed`, which must be `true`; `after` is one of
+the period ends in `change.ends`, or `registration` for a change from the day of
+registration. The second takes `from`, the day in `change.last`. Both refuse any
+other field and answer as the first route does; sending either again changes
+nothing. They refuse `not_registered`, `books_closed` and `tax_booked`. A change
+also refuses `tax_confirm`, `date`, `tax_same` for the periods already filed,
+`tax_from` for a start that is not offered, and `filing-months`, `month` or
+`not-built` for periods that cannot be worked. A take-back refuses `tax_last`
+for anything but the last change.
 
 `GET /api/tax/registration` (`tax.registration.read`) answers `history`,
 `declined`, `unpaidAccount` and `takeBack`, which says that the registration can
-still be taken back. `POST /api/tax/registration`
+still be taken back.
+
+`GET /api/tax/filing-period` (`tax.registration.read`) answers the choices for a
+change of the filing periods. In it `ends` lists the period ends a change can
+follow, earliest first, and `usual` is the end of the period running today, or
+the first offered when that has passed. `fromRegistration` carries `booked`, the
+number of entries with booked tax, or is null when a change from registration is
+not possible, and `last` is the start day of a change that can be taken back.
+Without a registration there is nothing to choose.
+
+`POST /api/tax/registration`
 (`tax.registration.record`) takes `from` (a date), `filingMonths` and
 `cycleEndMonth`, all as strings. Any other field answers `bad_request` with the
 code `field`. It refuses `registered` once there is a registration with other

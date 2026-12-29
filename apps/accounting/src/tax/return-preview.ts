@@ -27,7 +27,7 @@ export type Preview<T> = {
 
 export function periodHolding(found: Registration, day: Day): Period | Refused {
   const dated = settingsOn(found, day);
-  return 'refused' in dated ? dated : found.country.tax.periodOf(day, dated.settings, dated.registeredOn);
+  return 'refused' in dated ? dated : found.country.tax.periodOf(day, dated.settings, dated.since);
 }
 
 function dayBefore(day: Day): Day {

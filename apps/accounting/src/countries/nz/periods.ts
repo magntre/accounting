@@ -51,16 +51,16 @@ export function checkSettings(next: TaxSettings, change?: { from: TaxSettings; s
   const { from, startsOn } = change;
   if (from.basis !== next.basis) return no('not-built', 'Changing the accounting basis is not built yet.');
   const before = day(parts(startsOn).year, parts(startsOn).month, Number(startsOn.slice(8)) - 1);
-  if (cycle(before, from).end !== before || cycle(startsOn, next).start !== startsOn) {
-    return no('not-built', 'A change of periods must start where an old period ends and a new one begins.');
+  if (cycle(before, from).end !== before) {
+    return no('not-built', 'A change of periods must start where an old period ends.');
   }
   return undefined;
 }
 
-export function periodOf(value: Day, settings: TaxSettings, registeredOn: Day): Period | Refused {
-  if (!settings.registered || value < registeredOn) {
+export function periodOf(value: Day, settings: TaxSettings, since: Day): Period | Refused {
+  if (!settings.registered || value < since) {
     return no('not-registered', 'Not registered for GST on this date, so it is in no taxable period.');
   }
   const { start, end } = cycle(value, settings);
-  return { start: start < registeredOn ? registeredOn : start, end, due: dueDate(end) };
+  return { start: start < since ? since : start, end, due: dueDate(end) };
 }

@@ -38,7 +38,7 @@ const show: Command = {
     const day = today(zone, new Date());
     const current = settingsOn(found, day);
     if ('refused' in current) return refuse(current, output);
-    const period = found.country.tax.periodOf(day, current.settings, current.registeredOn);
+    const period = found.country.tax.periodOf(day, current.settings, current.since);
     if ('refused' in period) return refuse(period, output);
     output.say(`current period: ${period.start} to ${period.end}, due ${period.due}`);
     output.say(`tax codes: ${found.country.tax.codes(current.settings).map(({ code }) => code).join(', ')}`);
