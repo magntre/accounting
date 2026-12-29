@@ -11,13 +11,19 @@ export async function balanceDates(client: ClientBase, tenant: string): Promise<
      ORDER BY starts_on`,
     [tenant],
   );
-  return rows;
+  return rows.filter((dated, at) => dated.balanceMonth !== rows[at - 1]?.balanceMonth);
 }
 
 export async function addBalanceDate(client: ClientBase, tenant: string, from: string, month: number): Promise<void> {
   await client.query(
     `INSERT INTO balance_dates (tenant_id, starts_on, month, seq)
-     SELECT $1, $2, $3, coalesce(max(seq) + 1, 0) FROM balance_dates WHERE tenant_id = $1 AND starts_on = $2`,
+     SELECT $1, day, $3, coalesce((SELECT max(seq) + 1 FROM balance_dates WHERE tenant_id = $1 AND starts_on = day), 0)
+     FROM (SELECT $2::date AS day UNION SELECT starts_on FROM balance_dates WHERE tenant_id = $1 AND starts_on >= $2) days`,
     [tenant, from, month],
   );
+}
+
+export async function startsBalanceDate(client: ClientBase, tenant: string, day: string): Promise<boolean> {
+  const { rows } = await client.query('SELECT 1 FROM balance_dates WHERE tenant_id = $1 AND starts_on = $2 LIMIT 1', [tenant, day]);
+  return rows.length > 0;
 }

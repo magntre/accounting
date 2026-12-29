@@ -4,7 +4,7 @@ import { Api } from '../api.ts';
 import { BalanceDateStore } from './balance-date-state.ts';
 
 const words = { approved: 'Approved.', ask: 'Ask first.', joined: 'Joined.' };
-const booked = { month: 3, first: false, ends: ['2026-03-31', '2027-03-31'], lastEnd: '2026-03-31', usual: 3, words };
+const booked = { month: 3, first: false, ends: ['2026-03-31', '2027-03-31'], lastEnd: '2026-03-31', usual: 3, words, last: null, unapproved: false };
 
 function page(choice: object, answer: (path: string) => Response = () => Response.json({ from: '2026-04-01', year: { from: '2026-04-01', to: '2026-06-30' } })) {
   const calls: string[] = [];
@@ -20,7 +20,7 @@ test('a change starts after the last past year end, says the short year and need
   await store.load();
   assert.equal(store.lastEnd(), '2026-03-31');
   await store.pick(6);
-  assert.deepEqual(store.preview(), { kind: 'planned', words: 'Your next year is short: 1 Apr 2026 to 30 Jun 2026. Years after that end on 30 June.' });
+  assert.deepEqual(store.preview(), { kind: 'planned', words: 'The year after that is short: 1 Apr 2026 to 30 Jun 2026. Years after it end on 30 June.' });
   assert.equal(store.ready(), false);
   await store.save();
   store.approve(true);
@@ -55,4 +55,25 @@ test('a refusal says why and nothing can be saved', async () => {
     assert.deepEqual(store.preview(), { kind: 'refused', words: said });
     assert.equal(store.ready(), false);
   }
+});
+
+test('the last change is taken back by its start day, and the approval recorded later', async () => {
+  const { calls, store } = page({ ...booked, last: { from: '2026-04-01', was: 3 }, unapproved: true }, () => Response.json({}));
+  await store.load();
+  await store.takeBack();
+  await store.recordApproval();
+  assert.deepEqual(calls.filter((call) => call.startsWith('POST')), [
+    'POST /api/balance-date/take-back {"from":"2026-04-01"}',
+    'POST /api/balance-date/approval {}',
+  ]);
+  assert.equal(store.saved(), true);
+});
+
+test('a take back that something depends on says what to undo first', async () => {
+  const { store } = page({ ...booked, last: { from: '2026-04-01', was: 3 } }, () =>
+    Response.json({ error: { code: 'refused', details: [{ code: 'books_closed', value: '2026-05-31' }] } }, { status: 400 }),
+  );
+  await store.load();
+  await store.takeBack();
+  assert.equal(store.refused(), 'The books are closed up to 31 May 2026. Reopen them first.');
 });

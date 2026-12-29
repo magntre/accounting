@@ -35,6 +35,19 @@ test('a date or month that cannot be one is refused before the database is asked
   }
 });
 
+test('a later date in the month already in force adds nothing', async () => {
+  const client = {
+    query: async (sql: string) => {
+      assert.ok(!sql.startsWith('INSERT'));
+      const balances = [{ startsOn: '2026-04-01', balanceMonth: 6 }];
+      return { rows: sql.includes('FROM balance_dates') ? balances : sql.includes('FROM books') ? [{ country: 'NZ' }] : [] };
+    },
+  };
+  const database = { withTenant: async (_tenant: string, work: (given: typeof client) => unknown) => work(client) } as unknown as Database;
+  const result = await setBalanceDate(database, 'tenant', { from: '2030-04-01', month: '6' }, { by: 'test', now: new Date() });
+  assert.deepEqual(result, { changed: false });
+});
+
 test('a change that would leave booked tax under a setting it does not fit is refused and not written', async () => {
   for (const [booked, code] of [['2026-05-01', 'tax_booked'], ['2026-03-31', undefined]] as const) {
     let written = false;
