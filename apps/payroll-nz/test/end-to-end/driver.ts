@@ -37,7 +37,7 @@ async function work(hundredths: bigint, dates: string[]) {
 
 async function pay(from: string, to: string, payDate: string, replaces?: string) {
   const request = { frequency: 'weekly', from: parseDate(from), to: parseDate(to), payDate: parseDate(payDate) } as const;
-  const calculation = { ...request, anniversaryDayInPeriod: false, ...(replaces && { replaces }) };
+  const calculation = { ...request, ...(replaces && { replaces }) };
   const { id } = done(await calculateRun(database, actor, calculation, calculatedOn));
   const { unworked } = done(await readRun(database, actor, id));
   done(await approveRun(database, actor, id, [], [], [], unworked.map(({ employmentId }) => employmentId)));

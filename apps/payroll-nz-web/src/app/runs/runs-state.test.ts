@@ -5,7 +5,7 @@ import { RunsStore, RunStore, type PayState } from './runs-state.ts';
 
 const list = { mayRun: true, runs: [], next: null };
 const one = { overpaid: [], run: { id: 'r', frequency: 'weekly', from: '2027-03-01', payDate: '2027-03-10', leftOut: [] }, pays: [], withoutHours: [], employerName: null };
-const typed = { frequency: 'weekly', from: '2027-03-01', payDate: '2027-03-10', anniversaryDayInPeriod: false };
+const typed = { frequency: 'weekly', from: '2027-03-01', payDate: '2027-03-10' };
 
 function answering(view: object, refusal?: string) {
   const sent: [string, unknown][] = [];

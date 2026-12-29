@@ -182,8 +182,17 @@ order: the earlier one first.
 A run that cannot be worked out says why for each person, and one such person
 stops the whole run until you fix it or leave that person out. Where a reason
 says “This person cannot be paid here yet”, the app cannot work their pay out.
-It does not yet work out the regional anniversary day or pay that is not by the
-hour.
+It does not yet work out pay that is not by the hour.
+
+### The anniversary day
+
+Each person's regional anniversary day is a public holiday for them. It follows
+`holiday_region` in their terms, the region where they work, so two people in one
+run can have different days. The dates are the ones Employment New Zealand
+[publishes](https://www.employment.govt.nz/leave-and-holidays/public-holidays/public-holidays-and-anniversary-dates).
+Where a region has no single day, or your council keeps another one, the app
+still uses the published date. A period in a year with no dates entered is
+refused.
 
 ### Leaving a person out
 

@@ -738,11 +738,11 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
     employmentId, person);
   await put(`INSERT INTO terms (tenant_id, employment_id, dated, import_id, pay_fixed_by, rate_cents, rate_per, pay_cycle,
     work_pattern, holiday_region, overtime_rate_cents)
-    VALUES ($1, $2, '2027-01-04', $3, 'hour-or-piece', 3000, 'hour', 'weekly', 'mon=8', 'otago', 4500)`,
+    VALUES ($1, $2, '2027-01-04', $3, 'hour-or-piece', 3000, 'hour', 'weekly', 'mon=8', 'auckland', 4500)`,
     employmentId, importId);
   await put(`INSERT INTO terms (tenant_id, employment_id, dated, import_id, pay_fixed_by, rate_cents, rate_per, pay_cycle,
     work_pattern, holiday_region, overtime_rate_cents)
-    VALUES ($1, $2, '2027-01-05', $3, 'hour-or-piece', 3000, 'hour', 'weekly', 'mon=8', 'otago', 4500)`,
+    VALUES ($1, $2, '2027-01-05', $3, 'hour-or-piece', 3000, 'hour', 'weekly', 'mon=8', 'auckland', 4500)`,
     employmentId, importId);
   await put(`INSERT INTO declarations (tenant_id, employee_id, dated, received, import_id, tax_code, kiwisaver)
     VALUES ($1, $2, '2027-01-04', '2027-01-04', $3, 'M', 'not-a-member')`, person, importId);
@@ -768,15 +768,15 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   await put(`INSERT INTO employments (tenant_id, id, employee_id, role, starts) VALUES ($1, $2, $3, 'Baker', '2027-01-04')`,
     idle, person);
   await put(`INSERT INTO terms (tenant_id, employment_id, dated, import_id, pay_fixed_by, rate_cents, rate_per, pay_cycle,
-    work_pattern, holiday_region) VALUES ($1, $2, '2027-01-04', $3, 'hour-or-piece', 3000, 'hour', 'weekly', 'mon=8', 'otago')`,
+    work_pattern, holiday_region) VALUES ($1, $2, '2027-01-04', $3, 'hour-or-piece', 3000, 'hour', 'weekly', 'mon=8', 'auckland')`,
     idle, importId);
   await assert.rejects(put(`INSERT INTO terms (tenant_id, employment_id, dated, import_id, pay_fixed_by, rate_cents, rate_per,
     overtime_rate_cents, pay_cycle, work_pattern, holiday_region)
-    VALUES ($1, $2, '2027-01-05', $3, 'week', 100000, 'week', 4500, 'weekly', 'mon=8', 'otago')`, idle, importId), /check/);
+    VALUES ($1, $2, '2027-01-05', $3, 'week', 100000, 'week', 4500, 'weekly', 'mon=8', 'auckland')`, idle, importId), /check/);
   const monday = await worked('2027-03-01');
   const request = {
     frequency: 'weekly', from: parseDate('2027-03-01'), to: parseDate('2027-03-07'),
-    payDate: parseDate('2027-03-10'), anniversaryDayInPeriod: false,
+    payDate: parseDate('2027-03-10'),
   } as const;
   const refusal = (result: object | undefined) =>
     result && 'refused' in result ? (result.refused as { code: string }[])[0]!.code : undefined;
@@ -854,11 +854,11 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   assert.deepEqual(await imported('Cook', '2027-01-04', 'nelson'), { added: 0, corrected: 1, unchanged: 0, held: 0 }, 'other terms applied before the period');
   assert.deepEqual(await imported('Baker', '2027-01-04', 'nelson', 'none'), { added: 0, corrected: 1, unchanged: 0, held: 0 });
   assert.deepEqual(await imported('Cook', '2027-02-01', 'nelson'), { added: 1, corrected: 0, unchanged: 0, held: 0 });
-  assert.deepEqual(await imported('Cook', '2027-02-01', 'otago'), { added: 0, corrected: 1, unchanged: 0, held: 0 }, 'recorded after the approval, so not paid on');
+  assert.deepEqual(await imported('Cook', '2027-02-01', 'auckland'), { added: 0, corrected: 1, unchanged: 0, held: 0 }, 'recorded after the approval, so not paid on');
   assert.match(JSON.stringify(await imported('Cook', '2027-01-05', 'nelson')), workedOutOn, 'the run was approved before the later terms were on record');
-  await imported('Cook', '2027-02-01', 'otago', '45.00', '31.00');
+  await imported('Cook', '2027-02-01', 'auckland', '45.00', '31.00');
   assert.deepEqual(await changed(again), [{ hours: false, leave: false, rate: true }]);
-  await imported('Cook', '2027-02-01', 'otago');
+  await imported('Cook', '2027-02-01', 'auckland');
   assert.deepEqual(await changed(again), [], 'the newest revision of a date is the one compared');
   const longer = await approved('2027-03-01', monday, 25200);
   assert.deepEqual(await changed(again), [{ hours: true, leave: false, rate: false }]);
@@ -949,7 +949,7 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   await put(`INSERT INTO imports (tenant_id, id, kind, sha256, imported_by) VALUES ($1, $2, 'terms', repeat('a', 64), 'test')`, raise);
   const paidFrom = (dated: string, cents: number) =>
     put(`INSERT INTO terms (tenant_id, employment_id, dated, import_id, pay_fixed_by, rate_cents, rate_per, pay_cycle,
-      work_pattern, holiday_region) VALUES ($1, $2, $3, $4, 'hour-or-piece', $5, 'hour', 'weekly', 'mon=8', 'otago')`,
+      work_pattern, holiday_region) VALUES ($1, $2, $3, $4, 'hour-or-piece', $5, 'hour', 'weekly', 'mon=8', 'auckland')`,
       idle, dated, raise, cents);
   await paidFrom('2027-02-25', 3100);
   await paidFrom('2027-03-01', 3000);
@@ -964,7 +964,7 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
     const late = id();
     await put(`INSERT INTO employments (tenant_id, id, employee_id, role, starts) VALUES ($1, $2, $3, $4, '2027-01-04')`, late, person, role);
     await put(`INSERT INTO terms (tenant_id, employment_id, dated, import_id, pay_fixed_by, rate_cents, rate_per, pay_cycle,
-      work_pattern, holiday_region) VALUES ($1, $2, '2027-01-04', $3, 'hour-or-piece', 3000, 'hour', $4, 'mon=8', 'otago')`,
+      work_pattern, holiday_region) VALUES ($1, $2, '2027-01-04', $3, 'hour-or-piece', 3000, 'hour', $4, 'mon=8', 'auckland')`,
       late, raise, cycle);
     return late;
   };
@@ -1168,6 +1168,7 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   const { employments } = await server.withTenant(tenant, (client) =>
     runFacts(client, tenant, parseDate('2027-03-29'), parseDate('2027-04-04')),
   );
+  assert.equal(employments[0]!.terms[0]!.holidayRegion, 'nelson');
   await put(`WITH run AS (INSERT INTO pay_runs (tenant_id, id, pay_cycle, period_from, period_to, pay_date, without_hours,
       calculated_on, calculated_by) VALUES ($1, gen_random_uuid(), 'weekly', '2027-05-03', '2027-05-09', '2027-05-12', '{}',
       '2027-05-10', $2) RETURNING id),
@@ -1283,7 +1284,7 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   assert.ok(muchLater.employments.find(({ id }) => id === employmentId)!.answers.has(goodFriday), 'answers reach back to a holiday begun in an earlier run');
   await put(`INSERT INTO terms (tenant_id, employment_id, dated, import_id, pay_fixed_by, rate_cents, rate_per, pay_cycle,
     work_pattern, holiday_region, week_day_hundredths, day_seconds, agreed_by, agreed_on)
-    VALUES ($1, $2, '2027-04-12', $3, 'hour-or-piece', 3000, 'hour', 'weekly', 'mon=8', 'otago', 500, 28800, 'both', '2027-04-12')`,
+    VALUES ($1, $2, '2027-04-12', $3, 'hour-or-piece', 3000, 'hour', 'weekly', 'mon=8', 'auckland', 500, 28800, 'both', '2027-04-12')`,
     employmentId, importId);
   const mistyped = await recordHolidayPayAgreement(server, one!, { employmentId, agreedOn: parseDate('2026-11-01') });
   assert.ok('id' in mistyped);
@@ -1344,7 +1345,7 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   assert.deepEqual(await sendAgain(server, tenant, '2050-01-11', answering('BOOKED')), []);
   await put(`INSERT INTO terms (tenant_id, employment_id, dated, import_id, pay_fixed_by, rate_cents, rate_per,
     overtime_rate_cents, pay_cycle, work_pattern, holiday_region)
-    VALUES ($1, $2, '2027-06-09', $3, 'hour-or-piece', 3000, 'hour', 4500, 'weekly', 'mon=8', 'otago')`, idle, importId);
+    VALUES ($1, $2, '2027-06-09', $3, 'hour-or-piece', 3000, 'hour', 4500, 'weekly', 'mon=8', 'auckland')`, idle, importId);
   for (const [date, ordinary, overtime] of [['2027-06-07', 0, 3600], ['2027-06-08', 28800, 0], ['2027-06-09', 0, 3600]]) {
     await put(`INSERT INTO hours (tenant_id, id, employment_id, worked_on, ordinary_seconds, overtime_seconds, entered_by)
       VALUES ($1, gen_random_uuid(), $2, $3, $4, $5, $6)`, idle, date, ordinary, overtime, clerk);
@@ -1368,7 +1369,7 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
     driver, person);
   const paidAs = (dated: string, fixedBy: string, rate: number, per: string) =>
     put(`INSERT INTO terms (tenant_id, employment_id, dated, import_id, pay_fixed_by, rate_cents, rate_per, pay_cycle,
-      work_pattern, holiday_region) VALUES ($1, $2, $3, $4, $5, $6, $7, 'weekly', 'mon=8', 'otago')`,
+      work_pattern, holiday_region) VALUES ($1, $2, $3, $4, $5, $6, $7, 'weekly', 'mon=8', 'auckland')`,
       driver, dated, importId, fixedBy, rate, per);
   await paidAs('2027-01-04', 'other', 6_000_000, 'year');
   await approved('2027-02-22');
@@ -1494,6 +1495,8 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   const recording = { runId: skipped, employmentId: driver, replaces: null, record };
   assert.equal(refusal(await recordElsewhere(server, asClerk!, recording, paidOn)), 'not_allowed');
   assert.equal(refusal(await recordElsewhere(server, one!, { ...recording, employmentId }, paidOn)), 'not_left_out');
+  const notTheirDay = { ...record, anniversaryDay: { date: parseDate('2027-03-16'), worked: true, alternativeOwed: true } };
+  assert.equal(refusal(await recordElsewhere(server, one!, { ...recording, record: notTheirDay }, paidOn)), 'invalid_record');
   const recorded = await recordElsewhere(server, one!, recording, paidOn);
   assert.ok('id' in recorded);
   assert.equal(refusal(await recordElsewhere(server, one!, { ...recording, record: { ...record, leave: [] } }, paidOn)), 'not_current');

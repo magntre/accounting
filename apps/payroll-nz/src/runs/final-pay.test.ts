@@ -8,7 +8,6 @@ const weekFrom = (from: CalendarDate): RunRequest => ({
   from,
   to: addDays(from, 6),
   payDate: addDays(from, 8),
-  anniversaryDayInPeriod: false,
 });
 
 const june = weekFrom(day('2026-06-15'));
@@ -52,6 +51,7 @@ const cook = (starts: string, weeks: number): Employed => ({
       rateCents: 2600n,
       ratePer: 'hour',
       payCycle: 'weekly',
+      holidayRegion: 'auckland',
       workPattern: 'mon=8 tue=8 wed=8 thu=8 fri=8',
       agreedWeek: { daysInHundredths: 500n, daySeconds: 28_800n, agreedBy: 'both', agreedOn: day(starts) },
     },

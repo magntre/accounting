@@ -235,7 +235,6 @@ export function approveRun(
       from: parseDate(from),
       to: parseDate(to),
       payDate: parseDate(payDate),
-      anniversaryDayInPeriod: false,
     }, parseDate(calculatedOn), replaces ?? undefined, leftOut, elsewhere);
     if ('refused' in now || !isDeepStrictEqual(comparable(now), comparable(stored))) {
       return refused('changed', 'the records have changed since this was calculated: calculate it again');
