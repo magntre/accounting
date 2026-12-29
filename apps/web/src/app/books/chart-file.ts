@@ -12,11 +12,11 @@ export type Choice = { readonly at: number; readonly code: string; readonly name
 export type ReadAccount = { readonly row: number; readonly code: string; readonly name: string; readonly type: string };
 
 const known: Readonly<Record<string, string>> = {
-  asset: 'asset', assets: 'asset', 'current asset': 'asset', 'fixed asset': 'asset', 'non-current asset': 'asset',
+  asset: 'asset', assets: 'asset', inventory: 'asset', prepayment: 'asset', 'current asset': 'asset', 'fixed asset': 'asset', 'non-current asset': 'asset',
   liability: 'liability', liabilities: 'liability', 'current liability': 'liability', 'non-current liability': 'liability', 'term liability': 'liability',
   equity: 'equity',
   income: 'income', revenue: 'income', sales: 'income', 'other income': 'income',
-  expense: 'expense', expenses: 'expense', overheads: 'expense', 'other expense': 'expense', 'direct costs': 'expense', 'cost of sales': 'expense',
+  expense: 'expense', expenses: 'expense', overhead: 'expense', overheads: 'expense', 'other expense': 'expense', 'direct costs': 'expense', 'cost of sales': 'expense',
 };
 
 export const isOurFile = (rows: readonly FileRow[]): boolean => rows[0]?.skip === 0 && rows[0].cells.join() === 'code,name,type';
@@ -31,7 +31,7 @@ export function chosenAt(rows: readonly FileRow[], at: number, before?: Choice):
   const names = headings(rows[at]!);
   const pick = (given: string | undefined, exact: RegExp, alike: RegExp) => {
     if (given && names.includes(given)) return given;
-    const found = [exact, alike].map((words) => names.filter((name) => words.test(name.trim()))).find((found) => found.length === 1);
+    const found = [exact, alike].map((words) => names.filter((name) => words.test(name.trim().replace(/^\*/, '')))).find((found) => found.length === 1);
     return found?.[0] ?? '';
   };
   return {
