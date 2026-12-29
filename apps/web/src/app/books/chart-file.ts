@@ -27,18 +27,19 @@ export function unread(rows: readonly FileRow[] | null): string | null {
   return rows.length > mostRows ? 'The file has too many rows to read. Keep only the accounts and choose it again.' : null;
 }
 
+export function column(names: readonly string[], given: string | undefined, ...guesses: readonly RegExp[]): string {
+  if (given && names.includes(given)) return given;
+  const found = guesses.map((words) => names.filter((name) => words.test(name.trim().replace(/^\*/, '')))).find((found) => found.length === 1);
+  return found?.[0] ?? '';
+}
+
 export function chosenAt(rows: readonly FileRow[], at: number, before?: Choice): Choice {
   const names = headings(rows[at]!);
-  const pick = (given: string | undefined, exact: RegExp, alike: RegExp) => {
-    if (given && names.includes(given)) return given;
-    const found = [exact, alike].map((words) => names.filter((name) => words.test(name.trim().replace(/^\*/, '')))).find((found) => found.length === 1);
-    return found?.[0] ?? '';
-  };
   return {
     at,
-    code: pick(before?.code, /^(account )?(code|number|no\.?)$/i, /code|number/i),
-    name: pick(before?.name, /^(account )?name$/i, /name|^account$/i),
-    type: pick(before?.type, /^(account )?type$/i, /type/i),
+    code: column(names, before?.code, /^(account )?(code|number|no\.?)$/i, /code|number/i),
+    name: column(names, before?.name, /^(account )?name$/i, /name|^account$/i),
+    type: column(names, before?.type, /^(account )?type$/i, /type/i),
     words: Object.fromEntries(Object.entries(before?.words ?? {}).filter(([, ours]) => ours !== leftOut)),
   };
 }
@@ -79,12 +80,12 @@ export function unfinished(rows: readonly FileRow[], choice: Choice): string | n
   return length ? null : 'Every row is left out, so there is nothing to check.';
 }
 
-const quoted = (value: string) => `"${value.replaceAll('"', '""')}"`;
+export const quoted = (value: string) => `"${value.replaceAll('"', '""')}"`;
 
 export const ourFile = (accounts: readonly ReadAccount[]): Blob =>
   new Blob([['code,name,type', ...accounts.map(({ code, name, type }) => [code, name, type].map(quoted).join())].join('\n') + '\n']);
 
-export const inTheirFile = (detail: ErrorDetail, accounts: readonly ReadAccount[]): ErrorDetail =>
+export const inTheirFile = (detail: ErrorDetail, accounts: readonly { readonly row: number }[]): ErrorDetail =>
   detail.row === undefined ? detail : { ...detail, row: accounts[detail.row - 2]?.row };
 
 export const typeLabel = (type: string): string => accountTypes.find((known) => known.type === type)?.label ?? type;

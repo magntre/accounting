@@ -24,7 +24,7 @@ export type StoredRun = {
   readonly calculatedBy: string;
   readonly approvedBy: string | null;
   readonly withoutHours: readonly string[];
-  readonly leftOut: readonly { readonly employmentId: string; readonly reason: string; readonly note: string | null }[];
+  readonly leftOut: readonly { readonly employmentId: string; readonly reason: string; readonly note: string | null; readonly recorded: boolean }[];
   readonly takenIn: readonly string[];
   readonly paid: number;
   readonly grossCents: string;
@@ -62,7 +62,10 @@ const runs = (from: string) => `SELECT r.id, r.pay_cycle AS frequency, r.period_
     ${correctionOf('r')} AS correction,
     r.calculated_by AS "calculatedBy", a.approved_by AS "approvedBy", r.without_hours::text[] AS "withoutHours",
     (SELECT coalesce(json_agg(json_build_object('employmentId', l.employment_id,
-        'reason', CASE WHEN ${yesTakenBack('l', 'r')} THEN '${takenBackReason}' ELSE l.reason END, 'note', l.note)), '[]')
+        'reason', CASE WHEN ${yesTakenBack('l', 'r')} THEN '${takenBackReason}' ELSE l.reason END, 'note', l.note,
+        'recorded', EXISTS (SELECT FROM pay_elsewhere e WHERE e.tenant_id = l.tenant_id AND e.employment_id = l.employment_id
+          AND e.period_from = r.period_from AND e.period_to = r.period_to AND e.record IS NOT NULL
+          AND NOT EXISTS (SELECT FROM pay_elsewhere n WHERE n.tenant_id = e.tenant_id AND n.replaces = e.id)))), '[]')
       FROM pay_run_left_out l WHERE l.tenant_id = r.tenant_id AND l.run_id = r.id) AS "leftOut",
     ARRAY(SELECT l.employment_id::text FROM pay_run_left_out l
       JOIN pay_run_pays p ON p.tenant_id = l.tenant_id AND p.run_id = r.id AND p.employment_id = l.employment_id

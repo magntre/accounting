@@ -21,6 +21,8 @@ export const expectedTables: shared.Expected = {
   bank_matches: { policies: [tenantPolicy], triggers: ['empty', 'keep', 'release'] },
   bank_pending: { policies: [tenantPolicy], triggers: [], deletes: true },
   bank_transfers: { policies: [tenantPolicy], triggers: ['empty', 'keep', 'remove'] },
+  fixed_assets: { policies: [tenantPolicy], triggers: ['empty', 'keep', 'remove'] },
+  fixed_asset_removals: { policies: [tenantPolicy], triggers: ['empty', 'keep', 'remove'] },
   year_end_lines: { policies: [tenantPolicy], triggers: ['empty', 'keep', 'remove'] },
   year_end_removals: { policies: [tenantPolicy], triggers: ['empty', 'keep', 'remove'] },
   year_end_versions: { policies: [tenantPolicy], triggers: ['empty', 'keep', 'remove'] },

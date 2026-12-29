@@ -2,6 +2,7 @@ import { afterNextRender, Component, effect, inject, Injector, input, output, un
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { API, SESSION } from '../services.ts';
 import { PageFiles, type FilesOf } from './file-panel.ts';
+import { SayDirective } from '../../../../../libs/web/src/say.directive.ts';
 
 export function pageFiles(of: FilesOf, id: () => string): PageFiles {
   const session = inject(SESSION);
@@ -53,12 +54,12 @@ export class ChooseFileComponent {
 
 @Component({
   selector: 'app-files-news',
-  imports: [NoticeComponent],
+  imports: [NoticeComponent, SayDirective],
   template: `
     @if (files().may().add && files().ready()?.storage?.nearlyFull) {
       <p class="muted">The room for files is nearly full.</p>
     }
-    <p class="muted" role="status">{{ files().ready()?.busy === 'attaching' ? 'Attaching…' : files().ready()?.said }}</p>
+    <p class="muted" appSay>{{ files().ready()?.busy === 'attaching' ? 'Attaching…' : files().ready()?.said }}</p>
     @if (files().may().keep && files().ready()?.off) {
       <p><button type="button" data-files="back" [disabled]="!!files().ready()?.busy" (click)="keep()">Keep it as a waiting receipt</button></p>
     }

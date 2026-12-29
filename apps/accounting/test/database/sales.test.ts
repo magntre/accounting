@@ -244,6 +244,7 @@ test('an invoice and its payments are recorded once, and a number or a payment i
   const { payments } = detail;
   assert.equal(detail.contact!.country, 'NZ');
   assert.equal(detail.raisedHere, undefined);
+  assert.equal(detail.carriedIn, undefined);
   assert.equal((await documentDetail(server, tenant, 'invoice', row.id, (permission) => permission !== 'contacts.read'))!.contact, null);
   assert.deepEqual(Object.fromEntries(Object.keys(row).map((key) => [key, detail[key as keyof typeof row]])), row);
   assert.deepEqual([detail.net.amount, detail.tax.amount, detail.booking.state, detail.actions], ['100000', '15000', 'pending', ['credit', 'add_file']]);
@@ -1807,7 +1808,8 @@ test('typed invoices are numbered without a gap, never taken over by a billing o
   assert.deepEqual(approved.map((answer) => 'number' in answer && answer.number).sort().filter((number, index, all) => number !== all[index - 1]), ['INV-0001', 'INV-0002']);
   assert.deepEqual(approved[2], approved[0]);
   assert.deepEqual(await approve(first), approved[0]);
-  assert.equal((await documentDetail(server, tenant, 'invoice', first.id, () => true))!.raisedHere, true);
+  const shownRaised = (await documentDetail(server, tenant, 'invoice', first.id, () => true))!;
+  assert.deepEqual([shownRaised.raisedHere, shownRaised.carriedIn], [true, undefined]);
   assert.deepEqual(await planInvoice(server, tenant, first, {}), { stale: 'changed' });
   assert.equal((await listInvoiceDrafts(server, tenant)).drafts.some(({ id }) => id === first.id), false);
   await assert.rejects(inTenant(`UPDATE invoice_drafts SET note = 'x' WHERE id = '${first.id}'`), { code: 'P0001' });

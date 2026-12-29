@@ -24,7 +24,8 @@ import { holdUnbookedSales } from '../../src/invoices/unbooked.ts';
 import { bookBillAgain, bookInvoiceAgain, bookCreditAgain } from '../../src/menu/again.ts';
 import { markExternal } from '../../src/tax/filing.ts';
 import { returnAsItStands } from '../../src/tax/returns.ts';
-import { setTax } from '../../src/tax/settings.ts';
+import { lastTaxed, setTax } from '../../src/tax/settings.ts';
+import { undoWriteOff, writeOffTax } from '../../src/tax/write-off.ts';
 import { testDatabase } from '../made-up-books/books.ts';
 import { saveOpening, planOpening } from '../../src/books/opening-balances.ts';
 import { addItems } from '../../src/documents/add-items.ts';
@@ -470,4 +471,57 @@ test('a bad debt written off is claimed in box 13 and leaves the sales alone, an
   await booked();
   assert.deepEqual(await undoCredit(server, null, tenant, 'invoice', { document: id, credit: again }, context), { id: again });
   assert.deepEqual(await boxes(), before);
+});
+
+test('every live tax due holds its day, whatever made it, until it is undone', async () => {
+  const later = { ...context, now: new Date('2028-09-01T00:00:00Z') };
+  const reached = () => server.withTenant(tenant, (client) => lastTaxed(client, tenant));
+  const booked = () => rows(`UPDATE postings SET state = 'booked', entry_id = 'entry-' || id WHERE state = 'pending'`);
+  const reverse = async (document: string) => {
+    const [{ key }] = await rows(`SELECT p.external_id AS key FROM postings p JOIN tax_dues d ON d.posting_id = p.id
+      JOIN tax_rows r ON r.id = d.tax_row_id WHERE r.document_id = '${document}' AND p.kind NOT IN ('credit', 'reversal') LIMIT 1`);
+    const original = await planReversal(server, tenant, key);
+    assert.ok(!('refused' in original), JSON.stringify(original));
+    assert.equal(typeof (await saveReversal(server, tenant, original)), 'string');
+  };
+  const earlier = await reached();
+  assert.ok(earlier! < '2028-02-01');
+
+  const bill = randomUUID();
+  const fields = readFields({ supplier: 'Held Day Ltd', number: 'HELD-DAY', date: '2028-02-01', currency: 'NZD', lines: [{ account: '400', amount: '11500', taxCode: 'standard_purchase', tax: '1500' }] })!;
+  await createDraft(server, tenant, bill, fields, later);
+  assert.deepEqual(await approveDraft(server, null, tenant, { id: bill, revision: 1, supplyInfo: 'not_held' }, later), { id: bill });
+  await booked();
+  assert.equal(await reached(), '2028-02-01');
+  const [{ due }] = await rows(`SELECT d.id AS due FROM tax_dues d JOIN tax_rows r ON r.id = d.tax_row_id WHERE r.document_id = '${bill}'`);
+  const off = { id: randomUUID(), due, reason: 'No invoice' };
+  assert.deepEqual(await writeOffTax(server, null, tenant, bill, off, later), { id: off.id });
+  await booked();
+  assert.equal(await reached(), '2028-02-01');
+  assert.deepEqual(await undoWriteOff(server, null, tenant, { document: bill, writeOff: off.id }, later), { id: off.id });
+  await booked();
+  assert.equal(await reached(), '2028-02-01');
+
+  const sale = randomUUID();
+  const typed = readInvoiceFields({ customer: 'Example Ltd', date: '2028-05-01', lines: [{ account: '200', amount: '11500', taxCode: 'standard_sale', tax: '1500' }] })!;
+  await createInvoiceDraft(server, tenant, sale, typed, later);
+  assert.ok('id' in (await approveInvoice(server, null, tenant, { id: sale, revision: 1 }, later)));
+  await booked();
+  assert.equal(await reached(), '2028-05-01');
+  const [{ account }] = await rows(`SELECT id AS account FROM accounts WHERE code = '400'`);
+  const debt = { id: randomUUID(), date: '2028-07-01', amount: 11500n, account, reason: 'gave up hope of payment' };
+  assert.equal(await writeOffDebt(server, tenant, sale, debt, later), 'saved');
+  await booked();
+  assert.equal(await reached(), '2028-07-01');
+  assert.deepEqual(await undoCredit(server, null, tenant, 'invoice', { document: sale, credit: debt.id }, later), { id: debt.id });
+  assert.equal(await reached(), '2028-07-01');
+  await booked();
+  assert.equal(await reached(), '2028-05-01');
+
+  await reverse(sale);
+  await booked();
+  assert.equal(await reached(), '2028-02-01');
+  await reverse(bill);
+  await booked();
+  assert.equal(await reached(), earlier);
 });

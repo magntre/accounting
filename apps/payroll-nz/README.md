@@ -330,7 +330,7 @@ under way, for up to `PAYROLL_NZ_WEB_REQUEST_SECONDS`, 30 unless set.
 | `GET api/holiday-pay-agreement?employment=` | `agreement`: the current record of the agreement under section 27(1)(a) that annual holidays are paid in the pay of the period, or null where none was ever recorded. Its `agreedOn` is null where it no longer stands. Owners only |
 | `POST api/holiday-pay-agreements` with `{"employmentId","agreedOn"}`, and `"replaces"` to change one | 201 `{"id"}`. `"agreedOn": null` records that the agreement no longer stands |
 | `GET api/pay-runs?before=` | 50 runs, newest period first, with how many each pays and its gross and net, and `next` |
-| `GET api/pay-run?id=` | the run, the employer’s name when it was calculated (`employerName`, or `null`), a payslip for each employment it pays and whom it leaves out (`leftOut`, each with a `reason` and `paidElsewhere`, true where they were paid for the period another way) |
+| `GET api/pay-run?id=` | the run, the employer’s name when it was calculated (`employerName`, or `null`), a payslip for each employment it pays and whom it leaves out (`leftOut`, each with a `reason` and `paidElsewhere`, true where they were paid for the period another way, and `recorded`, true while what they were paid is on record) |
 | `POST api/pay-runs` with `{"frequency","from","payDate","anniversaryDayInPeriod"}`, and if wanted `"replaces"` and `"leaveOut"` | 201 `{"id"}` |
 | `POST api/pay-runs/approvals` with `{"id"}`, for a correction that pays someone less `"overpaid"`, for a run that leaves someone out `"leftOut"`, and for a correction that takes someone in `"notElsewhere"` | 204 |
 | `POST api/pay-runs/marks` with `{"id","kind","on"}`: `kind` is `paid` or `filed`, and `"on": null` takes the date back. Sending the date that already stands adds nothing, otherwise the last one sent stands. A run that is not approved is refused as `not_approved`, a later day than today as `future_date` | 204 |
@@ -539,7 +539,13 @@ the pay. A day's `hoursHundredths` is from 1 to 2400 (800 is 8 hours). A leave
 `kind` is `annual`, `sick`, `bereavement`, `family-violence` or
 `alternative`. The answer is the record's `id`; the same record sent again, its lists in
 any order, gives the same `id`. Keep it: `replaces` names it. It is also in
-the file export, table `pay_elsewhere`; no page or `GET` shows it yet. It is refused as `not_left_out` (never left out, or since paid),
+the file export, table `pay_elsewhere`. `GET api/pay-runs/paid-elsewhere?id=&employment=`
+(needs `pay.run`) gives the page `from`, `to`, `today`,
+`holidays` (the national public holidays' dates; the regional anniversary day is
+not among them, and the `POST` takes it as `anniversaryDay`), `onRecord` (`date`, `kind` `hours` or `leave`, `leave` and
+`hoursHundredths`) and `current`, which is null where nothing was ever recorded
+and has `record: null` after it was taken back. There each line's `amount` is
+money (`minor` cents and `currency`), not the dollars string that is sent. It is refused as `not_left_out` (never left out, or since paid),
 `invalid_record` or `not_current`. Records are never changed: the newest one for
 a period counts. It books and files nothing.
 

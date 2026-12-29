@@ -6,10 +6,11 @@ import { API, SESSION } from '../services.ts';
 import { BillFormComponent } from './bill-form.component.ts';
 import { mayDiscard } from './draft-view.ts';
 import { elsewherePath, elsewhereWords, ReceiptsStore } from './receipts-state.ts';
+import { SayDirective } from '../../../../../libs/web/src/say.directive.ts';
 
 @Component({
   selector: 'app-receipts',
-  imports: [BillFormComponent, NoticeComponent, PageComponent, RouterLink],
+  imports: [BillFormComponent, NoticeComponent, PageComponent, RouterLink, SayDirective],
   host: {
     '(window:dragover)': 'drag($event)',
     '(window:dragleave)': 'left($event)',
@@ -36,7 +37,7 @@ import { elsewherePath, elsewhereWords, ReceiptsStore } from './receipts-state.t
         @if (over()) {
           <p class="drop">Drop the files to add them.</p>
         }
-        <p role="status">{{ said() }}</p>
+        <p appSay>{{ said() }}</p>
         @if (store.list().length) {
           <ul>
             @for (each of store.list(); track each.key) {

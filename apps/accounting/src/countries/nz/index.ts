@@ -1,4 +1,5 @@
 import type { Country } from '../country.ts';
+import { assetYear } from './assets.ts';
 import { creditMustShow, invoiceMustShow } from './invoice.ts';
 import { ir10 } from './ir10.ts';
 import { checkSettings, periodOf } from './periods.ts';
@@ -23,5 +24,6 @@ export const newZealand: Country = {
   usualTaxes,
   starterCharts,
   yearEnd: ir10,
+  assets: { year: assetYear },
   tax: { labels, codes, checkSettings, documentTaxDue, split, paidInPart, refundedInPart, periodOf, returnFigures, returnBoxes, lateReasons, lateAdvice },
 };

@@ -73,3 +73,15 @@ test('a range is two rates, the lower first', () => {
     assert.equal(parseRange(text), undefined, text);
   }
 });
+
+test('every big step is named, since confirming accepts them all, and other refusals are still cut short', () => {
+  const days = Array.from({ length: 25 }, (_, at) => String(at + 1).padStart(2, '0'));
+  const stepping = days.map((day, at) => row(`2026-03-${day}`, at % 2 ? '2.9' : '1.5'));
+  const named = (rows: RateRow[]) => {
+    const judged = judgeRates(rows, [], limits, false);
+    assert.ok('refused' in judged);
+    return [judged.refused.length, judged.more];
+  };
+  assert.deepEqual(named(stepping), [24, 0]);
+  assert.deepEqual(named([...stepping, row('2026-04-01', '16')]), [20, 5]);
+});

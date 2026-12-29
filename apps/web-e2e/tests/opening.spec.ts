@@ -53,3 +53,79 @@ test('opening balances are checked, then booked', async ({ page }) => {
   await expect(page.getByText('Booked, as at the end of 31 Mar 2026.')).toBeVisible();
   await expect(page.locator('.entry')).toBeFocused();
 });
+
+test('a trial balance is read by its own headings and shown before it is sent', async ({ page }) => {
+  await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
+  await standInBooks(page);
+  await page.route('**/api/bank/accounts', (route) => route.fulfill({ json: { accounts: [] } }));
+  await page.route('**/api/opening', (route) => route.fulfill({ json: { opening: null, sends: true } }));
+  let sent = '';
+  await page.route('**/api/opening?**', (route) => {
+    sent = route.request().postData() ?? '';
+    const money = (amount: string) => ({ amount, currency: 'NZD' });
+    const line = (code: string, side: 'debit' | 'credit', amount: string) => ({ code, side, amount: money(amount) });
+    const lines = [line('1000', 'debit', '1250000'), line('2200', 'credit', '184050'), line('4000', 'credit', '1000000'), line('OPENING', 'credit', '65950')];
+    return route.fulfill({ json: { date: openingEntry.date, lines, debits: money('1250000'), credits: money('1184050'), difference: money('65950') } });
+  });
+  await page.goto('/settings/opening');
+  await page.getByLabel('Balances as at the end of').fill(openingEntry.date);
+  const file = 'Trial balance\nAs at 31 March\nAccount Code,Account,Debit,Credit\n1000,Everyday account,"12,500.00",\n2200,Tax to pay,,"1,840.50"\n200,Sales,,"10,000.00"\n201,Other sales,,5.00\n6100,Rent,,\n,Total,"12,500.00","11,845.50"\n';
+  await page.getByLabel('Balances file (CSV)').setInputFiles({ name: 'trial.csv', mimeType: 'text/csv', buffer: Buffer.from(file) });
+  await expect(page.getByText('Choose an account for each code that is not in the chart.')).toBeVisible();
+  await page.getByRole('combobox', { name: '200 Sales', exact: true }).selectOption('4000');
+  await page.getByRole('combobox', { name: '201 Other sales', exact: true }).selectOption('4000');
+  await expect(page.getByText(/Rows 6 and 7 are added together in 4000/)).toBeVisible();
+  await expect(page.getByText('Same code, another name: check these')).toBeVisible();
+  await expect(page.getByText('Total row: row 9.')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Balances as read' })).toContainText('12,500.00');
+  expect(sent).toBe('');
+  await page.screenshot({ path: '/results/shots/trial-balance-laptop.png', fullPage: true, animations: 'disabled' });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: '/results/shots/trial-balance-phone.png', fullPage: true, animations: 'disabled' });
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.getByRole('button', { name: 'Check file' }).press('Enter');
+  await expect(page.getByRole('button', { name: 'Book opening balances' })).toBeVisible();
+  expect(sent).toBe('code,debit,credit\n"1000","12500.00",""\n"2200","","1840.50"\n"4000","","10005.00"\n');
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+});
+
+test('a balances file too large, or read after a later one was chosen, is not taken', async ({ page }) => {
+  await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
+  await standInBooks(page);
+  await page.route('**/api/bank/accounts', (route) => route.fulfill({ json: { accounts: [] } }));
+  await page.route('**/api/opening', (route) => route.fulfill({ json: { opening: null, sends: true } }));
+  await page.goto('/settings/opening');
+  const chosen = page.getByLabel('Balances file (CSV)');
+  const file = (name: string, text: string) => ({ name, mimeType: 'text/csv', buffer: Buffer.from(text) });
+  await chosen.setInputFiles(file('large.csv', 'x'.repeat(256 * 1024 + 1)));
+  await expect(page.getByText('The file is over 256 KB')).toBeVisible();
+  await page.evaluate(() => {
+    const read = File.prototype.arrayBuffer;
+    File.prototype.arrayBuffer = function () {
+      if (this.name !== 'slow.csv') return read.call(this);
+      return new Promise((done) =>
+        addEventListener(
+          'finish-slow-file',
+          async () => {
+            done(await read.call(this));
+            setTimeout(() => dispatchEvent(new Event('slow-file-read')));
+          },
+          { once: true },
+        ),
+      );
+    };
+  });
+  await chosen.setInputFiles(file('slow.csv', 'Code,Debit,Credit\nSLOW,1.00,\n'));
+  await chosen.setInputFiles(file('later.csv', 'Code,Debit,Credit\nLATER,1.00,\n'));
+  await expect(page.getByRole('combobox', { name: 'LATER', exact: true })).toBeVisible();
+  await page.evaluate(
+    () =>
+      new Promise((read) => {
+        addEventListener('slow-file-read', read, { once: true });
+        dispatchEvent(new Event('finish-slow-file'));
+      }),
+  );
+  await expect(page.getByRole('combobox', { name: 'SLOW', exact: true })).toBeHidden();
+  await expect(page.getByRole('combobox', { name: 'LATER', exact: true })).toBeVisible();
+});

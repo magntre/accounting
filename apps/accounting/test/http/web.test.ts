@@ -332,6 +332,9 @@ test('every route is listed with its permission', () => {
     ['POST /api/reports/compare/gst-return', 'tax.returns.read'],
     ['POST /api/reports/compare', 'reports.compare.run'],
     ['POST /api/reports/compare/entries', 'reports.compare.run'],
+    ['GET /api/assets', 'assets.read'],
+    ['POST /api/assets', 'assets.update'],
+    ['POST /api/assets/remove', 'assets.update'],
     ['GET /api/invoices/held', 'invoices.held.read'],
     ['POST /api/invoices/held/release', 'invoices.held.release'],
     ['POST /api/sales/invoices/:id/left-out/book', 'invoices.held.release'],
@@ -1545,16 +1548,18 @@ test('rates are read by currency, and a file is checked before anything is writt
     return send('POST', `/api/rates/import${query}`, headers, `date,currency,quote,rate,source\n${row}\n`);
   };
   writes.length = 0;
-  const checked = await post('k', '?dryRun=true', '2026-04-02,USD,home_per_foreign,1.6,a');
-  assert.deepEqual(JSON.parse(checked.body), { added: 1, corrected: 1, unchanged: 0 });
+  const checked = await post('k', '?dryRun=true', '2026-04-02,USD,home_per_foreign,1.55,a');
+  const was = { quote: 'home_per_foreign', rate: '1.6', source: 'typed' };
+  const replaced = { currency: 'USD', date: '2026-04-02', quote: 'home_per_foreign', rate: '1.55', source: 'a', was };
+  assert.deepEqual(JSON.parse(checked.body), { added: 1, corrected: 1, replaces: [replaced], unchanged: 0 });
   const moved = '2026-04-03,USD,home_per_foreign,2,a';
   const held = await post('m', '?dryRun=true', moved);
   assert.deepEqual(JSON.parse(held.body).error.details, [{ code: 'rate_change', row: 2, column: 'rate' }]);
   const confirmed = await post('m', '?dryRun=true&confirm=true', moved);
-  assert.deepEqual(JSON.parse(confirmed.body), { added: 1, corrected: 0, unchanged: 0 });
+  assert.deepEqual(JSON.parse(confirmed.body), { added: 1, corrected: 0, replaces: [], unchanged: 0 });
   assert.deepEqual(writes, []);
   const stored = await post('n', '?confirm=true', moved);
-  assert.deepEqual(JSON.parse(stored.body), { added: 1, corrected: 0, unchanged: 0 });
+  assert.deepEqual(JSON.parse(stored.body), { added: 1, corrected: 0, replaces: [], unchanged: 0 });
   assert.deepEqual(writes.slice(1), ['INSERT INTO rates', 'INSERT INTO events']);
   const wild = await post('k', '?confirm=true', '2026-04-02,USD,home_per_foreign,16,a');
   assert.deepEqual(JSON.parse(wild.body).error.details, [{ code: 'rate_range', row: 2, column: 'rate' }]);

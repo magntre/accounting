@@ -40,7 +40,7 @@ import { ANNOUNCER, found } from '../../../../../libs/web/src/announcer.ts';
             <input #only type="checkbox" [checked]="store.onlyOpen()" (change)="showOnlyOpen(only.checked)" />
             Only lines still to code
           </label>
-          <span class="count" role="status">
+          <span class="count">
             @if (now.kind === 'ready' && now.open !== null) {
               {{ counted(now.open, now.held) }}
             }
@@ -237,7 +237,10 @@ export class BankLinesComponent {
   }
 
   protected load(): void {
-    void this.store.load().then(() => this.#point());
+    void this.store.load().then(() => {
+      this.#tally();
+      this.#point();
+    });
   }
 
   protected day(date: string): string {
@@ -252,7 +255,7 @@ export class BankLinesComponent {
   protected newest(): void {
     this.held.set(0);
     this.open.set('');
-    void this.store.load().then(() => this.#focus('h1'));
+    this.#again();
   }
 
   #point(): void {
@@ -269,7 +272,10 @@ export class BankLinesComponent {
     this.notice.set('');
     this.held.set(0);
     this.open.set('');
-    void this.store.choose(id).then(() => this.#focus('select'));
+    void this.store.choose(id).then(() => {
+      this.#tally();
+      this.#focus('select');
+    });
   }
 
   protected showOnlyOpen(only: boolean): void {
@@ -340,7 +346,7 @@ export class BankLinesComponent {
   protected readonly marked = ({ id, description }: BankLine, reason: string | null): void => {
     this.notice.set(`${reason === null ? 'Put back' : 'Left out'}: ${description}.`);
     if (reason !== null && this.store.onlyOpen()) return this.#leave(id, () => this.store.marked(id, reason));
-    this.store.marked(id, reason);
+    void this.store.marked(id, reason).then(() => this.#tally());
     if (this.open() === id) this.close(id);
   };
 
@@ -355,14 +361,14 @@ export class BankLinesComponent {
     if (this.open() !== id) return this.notice.set(`${why} That was: ${line.description}.`);
     this.notice.set(`${why} The list was read again.`);
     this.open.set('');
-    void this.store.load().then(() => this.#focus('h1'));
+    this.#again();
   };
 
   #leave(id: string, take = () => this.store.booked(id)): void {
     const before = this.store.state();
     const index = before.kind === 'ready' ? before.lines.findIndex((line) => line.id === id) : -1;
     const inHand = this.open() === id;
-    take();
+    void take().then(() => this.#tally());
     const now = this.store.state();
     if (!inHand || now.kind !== 'ready') return;
     this.open.set('');
@@ -377,16 +383,29 @@ export class BankLinesComponent {
     this.notice.set(same ? 'Kept as one line.' : 'Counted as a different line. It can now be coded.');
     if (!same) {
       this.store.counted(id);
+      this.#tally();
       return this.close(id);
     }
     this.open.set('');
-    void this.store.load().then(() => this.#focus('h1'));
+    this.#again();
   };
 
   protected readonly reopened = (id: string): void => {
     this.moves.update((count) => count + 1);
     this.store.reopened(id);
   };
+
+  #again(): void {
+    void this.store.load().then(() => {
+      this.#tally();
+      this.#focus('h1');
+    });
+  }
+
+  #tally(): void {
+    const now = this.store.state();
+    if (now.kind === 'ready' && now.open !== null) this.#announcer.say(this.counted(now.open, now.held));
+  }
 
   #rows(body: HTMLElement): HTMLElement[] {
     return [...body.querySelectorAll<HTMLElement>(':scope > tr.line')];
