@@ -44,7 +44,7 @@ async function assembled(
   }
   const named = new Set(run.cannot.map(({ message }) => message));
   const refused = [
-    ...run.cannot.map(({ employmentId, message }) => ({ code: 'cannot_pay', message: `${employmentId} ${message}` })),
+    ...run.cannot.map(({ employmentId, message, paid }) => ({ code: paid ? 'cannot_correct' : 'cannot_pay', message: `${employmentId} ${message}` })),
     ...run.refused.filter((message) => !named.has(message)).map((message) => ({ code: 'not_worked_out', message })),
   ];
   return { refused, more: 0 };

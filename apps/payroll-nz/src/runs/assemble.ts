@@ -260,6 +260,8 @@ function payOf(employed: Employed, request: RunRequest, facts: RunFacts, paidBef
 
 const paidOn = ({ starts, ends }: Employed, { from, to }: RunRequest) => starts <= to && (!ends || ends >= from);
 
+type CannotPay = { readonly employmentId: string; readonly message: string; readonly paid?: true };
+
 export function assembleRun(
   request: RunRequest,
   facts: RunFacts,
@@ -267,11 +269,11 @@ export function assembleRun(
   leaveOut: readonly string[] = [],
   elsewhere: readonly string[] = [],
   saidElsewhereBefore: readonly string[] = [],
-): Assembled | { readonly refused: readonly string[]; readonly cannot: readonly { readonly employmentId: string; readonly message: string }[] } {
+): Assembled | { readonly refused: readonly string[]; readonly cannot: readonly CannotPay[] } {
   const period = refusedPeriod(request, facts);
   if (period) return { refused: [period], cannot: [] };
   const refused: string[] = [];
-  const cannot: { employmentId: string; message: string }[] = [];
+  const cannot: CannotPay[] = [];
   const leftOut: Assembled['leftOut'][number][] = [];
   const pays: Assembled['pays'][number][] = [];
   const withoutHours: string[] = [];
@@ -292,12 +294,13 @@ export function assembleRun(
         leftOut.push({ employmentId: employed.id, reason: paidElsewhereReason });
         return;
       }
-      if (leaveOut.includes(employed.id)) {
+      const paid = paidBefore.includes(employed.id);
+      if (leaveOut.includes(employed.id) && !paid) {
         leftOut.push({ employmentId: employed.id, reason });
         return;
       }
       refused.push(`${name}: ${reason}`);
-      cannot.push({ employmentId: employed.id, message: `${name}: ${reason}` });
+      cannot.push({ employmentId: employed.id, message: `${name}: ${reason}`, ...(paid && { paid }) });
     };
     if (employed.paidAcross) {
       const { from, to } = employed.paidAcross;

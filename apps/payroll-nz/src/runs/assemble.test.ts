@@ -303,7 +303,15 @@ test('a correction takes in someone who left before the period with nothing, unl
     const entered = assembled({ hours: removed, leave: [{ id: 'l', date: day('2027-03-04'), kind: 'sick', approved: true, seconds: 28_800n }] }, paidBefore);
     assert.equal('refused' in entered, paidBefore.length > 0);
     if ('refused' in entered) assert.match(entered.refused.join(), /hours or leave on 2027-03-04, after their last day, 2027-02-26\./);
+    if ('refused' in entered) assert.equal(entered.cannot[0]!.paid, true);
   }
+});
+
+test('someone the corrected run paid cannot be left out of its correction', () => {
+  const salaried = { ...cook, terms: [{ ...cook.terms[0]!, ratePer: 'year' as const }] };
+  const facts = { today: day('2027-03-08'), switchesOn: day('2027-03-01'), employments: [salaried] };
+  const result = assembleRun(week, facts, ['e1'], ['e1']);
+  assert.deepEqual('refused' in result ? result.cannot.map(({ employmentId, paid }) => [employmentId, paid]) : [], [['e1', true]]);
 });
 
 test('a day of paid leave is paid at the rate of the terms in force on it', () => {

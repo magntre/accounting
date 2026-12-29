@@ -18,7 +18,7 @@ export function hoursPage(viewing: Viewing & { readonly day: CalendarDate; reado
   const onDay = new Map(records.map((record) => [`${record.employmentId} ${record.date}`, record]));
   const entered = (employment: string, date: CalendarDate) => {
     const found = onDay.get(`${employment} ${date}`);
-    return found !== undefined && found.ordinarySeconds + found.overtimeSeconds > 0n;
+    return found !== undefined && (found.approvedBy === null || found.ordinarySeconds + found.overtimeSeconds > 0n);
   };
   const rows = employments
     .filter((employment) => employedWithin(employment, week.from, week.to) || days.some((date) => entered(employment.id, date)))

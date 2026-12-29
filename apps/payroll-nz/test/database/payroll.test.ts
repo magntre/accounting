@@ -1701,7 +1701,7 @@ test('a last day recorded after a run was approved is told until a correction pa
     { frequency: 'weekly', from: parseDate('2027-03-08'), to: parseDate('2027-03-14'), payDate: parseDate('2027-03-17'), replaces: second },
     parseDate('2027-03-29'));
   const code = (result: object) => ('refused' in result ? (result.refused as { code: string }[])[0]!.code : undefined);
-  assert.match(JSON.stringify(again), /cannot_pay.*E4 .*after their last day, 2027-03-07/, 'hours are still entered');
+  assert.match(JSON.stringify(again), /cannot_correct.*E4 .*after their last day, 2027-03-07/, 'hours are still entered');
   const [gone, stays] = [await employed('E5'), await employed('E6')];
   await worked(gone, '2027-03-15');
   await worked(stays, '2027-03-15');
@@ -1710,7 +1710,7 @@ test('a last day recorded after a run was approved is told until a correction pa
   const without = await calculateRun(server, owner,
     { frequency: 'weekly', from: parseDate('2027-03-15'), to: parseDate('2027-03-21'), payDate: parseDate('2027-03-24'), replaces: third },
     parseDate('2027-03-29'));
-  assert.match(JSON.stringify(without), /cannot_pay.*E5 .*after their last day, 2027-03-14/, 'days are still entered');
+  assert.match(JSON.stringify(without), /cannot_correct.*E5 .*after their last day, 2027-03-14/, 'days are still entered');
   await worked(stays, '2027-03-22');
   const draft = await calculated('2027-03-22');
   await leaves(stays, '2027-03-25');

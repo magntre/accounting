@@ -47,7 +47,7 @@ names and roles. An owner can also:
   calculate a correction of the run. A run not approved yet only has to be
   calculated again.
 - **Paid for days after the last day.** Check the day first. A correction of
-  that run shows the pay as nothing and asks what happened to the money. It is
+  that run brings the pay to $0.00 and asks what happened to the money. It is
   refused while hours or leave are still recorded after the last day, and names
   the days. To take such a day off the record, choose “Change” on the Hours or
   Leave page and enter 0 hours, or correct the last day. Taking paid leave off
@@ -224,7 +224,9 @@ refused.
 
 To pay everyone else, tick the person under **Leave out of this run** and
 calculate again. A note on why is optional. Hours or leave waiting for approval
-cannot be left out: approve or correct them.
+cannot be left out: approve or correct them. Somebody the old run paid cannot be
+left out of its correction either: the page says why, with links to their Hours,
+Leave and own page, so that it can be put right.
 
 The run holds no pay for someone left out. **Pay them another way, and file that
 pay with Inland Revenue another way too**: they are in neither what the run books

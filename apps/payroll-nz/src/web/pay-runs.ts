@@ -127,7 +127,7 @@ export function markAsked(body: unknown): Mark {
 
 export function worked<Result>(result: Result | Refused): Result {
   if (typeof result === 'object' && result !== null && 'refused' in result) {
-    const reasons = (result as Refused).refused.filter(({ code }) => code === 'not_worked_out' || code === 'cannot_pay' || code === 'invalid_record');
+    const reasons = (result as Refused).refused.filter(({ code }) => code === 'not_worked_out' || code === 'cannot_pay' || code === 'cannot_correct' || code === 'invalid_record');
     if (reasons.length) throw new ApiError('refused', { details: reasons.map(({ code, message }) => ({ code, value: message })) });
   }
   return done(result);

@@ -386,7 +386,8 @@ paid back) or `neither`. For `neither` the pay goes on counting as paid for tax.
 as `not_worked_out`, with each reason in the `value` of its detail. A reason
 that leaving one employment out would lift has the code `cannot_pay` instead,
 and its `value` is the employment’s id, a space and the reason as
-`not_worked_out` words it. `"leaveOut"` holds
+`not_worked_out` words it. For someone the corrected run paid the code is
+`cannot_correct`, with the same `value`: they cannot be left out. `"leaveOut"` holds
 `{"employment"}`, each with a `"note"` of up to 200 characters if wanted. One
 that can be worked out is paid as usual, whatever `"leaveOut"` says, unless a
 correction sends `"paidElsewhere": true` for someone the corrected run left out:

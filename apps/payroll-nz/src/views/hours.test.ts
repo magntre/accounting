@@ -70,12 +70,15 @@ test('an employment has a row in a week it touches by a day', () => {
   assert.equal(rows('2027-05-10', '2027-05-31'), 0);
 });
 
-test('hours left after a last day keep their row and may be changed, until they are taken off', () => {
+test('hours left after a last day keep their row and may be changed, until taking them off is approved', () => {
   const ended = [{ ...chef, starts: day('2027-04-01'), ends: day('2027-05-02') }];
   const shown = (hours: typeof records) => hoursPage({ ...viewing, employments: ended, day: day('2027-05-09'), records: hours });
   assert.deepEqual(shown(records).rows[0]!.cells.map(({ mayEnter }) => mayEnter), [false, false, true, true, false, false, false]);
   const none = records.map((one) => ({ ...one, ordinarySeconds: 0n, overtimeSeconds: 0n }));
-  assert.equal(shown(none).rows.length, 0);
+  const waiting = hoursPage({ ...viewing, viewer: { user: 'o', role: 'owner' as const }, employments: ended, day: day('2027-05-09'), records: none.map((one) => ({ ...one, approvedBy: null, enteredBy: 'c' })) });
+  assert.deepEqual(waiting.rows[0]!.cells.filter(({ record }) => record).map(({ mayEnter }) => mayEnter), [true, true]);
+  assert.equal(waiting.mayApprove.length, 2);
+  assert.equal(shown(none.map((one) => ({ ...one, approvedBy: 'o' }))).rows.length, 0);
 });
 
 test('an owner approves what waits, their own entry only when nobody else can', () => {
