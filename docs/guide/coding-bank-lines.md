@@ -28,7 +28,12 @@ the top of **Lines to code** leads there.
    nothing.
 3. In **Account, invoice or bill**, type an account's code or name, such as `500` or
    `Rent`, and pick it. When one open invoice or bill fits the line, a button
-   such as **Match this bill** or **Match this invoice** picks it for you.
+   such as **Match this bill** or **Match this invoice** picks it for you. An
+   invoice or bill fits by the amount left on it or by its number in the line.
+   Where the line has both the amount and the number or the name, that one is
+   chosen over the others, though a name alone does not choose while the line
+   has the number of one with another amount. Where two are left that nothing
+   tells apart, each has a button that names it.
 4. If you are registered for GST, choose the **GST code**. When you have coded
    a line to that account before, with money going the same way, the page fills
    in the GST code you used then and
