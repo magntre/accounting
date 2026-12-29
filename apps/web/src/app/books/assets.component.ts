@@ -68,8 +68,8 @@ type Shown = { assets: readonly FixedAsset[]; accounts: readonly Account[] };
                           <app-notice wrong>{{ refused() }}</app-notice>
                         }
                         <p class="actions">
-                          <button type="button" class="cancel" [disabled]="busy()" (click)="keep(shown.id)">Cancel</button>
                           <button type="button" class="go" [disabled]="busy()" (click)="remove(shown.id, shown.name)">Remove</button>
+                          <button type="button" class="cancel" [disabled]="busy()" (click)="keep(shown.id)">Cancel</button>
                         </p>
                       </td>
                     </tr>
@@ -182,7 +182,7 @@ type Shown = { assets: readonly FixedAsset[]; accounts: readonly Account[] };
         display: none;
       }
       tr {
-        padding-block: var(--s2);
+        padding: var(--s2) var(--s3);
         border-bottom: 1px solid var(--line);
       }
       .rows td {
