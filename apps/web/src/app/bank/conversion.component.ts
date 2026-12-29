@@ -130,7 +130,7 @@ export class ConversionComponent implements OnInit {
   readonly line = input.required<Line>();
   readonly account = input.required<string>();
   readonly name = input.required<string>();
-  readonly booked = output<void>();
+  readonly booked = output<'pending' | 'booked'>();
   protected store!: ConversionStore;
   protected readonly needsExchange = pointsToExchange;
   protected readonly movedWords = movedWords;
@@ -171,7 +171,7 @@ export class ConversionComponent implements OnInit {
   }
 
   protected book(): void {
-    void this.store.book().then((done) => (done ? this.booked.emit() : this.#focus('button.book')));
+    void this.store.book().then((state) => (state ? this.booked.emit(state) : this.#focus('button.book')));
   }
 
   protected words(side: ConversionSides['sides'][number]): string {

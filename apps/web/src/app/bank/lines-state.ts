@@ -73,6 +73,14 @@ export class LinesStore {
     return this.#accounts.length ? this.#show(async () => {}) : this.load();
   }
 
+  find(account: string, line: string): Promise<void> {
+    this.#onlyOpen.set(false);
+    this.#holding = line;
+    return this.#show(async () => {
+      this.#chosen = this.#accounts.find(({ id }) => id === account);
+    });
+  }
+
   booked(id: string): Promise<void> {
     const now = this.#state();
     if (now.kind !== 'ready') return Promise.resolve();

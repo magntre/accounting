@@ -26,7 +26,7 @@ export abstract class ScreenStore<View, Held extends object> {
     return this.#refresh({ ...this.blank(), problem: '' });
   }
 
-  protected put(part: Partial<Held> & { readonly problem: string }): void {
+  protected put(part: Partial<Held> & { readonly problem: string; readonly busy?: boolean }): void {
     const now = this.#state();
     if (now.kind === 'ready') this.#state.set({ ...now, ...part });
   }

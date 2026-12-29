@@ -10,7 +10,7 @@ import { ConversionComponent } from './conversion.component.ts';
 import type { AppliedRate } from '../../../../../libs/api/src/routes.ts';
 import type { CodingChoices, CodingPlan } from './coding-api.ts';
 import { changedText, claimedQuestion, currencyName, differenceText, exchangeText, againText, codedSideText, earlierText, filledText, offerText, paidAbroadText, settledText, taxedText, stillWaiting, transferPlanText, waitingSideText } from './coding-texts.ts';
-import { earlierFocus, EntryStore, firstAsked, fromEarlier, leftByChange, offered, payeeName, soleOffer, transferHints, type Line, type Typed, takesShare, type EarlierField } from './entry-state.ts';
+import { earlierFocus, EntryStore, firstAsked, fromEarlier, leftByChange, offered, payeeName, soleOffer, transferHints, type Line, type Made, type Typed, takesShare, type EarlierField } from './entry-state.ts';
 import { billedNote, documentsOf, fitting, found, namesOf, options, payWords, transferOptions, type Option } from './find.ts';
 import { comesBack, foreignDecimals, homePayout, paidOutChange, typedAmount, type Entered, type FilledFrom } from './parts-draft.ts';
 import { RateLinkComponent } from '../rates/rate-link.component.ts';
@@ -212,7 +212,7 @@ const firstFields = { pays: '.pays input', tax: '.tax', match: '.match', earlier
           }
           @if (converting(now.parts); as other) {
             @for (account of [other.code]; track account) {
-              <app-conversion [line]="line()" [account]="other.code" [name]="other.name" (booked)="converted()">
+              <app-conversion [line]="line()" [account]="other.code" [name]="other.name" (booked)="converted(other, $event)">
                 <button type="button" class="quiet" (click)="closed.emit()">Close</button>
               </app-conversion>
             }
@@ -381,7 +381,7 @@ export class EntryComponent implements OnInit {
   readonly line = input.required<Line>();
   readonly takeFocus = input(true);
   readonly typed = input.required<Map<string, Typed>>();
-  readonly booked = input.required<(id: string) => void>();
+  readonly booked = input.required<(id: string, made: Made) => void>();
   readonly gone = input.required<(id: string, why: string) => void>();
   readonly closed = output<void>();
   protected store!: EntryStore;
@@ -428,7 +428,7 @@ export class EntryComponent implements OnInit {
   async #askAgain(): Promise<void> {
     const gone = this.gone();
     const outcome = await this.store.go();
-    if (typeof outcome !== 'string') gone(this.line().id, outcome.gone);
+    if (typeof outcome !== 'string' && 'gone' in outcome) gone(this.line().id, outcome.gone);
   }
 
   protected load(): void {
@@ -461,8 +461,8 @@ export class EntryComponent implements OnInit {
     const gone = this.gone();
     const { id } = this.line();
     const outcome = await this.store.go();
-    if (outcome === 'booked') done(id);
-    else if (outcome === 'stays') this.#focus('app-add-transfers button, button[type="submit"]');
+    if (outcome === 'stays') this.#focus('app-add-transfers button, button[type="submit"]');
+    else if ('booked' in outcome) done(id, outcome.booked);
     else gone(id, outcome.gone);
   }
 
@@ -474,8 +474,8 @@ export class EntryComponent implements OnInit {
     return other && other.currency !== this.line().currency ? other : undefined;
   }
 
-  protected converted(): void {
-    this.booked()(this.line().id);
+  protected converted(other: { readonly code: string; readonly name: string }, state: Made['state']): void {
+    this.booked()(this.line().id, { payee: this.line().text, to: `${other.code} ${other.name}`, state });
   }
 
   protected enter(event: KeyboardEvent): void {

@@ -71,6 +71,13 @@ test('a line is coded by keyboard, and what was started is marked', async ({ pag
   await page.keyboard.press('Escape');
   await expect(rows.nth(1)).toBeFocused();
   await expect(rows.nth(1)).toContainText('Started, not booked');
+  const said = page.getByText('Being booked:');
+  await expect(said).toHaveText('Being booked: Kowhai Cafe, 2,415.00, to 4000 Sales.');
+  await said.getByRole('link', { name: 'Kowhai Cafe' }).press('Enter');
+  await expect(rows).toHaveCount(5);
+  await expect(rows.first()).toBeVisible();
+  await expect(page.getByText('The line you followed')).toBeVisible();
+  await expect(page.locator('tbody tr.entry')).toHaveCount(1);
 });
 
 test('all lines are walked, decided on and older ones asked for, by keyboard', async ({ page }) => {

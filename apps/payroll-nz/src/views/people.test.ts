@@ -36,3 +36,8 @@ test('a person says what is still missing before they can be paid', () => {
   const after = [{ from: '2027-01-04', to: '2027-01-10', run: 'r1', correction: null }];
   assert.deepEqual(personPage(held, 'E1', '2027-01-04', new Map([['m1', after]]))!.employments[0]!.paidAfter, after);
 });
+
+test('a run touched by a corrected date of birth is named once', () => {
+  const pay = { run: 'r1', from: '2027-03-01', to: '2027-03-07', correction: null };
+  assert.deepEqual(personPage(held, 'E1', '2027-01-04', new Map(), [pay, pay])!.bornSince, [pay]);
+});

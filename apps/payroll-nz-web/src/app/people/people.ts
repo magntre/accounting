@@ -52,6 +52,24 @@ export function endOf(code: string, { role, start }: Role, fields: Fields): End 
 
 export const noEnd = (code: string, { role, start }: Role): End => ({ code, role, start, end: null, endReason: null });
 
+export type TouchedRun = { run: string; from: string; to: string; payDate: string };
+
+export const oldestFirst = (runs: readonly unknown[]) => (runs.length > 1 ? ' Correct the oldest first.' : '');
+
+export function touchedSaid({ from, to, payDate }: TouchedRun, year: number): string {
+  return `${formatDay(from, year)} to ${formatDay(to, year)}, pay date ${formatDay(payDate, year)}`;
+}
+
+export function bornSinceSaid({ bornSince }: Pick<Person, 'bornSince'>, year: number) {
+  return bornSince.map(({ from, to, run, correction }, at) => {
+    const approved = `The pay for ${formatDay(from, year)} to ${formatDay(to, year)} was approved on the old date of birth, and the new one gives a different age for a pay check.`;
+    const next = correction
+      ? 'A correction of that pay run is waiting for approval.'
+      : `Calculate a correction of that pay run.${at === 0 ? oldestFirst(bornSince) : ''}`;
+    return { run: correction ?? run, said: `${approved} ${next}`, open: correction ? 'Open the correction' : 'Open the pay run' };
+  });
+}
+
 export function paidAfterSaid({ end, paidAfter: paid }: Role, year: number) {
   if (end === null) return [];
   return paid.map(({ from, to, run, correction }) => {

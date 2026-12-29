@@ -33,8 +33,13 @@ export function ids(value: unknown): string[] {
 
 export function date(value: unknown): CalendarDate {
   if (!text(value).startsWith('2')) throw unreadable();
+  return anyDate(value);
+}
+
+export function anyDate(value: unknown): CalendarDate {
+  const day = text(value);
   try {
-    return parseDate(value as string);
+    return parseDate(day);
   } catch (error) {
     if (error instanceof InvalidInput) throw unreadable();
     throw error;

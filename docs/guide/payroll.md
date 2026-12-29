@@ -29,8 +29,13 @@ names and roles. An owner can also:
   you keep the full one.
 - **Add a role.** Press the person's name, then type the role and the first day.
 - **Change their details.** On the person's page, press **Change name, date of
-  birth or numbers**. A date of birth that approved pay was worked out on cannot
-  be changed, and the run is named.
+  birth or numbers**. A date of birth after the start of a role is refused.
+- **A date of birth that was wrong.** Where the right one gives a different age
+  for a minimum wage or KiwiSaver check on approved pay, the page lists those pay
+  runs before anything is saved. Press **Save the new date of birth**, then
+  calculate a correction of each, the oldest first. The person's page and each
+  run say so until the correction is approved, even where no money changes. A run
+  still waiting for approval says to calculate it again.
 - **Record the last day.** Press **Record the last day** under the role, give
   the day and why they left. To put it right, press **Correct the last day**: change
   it, or press **They have not left: remove it**. A day that final pay rests on

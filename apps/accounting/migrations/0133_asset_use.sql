@@ -1,14 +1,26 @@
-ALTER TABLE bank_accounts ADD COLUMN can_owe boolean NOT NULL DEFAULT false;
-GRANT UPDATE (can_owe) ON bank_accounts TO accounting_server;
+ALTER TABLE fixed_assets ADD COLUMN claimed_to_date bigint CHECK (claimed_to_date >= 0),
+  ADD CHECK (carried_at IS NOT NULL OR claimed_to_date IS NULL);
 
-CREATE OR REPLACE FUNCTION keep_bank_account() RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN
-  IF to_jsonb(NEW) - '{mapping,can_owe}'::text[] IS DISTINCT FROM to_jsonb(OLD) - '{mapping,can_owe}'::text[] THEN
-    RAISE EXCEPTION 'only the mapping of a bank account and whether it can owe money change';
-  END IF;
-  RETURN NEW;
-END
-$$;
+CREATE TABLE fixed_asset_uses (
+  tenant_id uuid NOT NULL,
+  asset_id uuid NOT NULL,
+  year_end date NOT NULL,
+  version integer NOT NULL CHECK (version > 0),
+  share integer NOT NULL CHECK (share BETWEEN 0 AND 10000),
+  set_at timestamptz NOT NULL,
+  PRIMARY KEY (tenant_id, asset_id, year_end, version),
+  FOREIGN KEY (tenant_id, asset_id) REFERENCES fixed_assets
+);
+
+CREATE TRIGGER keep BEFORE UPDATE ON fixed_asset_uses FOR EACH ROW EXECUTE FUNCTION refuse_change();
+CREATE TRIGGER remove BEFORE DELETE ON fixed_asset_uses FOR EACH ROW EXECUTE FUNCTION refuse_change();
+CREATE TRIGGER empty BEFORE TRUNCATE ON fixed_asset_uses EXECUTE FUNCTION refuse_change();
+ALTER TABLE fixed_asset_uses ENABLE ROW LEVEL SECURITY;
+ALTER TABLE fixed_asset_uses FORCE ROW LEVEL SECURITY;
+CREATE POLICY tenant ON fixed_asset_uses
+  USING (tenant_id = (SELECT current_tenant_id()))
+  WITH CHECK (tenant_id = (SELECT current_tenant_id()));
+GRANT SELECT, INSERT ON fixed_asset_uses TO accounting_server;
 
 ALTER TABLE events DROP CONSTRAINT events_action_check;
 ALTER TABLE events ADD CONSTRAINT events_action_check CHECK (action IN ('user_added', 'code_issued', 'linked',
@@ -27,4 +39,4 @@ ALTER TABLE events ADD CONSTRAINT events_action_check CHECK (action IN ('user_ad
   'bill_numbered', 'invoice_drafted', 'invoice_draft_changed', 'invoice_draft_discarded', 'invoice_approved',
   'account_stopped', 'account_used_again', 'invoice_settings_set', 'account_added', 'account_changed', 'year_end_line_added', 'year_end_line_removed', 'year_end_marked_final', 'year_end_final_taken_back',
   'balance_date_unapproved', 'debt_written_off', 'debt_recovered', 'balance_date_taken_back',
-  'bank_reconciled', 'bank_reconciled_taken_back', 'tax_period_taken_back', 'asset_added', 'asset_removed', 'opening_corrected', 'bank_owing_set')) NOT VALID;
+  'bank_reconciled', 'bank_reconciled_taken_back', 'tax_period_taken_back', 'asset_added', 'asset_removed', 'asset_use_set', 'opening_corrected')) NOT VALID;

@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { NewFixedAsset } from '../../../../libs/api/src/routes.ts';
 import type { Database } from '../database/database.ts';
-import { asNewAsset } from './asked.ts';
-import { addAsset, removeAsset } from './register.ts';
+import { asAssetUse, asNewAsset } from './asked.ts';
+import { addAsset, removeAsset, setBusinessUse } from './register.ts';
 
 const none = { withTenant: () => assert.fail('the database was not to be asked') } as unknown as Database;
 const asset: NewFixedAsset = {
@@ -29,6 +29,7 @@ test('a request that cannot be an asset is refused before the database', async (
     [{ cost: '1'.repeat(16) }, 'invalid_amount', 'cost'],
     [{ start: { at: '2027-03-31', taxValue: '-1', boostToDate: '0' } }, 'invalid_amount', 'start.taxValue'],
     [{ start: { at: 'March', taxValue: '1', boostToDate: '0' } }, 'invalid_date', 'start.at'],
+    [{ start: { at: '2027-03-31', taxValue: '1', boostToDate: '0', claimedToDate: '1.00' } }, 'invalid_amount', 'start.claimedToDate'],
   ];
   for (const [change, code, column] of cases) {
     const done = await addAsset(none, 'tenant', { ...asset, ...change }, asked);
@@ -45,4 +46,15 @@ test('a body is read as a new asset or one brought over, and anything else is a 
   for (const body of [undefined, { ...asset, cost: 250000 }, { ...asset, building: 'no' }, { ...asset, start: {} }, { ...asset, start: { ...start, claimBoost: true } }]) {
     assert.throws(() => asNewAsset(body), { code: 'bad_request' });
   }
+});
+
+test('a business use that cannot be one is refused before the database', async () => {
+  const use = { id: asset.id, yearEnd: '2028-03-31', share: '60' };
+  assert.deepEqual(asAssetUse({ ...use, more: 1 }), use);
+  for (const body of [undefined, { ...use, share: 60 }, { ...use, yearEnd: undefined }]) assert.throws(() => asAssetUse(body), { code: 'bad_request' });
+  for (const [change, code] of [[{ id: 'one' }, 'no_asset'], [{ yearEnd: '2028-02-30' }, 'invalid_date'], [{ share: '100.5' }, 'invalid_business_use'], [{ share: '' }, 'invalid_business_use']] as const) {
+    const done = await setBusinessUse(none, 'tenant', { ...use, ...change }, asked);
+    assert.equal('refused' in done && done.refused[0]!.code, code, JSON.stringify(change));
+  }
+  assert.throws(() => asNewAsset({ ...asset, start: { claimBoost: true, claimedToDate: '0' } }), { code: 'bad_request' });
 });

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { endOf, paidAfterSaid, peopleProblem, personOf, roleOf, roleSaid } from './people.ts';
+import { bornSinceSaid, endOf, paidAfterSaid, peopleProblem, personOf, roleOf, roleSaid } from './people.ts';
 
 const typed = {
   code: ' E1 ', name: 'Invented, Person', born: '1975-02-02',
@@ -58,4 +58,13 @@ test('a last day may be the first day, and nothing is said when no pay follows i
     said: `${approved} so it has no final pay, such as holiday pay owed. A correction of that pay run is waiting for approval.`,
     open: 'Open the correction',
   });
+});
+
+test('pay approved on an old date of birth says which run to correct, the oldest first', () => {
+  const pay = { run: 'r1', from: '2026-08-03', to: '2026-08-09', correction: null };
+  const [first, second] = bornSinceSaid({ bornSince: [pay, { ...pay, run: 'r2', correction: 'c2' }] }, 2026);
+  assert.match(first!.said, /3 Aug to 9 Aug was approved on the old date of birth.*Calculate a correction of that pay run\. Correct the oldest first\./);
+  assert.deepEqual([first!.run, second!.run, second!.open], ['r1', 'c2', 'Open the correction']);
+  assert.match(second!.said, /waiting for approval\.$/);
+  assert.doesNotMatch(bornSinceSaid({ bornSince: [pay] }, 2026)[0]!.said, /oldest/);
 });

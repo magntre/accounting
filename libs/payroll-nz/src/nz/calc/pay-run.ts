@@ -132,9 +132,12 @@ export type CalculatedPay = {
 const startingOutFromAge = 16;
 const adultFromAge = 20;
 
-export const agesReadInPeriod = [startingOutFromAge, adultFromAge];
+export const agesReadInPeriod = [startingOutFromAge];
 
-export const agesReadOnPayDate = kiwisaverRules.rows.flatMap(({ value }) => [value.employerFromAge, value.employerBelowAge]);
+export function agesReadOnPayDate(payDate: CalendarDate): number[] {
+  const { employerFromAge, employerBelowAge } = ruleOn(kiwisaverRules, payDate).value;
+  return [employerFromAge, employerBelowAge];
+}
 
 export function calculatePay(run: PayRun): CalculatedPay {
   check(run);
