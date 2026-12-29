@@ -10,12 +10,16 @@ export type BadDebtPreview = { readonly kind: 'none' | 'asking' } | { readonly k
 
 export function gstWords({ tax, gstClaimed }: Pick<BadDebtPlan, 'tax' | 'gstClaimed'>, figure: (amount: string) => string, day: string): string {
   if (BigInt(gstClaimed.amount) > 0n) {
-    return `GST of ${figure(gstClaimed.amount)} is claimed back in the GST return that covers ${day}. The law allows it once the return with this sale has been filed and its GST accounted for.`;
+    return `GST of ${figure(gstClaimed.amount)} is claimed back in the GST return that covers ${day}. The law allows it once the return with this sale has been filed and its GST accounted for. ${laterClaimed}`;
   }
-  return BigInt(tax.amount) > 0n
-    ? 'No GST comes back: none of the GST in this amount was counted in a return. On the payments basis GST is counted only when you are paid.'
+  const none = BigInt(tax.amount) > 0n
+    ? `No GST comes back: the ${figure(tax.amount)} of GST in this amount was never counted in a return, so it is only taken off the GST not yet due. On the payments basis GST is counted when you are paid.`
     : 'There is no GST in this amount.';
+  return `${none} ${laterUnclaimed}`;
 }
+
+const laterClaimed = 'If money comes later, its GST belongs to the period it comes in, and that cannot be recorded on this page yet: do not take the write-off back for it.';
+const laterUnclaimed = 'If money comes later, take the write-off back on the invoice, then match the payment to the invoice as usual.';
 
 const relocked = 'What is closed has changed since this was worked out, so nothing was booked. Press the button again to see the day.';
 

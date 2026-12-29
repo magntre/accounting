@@ -104,8 +104,12 @@ test('what is missing is said before anything is sent', async () => {
 test('GST is claimed back only where it was counted', () => {
   const figure = (amount: string) => `<${amount}>`;
   assert.match(gstWords({ tax: money('1500'), gstClaimed: money('1500') }, figure, '10 Aug'), /^GST of <1500> is claimed back in the GST return that covers 10 Aug\./);
-  assert.match(gstWords({ tax: money('1500'), gstClaimed: money('0') }, figure, '10 Aug'), /^No GST comes back/);
-  assert.equal(gstWords({ tax: money('0'), gstClaimed: money('0') }, figure, '10 Aug'), 'There is no GST in this amount.');
+  assert.match(gstWords({ tax: money('1500'), gstClaimed: money('0') }, figure, '10 Aug'), /^No GST comes back: the <1500> of GST in this amount was never counted/);
+  assert.equal(
+    gstWords({ tax: money('0'), gstClaimed: money('0') }, figure, '10 Aug'),
+    'There is no GST in this amount. If money comes later, take the write-off back on the invoice, then match the payment to the invoice as usual.',
+  );
+  assert.match(gstWords({ tax: money('1500'), gstClaimed: money('1500') }, figure, '10 Aug'), /If money comes later, its GST belongs to the period it comes in, and that cannot be recorded on this page yet: do not take the write-off back for it\.$/);
 });
 
 test('a refusal is said in words', () => {

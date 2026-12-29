@@ -480,6 +480,12 @@ test('a bad debt written off is claimed in box 13 and leaves the sales alone, an
   await booked();
   assert.deepEqual(await undoCredit(server, null, tenant, 'invoice', { document: id, credit: again }, context), { id: again });
   assert.deepEqual(await boxes(), before);
+  assert.deepEqual(
+    await rows(`SELECT DISTINCT r.due_date = o.due_date AS kept FROM credit_notes c
+      JOIN postings p ON p.reverses_posting_id = c.posting_id JOIN tax_dues r ON r.posting_id = p.id
+      JOIN tax_dues o ON o.posting_id = c.posting_id AND o.tax_row_id = r.tax_row_id WHERE c.id = '${again}'`),
+    [{ kept: true }],
+  );
   await booked();
   const after = (await documentDetail(server, tenant, 'invoice', id, () => true))!.history;
   assert.deepEqual(

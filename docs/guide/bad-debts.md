@@ -33,8 +33,23 @@ The page does not decide whether a debt is bad.
 ## Taking it back
 
 Choose **Take back** beside the write-off. The amount is owed again, and the
-books get a reversing entry.
+books get a reversing entry. Use it for a write-off entered by mistake, and for
+money that comes later where no GST was claimed back.
 
 ## Money that comes later
 
-It cannot be recorded against the invoice yet.
+What to do depends on whether GST was claimed back with the write-off. **What
+will be booked** says so before you write one off.
+
+- No GST claimed back: take the write-off back on the invoice, then match the
+  payment to the invoice as usual. On the payments basis the GST counts in the
+  period of the payment. A return already filed does not change. If the books
+  are closed for the day of the write-off, the page offers to book the reversing
+  entry on the first open day.
+- GST claimed back: in our reading of section 26(2) of the Goods and Services
+  Tax Act 1985, the GST of money recovered belongs to the period the money comes
+  in. Accounting cannot record that on the page yet. Do not take the write-off
+  back for it: the reversing entry counts the GST as of the day of the
+  write-off. Leave the bank line uncoded until a recovery can be recorded. The
+  return Accounting works out leaves that GST out, so tell whoever files your
+  return: it is owed for the period the money comes in.

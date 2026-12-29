@@ -577,7 +577,7 @@ test('a bad debt is written off and taken back only after being asked, by keyboa
   await page.route('**/api/accounts', (route) => route.fulfill({ json: { accounts: [{ code: '5710', name: 'Money customers will never pay', type: 'expense' }] } }));
   await page.route(`**/api/sales/invoices/${invoice.id}`, (route) => route.fulfill({ json: { ...detail, actions: off() ? ['undo_credit'] : ['write_off_debt'], credits: off() ? [debt] : [] } }));
   await page.route(`**/api/sales/invoices/${invoice.id}/bad-debts/plan`, (route) =>
-    route.fulfill({ json: { most: money('11500'), entries: [{ account: { code: '5710', name: 'Money customers will never pay' }, side: 'debit', amount: money('11500') }], gross: money('11500'), tax: money('1500'), gstClaimed: money('0') } }),
+    route.fulfill({ json: { most: money('11500'), entries: [{ account: { code: '5710', name: 'Money customers will never pay' }, side: 'debit', amount: money('10000') }, { account: { code: 'GSTUNPAID', name: 'GST on unpaid invoices and bills' }, side: 'debit', amount: money('1500') }, { account: { code: '610', name: 'Accounts receivable' }, side: 'credit', amount: money('11500') }], gross: money('11500'), tax: money('1500'), gstClaimed: money('0') } }),
   );
   await page.route(`**/api/sales/invoices/${invoice.id}/bad-debts`, (route) => {
     sent.push('written');

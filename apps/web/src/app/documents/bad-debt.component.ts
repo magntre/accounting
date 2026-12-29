@@ -37,7 +37,7 @@ const list = '/sales/invoices';
         <app-notice>This invoice cannot be written off: nothing may be owed on it, or it may not be in the books.</app-notice>
       } @else if (shown) {
         <p>Use this when the invoice was right but you will not be paid. If the price changed or goods came back, <a [routerLink]="[list, id(), 'credit-note']" queryParamsHandling="preserve">enter a credit note</a> instead.</p>
-        <p class="muted">A write-off counts once the debt is bad and you have written it off in your books in that period. This page records the writing off, on the date you give. For income tax, a bad debt is deducted in the income year it is written off.</p>
+        <p class="muted">A write-off counts once the debt is bad and you have written it off in your books in that period. This page records the writing off, on the date you give. Give the day you really wrote it off. For income tax, a bad debt is deducted in the income year it is written off.</p>
         <form aria-label="Bad debt" novalidate (submit)="check($event)">
           <fieldset class="bare" [disabled]="store.step() === 'sending'">
             <div class="fields">
@@ -53,7 +53,7 @@ const list = '/sales/invoices';
               </label>
               <label class="wide">Why will it not be paid? <input name="reason" maxlength="500" autocomplete="off" [value]="store.reason()" (input)="write(store.reason, $event)" /></label>
             </div>
-            <p class="muted">Leave the amount empty to write off all that is owed. Money that comes later cannot be recorded against this invoice yet.</p>
+            <p class="muted">Leave the amount empty to write off all that is owed.</p>
           </fieldset>
           <app-final-year [date]="bookedOn()" />
           <div class="preview" aria-live="polite">
