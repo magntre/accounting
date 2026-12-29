@@ -16,19 +16,21 @@ test('income and expense are kept apart, and accounts that take no balance are l
 test('the filled boxes make the file that would have been uploaded', () => {
   const typed: Typed = new Map([
     ['4000', { credit: '1,5' }],
-    ['1000', { debit: ' 2500.00 ' }],
+    ['1000', { debit: ' 18,450.00 ' }],
     ['1010', { debit: '1000', home: '1600' }],
     ['2500', { debit: '', credit: ' ' }],
   ]);
   assert.deepEqual(typedFile(accounts, typed, new Map([['1010', 'USD']])), {
     codes: ['1000', '1010', '4000'],
-    text: 'code,debit,credit,currency,home_value\n"1000","2500.00","","",""\n"1010","1000","","USD","1600"\n"4000","","1,5","",""\n',
+    text: 'code,debit,credit,currency,home_value\n"1000","18450.00","","",""\n"1010","1000","","USD","1600"\n"4000","","1,5","",""\n',
   });
 });
 
 test('a refused row names its account and box instead of a row of a file', () => {
   const names = new Map([['1010', 'Dollars']]);
-  assert.match(typedProblem({ code: 'bad_amount', row: 3, column: 'debit' }, ['1000', '1010'], names), /^1010 Dollars, Debit: Enter an amount/);
+  for (const [column, box] of [['debit', 'Debit'], ['credit', 'Credit']] as const) {
+    assert.equal(typedProblem({ code: 'bad_amount', row: 3, column }, ['1000', '1010'], names), `1010 Dollars, ${box}: Enter an amount such as 18,450.00, at most 9999999999999.99, without a minus sign.`);
+  }
   assert.match(typedProblem({ code: 'bad_amount', row: 3, column: 'home_value' }, ['1000', '1010'], names), /^1010 Dollars, Worth: A row with a foreign amount/);
   assert.equal(typedProblem({ code: 'bad_date' }, [], names), 'The date cannot be in the future.');
   assert.doesNotMatch(typedProblem({ code: 'bad_amount', row: 4, column: 'debit' }, ['1000', '1010'], names), /Dollars/);
