@@ -35,10 +35,14 @@ assistant.
 |---|---|---|
 | Reports and the chart of accounts | Read profit and loss, balance sheet, trial balance, the accounts, the dates and amounts on each account without their text, bookings the books did not take, and the year marked final. | Ticked |
 | Bank lines and the text on invoices and bills | Read bank accounts and their lines, and the descriptions, names and notes behind each amount. | Not ticked |
-| Prepare bookings for you to confirm | Propose how a bank line that is still to be coded is coded, with the open invoices and bills and the GST codes. Needs the second tick. | Not ticked |
+| Prepare bookings for you to confirm | Propose how a bank line that is still to be coded is coded, with the open invoices and bills and the GST codes. Or propose one booking for money moved between your own accounts in two currencies. Needs the second tick. | Not ticked |
 
 To change what an assistant may do, end that connection and connect again. One
 you allowed before the third tick existed does not have it.
+
+Before the first release, a tick that gains something, such as money moved
+between currencies under the third tick, gives it to connections already allowed
+without asking again.
 
 Think before you tick the second one. Other people wrote much of that text. It
 can name people and bank accounts, and it can hold instructions written to
@@ -48,6 +52,8 @@ steer an assistant.
 
 1. Open **Bank**, then **Waiting for you**. Each entry shows the bank line, what
    would be booked to each account and as tax, and which assistant prepared it.
+   Money moved between your own accounts in two currencies shows both lines, what
+   left and what arrived, and the rate.
 2. Check it. Then press **Confirm and book**, or **Reject**. If the books are
    closed on the line's date, the entry says so, and the button reads **Confirm
    and book on** the first open day. See [a date the books are closed

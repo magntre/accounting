@@ -2,22 +2,23 @@ import { afterNextRender, Component, ElementRef, inject, Injector } from '@angul
 import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
-import { ApiError } from '../api.ts';
 import { hostOf } from '../assistants/assistants-texts.ts';
 import { movedDay, movedWords } from '../moved-words.ts';
 import { API } from '../services.ts';
 import { codeLabels } from '../tax/nz-boxes.ts';
 import { BookingComponent } from './booking.component.ts';
-import type { WaitingProposal } from './coding-api.ts';
-import { claimedQuestion, codingProblems, differenceText, exchangeText, preparedPaidText, taxedText } from './coding-texts.ts';
-import { WaitingStore } from './waiting-state.ts';
+import type { ConversionPlan, WaitingProposal } from './coding-api.ts';
+import { apartText, madeRate, movedText } from './conversion-texts.ts';
+import { claimedQuestion, differenceText, exchangeText, preparedPaidText, taxedText } from './coding-texts.ts';
+import { bookedOn, WaitingStore, whyWaiting } from './waiting-state.ts';
 import { unrated } from '../rates/rates-texts.ts';
 import { RateLinkComponent } from '../rates/rate-link.component.ts';
 import { ChartLinkComponent } from '../chart-link.component.ts';
+import { FinalYearComponent } from '../final-year.ts';
 
 @Component({
   selector: 'app-waiting',
-  imports: [BookingComponent, NoticeComponent, PageComponent, RateLinkComponent, ChartLinkComponent],
+  imports: [BookingComponent, FinalYearComponent, NoticeComponent, PageComponent, RateLinkComponent, ChartLinkComponent],
   template: `
     <app-page heading="Waiting for you">
       <p say class="muted">What your assistants have prepared. Nothing is booked until you confirm it.</p>
@@ -81,7 +82,30 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
                 <p class="muted">{{ hint }}</p>
               }
             }
-            @for (problem of why(each); track $index) {
+            @if (each.conversion; as conversion) {
+              @let other = conversion.other;
+              <p>With {{ day(other.date) }} · {{ other.description }} · {{ money({ line: other }, other.amount.amount) }} {{ other.amount.currency }}, in {{ other.account }}.</p>
+              @if (conversion.plan; as plan) {
+                <p>{{ converted(plan, other.account) }}</p>
+                <p class="muted">{{ made(plan) }}</p>
+                @if (plan.rate; as rate) {
+                  <p class="muted">{{ valued(rate, plan) }}</p>
+                }
+                @if (plan.apart; as days) {
+                  <app-notice>{{ apartText(days) }}</app-notice>
+                }
+                @if (plan.moved; as late) {
+                  <app-notice>
+                    @for (words of movedWords(late, plan.date); track $index) {
+                      <span>{{ words }}</span>
+                    }
+                  </app-notice>
+                }
+                <app-final-year [date]="plan.moved?.bookedOn ?? plan.date" />
+                <app-booking caption="What will be booked" [entry]="plan.entry" [decimals]="each.line.decimals" />
+              }
+            }
+            @for (problem of whyWaiting(each); track $index) {
               <app-notice wrong>{{ problem }} <app-chart-link [said]="problem" /></app-notice>
             }
             @if (unrated(each.problems); as missing) {
@@ -89,7 +113,7 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
             }
             <p class="answers">
               @if (!each.problems.length) {
-                <button type="button" class="go" [disabled]="now.busy" (click)="confirm(each, $index)">{{ each.coding?.moved ? 'Confirm and book on ' + movedDay(each.coding!.moved!.bookedOn) : 'Confirm and book' }}</button>
+                <button type="button" class="go" [disabled]="now.busy" (click)="confirm(each, $index)">{{ movedTo(each) ? 'Confirm and book on ' + movedDay(movedTo(each)!) : 'Confirm and book' }}</button>
               }
               <button type="button" [disabled]="now.busy" (click)="reject(each, $index)">Reject</button>
             </p>
@@ -142,6 +166,19 @@ export class WaitingComponent {
     void this.store.load();
   }
 
+  protected converted(plan: ConversionPlan, other: string): string {
+    return movedText(plan, true, other);
+  }
+
+  protected valued(rate: NonNullable<ConversionPlan['rate']>, plan: ConversionPlan): string {
+    return exchangeText(rate, plan.bought.currency, plan.home, new Date().getFullYear());
+  }
+
+  protected readonly made = madeRate;
+  protected readonly apartText = apartText;
+  protected readonly movedTo = bookedOn;
+  protected readonly whyWaiting = whyWaiting;
+
   protected taxName(code: string): string {
     return codeLabels[code] ?? code;
   }
@@ -150,7 +187,7 @@ export class WaitingComponent {
     return formatDay(date, new Date().getFullYear());
   }
 
-  protected money(proposal: WaitingProposal, amount: string): string {
+  protected money(proposal: Pick<WaitingProposal, 'line'>, amount: string): string {
     return formatFigure(amount, proposal.line.decimals);
   }
 
@@ -172,10 +209,6 @@ export class WaitingComponent {
   }
 
   protected readonly unrated = unrated;
-
-  protected why({ problems }: WaitingProposal): string[] {
-    return problems.length ? codingProblems(new ApiError(409, 'conflict', '', problems), false) : [];
-  }
 
   protected payee({ line, coding }: WaitingProposal): string {
     const contact = coding!.contact!;

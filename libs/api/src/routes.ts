@@ -61,6 +61,7 @@ export const routes = {
   codingSupplyInfo: 'api/bank/lines/:line/coding/supply-info',
   codingSupplyInfoWithdraw: 'api/bank/lines/:line/coding/supply-info/withdraw',
   codingProposal: 'api/bank/lines/:line/coding/proposal',
+  conversionProposal: 'api/bank/lines/:line/conversion/proposal',
   proposals: 'api/proposals',
   proposalConfirm: 'api/proposals/:proposal/confirm',
   proposalReject: 'api/proposals/:proposal/reject',
@@ -628,6 +629,7 @@ export type WaitingProposal = {
   expires: string;
   line: { id: string; account: string; date: string; amount: Money; decimals: number; description: string };
   coding: CodingPlan | null;
+  conversion?: { other: WaitingProposal['line']; plan: ConversionPlan | null };
   problems: { code: string; row?: number; value?: string }[];
 };
 
@@ -654,6 +656,8 @@ export type ConversionPlan = {
 };
 
 export type ConversionSaved = CodingSaved;
+
+export type ConversionProposal = Omit<ConversionPlan, 'plan'> & { expires: string };
 
 export type LineCoding = {
   coding: {
