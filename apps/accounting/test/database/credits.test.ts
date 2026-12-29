@@ -12,7 +12,7 @@ import { taxReturnPreview } from '../../src/tax/returns.ts';
 import { markExternal } from '../../src/tax/filing.ts';
 import { addCredit, planCredit } from '../../src/documents/credits.ts';
 import { undoCredit } from '../../src/documents/credit-undo.ts';
-import { writeOffDebt } from '../../src/documents/bad-debt.ts';
+import { recoverDebt, writeOffDebt } from '../../src/documents/bad-debt.ts';
 import { refundThroughGateway, undoOtherPayment, undoRefund } from '../../src/documents/paid-other.ts';
 import { setOff } from '../../src/documents/set-off.ts';
 import { listItems, openList, removeItem } from '../../src/documents/open-items.ts';
@@ -820,4 +820,29 @@ test('on the payments basis a bad debt takes its GST off tax pending and claims 
     FROM credit_notes c JOIN posting_lines l ON l.posting_id = c.posting_id JOIN accounts a ON a.id = l.account_id
     WHERE c.id = '${asked.id}' ORDER BY l.position`);
   assert.deepEqual(written.map(({ code, side, amount, dues }) => `${side} ${code} ${amount} ${dues}`), ['debit 470 10000 0', 'debit 830 1500 0', 'credit 610 11500 0']);
+  await inTenant(`UPDATE postings SET state = 'booked', entry_id = id::text WHERE state = 'pending'`);
+  const back = { id: randomUUID(), writeOff: asked.id, date: '2026-07-20', amount: 2300n };
+  assert.equal(await recoverDebt(server, tenant, bad, back, context), 'saved');
+  const restored = await inTenant(`SELECT a.code, l.side, l.amount::int, (SELECT count(*)::int FROM tax_dues d WHERE d.posting_id = c.posting_id) AS dues
+    FROM credit_notes c JOIN posting_lines l ON l.posting_id = c.posting_id JOIN accounts a ON a.id = l.account_id
+    WHERE c.id = '${back.id}' ORDER BY l.position`);
+  assert.deepEqual(restored.map(({ code, side, amount, dues }) => `${side} ${code} ${amount} ${dues}`), ['credit 470 2000 0', 'credit 830 300 0', 'debit 610 2300 0']);
+  await inTenant(`UPDATE postings SET state = 'booked', entry_id = id::text WHERE state = 'pending'`);
+  const [match, paid] = [randomUUID(), randomUUID()];
+  await inTenant(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date)
+      VALUES ('${tenant}', '${paid}', 'set_off', 'acc:test/${paid}', '2026-07-21');
+    INSERT INTO bank_matches (tenant_id, id, posting_id) VALUES ('${tenant}', '${match}', '${paid}');
+    INSERT INTO allocations (tenant_id, match_id, position, document_id, amount) VALUES ('${tenant}', '${match}', 1, '${bad}', 1)`);
+  const kept = await undoCredit(server, null, tenant, 'invoice', { document: bad, credit: back.id }, context);
+  assert.ok(kept && 'refused' in kept);
+  assert.equal(kept.refused[0].message, 'money has been counted against what this recovery restored: undo that payment first');
+  await inTenant(`UPDATE postings SET state = 'refused' WHERE id = '${paid}' AND state = 'pending'`);
+  const through = randomUUID();
+  await inTenant(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date)
+      VALUES ('${tenant}', '${through}', 'set_off', 'acc:test/${through}', '2026-07-22');
+    INSERT INTO invoice_payments (tenant_id, gateway, payment_id, document_id, posting_id, paid_on, amount)
+      VALUES ('${tenant}', 'card', 'p-bad', '${bad}', '${through}', '2026-07-22', 1)`);
+  const still = await undoCredit(server, null, tenant, 'invoice', { document: bad, credit: back.id }, context);
+  assert.ok(still && 'refused' in still);
+  assert.equal(still.refused[0].code, 'paid_since');
 });

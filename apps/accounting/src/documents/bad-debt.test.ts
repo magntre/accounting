@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { judgeBadDebt } from './bad-debt.ts';
+import { judgeBadDebt, judgeRecovery, type WrittenOff } from './bad-debt.ts';
 import type { Creditable, CreditableLine } from './credits.ts';
 
 const line = (gross: bigint, tax: bigint, rest: Partial<CreditableLine> = {}): CreditableLine => ({
@@ -61,4 +61,43 @@ test('the whole of what is owed is written off from the invoice date to today, a
   assert.deepEqual(figures(written(9200n, held, '2027-04-01')), [[1, 'bad', 8000n, 1200n, 9200n]]);
   const opened = judgeBadDebt({ date: '2026-10-31', amount: 100n, account: 'bad' }, held, { today: '2027-04-01', openedOn: '2026-10-31' });
   assert.equal(refusal(opened)[0], 'write_off_date');
+});
+
+const writtenOff = (...lines: [bigint, bigint][]): WrittenOff => ({
+  date: '2027-03-10', currency: 'NZD', lines: lines.map(([gross, tax], index) => ({ line: index + 1, account: 'bad', gross, tax })),
+});
+const recovered = (amount: bigint, held: WrittenOff, date = '2027-06-01') => judgeRecovery({ date, amount }, held, { today: '2027-07-01' });
+
+test('IR375 page 36: of $2,500 written off Manu recovers $1,600 and gives back $208.70', () => {
+  assert.deepEqual(figures(recovered(160000n, writtenOff([250000n, 32609n]))), [[1, 'bad', -139130n, -20870n, -160000n]]);
+});
+
+test('what is recovered in parts adds up to what was written off, GST included', () => {
+  assert.deepEqual(figures(recovered(30000n, writtenOff([90000n, 11739n]))), [[1, 'bad', -26087n, -3913n, -30000n]]);
+  assert.deepEqual(figures(recovered(60000n, writtenOff([60000n, 7826n]))), [[1, 'bad', -52174n, -7826n, -60000n]]);
+});
+
+test('a recovery spreads over the written off lines, a discount line with them', () => {
+  assert.deepEqual(figures(recovered(5000n, writtenOff([5651n, 737n], [4914n, 0n], [-565n, -74n]))), [
+    [1, 'bad', -2457n, -369n, -2826n],
+    [2, 'bad', -2457n, 0n, -2457n],
+    [3, 'bad', 246n, 37n, 283n],
+  ]);
+});
+
+test('a recovery splits the same way when a discount line comes first', () => {
+  assert.deepEqual(figures(recovered(5000n, writtenOff([-565n, -74n], [5651n, 737n], [4914n, 0n]))), [
+    [1, 'bad', 246n, 37n, 283n],
+    [2, 'bad', -2457n, -369n, -2826n],
+    [3, 'bad', -2457n, 0n, -2457n],
+  ]);
+});
+
+test('no more than is left of the write-off is recovered, from its date to today', () => {
+  const held = writtenOff([10000n, 1304n]);
+  assert.deepEqual(refusal(recovered(10001n, held)), ['recovery_amount', '10000']);
+  assert.deepEqual(refusal(recovered(0n, held)), ['recovery_amount', '10000']);
+  assert.equal(refusal(recovered(1n, held, '2027-03-09'))[0], 'recovery_date');
+  assert.equal(refusal(recovered(1n, held, '2027-07-02'))[0], 'recovery_date');
+  assert.deepEqual(figures(recovered(10000n, held, '2027-03-10')), [[1, 'bad', -8696n, -1304n, -10000n]]);
 });
