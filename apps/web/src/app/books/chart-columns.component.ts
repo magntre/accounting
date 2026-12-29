@@ -1,35 +1,17 @@
 import { Component, computed, input, model } from '@angular/core';
-import { headingRows, headings, type FileRow } from '../bank/file-columns.ts';
+import { ColumnChooserComponent } from '../bank/column-chooser.component.ts';
+import type { FileRow } from '../bank/file-columns.ts';
 import { chosenAt, leftOut, meaning, mostAccounts, mostWords, readAccounts, typeLabel, typeWords, type Choice } from './chart-file.ts';
 import { accountTypes } from './chart-texts.ts';
 
 @Component({
   selector: 'app-chart-columns',
+  imports: [ColumnChooserComponent],
   template: `
     @let now = choice();
     @let view = read();
     <p>This file has its own headings. Say which columns to read.</p>
-    <label>
-      Row with the headings
-      <select (change)="headingsOn(+value($event))">
-        @for (row of first(); track row.skip; let index = $index) {
-          <option [value]="index" [selected]="index === now.at">{{ row.skip + 1 }}: {{ row.cells.join(', ').slice(0, 60) }}</option>
-        }
-      </select>
-    </label>
-    <div class="pair">
-      @for (column of columns; track column.key) {
-        <label>
-          {{ column.label }}
-          <select (change)="set(column.key, value($event))">
-            <option value="">Choose one</option>
-            @for (name of names(); track name) {
-              <option [value]="name" [selected]="name === now[column.key]">{{ name }}</option>
-            }
-          </select>
-        </label>
-      }
-    </div>
+    <app-column-chooser [rows]="rows()" [at]="now.at" [columns]="columns" [chosen]="now" (headingsOn)="headingsOn($event)" (picked)="set($event.key, $event.column)" />
     @if (words().length && words().length <= mostWords) {
       <fieldset>
         <legend>Types in the file</legend>
@@ -107,8 +89,6 @@ export class ChartColumnsComponent {
     { key: 'name', label: 'Name column' },
     { key: 'type', label: 'Type column' },
   ] as const;
-  protected readonly first = computed(() => headingRows(this.rows()));
-  protected readonly names = computed(() => headings(this.rows()[this.choice().at]!));
   protected readonly words = computed(() => typeWords(this.rows(), this.choice()));
   protected readonly read = computed(() => readAccounts(this.rows(), this.choice()));
 
