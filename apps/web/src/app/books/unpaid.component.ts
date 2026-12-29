@@ -61,7 +61,7 @@ import { documents, found, problem, rowProblem } from './unpaid-texts.ts';
           }
           @case ('checked') {
             <app-notice>{{ found(step.result) }} Nothing is saved yet.</app-notice>
-            <app-unpaid-sides [sides]="step.result.sides" [decimals]="decimals()" [caption]="(typed() ? 'This one' : 'This file') + ' and what is saved already, beside the opening balances'" [heading]="typed() ? 'With this one' : 'With this file'" />
+            <app-unpaid-sides [sides]="step.result.sides" [decimals]="decimals()" [caption]="(typed() ? 'This one' : 'This file') + ' and what is saved already, beside the opening balances'" [heading]="typed() ? 'With this one' : 'With this file'" [savable]="step.result.added > 0" />
             @if (step.result.gstDiffers) {
               <p>The GST on these differs from what the opening balances hold for unpaid GST. After saving, Opening balances offers to move it.</p>
             }

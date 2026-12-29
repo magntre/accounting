@@ -94,3 +94,17 @@ export function savedVisible<Item>(items: readonly Item[], totalled: boolean, sh
   const note = totalled ? shownNote(shown, items.length, 'The figures above count them all.') : `${shown} of ${items.length} shown.`;
   return { items: printing ? items : items.slice(0, shown), more: items.length > shown ? note : '' };
 }
+
+export function sideWords({ sides, savable }: Pick<OpeningItems, 'sides'> & { savable: boolean }, decimals: number): readonly string[] {
+  return sides.map(({ side, file, difference, atHome }) => {
+    const owed = side === 'receivable' ? 'what you are owed' : 'what you owe';
+    const inCurrency = BigInt(difference.amount);
+    const gap = inCurrency || !atHome ? inCurrency : BigInt(atHome.difference.amount);
+    const about = `For ${owed}${atHome ? ` in ${file.currency}` : ''}`;
+    if (!gap) return `${about}, this agrees with the opening balances.`;
+    const size = formatFigure(String(gap < 0n ? -gap : gap), inCurrency && atHome ? 2 : decimals);
+    const figure = atHome && !inCurrency ? `${size} ${atHome.difference.currency}` : size;
+    const said = atHome && !inCurrency ? 'the amounts agree, but their value is' : 'this is';
+    return `${about}, ${said} ${figure} ${gap > 0n ? 'more' : 'less'} than the opening balances have.${savable ? ' You can still save.' : ''}`;
+  });
+}
