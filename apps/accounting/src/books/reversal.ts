@@ -4,6 +4,7 @@ import type { Database } from '../database/database.ts';
 import type { State } from '../outbox/store.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { reversible } from '../fx/carried.ts';
+import { stillUsed } from '../documents/held-standing.ts';
 import { heldIn } from '../fx/movements.ts';
 import { bookingDay, type Booking, type Late } from './first-open-day.ts';
 import { lockPostings } from './opening-balances.ts';
@@ -15,7 +16,7 @@ import { writeOffStands } from '../tax/written-off.ts';
 export type Original = {
   id: string;
   key: string;
-  kind: 'opening' | 'reversal' | 'bank' | 'invoice' | 'payment' | 'return' | 'pay_run' | 'journal' | 'bill' | 'credit' | 'paid_other' | 'set_off' | 'refund' | 'tax_writeoff';
+  kind: 'opening' | 'reversal' | 'bank' | 'invoice' | 'payment' | 'return' | 'pay_run' | 'journal' | 'bill' | 'credit' | 'paid_other' | 'set_off' | 'refund' | 'held_use' | 'tax_writeoff';
   date: string;
   state: State;
   lines: number;
@@ -221,7 +222,7 @@ async function answered(client: PoolClient, tenant: string, { id }: Original): P
      JOIN postings p ON p.tenant_id = t.tenant_id AND p.id = t.posting_id AND p.state NOT IN ('refused', 'conflicted')
      JOIN bank_line_versions v ON v.tenant_id = m.tenant_id AND v.line_id = m.line_id AND v.number = m.line_version
      WHERE t.tenant_id = $1 AND t.answers_posting_id = $2 AND NOT EXISTS (SELECT FROM postings r
-         WHERE r.tenant_id = p.tenant_id AND r.reverses_posting_id = p.id AND r.state <> 'refused')
+         WHERE r.tenant_id = p.tenant_id AND r.reverses_posting_id = p.id AND r.state NOT IN ('refused', 'conflicted'))
        AND EXISTS (SELECT FROM money_movements c WHERE c.tenant_id = t.tenant_id AND c.posting_id = t.posting_id)
      LIMIT 1`,
     [tenant, id],
@@ -229,6 +230,16 @@ async function answered(client: PoolClient, tenant: string, { id }: Original): P
   if (!rows[0]) return undefined;
   const message = `the other side of this transfer is coded, on the line of ${rows[0].date}: take that back first`;
   return refused({ code: 'answered', message, value: rows[0].date });
+}
+
+async function usedSince(client: PoolClient, tenant: string, { id }: Original): Promise<Refused | undefined> {
+  const { rowCount } = await client.query(
+    `SELECT FROM bank_matches m
+     JOIN money_held_use u ON u.tenant_id = m.tenant_id AND u.held_match_id = m.id
+     WHERE m.tenant_id = $1 AND m.posting_id = $2 AND ${stillUsed('u')} LIMIT 1`,
+    [tenant, id],
+  );
+  if (rowCount) return refused({ code: 'used', message: 'money held from this line has been used on an invoice since: take that back first' });
 }
 
 async function refundedSince(client: PoolClient, tenant: string, { id }: Original): Promise<Refused | undefined> {
@@ -268,7 +279,8 @@ export async function saveReversal(
       (original.kind === 'credit' ? await creditUsed(client, tenant, original) : await adjusted(client, tenant, original)) ??
       (await answered(client, tenant, original)) ??
       (await movedSince(client, tenant, original)) ??
-      (await refundedSince(client, tenant, original));
+      (await refundedSince(client, tenant, original)) ??
+      (await usedSince(client, tenant, original));
     if (held) return held;
     const { id, added } = await insertReversal(client, tenant, { ...original, ...booking });
     if (added) await also?.(client);

@@ -152,7 +152,7 @@ test('of several waiting sides one is named, and a line coded to an expense is p
   const named = await coded(into, { account: '100', amount: '7.00', other: two });
   const left = async () => (await oneSided()).map(({ line }) => line).filter((line) => line === one || line === two);
   assert.deepEqual(await left(), [one]);
-  await postingStore(server, mine).settle(named, { state: 'conflicted', entryId: 'held' });
+  await postingStore(server, mine).settle(named, { state: 'conflicted', entryId: 'fx clash' });
   assert.deepEqual(await left(), [one, two]);
 
   const recent = await arrived(everyday, '2025-05-30', -600);
@@ -263,4 +263,14 @@ test('money between two accounts in one foreign currency takes its value along, 
   assert.deepEqual(await held(), ['180 100000 150000', '850 98499 147749']);
   assert.deepEqual(await inTenant(`SELECT FROM posting_lines l JOIN accounts a ON a.id = l.account_id
     WHERE l.posting_id = '${withFee.id}' AND a.code = '840'`), []);
+
+  const next = await saveCoding(server, mine, await dollars(to, '2025-05-04', 98499), [{ account: '180', amount: '984.99' }], who);
+  assert.ok('id' in next, JSON.stringify(next));
+  await store.settle(withFee.id, { state: 'booked', entryId: 'fx out' });
+  await store.settle(next.id, { state: 'booked', entryId: 'fx in' });
+  const undo = await takeBack(next.id);
+  assert.equal(typeof undo, 'string', JSON.stringify(undo));
+  await store.settle(undo as string, { state: 'conflicted', entryId: 'fx other' });
+  const stillCoded = await takeBack(withFee.id);
+  assert.equal(typeof stillCoded !== 'string' && stillCoded.refused[0]!.code, 'answered');
 });

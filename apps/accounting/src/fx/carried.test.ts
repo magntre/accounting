@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { balancesFrom, coveredBy, drawnFrom, moneyIn, moneyOut, type Held, type Movement, released, reversible, putInto } from './carried.ts';
+import { balancesFrom, coveredBy, drawnFrom, moneyIn, moneyOut, type Held, type Movement, released, reversible, putInto, paidIn } from './carried.ts';
 
 const held = (foreign: bigint, home: bigint): Held => ({ foreign, home });
 const atOneAndAHalf = (excess: bigint) => (excess * 3n) / 2n;
@@ -159,4 +159,41 @@ test('money put into an account takes the value it left with, and one valued bel
   assert.equal(putInto(short, 400n, 640n), 680n);
   assert.equal(putInto(short, 400n, 0n), 360n);
   assert.equal(putInto(short, 400n, -1n), 'unvalued');
+});
+
+const owes = held(-100_000n, -165_000n);
+
+test('a card that owes carries each purchase at its day’s rate, and each repayment releases the average', () => {
+  const bought = moved(moneyOut(owes, 20_000n, () => 33_898n));
+  assert.deepEqual(bought.after, held(-120_000n, -198_898n));
+  const first = paidIn([bought.after], 50_000n, 86_207n);
+  assert.deepEqual(first, { after: held(-70_000n, -116_024n), foreign: 50_000n, home: 82_874n, remainder: 3_333n });
+  assert.deepEqual(paidIn([first.after], 70_000n, 125_000n), { after: held(0n, 0n), foreign: 70_000n, home: 116_024n, remainder: 8_976n });
+});
+
+test('money that takes a card past zero settles the debt and holds what is over at its own cost', () => {
+  const over = paidIn([held(-70_000n, -116_024n)], 100_000n, 178_571n);
+  assert.deepEqual(over, { after: held(30_000n, 53_571n), foreign: 100_000n, home: 169_595n, remainder: 8_976n });
+  const spent = coveredBy([over.after], 50_000n);
+  assert.deepEqual([spent.value, spent.short], [53_571n, 20_000n]);
+  assert.deepEqual(drawnFrom(spent, 50_000n, 34_483n), { value: 88_054n, below: true });
+});
+
+test('a repayment found late releases the average up to its date, or the one owed now where that takes too much', () => {
+  assert.equal(paidIn([held(-1_000n, -1_500n), held(-2_000n, -3_600n)], 500n, 900n).home, 750n);
+  assert.equal(paidIn([held(-1_000n, -4_000n), held(-600n, -1_200n)], 500n, 900n).home, 1_000n);
+  assert.equal(paidIn([held(0n, 0n), held(-600n, -1_200n)], 500n, 900n).home, 1_000n);
+  assert.equal(paidIn([held(-100n, -150n), held(-600n, -1_200n)], 500n, 800n).home, 1_000n);
+  assert.equal(paidIn([held(300n, 450n), held(-600n, -1_200n)], 500n, 900n).home, 1_000n);
+  assert.equal(paidIn([held(-500n, -900n), held(-600n, -1_200n)], 500n, 900n).home, 900n);
+  assert.equal(paidIn([held(-1_000n, -2_000n), held(-1_000n, -1_000n)], 500n, 900n).home, 500n);
+  assert.equal(paidIn([held(-1_000n, -1_500n), held(-600n, -1_200n)], 600n, 900n).home, 1_200n);
+  assert.equal(paidIn([held(-600n, 100n), held(-600n, -1_200n)], 500n, 900n).home, 1_000n);
+  assert.deepEqual(paidIn([held(-100n, -180n), held(50n, 90n)], 100n, 170n), { after: held(150n, 260n), foreign: 100n, home: 170n, remainder: 0n });
+  assert.deepEqual(paidIn([held(500n, 900n)], 100n, 190n).after, held(600n, 1_090n));
+});
+
+test('a repayment is above zero and its value is not below it', () => {
+  assert.throws(() => paidIn([owes], 0n, 1n), RangeError);
+  assert.throws(() => paidIn([owes], 1n, -1n), RangeError);
 });

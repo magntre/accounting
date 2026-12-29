@@ -59,7 +59,10 @@ const claimedFor = `CASE WHEN ${countedOn} >= f.period_start THEN i.claimed_for 
 
 const entries = `SELECT 0 AS total, d.id, d.posting_id AS posting, p.reverses_posting_id AS reverses,
     ${countedOn}::text AS date, ${dueCode('d', 't')} AS code, NULL AS "supplyInfo", ${onReturn('d', 'home_net')}::text AS net, ${onReturn('d', 'home_tax')}::text AS tax,
-    ${onReturn('d', 'home_gross')}::text AS gross, m.line_id AS "bankLineId", l.bank_account_id AS "bankAccountId", coalesce(v.description, j.reason) AS description, c.id AS "documentId", c.kind AS "documentKind",
+    ${onReturn('d', 'home_gross')}::text AS gross, m.line_id AS "bankLineId", l.bank_account_id AS "bankAccountId", coalesce(v.description, j.reason, (SELECT 'Money held, used on invoice ' || h.number FROM money_held_use u
+      JOIN allocations a ON a.tenant_id = u.tenant_id AND a.match_id = u.match_id
+      JOIN documents h ON h.tenant_id = a.tenant_id AND h.id = a.document_id
+      WHERE u.tenant_id = m.tenant_id AND u.match_id = m.id)) AS description, c.id AS "documentId", c.kind AS "documentKind",
     c.number, c.party, c.document_date::text AS "documentDate", e.period_start::text AS "lateStart",
     e.period_end::text AS "lateEnd", i.late_reason AS reason, coalesce(u.name, ev.operator) AS "reasonBy",
     (${claimedFor})::text AS "claimedFor"

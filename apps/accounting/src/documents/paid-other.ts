@@ -96,7 +96,7 @@ function heldAtHome({ home }: CreditableLine) {
 
 const refundWay: Way = {
   kind: 'refund',
-  undone: ['refund'],
+  undone: ['refund', 'held_use'],
   prefix: 'acc:refund/',
   judgeAccount: judgeClearingAccount,
   open: async (client, tenant, document) => {

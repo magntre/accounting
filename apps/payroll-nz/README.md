@@ -339,11 +339,12 @@ under way, for up to `PAYROLL_NZ_WEB_REQUEST_SECONDS`, 30 unless set.
 | `GET api/holiday-pay-agreement?employment=` | `agreement`: the current record of the agreement under section 27(1)(a) that annual holidays are paid in the pay of the period, or null where none was ever recorded. Its `agreedOn` is null where it no longer stands. Owners only |
 | `POST api/holiday-pay-agreements` with `{"employmentId","agreedOn"}`, and `"replaces"` to change one | 201 `{"id"}`. `"agreedOn": null` records that the agreement no longer stands |
 | `GET api/pay-runs?before=` | 50 runs, newest period first, with how many each pays and its gross and net, and `next` |
-| `GET api/pay-run?id=` | the run, `afterLastDay` (`employmentId` and `lastDay` of each whose last day, in the period or before it, was recorded after the run was approved, or after it was calculated if it is not approved; empty once the run is replaced), the employer’s name when it was calculated (`employerName`, or `null`), a payslip for each employment it pays and whom it leaves out (`leftOut`, each with a `reason` and `paidElsewhere`, true where they were paid for the period another way, and `recorded`, true while what they were paid is on record). Until it is approved, `unworked` lists each employment it covers where a day its terms say is worked has neither hours nor leave, other than a public holiday or a day answered as not one to be worked (`days`; `none` when the period has neither hours nor leave). Where the terms set no days, it lists one with no hours in the period (`none`, with the days of any leave in `leave`) |
+| `GET api/pay-run?id=` | the run, `afterLastDay` (`employmentId` and `lastDay` of each whose last day, in the period or before it, was recorded after the run was approved, or after it was calculated if it is not approved; empty once the run is replaced), `bornChanged` (the `employmentId` of each paid on a date of birth that has since been corrected to one giving a different age for a minimum wage or KiwiSaver check), the employer’s name when it was calculated (`employerName`, or `null`), a payslip for each employment it pays and whom it leaves out (`leftOut`, each with a `reason` and `paidElsewhere`, true where they were paid for the period another way, and `recorded`, true while what they were paid is on record). Until it is approved, `unworked` lists each employment it covers where a day its terms say is worked has neither hours nor leave, other than a public holiday or a day answered as not one to be worked (`days`; `none` when the period has neither hours nor leave). Where the terms set no days, it lists one with no hours in the period (`none`, with the days of any leave in `leave`) |
 | `GET api/people` | each person's `code`, `name` and employments (`role`, `start`, `end`), and nothing else about them |
-| `GET api/people/person?code=` | born date, number details, employments and what is `missing` before they can be paid. Each employment has `paidAfter`: the approved runs (`run`, `from`, `to`, and `correction`, the id of one waiting, or `null`) whose period holds its end or comes after it and that were approved before the end was recorded, without those an approved correction replaced. Owners only, as are the calls below |
+| `GET api/people/person?code=` | born date, number details, employments and what is `missing` before they can be paid. Each employment has `paidAfter`: the approved runs (`run`, `from`, `to`, and `correction`, the id of one waiting, or `null`) whose period holds its end or comes after it and that were approved before the end was recorded, without those an approved correction replaced. `bornSince` lists the approved runs (`run`, `from`, `to`, `correction`) worked out on a date of birth whose replacement gives a different age for a check. Owners only, as are the calls below |
+| `POST api/people/born` with `{"code","born"}` | `runs`: the approved runs (`run`, `from`, `to`, `payDate`) that would answer an age check differently with that date of birth. Saves nothing, and is a `POST` so that the date stays out of request logs. Empty for an unknown code, and when a role starts before the date, which is refused when saved |
 | `POST api/people` with `{"code","name","born","ird","bank"}` | 204. `ird` and `bank` are `{"state"}`, with `lastDigits` and `reference` when given |
-| `POST api/people/changes` with the same | 204, and puts right a name, born date or number details |
+| `POST api/people/changes` with the same | 204, and puts right a name, born date or number details. A born date that changes an age check on approved pay is refused unless `seen` holds the id of every such run |
 | `POST api/people/employments` with `{"code","role","start","end"}`, and `"endReason"` with an end | 204 |
 | `POST api/people/ends` with the same, `end` of null takes an end back | 204 |
 | `POST api/pay-runs` with `{"frequency","from","payDate"}`, and if wanted `"replaces"` and `"leaveOut"` | 201 `{"id"}` |
@@ -500,6 +501,15 @@ day. Family violence leave is entered, corrected and approved by a user who may
 see sensitive leave; anyone else is shown only that the day is for an owner to
 sort out. The functions are in `src/leave-days/`; the web server calls them for
 the leave page, and no command does.
+
+Every pay run is judged on the adult minimum wage, so for the minimum wage a
+corrected date of birth is checked against age 16 only; KiwiSaver reads the
+employer contribution ages in force on the pay date. No pay run takes the
+starting-out or training wage yet, though the library does. Whoever adds them to a pay run must make that
+check read 18 and 20 again for those pays. Clause 3 of the Minimum Wage Order
+2026 sets different conditions for 16 and 17 year olds with under 6 months with
+this employer and for 18 and 19 year olds coming off a benefit, so 18 matters
+for those pays, also when somebody turns 18 while on that wage.
 
 ## What the pages show
 

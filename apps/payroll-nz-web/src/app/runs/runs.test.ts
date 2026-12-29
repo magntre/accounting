@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { again, answeredSo, leaveOutOf, toggled, belowMinimum, calculationOf, changedSaid, money, paidWithoutOvertime, payProblem, reasonSaid, bringUpToDate, changeSaid, correctionNote, settlingSaid, keptSaid, keptOnSlip, standingOf, toPayElsewhere, worked, filedSaid, marksOn, paidSaid, type Summary, unworkedSaid, saidNotPaidApart, pastLastDaySaid } from './runs.ts';
+import { again, answeredSo, leaveOutOf, toggled, belowMinimum, calculationOf, changedSaid, money, paidWithoutOvertime, payProblem, reasonSaid, bringUpToDate, changeSaid, correctionNote, settlingSaid, keptSaid, keptOnSlip, standingOf, toPayElsewhere, worked, filedSaid, marksOn, paidSaid, type Summary, unworkedSaid, saidNotPaidApart, pastLastDaySaid, bornChangedSaid } from './runs.ts';
 
 const asked = { frequency: 'weekly', from: '2027-03-01', payDate: '2027-03-10' };
 
@@ -180,4 +180,13 @@ test('a last day recorded after a run says what to do, by whether it is approved
   assert.equal(said({ ...approved, approvedBy: null }), `${draft} Calculate it again before you approve it.`);
   const changed = [{ name: 'Aroha', role: 'Cook', what: ['hours'], added: false }] as unknown as Parameters<typeof pastLastDaySaid>[1]['changed'];
   assert.equal(said({ ...approved, approvedBy: null, changed }), draft);
+});
+
+test('a run says it was worked out on an old date of birth', () => {
+  const person = { employmentId: 'e1', employee: 'E1', name: 'Aroha', role: 'Cook' };
+  const run = { approvedBy: 'Robin', correction: null, changed: [] };
+  assert.match(bornChangedSaid(person, run), /^Aroha \(Cook\): this pay was approved on the old date of birth.*Calculate a correction\.$/);
+  assert.doesNotMatch(bornChangedSaid(person, { ...run, correction: 'c1' }), /Calculate/);
+  assert.match(bornChangedSaid(person, { ...run, approvedBy: null }), /Calculate it again before you approve it\.$/);
+  assert.doesNotMatch(bornChangedSaid(person, { ...run, approvedBy: null, changed: [{ name: 'Aroha', role: 'Cook' }] as never }), /Calculate/);
 });

@@ -360,6 +360,7 @@ test('every route is listed with its permission', () => {
     ['POST /api/purchases/bills/:id/write-off', 'bills.tax.write_off'],
     ['POST /api/purchases/bills/:id/write-off/:writeOff/undo', 'bills.tax.write_off'],
     ['POST /api/sales/invoices/:id/credits/plan', 'sales.credits.write'],
+    ['POST /api/sales/invoices/:id/held-uses', 'sales.credits.write'],
     ['POST /api/sales/invoices/:id/refunds', 'sales.credits.write'],
     ['POST /api/sales/invoices/:id/refunds/:payment/undo', 'bank.coding.undo'],
     ['POST /api/purchases/bills/:id/paid-other', 'purchases.bills.pay'],
@@ -719,6 +720,7 @@ test('a journal and its undo are judged by the ledger’s lock and the day named
           if (text.startsWith('SELECT d.removed_at IS NOT NULL')) return { rows: [{ removed: false, before: false, approved: true, paid: false }] };
           if (text.startsWith('SELECT FROM postings WHERE tenant_id')) return { rows: [], rowCount: 0 };
           if (text.startsWith('SELECT l.bank_account_id')) return { rows: [{}] };
+          if (text.startsWith('SELECT FROM bank_matches m') && text.includes('money_held_use')) return { rows: [], rowCount: 0 };
           if (text.startsWith('SELECT p.state, m.released_at')) return { rows: [{ state: 'booked', released: false, undone: false }] };
           if (text.startsWith('SELECT m.released_at IS NULL')) return { rows: [{ same: true, stands: true }] };
           if (text.startsWith('INSERT INTO postings')) saved.push(values!.slice(3));

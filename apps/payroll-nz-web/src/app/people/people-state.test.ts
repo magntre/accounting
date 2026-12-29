@@ -52,6 +52,7 @@ test('details are sent with the code on record, and a last day can be removed ag
   const sent: unknown[] = [];
   const api = {
     person: async () => ({ code: 'E1', born: '1990-01-01' }),
+    touchedByBirth: async () => [],
     changePerson: async (person: unknown) => void sent.push(person),
     recordEnd: async (end: { end: string | null }) => {
       sent.push(end);
@@ -80,7 +81,7 @@ test('what the server refuses on a person page is said and the form stays open',
   const refuse = async () => {
     throw new ApiError(400, 'refused', 'r', [{ code: 'a run rests on it' }]);
   };
-  const store = new PersonStore({ person: async () => ({ code: 'E1', born: '1990-01-01' }), changePerson: refuse, recordEnd: refuse } as unknown as Api);
+  const store = new PersonStore({ person: async () => ({ code: 'E1', born: '1990-01-01' }), touchedByBirth: async () => [], changePerson: refuse, recordEnd: refuse } as unknown as Api);
   await store.show('E1');
   store.open('details');
   assert.equal(await store.change({ name: 'Invented, Person', born: '1990-02-02', irdState: 'not-given', bankState: 'not-given' }), false);
@@ -88,4 +89,29 @@ test('what the server refuses on a person page is said and the form stays open',
   store.open('end0');
   await store.recordEnd({ role: 'Cook', start: '2026-01-05', end: null, endReason: null, paidAfter: [] }, { end: '2026-03-04', endReason: 'resigned' });
   assert.deepEqual(problemOf(store), ['A run rests on it.', 'end0']);
+});
+
+test('a date of birth that touches approved pay is saved only after the runs have been shown', async () => {
+  const sent: unknown[] = [];
+  const run = { run: 'r1', from: '2026-08-03', to: '2026-08-09', payDate: '2026-08-12' };
+  const api = {
+    person: async () => ({ code: 'E1', born: '1990-01-01' }),
+    touchedByBirth: async () => [run],
+    changePerson: async (person: { seen?: string[] }) => void sent.push(person.seen),
+  } as unknown as Api;
+  const store = new PersonStore(api);
+  const confirm = () => {
+    const now = store.state();
+    return now.kind === 'ready' ? [now.confirm?.runs, now.busy] : now.kind;
+  };
+  await store.show('E1');
+  store.open('details');
+  assert.equal(await store.change({ name: 'Invented, Person', born: '2011-02-02', irdState: 'not-given', bankState: 'not-given' }), false);
+  assert.deepEqual([confirm(), sent], [[[run], false], []]);
+  store.open('');
+  assert.deepEqual(confirm(), [undefined, false]);
+  assert.equal(await store.confirmBorn(), false);
+  await store.change({ name: 'Invented, Person', born: '2011-02-02', irdState: 'not-given', bankState: 'not-given' });
+  assert.equal(await store.confirmBorn(), true);
+  assert.deepEqual([sent, confirm()], [[['r1']], [undefined, false]]);
 });

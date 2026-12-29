@@ -109,7 +109,7 @@ const saidOf = `WITH asked AS (
     GROUP BY posting_id)
   SELECT a.key,
     concat_ws(': ', CASE WHEN a.reversal THEN 'reversal' END, coalesce(v.description, j.reason, CASE a.kind
-      WHEN 'opening' THEN 'opening balances' WHEN 'return' THEN 'GST return' WHEN 'paid_other' THEN 'bill payment' WHEN 'set_off' THEN 'set-off' WHEN 'refund' THEN 'invoice refund' WHEN 'tax_writeoff' THEN 'GST not claimed' ELSE a.kind END)) AS description,
+      WHEN 'opening' THEN 'opening balances' WHEN 'return' THEN 'GST return' WHEN 'paid_other' THEN 'bill payment' WHEN 'set_off' THEN 'set-off' WHEN 'refund' THEN 'invoice refund' WHEN 'held_use' THEN 'money held used' WHEN 'tax_writeoff' THEN 'GST not claimed' ELSE a.kind END)) AS description,
     coalesce(string_agg(DISTINCT d.party, '; '), '') AS contacts,
     coalesce(n.documents, '') AS documents
   FROM asked a

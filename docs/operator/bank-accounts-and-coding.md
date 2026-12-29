@@ -188,13 +188,41 @@ invoice. On the invoice and hybrid bases a taxed or zero-rated deposit is
 refused: make the invoice first. `money` is money paid too much, paid by mistake
 or paid with nothing agreed yet. It is outside GST and takes no other code. A
 `voucher`, a voucher or prepaid right to buy, is not built yet, and neither is
-using held money on an invoice, paying it back or bringing it in with the
-opening balances. Undoing the coding takes the held money and its GST back.
+paying held money back or bringing it in with the opening balances. Undoing the
+coding takes the held money and its GST back, once no use of it stands.
 A part with no `held`, or one that is not one of these, is refused with
 `held_kind`, and a coding of held money with no contact with `contact_needed`.
 A `--contact` name that no contact has yet adds that contact.
 A journal does not take this account, and the screens do not offer it yet: hold
 money by coding its bank line on the command line or through an assistant.
+
+An invoice made here for the same customer, in the same currency, can be paid
+from the money, all of it or a part: `POST /api/sales/invoices/:id/held-uses`
+with the signed-in session of a person who may write credits, and
+`?dryRun=true` to see the entry first. An invoice sent by a billing system
+cannot use it yet. `amount` is a string of minor units (cents) of the
+invoice's currency.
+
+```json
+{ "id": "a new UUID", "date": "2027-04-02", "from": "id of the held money", "part": 1, "amount": "11500" }
+```
+
+`GET /api/sales/invoices/:id` lists in `held`, for a person who may write
+credits, what can be used on it, and leaves `held` out when there is nothing. Each
+entry has `from` and `part`, which go into the request as they are, `kind`
+(`deposit` or `money`), `date` it was received and `left`, the money still usable
+(`{ amount, currency }`, in minor units). The `id` is new for each use;
+send the same request with the same `id` to try again, so that one use is not
+booked twice. The day
+is not before the money was received or the invoice dated. The invoice counts as
+paid on that day. The GST the deposit counted comes off on the same day, at the
+deposit's own code and in proportion to the part used, so that over both periods
+the GST of the sale counts once. In US dollars or euro, the change in the home
+value between the day the money was received and the invoice goes to the
+exchange result. **Take back** on the invoice undoes the use, and so does
+`POST /api/sales/invoices/:id/refunds/:payment/undo` with the use's `id` as
+`:payment`, for a person who may undo codings. The money can be used again once
+the books have the reversal.
 
 ### Money between your own accounts
 

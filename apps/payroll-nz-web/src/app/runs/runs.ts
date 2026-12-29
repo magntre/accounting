@@ -50,6 +50,19 @@ export function pastLastDaySaid(
   return `${approved}, so it has no final pay, such as holiday pay owed.${next}`;
 }
 
+export function bornChangedSaid(
+  { name, role }: Run['bornChanged'][number],
+  { approvedBy, correction, changed }: Pick<Summary, 'approvedBy' | 'correction' | 'changed'>,
+): string {
+  const who = `${name} (${role}):`;
+  if (approvedBy === null) {
+    const told = changed.some((one) => one.name === name && one.role === role);
+    return `${who} the date of birth was corrected after this run was calculated.${told ? '' : ' Calculate it again before you approve it.'}`;
+  }
+  const next = correction === null ? ' Calculate a correction.' : '';
+  return `${who} this pay was approved on the old date of birth, and the new one gives a different age for a pay check.${next}`;
+}
+
 export type Elsewhere = Readonly<Record<string, boolean>>;
 
 export const answeredSo = (elsewhere: Elsewhere, so: boolean) => Object.keys(elsewhere).filter((id) => elsewhere[id] === so);

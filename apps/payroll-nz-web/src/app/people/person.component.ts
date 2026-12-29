@@ -7,7 +7,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { API } from '../services.ts';
 import { NumberFieldsComponent } from './number-fields.component.ts';
 import { PersonStore, type Form } from './people-state.ts';
-import { fromFile, missingSaid, numbers, paidAfterSaid, roleSaid, type Fields, type Person, type Role } from './people.ts';
+import { fromFile, missingSaid, numbers, bornSinceSaid, oldestFirst, paidAfterSaid, roleSaid, touchedSaid, type Fields, type Person, type Role, type TouchedRun } from './people.ts';
 
 @Component({
   selector: 'app-person',
@@ -67,11 +67,28 @@ import { fromFile, missingSaid, numbers, paidAfterSaid, roleSaid, type Fields, t
             @if (now.problem) {
               <app-notice wrong>{{ now.problem }}</app-notice>
             }
-            <p class="actions">
-              <button class="go" type="submit" [disabled]="now.busy">Save</button>
-              <button type="button" (click)="cancel('details')">Cancel</button>
-            </p>
+            @if (now.confirm; as confirm) {
+              <app-notice>The new date of birth gives a different age for a pay check in these approved pay runs:</app-notice>
+              <ul>
+                @for (run of confirm.runs; track run.run) {
+                  <li>{{ touched(run) }}</li>
+                }
+              </ul>
+              <p>After saving, calculate a correction of each.{{ olderFirst(confirm.runs) }}</p>
+              <p class="actions">
+                <button class="go" type="button" [disabled]="now.busy" (click)="store.confirmBorn()">Save the new date of birth</button>
+                <button type="button" (click)="cancel('details')">Cancel</button>
+              </p>
+            } @else {
+              <p class="actions">
+                <button class="go" type="submit" [disabled]="now.busy">Save</button>
+                <button type="button" (click)="cancel('details')">Cancel</button>
+              </p>
+            }
           </form>
+        }
+        @for (covered of sinceBirth(person); track covered.run) {
+          <app-notice>{{ covered.said }} <a routerLink="/pay-run" [queryParams]="{ id: covered.run }">{{ covered.open }}</a></app-notice>
         }
         <h2>Roles</h2>
         @for (role of person.employments; track role.role + role.start; let at = $index) {
@@ -208,6 +225,18 @@ export class PersonComponent {
 
   protected said(role: Person['employments'][number]): string {
     return roleSaid(role, this.#year);
+  }
+
+  protected sinceBirth(person: Person) {
+    return bornSinceSaid(person, this.#year);
+  }
+
+  protected touched(run: TouchedRun): string {
+    return touchedSaid(run, this.#year);
+  }
+
+  protected olderFirst(runs: readonly TouchedRun[]): string {
+    return oldestFirst(runs);
   }
 
   protected afterLastDay(role: Role) {

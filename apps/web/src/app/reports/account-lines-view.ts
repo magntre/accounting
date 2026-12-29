@@ -16,6 +16,7 @@ const kinds: Record<string, string> = {
   paid_other: 'Bill payment',
   refund: 'Invoice refund',
   set_off: 'Set-off',
+  held_use: 'Money held used',
   tax_writeoff: 'GST not claimed',
 };
 const documentKinds: Record<string, string> = { invoice: 'Invoice', bill: 'Bill' };
