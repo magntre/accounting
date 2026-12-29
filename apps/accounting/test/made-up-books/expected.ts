@@ -13,6 +13,9 @@ export type Invoice = {
   received: bigint;
   released?: bigint;
   unbooked: boolean;
+  paidDays: string[];
+  credits: { day: string; gross: bigint }[];
+  countedOn?: string;
 };
 
 const dayLength = 86_400_000;
@@ -93,6 +96,23 @@ export function atHome(invoice: Invoice): Invoice {
     return own;
   });
   return { ...invoice, currency: 'NZD', lines, paid: released(invoice) };
+}
+
+export const suppliedFrom = ({ day, paidDays, countedOn }: Pick<Invoice, 'day' | 'paidDays' | 'countedOn'>) =>
+  countedOn ?? [day, ...paidDays].sort()[0]!;
+
+export function datedRanges(invoice: Invoice): Map<string, { tax: bigint; off: bigint }> {
+  const dated = new Map<string, { tax: bigint; off: bigint }>();
+  const add = (day: string, tax: bigint, off: bigint) => {
+    const held = dated.get(day) ?? { tax: 0n, off: 0n };
+    dated.set(day, { tax: held.tax + tax, off: held.off + off });
+  };
+  if (invoice.unbooked) return dated;
+  const whole = atHome({ ...invoice, lines: invoice.lines.map((line) => ({ ...line, credited: 0n, credits: 0n, creditedHome: 0n })) });
+  add(suppliedFrom(invoice), sumOf(whole.lines, ({ tax }) => tax), 0n);
+  const off = invoice.currency === 'NZD' ? 1n : BigInt(invoice.lines.length) + 1n;
+  for (const { day, gross } of invoice.credits) add(day, -gstWithin(homeOf(gross, invoice.currency, invoice.supplied)), off);
+  return dated;
 }
 
 export function taxRange(invoice: Pick<Invoice, 'lines'>) {

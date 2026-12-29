@@ -29,6 +29,7 @@ import { deliverPending } from '../../src/outbox/deliver.ts';
 import { postingStore } from '../../src/outbox/store.ts';
 import { owed } from '../../src/reports/owed.ts';
 import { unpaidTax } from '../../src/tax/account-check.ts';
+import { countedOn, supplyJoins } from '../../src/tax/filed.ts';
 import { markExternal } from '../../src/tax/filing.ts';
 import { setTax } from '../../src/tax/settings.ts';
 import { memoryLedger } from '../memory-ledger.ts';
@@ -38,6 +39,7 @@ import {
   atHome,
   billDueRange,
   credited,
+  datedRanges,
   dayFrom,
   dueRange,
   gstOn,
@@ -50,6 +52,7 @@ import {
   paymentAnswer,
   quoteOf,
   released,
+  suppliedFrom,
   taxRange,
   thousandthsOn,
   total,
@@ -74,6 +77,7 @@ const currencies = ['NZD', ...foreign] as const;
 type Sent = { request: DeliveryRequest; answer: string; dismissed?: true };
 type Kept = Invoice & { id: string; accepted: DeliveryRequest['payments']; sent: Sent[]; late?: boolean; out?: boolean; back?: DeliveryRequest['payments'] };
 export type Reached = Map<string, number>;
+export type Basis = 'payments' | 'invoice';
 type Bill = Invoice & { id: string; own: bigint; ownAttempts: number; setOffs: number; creditedOn?: string };
 type Stopped = {
   what: 'payment' | 'credit note' | 'journal';
@@ -111,7 +115,7 @@ const suppliedOn = (day: string, payments: DeliveryRequest['payments']) =>
 
 const daysOfRates = everyDayFrom(firstDay);
 
-async function newBooks(server: Database) {
+async function newBooks(server: Database, basis: Basis) {
   const tenant = randomUUID();
   const inTenant = (text: string, values: unknown[] = []) =>
     server.withTenant(tenant, async (client) => (await client.query(text, values)).rows);
@@ -155,7 +159,7 @@ async function newBooks(server: Database) {
     );
   }
   await inTenant("INSERT INTO balance_dates (tenant_id, starts_on, month) VALUES ($1, '1900-01-01', 3)", [tenant]);
-  const given = { from: firstDay, basis: 'payments', filingMonths: '1', cycleEndMonth: '3' };
+  const given = { from: firstDay, basis, filingMonths: '1', cycleEndMonth: '3' };
   assert.equal(await setTax(server, tenant, given, { by: 'test', now }), true);
   const added = await addBankAccount(server, tenant, { code: codes.bank, label: 'Bank', firstDate: firstDay, mapping }, { operator: 'test' });
   assert.ok(!('refused' in added));
@@ -163,8 +167,8 @@ async function newBooks(server: Database) {
   return { tenant, inTenant, bank: bank! };
 }
 
-export async function keep(server: Database, steps: Step[], reached: Reached = new Map()) {
-  const { tenant, inTenant, bank } = await newBooks(server);
+export async function keep(server: Database, steps: Step[], reached: Reached = new Map(), basis: Basis = 'payments') {
+  const { tenant, inTenant, bank } = await newBooks(server, basis);
   const ledger = memoryLedger();
   const invoices: Kept[] = [];
   const payouts: Payout[] = [];
@@ -249,6 +253,7 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
 
   const paidBy = (invoice: Kept, payments: DeliveryRequest['payments']) => {
     invoice.paid += sumOf(payments, (one) => BigInt(one.amount!.amount));
+    invoice.paidDays.push(...payments.map(({ date }) => date));
     invoice.received += sumOf(payments, (one) => homeOf(BigInt(one.amount!.amount), invoice.currency, one.date));
     if (invoice.released === undefined) return;
     invoice.released = partOf(homeLeft(invoice), invoice.paid, total(invoice) - credited(invoice));
@@ -294,6 +299,7 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
       return reach('paid when left out');
     }
     const expected = paymentAnswer(invoice, sumOf(invoice.accepted, (one) => BigInt(one.amount!.amount)), amount);
+    if (basis === 'invoice' && expected === 'HELD BAD_VALUE') return;
     const shutOut = expected === 'ACCEPTED' && !invoice.unbooked && added.some(({ date }) => date <= closed);
     await deliver(invoice, request(invoice, [...invoice.accepted, ...added]), shutOut ? 'HELD PERIOD_CLOSED' : expected);
     if (shutOut) {
@@ -361,10 +367,12 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
     const approved = await onOpenDay(day, (when) => approveDraft(server, null, tenant, { ...asked, ...when }, { by: actor, now, maxAgeDays: 4 }), fields.number);
     assert.ok('id' in approved, `${fields.number}: ${JSON.stringify(approved)}`);
     const unbooked = Boolean(step.refused);
-    bills.push({ id, day, supplied: day, number: fields.number, contact: step.contact, currency, lines, paid: 0n, received: 0n, unbooked, own: 0n, ownAttempts: 0, setOffs: 0 });
+    bills.push({ id, day, supplied: day, number: fields.number, contact: step.contact, currency, lines, paid: 0n, received: 0n, unbooked, paidDays: [], credits: [], own: 0n, ownAttempts: 0, setOffs: 0 });
     if (currency !== 'NZD') reach('foreign bill');
     if (step.refused) refusing.add(billKey(id));
   };
+
+  const paidFrom = (bill: Bill) => (basis === 'invoice' ? firstDay : bill.day);
 
   const settle = async (step: Extract<Step, { kind: 'settle' }>) => {
     if (!bills.length) return;
@@ -372,7 +380,7 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
     const left = owing(bill);
     const amount = amountOf(left, step.amount);
     const description = `Payment ${++sequence}`;
-    const day = dayFrom(bill.day, step.day);
+    const day = dayFrom(paidFrom(bill), step.day);
     const spent = homeOf(amount, bill.currency, day);
     const line = await bankLine(day, -spent, description);
     const settles = bill.currency === 'NZD' ? undefined : `-${decimal(amount)}`;
@@ -385,6 +393,7 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
     if (expected !== 'saved') return;
     bill.paid += amount;
     bill.received += spent;
+    bill.paidDays.push(day);
     if (settles) reach('foreign bill paid');
   };
 
@@ -393,7 +402,7 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
     const bill = bills[step.of % bills.length]!;
     const left = owing(bill);
     const amount = amountOf(left, step.amount);
-    const day = dayFrom(bill.day, step.day);
+    const day = dayFrom(paidFrom(bill), step.day);
     const asked = { id: randomUUID(), date: day, account: codes.funds, amount: String(amount) };
     const what = `own money ${amount} on ${day} with ${left} left on ${bill.number}`;
     const pay = async (when: Late) => (await payOther(server, null, tenant, bill.id, asked, { by: actor, now, maxAgeDays: 4, ...when }))!;
@@ -413,7 +422,9 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
     }
     bill.paid += amount;
     bill.own += amount;
+    bill.paidDays.push(day);
     const back = () => {
+      bill.paidDays.splice(bill.paidDays.indexOf(day), 1);
       bill.paid -= amount;
       bill.own -= amount;
     };
@@ -421,6 +432,7 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
   };
 
   const refund = async (step: Extract<Step, { kind: 'refund' }>) => {
+    if (basis === 'invoice') return;
     const booked = invoices.filter(({ unbooked, currency }) => !unbooked && currency === 'NZD');
     const overpaid = booked.filter((invoice) => owing(invoice) < 0n);
     const among = overpaid.length && step.of % 5 ? overpaid : booked;
@@ -512,6 +524,7 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
     const take = () => {
       line.credited += gross;
       line.credits += 1n;
+      bill.credits.push({ day: note.date, gross });
       if (!bill.creditedOn || note.date > bill.creditedOn) bill.creditedOn = note.date;
       reach('bill credited');
     };
@@ -690,6 +703,8 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
         paid: 0n,
         received: 0n,
         unbooked: false,
+        paidDays: [],
+        credits: [],
         accepted: [],
         sent: [],
       };
@@ -764,13 +779,16 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
       };
       let home = abroad ? (await valued())! : gross;
       if (abroad) reach('foreign credit');
+      let taken = false;
       const take = () => {
+        taken = true;
         const clears = abroad && owing(invoice) === gross;
         if (abroad) invoice.released = released(invoice);
         if (clears) assert.equal(home, homeLeft(invoice) - invoice.released!, `${note.number} takes all that is left of ${invoice.number}`);
         line.credited += gross;
         line.credits += 1n;
         line.creditedHome += home;
+        invoice.credits.push({ day: note.date, gross });
       };
       if (!step.refused) return take();
       refuse({
@@ -780,7 +798,7 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
         stops: () => (gross > line.net + line.tax - line.credited ? 'credit_amount' : undefined),
         book: async (posting, when) => {
           const done = await bookCreditAgain(server, 'invoice', { tenant, posting, user, now, late: when });
-          if (done === 'booked' && abroad) {
+          if (done === 'booked' && abroad && !taken) {
             home = (await valued()) ?? home;
             reach('foreign credit booked again');
           }
@@ -954,7 +972,31 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
     }
     assert.ok(!('refused' in done), `the period to ${end} is recorded: ${JSON.stringify(done)}`);
     filed++;
+    for (const document of [...invoices, ...bills]) {
+      if (!document.unbooked && suppliedFrom(document) <= end) document.countedOn = suppliedFrom(document);
+    }
     reach(refusals.settled ? 'filed past settled refusals' : 'filed');
+  };
+
+  const checkDates = async () => {
+    const counted = await inTenant(`SELECT c.number, ${countedOn}::text AS date,
+        sum(d.home_tax * CASE WHEN d.kind = 'adjustment' AND c.kind = 'bill' THEN -1 ELSE 1 END)::text AS tax
+      FROM documents c
+      JOIN tax_rows t ON t.tenant_id = c.tenant_id AND t.document_id = c.id
+      JOIN tax_dues d ON d.tenant_id = t.tenant_id AND d.tax_row_id = t.id
+      JOIN postings p ON p.tenant_id = d.tenant_id AND p.id = d.posting_id AND p.state = 'booked'
+      LEFT JOIN return_items i ON i.tenant_id = d.tenant_id AND i.due_id = d.id AND i.released_at IS NULL
+      ${supplyJoins}
+      GROUP BY c.number, 2`);
+    for (const document of [...invoices, ...bills]) {
+      const wanted = datedRanges(document);
+      const given = new Map(counted.filter(({ number }) => number === document.number).map(({ date, tax }) => [date as string, BigInt(tax)]));
+      for (const day of new Set([...wanted.keys(), ...given.keys()])) {
+        const [tax, { tax: wants, off }] = [given.get(day) ?? 0n, wanted.get(day) ?? { tax: 0n, off: 0n }];
+        assert.ok(tax >= wants - off && tax <= wants + off, `the GST of ${document.number} counted on ${day} is ${tax}, not ${wants} within ${off}`);
+      }
+      if (!document.unbooked && suppliedFrom(document) < document.day) reach(`${document.number.startsWith('B-') ? 'bill' : 'invoice'} paid before its date`);
+    }
   };
 
   const check = async () => {
@@ -1076,7 +1118,7 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
       const near = (given: bigint, { tax, off }: { tax: bigint; off: bigint }, what: string) =>
         assert.ok(given >= tax - off && given <= tax + off, `${what} of ${invoice.number} is ${given}, not ${tax} within ${off}`);
       const home = atHome(invoice);
-      near(fallen, dueRange(home), 'the GST due');
+      near(fallen, basis === 'payments' ? dueRange(home) : invoice.unbooked ? { tax: 0n, off: 0n } : taxRange(home), 'the GST due');
       if (invoice.unbooked) continue;
       near(fallen + pending, taxRange(home), 'the GST');
       allDue += fallen;
@@ -1091,13 +1133,14 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
       const near = (given: bigint, { tax, off }: { tax: bigint; off: bigint }, what: string) =>
         assert.ok(given >= tax - off && given <= tax + off, `${what} of ${bill.number} is ${given}, not ${tax} within ${off}`);
       const home = atHome(bill);
-      near(fallen, billDueRange(bill), 'the GST claimed');
+      near(fallen, basis === 'payments' ? billDueRange(bill) : bill.unbooked ? { tax: 0n, off: 0n } : taxRange(home), 'the GST claimed');
       if (bill.unbooked) continue;
       near(fallen + pending, taxRange(home), 'the GST of the bill');
       claimed += fallen;
       unclaimed += pending;
       if (bill.currency === 'NZD') claimedAtHome += fallen + pending;
     }
+    if (basis === 'invoice') await checkDates();
     assert.equal(-balance(codes.tax), allDue - claimed, 'the GST account');
     assert.equal(-balance(codes.pending), allWaiting - unclaimed, 'the unpaid GST account');
     const abroadNet = sumOf(entered.filter(({ currency }) => currency !== 'NZD'), (bill) => sumOf(atHome({ ...bill, paid: 0n }).lines, ({ net }) => net));
@@ -1118,8 +1161,8 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
   }
 }
 
-export async function shortest(server: Database, steps: Step[]) {
-  const failure = (given: Step[]) => keep(server, given).then(() => undefined, (error: Error) => error);
+export async function shortest(server: Database, steps: Step[], basis?: Basis) {
+  const failure = (given: Step[]) => keep(server, given, new Map(), basis).then(() => undefined, (error: Error) => error);
   let kept = steps;
   let error = await failure(kept);
   if (!error) return undefined;
