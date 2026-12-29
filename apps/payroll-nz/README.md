@@ -330,9 +330,9 @@ under way, for up to `PAYROLL_NZ_WEB_REQUEST_SECONDS`, 30 unless set.
 | `GET api/holiday-pay-agreement?employment=` | `agreement`: the current record of the agreement under section 27(1)(a) that annual holidays are paid in the pay of the period, or null where none was ever recorded. Its `agreedOn` is null where it no longer stands. Owners only |
 | `POST api/holiday-pay-agreements` with `{"employmentId","agreedOn"}`, and `"replaces"` to change one | 201 `{"id"}`. `"agreedOn": null` records that the agreement no longer stands |
 | `GET api/pay-runs?before=` | 50 runs, newest period first, with how many each pays and its gross and net, and `next` |
-| `GET api/pay-run?id=` | the run, the employer’s name when it was calculated (`employerName`, or `null`), a payslip for each employment it pays and whom it leaves out (`leftOut`, each with a `reason` and `paidElsewhere`, true where they were paid for the period another way, and `recorded`, true while what they were paid is on record) |
+| `GET api/pay-run?id=` | the run, the employer’s name when it was calculated (`employerName`, or `null`), a payslip for each employment it pays and whom it leaves out (`leftOut`, each with a `reason` and `paidElsewhere`, true where they were paid for the period another way, and `recorded`, true while what they were paid is on record). Until it is approved, `unworked` lists each employment it covers that has no hours in the period (`none`), or a day its terms say are worked, with neither hours nor leave, other than a public holiday or a day answered as not one to be worked (`days`) |
 | `POST api/pay-runs` with `{"frequency","from","payDate","anniversaryDayInPeriod"}`, and if wanted `"replaces"` and `"leaveOut"` | 201 `{"id"}` |
-| `POST api/pay-runs/approvals` with `{"id"}`, for a correction that pays someone less `"overpaid"`, for a run that leaves someone out `"leftOut"`, and for a correction that takes someone in `"notElsewhere"` | 204 |
+| `POST api/pay-runs/approvals` with `{"id"}`, for a correction that pays someone less `"overpaid"`, for a run that leaves someone out `"leftOut"`, for a correction that takes someone in `"notElsewhere"`, and for a run with people who have no hours, or none on a day their terms say they work, their ids as `"noHours"` | 204 |
 | `POST api/pay-runs/marks` with `{"id","kind","on"}`: `kind` is `paid` or `filed`, and `"on": null` takes the date back. Sending the date that already stands adds nothing, otherwise the last one sent stands. A run that is not approved is refused as `not_approved`, a later day than today as `future_date` | 204 |
 | `POST api/pay-runs/discards` with `{"id"}` of a correction not yet approved | 204: the correction is removed |
 
@@ -380,7 +380,9 @@ is the ids of exactly the employments in `leftOut` of `GET api/pay-run`, or the
 approval is refused as `unconfirmed`. A correction
 also has `takenIn` in the `GET`: the ids of the employments the replaced run left
 out and this one pays. `"notElsewhere"` is exactly those ids, saying none of them
-was paid for the period another way, or the approval is refused as `unasked`. A
+was paid for the period another way, or the approval is refused as `unasked`. `"noHours"` is
+the `employmentId` of exactly the entries of `unworked`, saying each did not work
+those days, or the approval is refused as `unconfirmed_hours`. A
 pay run
 is also refused as `already_paid`, `unknown_run`, `not_current`,
 `other_period` or `would_drop` when calculated, as `not_waiting`, `changed`

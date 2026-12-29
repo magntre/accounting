@@ -1,4 +1,5 @@
 import { nzd } from '../../../../libs/payroll-nz/src/run/money.ts';
+import type { Unworked } from '../runs/unworked.ts';
 import { paidElsewhereReason, takenBackReason } from '../runs/standing.ts';
 import { payslipOf } from '../../../../libs/payroll-nz/src/nz/calc/payslip.ts';
 import { allowed } from '../access/permissions.ts';
@@ -39,6 +40,7 @@ type Read = {
   readonly run: StoredRun;
   readonly pays: readonly StoredPay[];
   readonly corrected: readonly StoredPay[];
+  readonly unworked: readonly Unworked[];
   readonly overpayments: readonly Overpayment[];
   readonly employerName: string | null;
   readonly idInUse: boolean;
@@ -68,7 +70,7 @@ function differences(pays: readonly StoredPay[], corrected: readonly StoredPay[]
   });
 }
 
-export function runPage(viewing: Viewing, { run, pays, corrected, overpayments, employerName, idInUse, notYetBooked, marks, earlier }: Read) {
+export function runPage(viewing: Viewing, { run, pays, unworked, corrected, overpayments, employerName, idInUse, notYetBooked, marks, earlier }: Read) {
   const byId = new Map(viewing.employments.map((employment) => [employment.id, employment]));
   const order = new Map(viewing.employments.map((employment, index) => [employment.id, index]));
   const person = (id: string) => {
@@ -96,6 +98,7 @@ export function runPage(viewing: Viewing, { run, pays, corrected, overpayments, 
       withoutOvertime: pay.withoutOvertime ?? [],
     })),
     withoutHours: inOrder(run.withoutHours, (id) => id).map(person),
+    unworked: inOrder(unworked, ({ employmentId }) => employmentId).map(({ employmentId, none, days }) => ({ ...person(employmentId), none, days })),
     takenIn: inOrder(run.takenIn, (id) => id).map(person),
     differences:
       run.corrects === null

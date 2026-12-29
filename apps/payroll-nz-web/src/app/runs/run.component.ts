@@ -5,7 +5,7 @@ import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts
 import { API } from '../services.ts';
 import { LeaveOutComponent } from './leave-out.component.ts';
 import { RunStore } from './runs-state.ts';
-import { belowMinimum, bringUpToDate, changedSaid, changeSaid, money, settlingSaid, answersToGive, keptSaid, keptOnSlip, paidWithoutOvertime, standingOf, worked, reasonSaid, correctionNote, marksOn, paidSaid, filedSaid, toPayElsewhere, type MarkKind, type Elsewhere, type OverpaymentAnswer, type Run, type Runs, type Ticked } from './runs.ts';
+import { belowMinimum, bringUpToDate, changedSaid, changeSaid, money, settlingSaid, answersToGive, keptSaid, keptOnSlip, paidWithoutOvertime, standingOf, worked, reasonSaid, correctionNote, marksOn, paidSaid, filedSaid, toPayElsewhere, unworkedSaid, type MarkKind, type Elsewhere, type OverpaymentAnswer, type Run, type Runs, type Ticked } from './runs.ts';
 
 @Component({
   selector: 'app-run',
@@ -124,6 +124,22 @@ import { belowMinimum, bringUpToDate, changedSaid, changeSaid, money, settlingSa
             }
           </p>
         }
+        @if (now.view.unworked.length) {
+          <h2>No hours entered</h2>
+          <p>Check these against what happened. If someone did work, enter the hours under <a routerLink="/hours">Hours</a> and choose “Calculate again”.</p>
+          @for (person of now.view.unworked; track person.employmentId) {
+            @let said = unworkedSaid(person, run, dayOf);
+            <div>
+              <p><strong>{{ person.name }}</strong> ({{ person.role }}). {{ said.found }}</p>
+              @if (run.mayApprove) {
+                <label class="check">
+                  <input type="checkbox" [checked]="hoursConfirmed().includes(person.employmentId)" (change)="confirmHours(person.employmentId)">
+                  <span>{{ said.tick }}</span>
+                </label>
+              }
+            </div>
+          }
+        }
         @if (run.corrects !== null && run.approvedBy === null) {
           <p>This is a correction of <a routerLink="/pay-run" [queryParams]="{ id: run.corrects }">the approved run</a>. That run stands until you approve this one.</p>
         }
@@ -203,7 +219,7 @@ import { belowMinimum, bringUpToDate, changedSaid, changeSaid, money, settlingSa
         }
         <p class="actions">
           @if (run.mayApprove) {
-            <button class="go" type="button" [disabled]="now.busy" (click)="store.approve(answered(), confirmed(), elsewhere())">Approve this run</button>
+            <button class="go" type="button" [disabled]="now.busy" (click)="store.approve(answered(), confirmed(), elsewhere(), hoursConfirmed())">Approve this run</button>
           }
           @if (!run.replaced && run.approvedBy === null) {
             <button type="button" [disabled]="now.busy" (click)="calculateAgain()">Calculate again</button>
@@ -394,6 +410,8 @@ export class RunComponent {
   protected readonly ticked = signal<Ticked>({});
   protected readonly elsewhere = signal<Elsewhere>({});
   protected readonly confirmed = signal<readonly string[]>([]);
+  protected readonly hoursConfirmed = signal<readonly string[]>([]);
+  protected readonly unworkedSaid = unworkedSaid;
   readonly #router = inject(Router);
   readonly #year = new Date().getFullYear();
 
@@ -405,6 +423,7 @@ export class RunComponent {
         this.ticked.set({});
         this.elsewhere.set({});
         this.confirmed.set([]);
+        this.hoursConfirmed.set([]);
         void this.store.load(id);
       });
     });
@@ -420,6 +439,10 @@ export class RunComponent {
 
   protected confirm(employmentId: string): void {
     this.confirmed.update((all) => (all.includes(employmentId) ? all.filter((one) => one !== employmentId) : [...all, employmentId]));
+  }
+
+  protected confirmHours(employmentId: string): void {
+    this.hoursConfirmed.update((all) => (all.includes(employmentId) ? all.filter((one) => one !== employmentId) : [...all, employmentId]));
   }
 
   protected answerFor({ overpaid }: Run, employmentId: string) {

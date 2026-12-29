@@ -66,13 +66,13 @@ test('a run names whom it pays and whom it leaves out', () => {
     notices: [],
   };
   const paid = ['e3', 'e1'].map((employmentId) => ({ employmentId, pay: pay as never, alternativeDates: ['2027-03-26'] }));
-  const shown = runPage(viewing, { run: { ...run, withoutHours: ['e2'] }, pays: paid, corrected: [], overpayments: [], employerName: 'Example Ltd', idInUse: true, notYetBooked: true, ...unmarked });
+  const shown = runPage(viewing, { run: { ...run, withoutHours: ['e2'] }, pays: paid, corrected: [], unworked: [{ employmentId: 'e2', none: true, days: [] }], overpayments: [], employerName: 'Example Ltd', idInUse: true, notYetBooked: true, ...unmarked });
   assert.deepEqual(shown.pays.map(({ name, role, payslip }) => [name, role, payslip.net, payslip.deductions.length]), [['Mere', 'Cook', nzd(20000n), 1], ['Tama', 'Cook', nzd(20000n), 1]]);
   assert.equal(shown.employerName, 'Example Ltd');
   assert.deepEqual([shown.idInUse, shown.notYetBooked], [true, true]);
   assert.deepEqual([shown.marks, shown.earlier, shown.today], [unmarked.marks, unmarked.earlier, viewing.today]);
   assert.deepEqual(shown.pays.map(({ notices, withoutOvertime }) => [notices, withoutOvertime]), [[[], []], [[], []]]);
-  const noted = runPage(viewing, { run, pays: [{ ...paid[0]!, pay: { ...pay, withoutOvertime: ['2027-03-04'], notices: ['a notice'] } as never }], corrected: [], overpayments: [], employerName: 'Example Ltd', idInUse: false, notYetBooked: false, ...unmarked });
+  const noted = runPage(viewing, { run, pays: [{ ...paid[0]!, pay: { ...pay, withoutOvertime: ['2027-03-04'], notices: ['a notice'] } as never }], corrected: [], unworked: [], overpayments: [], employerName: 'Example Ltd', idInUse: false, notYetBooked: false, ...unmarked });
   assert.deepEqual([noted.pays[0]!.withoutOvertime, noted.pays[0]!.notices], [['2027-03-04'], ['a notice']]);
   assert.deepEqual(shown.withoutHours.map(({ name, role }) => [name, role]), [['Mere', 'Baker']]);
 });
@@ -84,7 +84,7 @@ test('a run names who is not in it, on the list and on its page, and who a later
   assert.equal(listed!.leftOut[0]!.paidElsewhere, false);
   const elsewhere = [{ employmentId: 'e2', reason: 'was paid for this period another way', note: null, recorded: false }];
   assert.equal(runsPage(viewing, { runs: [{ ...run, leftOut: elsewhere }], next: null }).runs[0]!.leftOut[0]!.paidElsewhere, true);
-  const shown = runPage(viewing, { run: { ...run, replaces: 'a', takenIn: ['e3'] }, pays: [], corrected: [], overpayments: [], employerName: null, idInUse: false, notYetBooked: false, ...unmarked });
+  const shown = runPage(viewing, { run: { ...run, replaces: 'a', takenIn: ['e3'] }, pays: [], corrected: [], unworked: [], overpayments: [], employerName: null, idInUse: false, notYetBooked: false, ...unmarked });
   assert.deepEqual(shown.takenIn.map(({ name }) => name), ['Tama']);
 });
 
@@ -96,7 +96,7 @@ test('a correction shows for each person what differs from the run it corrects',
   const before = [one('e1', amounts(24000n, 4000n, 20000n)), one('e2', amounts(24000n, 4000n, 20000n))];
   const saving = { ...amounts(19000n, 3000n, 16000n), studentLoan: nzd(300n), kiwisaverEmployee: nzd(200n), deductions: [{ name: 'Union', amount: nzd(100n) }] };
   const now = [one('e1', saving), one('e2', amounts(24000n, 4000n, 20000n)), one('e3', amounts(1000n, 100n, 900n))];
-  const read = { run: { ...run, replaces: 'a', corrects: 'a' }, pays: now, corrected: before, overpayments: [], employerName: null, idInUse: false, notYetBooked: false, ...unmarked };
+  const read = { run: { ...run, replaces: 'a', corrects: 'a' }, pays: now, corrected: before, unworked: [], overpayments: [], employerName: null, idInUse: false, notYetBooked: false, ...unmarked };
   const shown = runPage(viewing, read).differences!;
   assert.deepEqual(shown.map(({ name, gross, paye, kiwisaver, other, net }) => [name, gross.minor, paye.minor, kiwisaver.minor, other.minor, net.minor]), [['Mere', -5000n, -1000n, 200n, 400n, -4000n], ['Tama', 1000n, 100n, 0n, 0n, 900n]]);
   assert.equal(runPage(viewing, { ...read, run }).differences, null);
@@ -124,7 +124,7 @@ test('what is on record for a left-out period is shown with the name, and only s
     current: { id: 'c', record: { paidOn: day('2027-03-10'), lines, days: [], leave: [], publicHolidays: [] } },
   });
   assert.deepEqual([shown.name, shown.role, shown.current?.record?.lines[0]?.amount], ['Mere', 'Baker', nzd(24_000n)]);
-  const read = { run, pays: [], corrected: [], overpayments: [], employerName: null, idInUse: false, notYetBooked: false, ...unmarked };
+  const read = { run, pays: [], corrected: [], unworked: [], overpayments: [], employerName: null, idInUse: false, notYetBooked: false, ...unmarked };
   assert.equal(runPage(viewing, read).mayRecord, true);
   assert.equal(runPage({ ...viewing, viewer: { user: 'c', role: 'clerk' } }, read).mayRecord, false);
 });

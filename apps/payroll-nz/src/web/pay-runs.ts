@@ -164,7 +164,7 @@ export function payRunRoutes(database: Database): Record<string, Route> {
       needs: 'pay.approve',
       act: async (request, response, session) => {
         const body = fields(request.body);
-        worked(await approveRun(database, session, id(body['id']), answersAsked(body['overpaid']), list(body['leftOut']).map(id), list(body['notElsewhere']).map(id)));
+        worked(await approveRun(database, session, id(body['id']), answersAsked(body['overpaid']), list(body['leftOut']).map(id), list(body['notElsewhere']).map(id), list(body['noHours']).map(id)));
         response.statusCode = 204;
         response.end();
       },
