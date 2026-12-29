@@ -69,7 +69,7 @@ async function creditOf(client: PoolClient, tenant: string, posting: string, of:
   }>(
     `SELECT c.document_id AS document, c.number, c.credit_date::text AS date,
        coalesce(p.true_date, p.posting_date)::text AS taken, c.reason, c.kind, c.recovers,
-       (SELECT x.account_id FROM posting_lines x JOIN accounts a ON a.tenant_id = x.tenant_id AND a.id = x.account_id
+       (SELECT a.code FROM posting_lines x JOIN accounts a ON a.tenant_id = x.tenant_id AND a.id = x.account_id
           WHERE x.tenant_id = c.tenant_id AND x.posting_id = c.posting_id AND a.type = 'expense' LIMIT 1) AS account,
        (SELECT json_agg(json_build_object('line', l.position, 'gross', l.gross::text) ORDER BY l.position)
           FROM credit_lines l WHERE l.tenant_id = c.tenant_id AND l.credit_id = c.id) AS lines

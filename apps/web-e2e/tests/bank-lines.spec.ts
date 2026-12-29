@@ -252,6 +252,25 @@ test('a held Enter key neither shows nor books a line filled from last time', as
 
 const money = (amount: string, currency = 'NZD') => ({ amount, currency });
 
+test('a coding taken back opens at what is missing, or else at what no longer adds up', async ({ page }) => {
+  await standIn(page);
+  const accounts = [{ code: '4000', name: 'Sales', type: 'income', role: null, bank: false }];
+  let second = { account: '4200', name: 'Freight', amount: '50000' };
+  await page.route('**/api/bank/lines/b/choices', (route) => {
+    const earlier = { payee: null, note: null, parts: [{ account: '4000', name: 'Sales', amount: '141500' }, second] };
+    return route.fulfill({ json: { registered: false, taxCodes: [], accounts, documents: [], foreignDocuments: [], last: null, earlier } });
+  });
+  await page.goto('/bank/lines');
+  await page.locator('tbody tr.line').first().click();
+  await expect(page.getByText('cannot be chosen now: account 4200 Freight.')).toBeVisible();
+  await expect(page.getByLabel('Account, invoice or bill').nth(1)).toBeFocused();
+  second = { account: '4000', name: 'Sales', amount: '50000' };
+  await page.goto('/bank/lines');
+  await page.locator('tbody tr.line').first().click();
+  await expect(page.getByText('500.00 is left.')).toBeVisible();
+  await expect(page.locator('[data-part="0"] .shared input')).toBeFocused();
+});
+
 test('an invoice in US dollars is received into the NZ dollar account with both amounts', async ({ page }) => {
   await standIn(page);
   const invoice = { id: 'u', kind: 'invoice', number: 'INV-0051', party: 'Tern Studio', date: '2026-03-01', outstanding: money('146000', 'USD') };

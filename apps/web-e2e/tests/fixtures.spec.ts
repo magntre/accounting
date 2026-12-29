@@ -11,6 +11,13 @@ test('an accessibility fault is found', async ({ page }) => {
   expect(await accessibilityFaults(page)).toEqual(['image-alt: img']);
 });
 
+test('a fault that comes after the first look at a page is found', async ({ page }) => {
+  await page.goto('/');
+  expect(await accessibilityFaults(page)).toEqual([]);
+  await page.evaluate(() => document.body.append(document.createElement('img')));
+  expect(await accessibilityFaults(page)).toEqual(['image-alt: img']);
+});
+
 test('a fault of WCAG 2.2 is found', async ({ page }) => {
   await page.goto('/small-targets');
   expect((await accessibilityFaults(page)).map((fault) => fault.split(':')[0])).toContain('target-size');

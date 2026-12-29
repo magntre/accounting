@@ -163,6 +163,16 @@ function filled(held: unknown): unknown {
   return Object.fromEntries(Object.entries(held as object).map(([name, under]) => [name, filled(under)]));
 }
 
+test('the filled form of an earlier coding is the page’s own and no assistant gets it', async () => {
+  answer = { registered: true, earlier: { payee: 'Harbour Hardware', note: null, parts: [{ account: '400', name: 'Timber Yard', amount: '-500' }] } };
+  const coding = toolbox([offered('coding_choices', readCoding)], () => new Made());
+  const caller = { tenant: 't', user: 'u', role: 'owner', client: 'c', connection: 'n', scopes: ['books.bank', 'books.prepare'], levels: {} };
+  const given = (await coding(caller, () => {}).call('coding_choices', { id: 'a' }))!.content;
+  assert.equal(JSON.stringify(given).includes('Harbour Hardware'), false);
+  assert.equal(JSON.stringify(given).includes('Timber Yard'), false);
+  assert.equal((given as { registered: boolean }).registered, true);
+});
+
 test('without access to bank lines no tool gives any bank or invoice text', async () => {
   const reachable = Object.keys(marks) as ToolName[];
   for (const tool of reachable) {

@@ -8,6 +8,13 @@ export const gatewayCurrencies = ['USD', 'EUR'] as const;
 export type Boxes = { readonly amount?: string; readonly worth?: string };
 export type Answer = { readonly held?: boolean; readonly boxes?: Readonly<Record<string, Boxes>> };
 export type Answers = Readonly<Record<string, Answer>>;
+export type AnswerChange = (now: Answer) => Answer;
+
+export const saidHeld = (held: boolean): AnswerChange => (now) => ({ ...now, held });
+
+export const wrote = (currency: string, typed: Boxes): AnswerChange => (now) => ({ ...now, boxes: { ...now.boxes, [currency]: { ...now.boxes?.[currency], ...typed } } });
+
+export const answeredFor = (answers: Answers, code: string, change: AnswerChange): Answers => ({ ...answers, [code]: change(answers[code] ?? {}) });
 
 export type Part = { readonly currency: string; readonly amount: bigint; readonly worth: bigint };
 export type Held = { readonly parts: readonly Part[]; readonly left: bigint; readonly wrong: string };

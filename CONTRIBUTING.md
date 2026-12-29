@@ -13,7 +13,7 @@ so much is still moving. Everyone taking part follows the
 
 ## Development
 
-You need Git and Docker with the Compose plugin. Every tool runs in a container
+You need Git and Docker Engine 25 or later with the Compose plugin. Every tool runs in a container
 through `./dev`; [docs/dev/](docs/dev/README.md) covers the commands.
 
 ## Rules for code

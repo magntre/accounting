@@ -1,11 +1,13 @@
 import type { BillDraftLine, InvoiceApprovalRefusal, InvoiceBuyer, InvoiceDraftFields } from '../../../../libs/api/src/routes.ts';
 import { invoiceMustShow } from '../countries/nz/invoice.ts';
-import { saleEntry, typedKey, type Entry } from '../invoices/booking.ts';
+import type { Stored } from '../fx/guard.ts';
+import { atHome, entry, saleEntry, typedKey, type Entry } from '../invoices/booking.ts';
 import { badDetail, looksLikeEmail } from '../invoices/contacts.ts';
+import { foreignCurrencies } from '../money.ts';
 import { refused, refusedAll, type Refusal, type Refused } from '../refusal.ts';
-import { gstOf, judgeBasics, judgeTax, type BillContext, type BillLine, type Report } from './approval.ts';
+import { gstOf, judgeBasics, judgeTax, type BillContext, type BillLine, type ForeignBill, type Report } from './approval.ts';
 
-export type SaleContext = Pick<BillContext, 'currency' | 'openingDate' | 'accounts' | 'country' | 'settingsAt'> & {
+export type SaleContext = Pick<BillContext, 'currency' | 'openingDate' | 'accounts' | 'country' | 'settingsAt' | 'foreign'> & {
   control: { receivable: string; taxPending?: string; tax?: string };
 };
 
@@ -15,6 +17,7 @@ export type TypedSale = {
   dueDate: string | null;
   currency: string;
   lines: BillLine[];
+  rate?: Stored;
   total: bigint;
   entry: Entry;
   taxDue: 'issued' | 'paid';
@@ -27,14 +30,18 @@ type Stop = Refusal & { code: InvoiceApprovalRefusal };
 
 function judgeHeader({ customer, date, dueDate, currency, lines }: InvoiceDraftFields, context: SaleContext): Stop[] {
   const problems: Stop[] = [];
-  const bad = (column: string, code: InvoiceApprovalRefusal, message: string) => void problems.push({ code, column, message });
+  const bad = (column: string, code: InvoiceApprovalRefusal, message: string, value?: string) =>
+    void problems.push({ code, column, message, ...(value && { value }) });
   if (!customer?.trim()) bad('customer', 'customer', 'an invoice names its customer');
   if (!date) bad('date', 'date', 'an invoice has a date');
   else if (context.openingDate && date <= context.openingDate) {
     bad('date', 'before_opening', `an invoice is dated after the opening date ${context.openingDate}: an unpaid older one is an open item`);
   }
   if (date && dueDate && dueDate < date) bad('dueDate', 'due_date', 'a due date is not before the date');
-  if (currency && currency !== context.currency) bad('currency', 'not-built', 'an invoice in another currency is not built');
+  if (currency && currency !== context.currency && currency !== context.foreign?.currency) {
+    if (!foreignCurrencies.includes(currency)) bad('currency', 'not-built', 'an invoice in this currency is not built');
+    else if (date) bad('currency', 'no_rate', `there is no exchange rate for ${currency} on ${date}`, currency);
+  }
   if (!lines.length) bad('lines', 'lines', 'an invoice has at least one line');
   return problems;
 }
@@ -67,7 +74,12 @@ export function bookSale(id: string, fields: InvoiceDraftFields, reach: Reach, c
     if (taxed) lines.push({ ...taxed, account: basics.account.id, supplyInfo: null, reason: taxed.code === null ? undefined : line.taxReason, description: line.description });
   }
   if (total <= 0n) problems.push({ code: 'total', column: 'lines', message: 'an invoice totals more than zero' });
-  const shown = invoiceMustShow({ minor: total, currency: context.currency }, settings !== undefined);
+  const { foreign } = context;
+  const homeTotal = foreign ? foreign.toHome(total) : total;
+  const home = foreign && atHome(lines, foreign.toHome);
+  const tooLarge = { code: 'too_large', column: 'lines', message: 'the home value of the invoice is too large' } as const;
+  if (homeTotal === undefined || (foreign && !home)) return refused<InvoiceApprovalRefusal>(tooLarge);
+  const shown = invoiceMustShow({ minor: homeTotal, currency: context.currency }, settings !== undefined);
   if ('refused' in shown) return shown;
   const showsBuyerContact = shown.includes('buyer_contact');
   if (showsBuyerContact && !reach.has && (reach.sender || !reach.given)) {
@@ -78,17 +90,27 @@ export function bookSale(id: string, fields: InvoiceDraftFields, reach: Reach, c
   const gst = gstOf('invoice', settings, context);
   if ('refused' in gst) return gst;
   const { receivable } = context.control;
-  const tax = lines.reduce((sum, line) => sum + line.tax, 0n);
-  const sold = lines.map(({ account, net }): [string, bigint] => [account, net]);
+  const booked = home ? lines.map((line, index) => ({ ...line, home: home[index]! })) : lines;
+  const sold = booked.map(({ account, net, home }): [string, bigint] => [account, (home ?? { net }).net]);
+  const tax = booked.reduce((sum, { tax, home }) => sum + (home ?? { tax }).tax, 0n);
   return {
     party: fields.customer!.trim(),
     date,
     dueDate: fields.dueDate,
-    currency: context.currency,
-    lines,
+    currency: foreign?.currency ?? context.currency,
+    lines: booked,
+    rate: foreign?.rate,
     total,
     taxDue: gst.taxDue,
-    entry: saleEntry(typedKey(id), date, { receivable, taxPending: gst.account }, sold, tax),
+    entry: foreign
+      ? entry(typedKey(id), date, [
+          [receivable, total],
+          [foreign.clearing, -total],
+          [foreign.clearing, homeTotal, context.currency],
+          ...sold.map(([account, net]): [string, bigint, string] => [account, -net, context.currency]),
+          [gst.account, -tax, context.currency],
+        ])
+      : saleEntry(typedKey(id), date, { receivable, taxPending: gst.account }, sold, tax),
     showsBuyerContact,
   };
 }

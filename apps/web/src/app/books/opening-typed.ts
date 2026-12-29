@@ -1,5 +1,5 @@
 import { formatFigure } from '../../../../../libs/web/src/format.ts';
-import type { ErrorDetail } from '../../../../../libs/api/src/errors.ts';
+import { largestAmount, type ErrorDetail } from '../../../../../libs/api/src/errors.ts';
 import type { Account } from './books-api.ts';
 import { foreignDecimals, typedAmount } from '../bank/parts-draft.ts';
 import { quoted } from './chart-file.ts';
@@ -73,6 +73,7 @@ export function typedProblem(detail: ErrorDetail, codes: readonly string[], name
   const code = row === undefined ? undefined : codes[row - 2];
   if (code === undefined) return rowProblem(detail);
   const box = column !== undefined && Object.hasOwn(boxNames, column) ? `, ${boxNames[column]}` : '';
-  const words = rowProblem(column === 'home_value' ? { ...rest, column } : rest);
+  const unread = column !== 'home_value' && rest.code === 'bad_amount';
+  const words = unread ? `Enter an amount such as 18,450.00, at most ${largestAmount}, without a minus sign.` : rowProblem(column === 'home_value' ? { ...rest, column } : rest);
   return `${code} ${names.get(code) ?? ''}${box}: ${words.replace(/^home_value: /, '')}`;
 }

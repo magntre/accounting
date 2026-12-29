@@ -153,6 +153,11 @@ export const pageRoutes: Routes = [
     loadComponent: () => import('./documents/credit-note.component.ts').then((file) => file.CreditNoteComponent),
   },
   {
+    path: 'sales/invoices/:id/bad-debt',
+    title: titled('Bad debt'),
+    loadComponent: () => import('./documents/bad-debt.component.ts').then((file) => file.BadDebtComponent),
+  },
+  {
     path: 'purchases/bills/:id/credit-note',
     title: titled('Credit note'),
     data: { kind: 'purchases' },

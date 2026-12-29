@@ -86,5 +86,5 @@ export function within(text: string, most: bigint): bigint | undefined {
 }
 
 export function csvLine(cells: readonly (string | null)[]): string {
-  return cells.map((value) => value ?? none).map((value) => (/[",\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value)).join();
+  return cells.map((value) => value ?? none).map((value) => (/[",\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value)).join();
 }

@@ -12,7 +12,7 @@ import { approveDraft, planApproval } from '../../src/documents/approve.ts';
 import { payOther, refundThroughGateway } from '../../src/documents/paid-other.ts';
 import { createDraft, readFields } from '../../src/documents/drafts.ts';
 import { addCredit, planCredit } from '../../src/documents/credits.ts';
-import { recoverDebt, writeOffDebt } from '../../src/documents/bad-debt.ts';
+import { planBadDebt, recoverDebt, writeOffDebt } from '../../src/documents/bad-debt.ts';
 import { documentDetail } from '../../src/documents/pages.ts';
 import { undoCredit } from '../../src/documents/credit-undo.ts';
 import { createInvoiceDraft, readInvoiceFields } from '../../src/documents/invoice-drafts.ts';
@@ -401,18 +401,26 @@ test('a bad debt written off is claimed in box 13 and leaves the sales alone, an
     return shown.map((box) => BigInt(worked.preview.figures.boxes[box as '5']));
   };
   const before = await boxes();
-  const [{ account }] = await rows(`SELECT id AS account FROM accounts WHERE code = '400'`);
+  const account = '400';
   const asked = { id: randomUUID(), date: '2026-11-30', amount: 11500n, account, reason: 'gave up hope of payment' };
-  const [{ income }] = await rows(`SELECT id AS income FROM accounts WHERE code = '200'`);
   const unwritten = async (fields: Partial<typeof asked>, when = {}) => {
     const done = await writeOffDebt(server, tenant, id, { ...asked, ...fields }, { ...context, ...when });
     return typeof done === 'object' && done.refused[0].code;
   };
-  assert.equal(await unwritten({ account: income }), 'write_off_account');
+  assert.equal(await unwritten({ account: '200' }), 'write_off_account');
   await rows(`UPDATE accounts SET stopped_at = now() WHERE code = '400'`);
   assert.equal(await unwritten({}), 'write_off_account');
   await rows(`UPDATE accounts SET stopped_at = NULL WHERE code = '400'`);
   assert.equal(await unwritten({}, { lockedThrough: '2026-11-30' }), 'period_locked');
+  const preview = async (when = {}) => {
+    const plan = await planBadDebt(server, tenant, id, { date: asked.date, account }, { ...context, ...when });
+    assert.ok(plan && !('refused' in plan));
+    return [plan.gstClaimed.amount, plan.moved?.bookedOn];
+  };
+  assert.deepEqual(await preview(), ['1500', undefined]);
+  assert.deepEqual(await preview({ lockedThrough: '2026-11-30' }), ['1500', '2026-12-01']);
+  assert.equal((await documentDetail(server, tenant, 'invoice', id, () => false))!.actions.includes('write_off_debt'), false);
+  assert.equal((await documentDetail(server, tenant, 'invoice', id, () => true))!.actions.includes('write_off_debt'), true);
   assert.equal(await writeOffDebt(server, tenant, id, asked, context), 'saved');
   assert.equal(await writeOffDebt(server, tenant, id, asked, context), 'unchanged');
   const refusal = async (fields: Partial<typeof asked>, when = {}, of = tenant) => {
@@ -421,6 +429,7 @@ test('a bad debt written off is claimed in box 13 and leaves the sales alone, an
   };
   assert.equal(await refusal({ amount: 100n }), 'write_off_exists');
   assert.equal(await refusal({ reason: 'other' }), 'write_off_exists');
+  assert.equal(await refusal({ account: '200' }), 'write_off_exists');
   assert.equal(await refusal({}, {}, randomUUID()), undefined);
   assert.deepEqual(
     await rows(`SELECT a.code, l.side, l.amount::int FROM posting_lines l JOIN accounts a ON a.id = l.account_id
@@ -428,7 +437,7 @@ test('a bad debt written off is claimed in box 13 and leaves the sales alone, an
     [{ code: '400', side: 'debit', amount: 10000 }, { code: '820', side: 'debit', amount: 1500 }, { code: '610', side: 'credit', amount: 11500 }],
   );
   const { history } = (await documentDetail(server, tenant, 'invoice', id, () => true))!;
-  assert.deepEqual(history.filter(({ what }) => what === 'credited').map(({ by }) => by), ['Olive']);
+  assert.deepEqual(history.filter(({ what }) => what === 'debt_written_off').map(({ by, amount }) => [by, amount!.amount]), [['Olive', '11500']]);
   const [{ posting }] = await rows(`UPDATE postings SET state = 'refused', refusal = 'NO_ACCOUNT'
     WHERE id = (SELECT posting_id FROM credit_notes WHERE id = '${asked.id}') RETURNING id AS posting`);
   const user = randomUUID();
@@ -471,6 +480,18 @@ test('a bad debt written off is claimed in box 13 and leaves the sales alone, an
   await booked();
   assert.deepEqual(await undoCredit(server, null, tenant, 'invoice', { document: id, credit: again }, context), { id: again });
   assert.deepEqual(await boxes(), before);
+  assert.deepEqual(
+    await rows(`SELECT DISTINCT r.due_date = o.due_date AS kept FROM credit_notes c
+      JOIN postings p ON p.reverses_posting_id = c.posting_id JOIN tax_dues r ON r.posting_id = p.id
+      JOIN tax_dues o ON o.posting_id = c.posting_id AND o.tax_row_id = r.tax_row_id WHERE c.id = '${again}'`),
+    [{ kept: true }],
+  );
+  await booked();
+  const after = (await documentDetail(server, tenant, 'invoice', id, () => true))!.history;
+  assert.deepEqual(
+    after.filter(({ what }) => what.startsWith('debt_') || what.startsWith('credit')).map(({ what, amount }) => [what, amount!.amount]),
+    [['debt_written_off', '11500'], ['debt_recovered', '5750'], ['debt_recovery_undone', '5750'], ['debt_write_off_undone', '11500']],
+  );
 });
 
 test('every live tax due holds its day, whatever made it, until it is undone', async () => {
@@ -508,7 +529,7 @@ test('every live tax due holds its day, whatever made it, until it is undone', a
   assert.ok('id' in (await approveInvoice(server, null, tenant, { id: sale, revision: 1 }, later)));
   await booked();
   assert.equal(await reached(), '2028-05-01');
-  const [{ account }] = await rows(`SELECT id AS account FROM accounts WHERE code = '400'`);
+  const account = '400';
   const debt = { id: randomUUID(), date: '2028-07-01', amount: 11500n, account, reason: 'gave up hope of payment' };
   assert.equal(await writeOffDebt(server, tenant, sale, debt, later), 'saved');
   await booked();

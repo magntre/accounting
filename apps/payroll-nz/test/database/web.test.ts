@@ -253,3 +253,44 @@ test('serve starts from the command line as the server, and names the setting it
   const status = await run(['serve'], env, { read: async () => '', say: (line) => lines.push(line), warn: (line) => lines.push(line) });
   assert.deepEqual([status, lines.at(-1)], [2, 'PAYROLL_NZ_WEB_ROOT is not set']);
 });
+
+test('an owner adds and puts right people on the page, and a clerk sees only who works here', async () => {
+  const clerk = await signedInAs('clerk', 'Mere');
+  const owner = await signedInAs('owner', 'Tui');
+  const post = (path: string, body: object, cookie = owner) => ask(path, { method: 'POST', cookie, body });
+  const notGiven = { state: 'not-given' };
+  const starter = { code: 'P1', name: 'Invented, Person', born: '1975-02-02', ird: notGiven, bank: notGiven };
+  const job = { code: 'P1', role: 'Baker', start: '1999-03-01', end: null };
+
+  assert.equal((await post('/api/people', starter, clerk)).status, 403);
+  assert.equal((await post('/api/people', starter)).status, 204);
+  const twice = await post('/api/people', starter);
+  assert.deepEqual(twice.body.error.details, [{ column: 'employee', code: 'is already used' }]);
+  const unknown = await post('/api/people/changes', { ...starter, code: 'P2' });
+  assert.deepEqual(unknown.body.error.details, [{ column: 'employee', code: 'is not on record' }]);
+  assert.equal((await post('/api/people/changes', { ...starter, born: '1975-02-03' })).status, 204);
+  assert.equal((await post('/api/people/employments', job)).status, 204);
+  const again = await post('/api/people/employments', job);
+  assert.deepEqual(again.body.error.details, [{ column: 'start', code: 'is already on record for this role' }]);
+  const injected = await post('/api/people', { ...starter, code: 'P3', name: `One\rP4,Two,1990-01-01,not-given,none,none,not-given,none,none` });
+  assert.deepEqual(injected.body.error.details, [{ column: 'name', code: 'starts like a spreadsheet formula or holds a control character' }]);
+  const ended = await post('/api/people/ends', { ...job, end: '2025-05-30', endReason: 'resigned' });
+  assert.deepEqual([ended.status, ended.body.paidAfter], [200, []]);
+  assert.equal((await post('/api/people/ends', { ...job, start: '2025-03-04', end: null })).status, 404);
+  const columns = 'employee,role,start,end,end_reason,continues_role,continues_start';
+  await importEmployments(server, tenant, 'operator', `${columns}\nP1,Chef,2025-06-02,none,none,Baker,1999-03-01`);
+  const chef = { code: 'P1', role: 'Chef', start: '2025-06-02' };
+  for (const end of [{ end: '2025-06-20', endReason: 'resigned' }, { end: null }]) {
+    const answer = await post('/api/people/ends', { ...chef, ...end });
+    assert.deepEqual([answer.status, answer.body.paidAfter], [200, []], JSON.stringify(answer.body));
+  }
+
+  const seen = (await ask('/api/people', { cookie: clerk })).body.people.find((one: any) => one.code === 'P1');
+  const worked = [{ role: 'Baker', start: '1999-03-01', end: '2025-05-30' }, { role: 'Chef', start: '2025-06-02', end: null }];
+  assert.deepEqual(seen, { code: 'P1', name: 'Invented, Person', employments: worked });
+  assert.equal((await ask('/api/people/person?code=P1', { cookie: clerk })).status, 403);
+  const person = (await ask('/api/people/person?code=P1', { cookie: owner })).body;
+  assert.deepEqual([person.born, person.employments[0].endReason, person.missing], ['1975-02-03', 'resigned', ['declaration', 'terms']]);
+  assert.equal((await ask('/api/people/person?code=P4', { cookie: owner })).status, 404);
+  assert.equal((await ask('/api/people/person?code=P9', { cookie: owner })).status, 404);
+});

@@ -91,6 +91,7 @@ export function assetView(asset: FixedAsset, decimals: number) {
 export const removeQuestion = (name: string) => `Remove ${name} from the register? Nothing is booked. To have it back you add it again.`;
 export const addedWords = (name: string) => `${name} added.`;
 export const removedWords = (name: string) => `${name} removed.`;
+export const broughtWords = (count: number) => `${count === 1 ? '1 asset' : `${count} assets`} added from the file.`;
 
 const problems = new Map<string, string>([
   ['name', 'Give a name of at most 100 characters.'],

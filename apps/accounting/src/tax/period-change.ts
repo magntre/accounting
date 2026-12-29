@@ -9,7 +9,7 @@ import { refused, type Refused } from '../refusal.ts';
 import { monthOn } from '../reports/years.ts';
 import { record } from '../users/events.ts';
 import { periodHolding } from './return-preview.ts';
-import { lastTaxed, registration, type By, type Dated, type Registration } from './settings.ts';
+import { joinedChanges, lastTaxed, registration, type By, type Dated, type Registration } from './settings.ts';
 import { addSetting, sameCycle, startsSetting } from './stored-settings.ts';
 
 export const fromRegistration = 'registration';
@@ -20,9 +20,11 @@ async function mayRestate(client: PoolClient, tenant: string, found: Registratio
   return !rowCount;
 }
 
-async function heldThrough(client: PoolClient, tenant: string): Promise<{ closed: Day; booked: Day }> {
+export async function heldThrough(client: PoolClient, tenant: string): Promise<{ closed: Day; booked: Day }> {
   return { closed: await closedThrough(client, tenant), booked: (await lastTaxed(client, tenant)) ?? '' };
 }
+
+const withBalanceDate = (found: Registration, from: string) => joinedChanges(found).some(({ takesOver }) => takesOver === from);
 
 function endsAfter(found: Registration, now: Day, floor: Day): Day[] {
   const ends: Day[] = [];
@@ -63,7 +65,7 @@ export function periodChoice(database: Database, tenant: string, now: Date): Pro
       ends,
       usual: ends.find((end) => end >= day) ?? ends[0] ?? '',
       fromRegistration: restate ? { booked: await bookedEntries(client, tenant, found.id!) } : null,
-      last: found.history.length > 1 && latest.startsOn > closed && latest.startsOn > booked ? latest.startsOn : null,
+      last: found.history.length > 1 && latest.startsOn > closed && latest.startsOn > booked && !withBalanceDate(found, latest.startsOn) ? latest.startsOn : null,
     };
   });
 }
@@ -77,7 +79,7 @@ function refusedByBalanceDates({ country, balances }: Registration, next: Dated)
   return undefined;
 }
 
-function refusedStart(start: Day, { closed, booked }: { closed: Day; booked: Day }): Refused | undefined {
+export function refusedStart(start: Day, { closed, booked }: { closed: Day; booked: Day }): Refused | undefined {
   if (start <= closed) return refused({ code: 'books_closed', message: `the books are closed up to ${closed}`, value: closed });
   if (start <= booked) return refused({ code: 'tax_booked', message: `tax is booked or filed up to ${booked}`, value: booked });
   return undefined;
@@ -155,6 +157,7 @@ export function takeBackFilingPeriod(database: Database, tenant: string, from: s
       if (kept && !found.history.some(({ startsOn }) => startsOn === from)) return undefined;
       return refused({ code: 'tax_last', message: 'only the last change of filing period can be taken back' });
     }
+    if (withBalanceDate(found, from)) return refused({ code: 'tax_joined', message: 'these periods came with a change of balance date: take that back' });
     const held = refusedStart(from, await heldThrough(client, tenant));
     if (held) return held;
     await addSetting(client, tenant, found.id!, { ...before!, startsOn: from });

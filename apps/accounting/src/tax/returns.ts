@@ -15,7 +15,7 @@ import { supplyInfoNow } from './supply.ts';
 
 export type Row = { total: number } & Record<'id' | 'posting' | 'date' | 'code' | 'net' | 'tax' | 'gross', string> &
   Record<'awaits' | 'reverses' | 'supplyInfo' | 'bankLineId' | 'description', string | null> &
-  Record<'documentId' | 'documentKind' | 'number' | 'party' | 'documentDate', string | null> & { bankAccountId?: string | null };
+  Record<'documentId' | 'documentKind' | 'number' | 'party' | 'documentDate', string | null> & { belongs?: string; bankAccountId?: string | null };
 
 export type StoredDue = TakeableDue & Pick<Row, 'bankAccountId' | 'bankLineId' | 'description' | 'documentId' | 'documentKind' | 'number' | 'party'>;
 
@@ -25,7 +25,7 @@ const listed = 100;
 
 const posted = `SELECT count(*) OVER ()::int AS total, d.id, p.id AS posting, p.reverses_posting_id AS reverses,
     d.reduces_id AS awaits,
-    ${countsOn}::text AS date, ${dueCode('d', 't')} AS code,
+    ${countsOn}::text AS date, least(d.due_date, paid_early.day)::text AS belongs, ${dueCode('d', 't')} AS code,
     CASE WHEN k.held_on IS NULL THEN ${supplyInfoNow} ELSE 'held' END AS "supplyInfo", ${onReturn('d', 'home_net')}::text AS net, ${onReturn('d', 'home_tax')}::text AS tax,
     ${onReturn('d', 'home_gross')}::text AS gross, m.line_id AS "bankLineId", l.bank_account_id AS "bankAccountId", coalesce(v.description, j.reason, CASE WHEN d.closing THEN (SELECT 'Credit note ' || n.number FROM credit_notes n
       WHERE n.tenant_id = d.tenant_id AND n.posting_id = coalesce(p.reverses_posting_id, p.id)) END) AS description, c.id AS "documentId", c.kind AS "documentKind",

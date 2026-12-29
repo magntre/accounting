@@ -13,8 +13,12 @@ import { FinalYearComponent } from '../final-year.ts';
   imports: [FinalYearComponent, NoticeComponent],
   template: `
     @if (asking()) {
-      <p>Undo credit note {{ number() }} of {{ amount() }}? It no longer counts, and the books get a reversing entry.</p>
-      @if (kind() === 'sales') {
+      @if (debt()) {
+        <p>Take back the write-off of {{ amount() }}? The amount is owed again, and the books get a reversing entry.</p>
+      } @else {
+        <p>Undo credit note {{ number() }} of {{ amount() }}? It no longer counts, and the books get a reversing entry.</p>
+      }
+      @if (kind() === 'sales' && !debt()) {
         <p>Undo is for a credit note nobody else has. The books cannot tell whether you have sent one, so leave a credit note your customer already has, and send an invoice for the amount instead.</p>
       }
       <app-final-year [date]="lands()" />
@@ -22,11 +26,11 @@ import { FinalYearComponent } from '../final-year.ts';
         <app-notice wrong>{{ stopped.said }}</app-notice>
       }
       <div>
-        <button type="button" [disabled]="store.sending()" (click)="send()">{{ openDay() ? 'Undo it, booked on ' + openDay() : 'Undo it' }}</button>
+        <button type="button" [disabled]="store.sending()" (click)="send()">{{ (debt() ? 'Take it back' : 'Undo it') + (openDay() ? ', booked on ' + openDay() : '') }}</button>
         <button type="button" class="quiet" data-keep [disabled]="store.sending()" (click)="ask(false)">Keep it</button>
       </div>
     } @else {
-      <button type="button" data-ask [attr.aria-label]="'Undo credit note ' + number()" (click)="ask(true)">Undo</button>
+      <button type="button" data-ask [attr.aria-label]="debt() ? 'Take back the write-off' : 'Undo credit note ' + number()" (click)="ask(true)">{{ debt() ? 'Take back' : 'Undo' }}</button>
     }
   `,
   styles: `
@@ -55,6 +59,7 @@ export class UndoCreditComponent {
   readonly amount = input.required<string>();
   readonly credits = input.required<readonly { id: string; number: string }[]>();
   readonly on = input.required<string>();
+  readonly debt = input(false);
   readonly done = output();
 
   readonly #session = inject(SESSION);
@@ -81,7 +86,7 @@ export class UndoCreditComponent {
 
   protected async send(): Promise<void> {
     const before = this.openDay();
-    if ((await this.store.send(this.document(), this.credit(), this.#year(), this.kind(), this.credits())) === 'done') return this.done.emit();
+    if ((await this.store.send(this.document(), this.credit(), this.#year(), this.kind(), this.credits(), this.debt())) === 'done') return this.done.emit();
     if (this.openDay() && this.openDay() !== before) focusAfterRender(this.#host.nativeElement, '[data-keep]', this.#injector);
   }
 }

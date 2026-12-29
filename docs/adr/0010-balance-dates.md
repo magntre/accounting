@@ -1,6 +1,6 @@
 # 0010. Balance dates
 
-Status: accepted, 2026-12-26. Amends [0005](0005-storing-tax.md).
+Status: accepted, 2026-12-26, amended 2026-12-29. Amends [0005](0005-storing-tax.md).
 
 ## Context
 
@@ -24,9 +24,14 @@ registration could have none.
 - A change that a tax setting does not fit is stored, and names the setting, so
   neither change has to wait for the other. It is refused where tax is already
   booked under that setting, because neither history can be rewritten.
-- The owner's page refuses a change a setting does not fit, as long as settings
-  cannot be changed there. While nothing is booked it replaces the date for all
-  dates: a later row for the same start day is added, and the latest one counts.
+- The owner's page does not store a change a setting does not fit. It offers to
+  change the filing period in the same step, and writes both or neither: the old
+  periods run to the new balance date and the new ones start the next day.
+  Nothing records that they were saved together. A balance date change counts as
+  joined to a tax setting that starts the day after its first year end where the
+  setting before it does not fit the new month. It is taken back with it.
+- While nothing is booked a chosen date replaces the one held for all dates: a
+  later row for the same start day is added, and the latest one counts.
 
 ## Consequences
 

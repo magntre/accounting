@@ -42,7 +42,6 @@ export function calculationAsked(body: unknown): Calculation {
     from,
     to: periodEnd(cycle, from),
     payDate: date(asked['payDate']),
-    anniversaryDayInPeriod: flag(asked['anniversaryDayInPeriod']),
     ...(asked['replaces'] !== undefined && { replaces: id(asked['replaces']) }),
     ...(asked['leaveOut'] !== undefined && { leaveOut: leaveOutAsked(asked['leaveOut']) }),
   };

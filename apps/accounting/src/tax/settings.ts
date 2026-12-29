@@ -7,9 +7,9 @@ import { countries } from '../countries/countries.ts';
 import type { Country } from '../countries/country.ts';
 import type { Day, TaxSettings } from '../countries/tax.ts';
 import type { Database } from '../database/database.ts';
-import { isDate } from '../dates.ts';
+import { dayAfter, isDate } from '../dates.ts';
 import { refused, type Refused } from '../refusal.ts';
-import { monthOn, type BalanceMonth } from '../reports/years.ts';
+import { monthOn, yearEnd, type BalanceMonth } from '../reports/years.ts';
 import { record, type Actor } from '../users/events.ts';
 import { addSetting, storedSettings } from './stored-settings.ts';
 
@@ -41,11 +41,25 @@ export async function lastTaxed(client: PoolClient, tenant: string): Promise<str
   return rows[0].date;
 }
 
-export function settingsOn({ country, history, balances }: Registration, day: Day): { settings: Dated; since: Day } | Refused {
-  const dated = history.findLast(({ startsOn }) => startsOn <= day);
+export type Joined = { balanceFrom: Day; takesOver: Day; before: number };
+
+export function joinedChanges({ country, history, balances }: Registration): Joined[] {
+  return balances.slice(1).flatMap(({ startsOn, balanceMonth }, at) => {
+    const takesOver = dayAfter(yearEnd(startsOn, balances));
+    const next = history.findIndex((setting) => setting.startsOn === takesOver);
+    if (next < 1 || !country.tax.checkSettings({ ...history[next - 1]!, balanceMonth })) return [];
+    return [{ balanceFrom: startsOn, takesOver, before: balances[at]!.balanceMonth }];
+  });
+}
+
+export function settingsOn(found: Registration, day: Day): { settings: Dated; since: Day; until?: Day | undefined } | Refused {
+  const { country, history, balances } = found;
+  const at = history.findLastIndex(({ startsOn }) => startsOn <= day);
+  const dated = history[at];
   if (!dated) return refused({ code: 'not-registered', message: 'not registered for tax on this date' });
-  const settings = { ...dated, balanceMonth: monthOn(day, balances) ?? dated.balanceMonth };
-  return country.tax.checkSettings(settings) ?? { settings, since: dated.startsOn };
+  const old = joinedChanges(found).find(({ balanceFrom, takesOver }) => balanceFrom <= day && day < takesOver);
+  const settings = { ...dated, balanceMonth: old?.before ?? monthOn(day, balances) ?? dated.balanceMonth };
+  return country.tax.checkSettings(settings) ?? { settings, since: dated.startsOn, until: history[at + 1]?.startsOn };
 }
 
 export function parsed({ from, basis, ...months }: Given): Omit<Dated, 'balanceMonth'> | Refused {
@@ -108,7 +122,7 @@ export async function setTax(database: Database, tenant: string, given: Given, {
   });
 }
 
-async function taxUsed(client: PoolClient, tenant: string, registrationId: string): Promise<boolean> {
+export async function taxUsed(client: PoolClient, tenant: string, registrationId: string): Promise<boolean> {
   const { rows } = await client.query<{ used: boolean }>(
     `SELECT EXISTS (SELECT FROM tax_rows WHERE tenant_id = $1 AND registration_id = $2)
        OR EXISTS (SELECT FROM tax_returns WHERE tenant_id = $1 AND registration_id = $2) AS used`,

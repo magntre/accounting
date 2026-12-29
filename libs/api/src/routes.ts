@@ -96,6 +96,8 @@ export const routes = {
   salesInvoices: 'api/sales/invoices',
   salesInvoice: 'api/sales/invoices/:id',
   salesInvoiceVoid: 'api/sales/invoices/:id/void',
+  salesInvoiceBadDebts: 'api/sales/invoices/:id/bad-debts',
+  salesInvoiceBadDebtPlan: 'api/sales/invoices/:id/bad-debts/plan',
   salesInvoiceFiles: 'api/sales/invoices/:id/files',
   salesInvoiceFileRemove: 'api/sales/invoices/:id/files/:file/remove',
   purchaseBills: 'api/purchases/bills',
@@ -293,8 +295,12 @@ export type ShownPermission = (typeof shownPermissions)[number];
 export type BusinessName = { name: string };
 
 export type BalanceDateWords = { approved: string; ask: string; joined: string };
-export type BalanceDateChoice = { month: number; first: boolean; ends: string[]; lastEnd: string; usual: number; words: BalanceDateWords; last: { from: string; was: number } | null; unapproved: boolean };
-export type BalanceDatePlan = { from: string; year: { from: string; to: string } | null };
+export type BalanceDateChoice = { month: number; first: boolean; ends: string[]; lastEnd: string; usual: number; words: BalanceDateWords; last: { from: string; was: number; withPeriods: boolean } | null; unapproved: boolean };
+export type BalanceDatePlan = {
+  from: string;
+  year: { from: string; to: string } | null;
+  gst?: { last: { start: string; end: string; due: string } | null; periods: { start: string; end: string }[]; due: string } | undefined;
+};
 
 export type SessionView = {
   user: { name: string };
@@ -617,6 +623,18 @@ export type CodedEarlier = { account: string; tax?: string; reason?: string; dat
 
 export type CodedSplit = { date: string; text: string; parts: { account: string; tax?: string; reason?: string; amount: string }[] };
 
+export type EarlierPart =
+  | { account: string; name: string; amount: string; tax?: string; reason?: string; supplyInfo?: string }
+  | { document: string; kind: string; number: string; amount: string }
+  | { transfer: string; name: string; amount: string; other?: string };
+
+export type EarlierCoding = {
+  refused?: { at: string; refusal: string | null };
+  parts?: EarlierPart[];
+  payee: string | null;
+  note: string | null;
+};
+
 export type CodingChoices = {
   registered: boolean;
   taxCodes: {
@@ -634,6 +652,7 @@ export type CodingChoices = {
   alike?: CodedEarlier;
   split?: CodedSplit;
   transfers?: TransferSuggestions;
+  earlier?: EarlierCoding;
   last: { account?: string; tax?: string; reason?: string; contact: { id: string; name: string } | null } | null;
 };
 
@@ -1500,7 +1519,7 @@ export type BillPlan = {
 
 export const invoiceApprovalRefusals = [...billApprovalRefusals, 'customer', 'buyer_contact', 'email_form', 'address_lines'] as const;
 export type InvoiceApprovalRefusal = (typeof invoiceApprovalRefusals)[number];
-export type InvoicePlan = Omit<BillPlan, 'rate'> & { number: string };
+export type InvoicePlan = BillPlan & { number: string };
 export type InvoiceSettings = { addressLines: string[]; email: string; phone: string; website: string; prefix: string; dueDays: number };
 export type InvoiceApproved = { id: string; number: string };
 export type InvoiceBuyer = { email: string; addressLines: string[] };
@@ -1531,11 +1550,23 @@ export type DocumentCredit = {
   tax: Money;
   booked: 'booked' | 'pending' | 'not_booked';
   undoing?: true;
+  kind?: 'bad_debt' | 'recovery';
   closing?: ClosingGst;
 };
 
 export type CreditNoteFields = { id: string; number: string; date: string; received?: string; reason: string; lines: { line: number; gross: string }[] };
 export type CreditPlanFields = Pick<CreditNoteFields, 'date' | 'received' | 'lines'>;
+export type BadDebtFields = { id: string; date: string; amount: string; account: string; reason: string };
+export type BadDebtPlanFields = { date: string; account: string; amount?: string };
+export type BadDebtPlan = {
+  most: Money;
+  entries: CreditPlan['entries'];
+  gross: Money;
+  tax: Money;
+  gstClaimed: Money;
+  moved?: Moved;
+};
+
 export type CreditPlan = {
   entries: { account: { code: string; name: string }; side: 'debit' | 'credit'; amount: Money }[];
   gross: Money;
@@ -1564,6 +1595,10 @@ export type DocumentEvent = {
   at: string;
   what:
     | 'entered'
+    | 'debt_written_off'
+    | 'debt_write_off_undone'
+    | 'debt_recovered'
+    | 'debt_recovery_undone'
     | 'received'
     | 'approved'
     | 'booked'
@@ -1622,7 +1657,7 @@ export type DocumentDetail = DocumentRow & {
   paymentsLeftOut?: { payment: string; amount: Money; date: string; by: string; at: string; note: string }[];
   voided: { at: string; reason: string; booking: DocumentDetail['booking'] } | null;
   history: DocumentEvent[];
-  actions: ('add_number' | 'void' | 'credit' | 'refund' | 'undo_payment' | 'undo_credit' | 'write_off_tax' | 'undo_write_off' | 'supply_information' | 'withdraw_supply_information' | 'add_file' | 'remove_file' | 'book_left_out')[];
+  actions: ('add_number' | 'void' | 'credit' | 'write_off_debt' | 'refund' | 'undo_payment' | 'undo_credit' | 'write_off_tax' | 'undo_write_off' | 'supply_information' | 'withdraw_supply_information' | 'add_file' | 'remove_file' | 'book_left_out')[];
 };
 
 export type MenuFigures = {

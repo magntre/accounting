@@ -22,13 +22,13 @@ export type TaxCode = {
 
 export type TaxAmounts = { currency: string; net: bigint; tax: bigint; gross: bigint };
 
-export type TaxLine = { code: string; reason?: string; gross: Money; documentGross: Money; date: Day };
+export type TaxLine = { code: string; reason?: string; gross: Money; documentGross: Money; atHome?: { gross: Money; documentGross: Money }; date: Day };
 
 export type PaidLine = { currency: string; gross: bigint; tax: bigint; dueGross: bigint; dueTax: bigint };
 
 export type Period = { start: Day; end: Day; due: Day };
 
-export type Due = { code: string; date: Day; documentDate?: Day; currency: string; tax: bigint; gross: bigint };
+export type Due = { code: string; date: Day; documentDate?: Day; belongs?: Day; currency: string; tax: bigint; gross: bigint };
 
 export type ReturnFigures = {
   currency: string;
@@ -52,7 +52,7 @@ export type TaxRules = {
   split(line: TaxLine, settings: TaxSettings): TaxAmounts | Refused<SplitRefusal>;
   paidInPart(lines: readonly PaidLine[], paidToDate: Money): TaxAmounts[] | Refused;
   refundedInPart(lines: readonly PaidLine[], paidToDate: Money): TaxAmounts[] | Refused;
-  periodOf(day: Day, settings: TaxSettings, since: Day): Period | Refused;
+  periodOf(day: Day, settings: TaxSettings, since: Day, until?: Day): Period | Refused;
   returnFigures(dues: readonly Due[], before?: ReturnFigures): ReturnFigures | Refused;
   returnBoxes: ReturnBoxes;
   lateReasons: readonly string[];

@@ -2,17 +2,19 @@ import { payslipOf } from '../../../../libs/payroll-nz/src/nz/calc/payslip.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parseDate as day } from '../../../../libs/payroll-nz/src/run/dates.ts';
+import type { HolidayRegion } from '../../../../libs/payroll-nz/src/nz/holiday-regions.ts';
 import { assembleRun, type Employed, type RunFacts, type RunRequest } from './assemble.ts';
 import { paidElsewhereReason } from './standing.ts';
 import { daysWithoutOvertime } from './day-pay.ts';
 import { takenBy } from './paid-leave.ts';
+import { anniversaryProblem, holidayDates, unansweredHoliday } from './holidays.ts';
+import type { PaidElsewhere } from './past.ts';
 
 const week: RunRequest = {
   frequency: 'weekly',
   from: day('2027-03-01'),
   to: day('2027-03-07'),
   payDate: day('2027-03-10'),
-  anniversaryDayInPeriod: false,
 };
 
 const shift = (date: string, seconds = 28_800n) => ({
@@ -30,7 +32,7 @@ const cook: Employed = {
   starts: day('2027-02-01'),
   ends: null,
   bornOn: day('1990-01-01'),
-  terms: [{ dated: day('2027-02-01'), rateCents: 3000n, ratePer: 'hour', payCycle: 'weekly', workPattern: 'mon=8 tue=8 wed=8 thu=8 fri=8' }],
+  terms: [{ dated: day('2027-02-01'), rateCents: 3000n, ratePer: 'hour', payCycle: 'weekly', holidayRegion: 'auckland', workPattern: 'mon=8 tue=8 wed=8 thu=8 fri=8' }],
   declarations: [{ received: day('2027-02-01'), taxCode: 'M', kiwisaver: 'member', rate: '4', esctCents: 6_000_000n }],
   hours: ['2027-03-01', '2027-03-02', '2027-03-03'].map((date) => shift(date)),
   leave: [],
@@ -303,6 +305,42 @@ test('a day of leave takes the hours of the work pattern in force on it', () => 
   assert.deepEqual(sick.pays[0]!.pay.lines.flatMap((line) => (line.kind === 'leave' && line.leave === 'sick' ? [line.amount.minor] : [])), [24_000n, 12_000n]);
 });
 
+test('each person has the anniversary day of the region their terms name on that day', () => {
+  const asOf = { today: day('2027-02-08'), switchesOn: undefined };
+  const annual = { from: day('2027-02-01'), to: day('2027-02-07'), payDate: day('2027-02-10') };
+  const paid = (holidayRegion: HolidayRegion) => {
+    const result = run({ ...sinceLastYear, terms: [{ ...sinceLastYear.terms[0]!, holidayRegion }], hours: [shift('2027-02-02')] }, annual, asOf);
+    assert.ok('pays' in result, JSON.stringify('refused' in result && result.refused));
+    return result.pays[0]!.pay.lines.flatMap((line) => (line.kind === 'leave' ? [line.takenOn] : []));
+  };
+  assert.deepEqual(paid('auckland'), ['2027-02-01']);
+  assert.deepEqual(paid('nelson'), ['2027-02-01']);
+  assert.deepEqual(paid('otago'), []);
+  const moved = [{ ...sinceLastYear.terms[0]!, holidayRegion: 'otago' as const }, { ...sinceLastYear.terms[0]!, dated: day('2027-02-02') }];
+  const result = run({ ...sinceLastYear, terms: moved, hours: [shift('2027-02-02')] }, annual, asOf);
+  assert.ok('pays' in result && result.pays[0]!.pay.lines.every((line) => line.kind !== 'leave'));
+});
+
+test('an anniversary day before any terms is asked about, not guessed', () => {
+  const employed = { ...cook, starts: day('2027-01-01'), terms: [{ ...cook.terms[0]!, dated: day('2027-02-02') }] };
+  const span = { from: day('2027-02-01'), to: day('2027-02-07') };
+  assert.match(holidayDates(employed, span, day('2027-02-08')) as string, /where they worked on 2027-02-01 is not on record/);
+});
+
+test('a left-out period is answered for when the record gives its anniversary day', () => {
+  const gap = { from: day('2027-02-01'), to: day('2027-02-07'), holidays: [] };
+  const left = (anniversaryDay: PaidElsewhere['anniversaryDay']) =>
+    unansweredHoliday({ ...cook, past: { ...cook.past, leftOut: [{ ...gap, elsewhere: { paidOn: day('2027-02-10'), lines: [], days: [], leave: [], publicHolidays: [], anniversaryDay } }] } }, day('2027-03-08'));
+  assert.equal(left({ date: day('2027-02-01'), worked: false, alternativeOwed: false }), undefined);
+  assert.equal(left(null)?.from, '2027-02-01');
+});
+
+test('a year with no anniversary days entered is refused', () => {
+  const asOf = { today: day('2028-03-13'), switchesOn: undefined };
+  const later = { from: day('2028-03-06'), to: day('2028-03-12'), payDate: day('2028-03-15') };
+  assert.match(refusal(sinceLastYear, later, asOf), /no public holiday dates entered/i);
+});
+
 test('a public holiday is paid at the rate of the terms in force on it', () => {
   const [terms] = sinceLastYear.terms;
   const changed = [terms!, { ...terms!, dated: day('2027-01-02'), rateCents: 3100n }];
@@ -474,7 +512,6 @@ test('a holiday on a weekend that would not be worked is paid on the following w
     ['2026-12-28', '2027-01-01'],
   );
   assert.match(refusal({ ...sinceLastYear, hours, terms: [{ ...sinceLastYear.terms[0]!, workPattern: 'not-specified' }] }, summer, facts), /worked\?” for 2026-12-26/);
-  assert.match(refusal({}, { anniversaryDayInPeriod: true }), /anniversary day/);
 });
 
 const away = (date: string, kind: 'sick' | 'bereavement' | 'family-violence' | 'alternative' = 'sick') => ({ id: `l${date}`, date: day(date), kind, approved: true });
@@ -690,4 +727,16 @@ test('pay recorded as paid elsewhere keeps someone out of that period, and an ea
     assert.ok('pays' in result);
     assert.deepEqual(result.leftOut, [{ employmentId: 'e2', reason: paidElsewhereReason }]);
   }
+});
+
+test('the anniversary day of a record is the one where they worked then, and is not passed over', () => {
+  const week = { from: day('2027-02-01'), to: day('2027-02-07') };
+  const at = (region?: HolidayRegion) => () => region;
+  assert.equal(anniversaryProblem(day('2027-02-01'), week, at('auckland')), undefined);
+  assert.match(anniversaryProblem(day('2027-02-03'), week, at('auckland'))!, /2027-02-03 was not .* it is 2027-02-01/);
+  assert.match(anniversaryProblem(day('2027-02-01'), week, at())!, /not on record/);
+  assert.match(anniversaryProblem(day('2028-01-31'), week, at('auckland'))!, /2028 are not entered/);
+  assert.match(anniversaryProblem(null, week, at('auckland'))!, /2027-02-01 was the anniversary day/);
+  assert.equal(anniversaryProblem(null, week, at('otago')), undefined);
+  assert.equal(anniversaryProblem(null, week, at()), undefined);
 });

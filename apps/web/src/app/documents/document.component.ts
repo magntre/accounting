@@ -191,9 +191,9 @@ import { lookAgain } from '../look-again.ts';
               <app-refund class="other" [invoice]="id()" [owed]="owed.amount" [decimals]="owed.decimals" [sent]="owed.sent" [currency]="owed.currency" (done)="changedNow()" />
             }
           </section>
-          @if (shown.credits.length || mayCredit()) {
+          @if (shown.credits.length || mayCredit() || mayWriteOffDebt()) {
             <section>
-              <h2 id="credits">Credit notes</h2>
+              <h2 id="credits">{{ writtenOff(shown.credits) ? 'Credit notes and write-offs' : 'Credit notes' }}</h2>
               @if (shown.credits.length) {
                 <table class="rows" aria-labelledby="credits">
                   <tbody>
@@ -201,7 +201,7 @@ import { lookAgain } from '../look-again.ts';
                       <tr [id]="'credit-' + credit.number">
                         <td class="day">{{ credit.day }}</td>
                         <td class="details">
-                          {{ credit.number }}
+                          {{ credit.title }}
                           <span class="muted">{{ credit.reason }}</span>
                           @if (credit.closing) {
                             <span class="muted">{{ credit.closing }}</span>
@@ -210,7 +210,7 @@ import { lookAgain } from '../look-again.ts';
                             <span [class]="credit.wrong ? 'wrong' : 'muted'">{{ credit.state }}</span>
                           }
                           @if (credit.undo && mayUndoCredit()) {
-                            <app-undo-credit [document]="id()" [kind]="kind" [credit]="credit.undo" [number]="credit.number" [amount]="credit.amount" [on]="credit.undoOn" [credits]="shown.credits" (done)="changedNow()" />
+                            <app-undo-credit [document]="id()" [kind]="kind" [credit]="credit.undo" [number]="credit.number" [amount]="credit.amount" [on]="credit.undoOn" [credits]="shown.credits" [debt]="credit.kind === 'bad_debt'" (done)="changedNow()" />
                           }
                           @for (item of credit.tax; track item.id) {
                             <app-write-off [bill]="id()" [item]="item" (done)="changedNow()" />
@@ -224,6 +224,9 @@ import { lookAgain } from '../look-again.ts';
               }
               @if (mayCredit()) {
                 <p class="credit"><a routerLink="credit-note" queryParamsHandling="preserve">Enter a credit note</a></p>
+              }
+              @if (mayWriteOffDebt()) {
+                <p class="credit"><a routerLink="bad-debt" queryParamsHandling="preserve">Write off as a bad debt</a></p>
               }
             </section>
           }
@@ -414,6 +417,7 @@ export class DocumentComponent {
   });
 
   protected readonly mayCredit = computed(() => this.document.hasValue() && this.document.value().actions.includes('credit'));
+  protected readonly mayWriteOffDebt = computed(() => this.document.hasValue() && this.document.value().actions.includes('write_off_debt'));
 
   protected readonly otherWay = computed(() => {
     const now = this.#session.state();
@@ -445,6 +449,10 @@ export class DocumentComponent {
     const document = this.document.value();
     return document.payments.map((payment) => heldBack(document, payment, mayUndo));
   });
+
+  protected writtenOff(credits: readonly { kind?: string }[]): boolean {
+    return credits.some(({ kind }) => kind !== undefined);
+  }
 
   protected showCredit(number: string): void {
     document.getElementById(`credit-${number}`)?.scrollIntoView({ block: 'center' });

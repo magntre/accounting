@@ -120,7 +120,7 @@ test('the tax of a line may differ a little from the figure of the rate', () => 
   );
   assert.ok(!('refused' in credit));
   for (const row of ['2.00,0.28', '11.50,1.53']) {
-    assert.deepEqual(codes(`bill,1,Someone,2026-03-01,400,standard_purchase,${row}`), ['tax_amount'], row);
+    assert.deepEqual(codes(`bill,1,Someone,2026-03-01,400,standard_purchase,${row}`), ['tax_above'], row);
   }
   assert.ok(!('refused' in judged(`bill,${'1'.repeat(50)},${'a'.repeat(200)},2026-03-01,400,exempt,1.00,`)));
 });
@@ -142,16 +142,24 @@ test('what does not fit is refused', () => {
   assert.deepEqual(bill('999', 'exempt', '1.00', ''), ['account']);
   assert.deepEqual(bill('400', 'standard_sale', '1.00', ''), ['tax_code']);
   assert.deepEqual(bill('400', '', '1.00', ''), ['tax_code']);
+  const unfit = judged('bill,1,Someone,2026-03-01,400,standard_sale,1.00,');
+  assert.ok('refused' in unfit);
+  assert.equal(unfit.refused[0]!.value, 'standard_purchase zero_purchase exempt outside import_tax');
+  const sale = judged('invoice,1,Someone,2026-03-01,200,standard_purchase,1.00,');
+  assert.ok('refused' in sale);
+  assert.equal(sale.refused.find(({ code }) => code === 'tax_code')?.value, 'standard_sale zero_sale exempt outside');
   assert.deepEqual(bill('400', 'exempt', '1.00', '0.13'), ['tax_amount']);
   assert.deepEqual(bill('400', 'standard_purchase', '1.00', '-0.13'), ['tax_amount']);
   assert.deepEqual(bill('400', 'standard_purchase', '115.00', ''), ['tax_amount']);
-  assert.deepEqual(bill('400', 'standard_purchase', '1150.00', '151.01'), ['tax_amount']);
+  assert.deepEqual(bill('400', 'standard_purchase', '1150.00', '151.01'), ['tax_above']);
+  assert.deepEqual(bill('400', 'standard_purchase', '100.00', '30.00'), ['tax_above']);
+  assert.deepEqual(bill('400', 'standard_purchase', '-100.00', '-30.00'), ['tax_above', 'total']);
   assert.deepEqual(bill('400', 'standard_purchase', '1150.00', '0.01'), ['tax_amount']);
   assert.deepEqual(bill('400', 'standard_purchase', '115.00', 'x'), ['bad_amount']);
   assert.deepEqual(bill('400', 'exempt', '1.001', ''), ['bad_amount']);
   assert.deepEqual(codes(`bill,${'1'.repeat(51)},${'a'.repeat(201)},2026-03-01,400,exempt,1.00,`), ['number', 'party']);
   assert.deepEqual(codes('bill,1,"a\tb",2026-03-01,400,exempt,1.00,'), ['party']);
-  assert.deepEqual(bill('400', 'standard_purchase', '1.00', '1.01'), ['tax_amount']);
+  assert.deepEqual(bill('400', 'standard_purchase', '1.00', '1.01'), ['tax_above']);
   assert.deepEqual(bill('400', 'exempt', '-1.00', ''), ['total']);
   assert.deepEqual(bill('400', 'exempt', '0', ''), ['bad_amount']);
   assert.deepEqual(bill('400', 'exempt', '1.00', '', '2026-04-01'), ['bad_date']);
@@ -249,7 +257,7 @@ test('the tax of a row in another currency is compared at its home value, and a 
     abroad(`bill,1,Someone,2026-03-01,400,standard_purchase,${gross},${tax},held,,USD,${value}`);
   const wrong = taxed('20.00', '115.00', '200.00');
   assert.ok('refused' in wrong);
-  assert.deepEqual(wrong.refused.map(({ code }) => code), ['tax_amount']);
+  assert.deepEqual(wrong.refused.map(({ code }) => code), ['tax_above']);
   const items = abroad(
     'bill,1,Someone,2026-03-01,400,standard_purchase,230.00,30.00,held,,USD,400.00',
     'bill,1,Someone,2026-03-01,400,standard_purchase,-115.00,-15.00,held,,USD,-200.00',

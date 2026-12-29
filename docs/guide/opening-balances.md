@@ -190,8 +190,8 @@ balances already hold the amounts, so nothing is posted to the ledger. Enter the
 after the opening balances:
 
 1. Open **Settings**, then **Unpaid invoices and bills**.
-2. Make a CSV file with one row for each line of an invoice or bill. The page has
-   a template; the columns are below.
+2. Choose a CSV file: your old system's list of what is unpaid, or one made
+   from the template on the page, with the columns below.
 3. Press **Check file**. Nothing is saved yet. The page says how many are new and
    puts what will be saved with this file, including what you saved before,
    beside your opening balances. So a long list can go in as several files. A
@@ -236,9 +236,29 @@ with other details, **Show the saved one** takes you to it.
 The last three go after `supply_info` in the first row, in that order; the last
 ones may be left out. The page has a second template with a US dollar example.
 
-If your old system names the columns differently, the person who runs the server
-can [bring the file in](../operator/open-items.md#your-own-column-names-for-open-items)
-instead.
+### A list from your old system
+
+A file with other headings can be read as it comes, one kind at a time. Say
+whether it lists invoices you sent or bills you received, and which columns hold
+the number, the customer or supplier, the date and the amount still unpaid with
+GST. Rows with the same number and name are one document. If there is a total
+row, name it: it is not saved, and the rows must add up to it.
+
+- One account is chosen for the whole file. For a list that needs more than one,
+  split it, or use our headings.
+- If you are registered for GST, choose the code to start with and change any
+  that differ, such as a sale overseas. The GST itself is read from the file.
+- For an invoice or bill that is partly paid, the GST is the part inside what is
+  still unpaid. Many lists give the GST of the whole invoice: change it in the
+  file, or type that one by hand.
+- For each bill with GST, say whether you hold its tax invoice. Nothing is
+  chosen for you; one button answers for all that are left.
+- Where every date could be read day first or month first, the page asks which.
+- A row in another currency is not read this way. Type it by hand, or use our
+  headings.
+
+After **Check file** the page says, for what you are owed and what you owe, how
+much the total is over or under your opening balances.
 
 ## GST on invoices and bills not paid at the start
 

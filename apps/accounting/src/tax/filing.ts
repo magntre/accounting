@@ -101,8 +101,9 @@ async function insertReturn(
 
 export async function takeDues(client: PoolClient, tenant: string, id: string, dues: string[], reasons: Record<string, string>) {
   await client.query(
-    `INSERT INTO return_items (tenant_id, return_id, due_id, late_reason, counted_on)
-     SELECT $1, $2, d.id, $4::jsonb ->> d.id::text, ${countsOn} FROM tax_dues d
+    `INSERT INTO return_items (tenant_id, return_id, due_id, late_reason, counted_on, claimed_for)
+     SELECT $1, $2, d.id, $4::jsonb ->> d.id::text, ${countsOn},
+       CASE WHEN $4::jsonb ->> d.id::text IS NOT NULL THEN least(d.due_date, paid_early.day) END FROM tax_dues d
      JOIN tax_rows t ON t.tenant_id = d.tenant_id AND t.id = d.tax_row_id
      ${supplyJoins}
      WHERE d.tenant_id = $1 AND d.id = ANY($3::uuid[])`,
