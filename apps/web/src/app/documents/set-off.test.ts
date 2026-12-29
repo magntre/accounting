@@ -142,3 +142,9 @@ test('two bills to pay that have no number and read alike are told apart', async
   const { others } = await creditSide(credit).list(new Api(async () => new Response(JSON.stringify(page), { headers: { 'content-type': 'application/json' } })));
   assert.deepEqual(others.map(({ label }) => label), ['Bill of 1 Jul with no number: 575.00 to pay', 'Bill of 1 Jul with no number: 575.00 to pay (2)']);
 });
+
+test('a use of money held is named under Payments and taken back as one', () => {
+  const payment = { date: '2026-07-15', from: 'other' as const, id, booked: 'booked' as const, held: true as const, amount: nzd('23000') };
+  const [line] = paymentLines({ decimals: 2, payments: [payment] }, 'sales', { currency: 'NZD', today: '2026-07-20' });
+  assert.deepEqual([line!.from, line!.takeBack, line!.held, line!.back], ['Paid from money held', id, true, '230.00']);
+});

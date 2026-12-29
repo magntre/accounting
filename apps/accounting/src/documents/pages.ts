@@ -11,6 +11,7 @@ import { closingOn, creditedOn, creditsHeld, creditUndone } from './credited.ts'
 import { writable } from './bad-debt.ts';
 import { creditable, owedBack, standing } from './credits.ts';
 import { historyOf } from './history.ts';
+import { heldFor } from './held-use.ts';
 import { billsToSetOff } from './set-off.ts';
 import { addDocumentFiles, approveDrafts, recordSupply, removeDocumentFiles, readFiles, undoCodings, voidBills, voidInvoices, type Permission, readContacts, writeBillCredits, writeCredits, writeOffBillTax, payBills, releaseHeldInvoice } from '../web/permissions.ts';
 import type { Kind } from './items.ts';
@@ -79,6 +80,7 @@ type Payment = {
   date: string;
   amount: string;
   from: DocumentPayment['from'];
+  held: boolean;
   booked: DocumentPayment['booked'];
   refusal: string | null;
   lineId: string | null;
@@ -165,7 +167,7 @@ const setOffAgainst = `(SELECT json_build_object('bill', o.id, 'number', o.numbe
     JOIN documents o ON o.tenant_id = b.tenant_id AND o.id = b.document_id
     WHERE p.kind = 'set_off' AND m.tenant_id = p.tenant_id AND m.posting_id = p.id)`;
 
-const paymentRows = `SELECT ${setOffAgainst} AS "setOff", x.date::text AS date, x.amount::text AS amount, x.source AS "from",
+const paymentRows = `SELECT ${setOffAgainst} AS "setOff", p.kind = 'held_use' AS held, x.date::text AS date, x.amount::text AS amount, x.source AS "from",
     CASE WHEN z.note IS NOT NULL THEN 'dealt' ELSE ${booked} END AS booked, z.note, p.refusal,
     x.line_id AS "lineId", x.account, x.line_date::text AS "lineDate", x.other,
     EXISTS (SELECT FROM tax_dues d WHERE d.tenant_id = p.tenant_id AND d.posting_id = p.id
@@ -291,6 +293,7 @@ export async function documentDetail(
     const writeOffs = kind === 'bill' ? await writeOffsOf(client, tenant, id, may(writeOffBillTax)) : new Map<string, TaxWriteOffs>();
     const writeOffsOn = (posting: string) => writeOffs.has(posting) ? { writeOffs: writeOffs.get(posting)! } : {};
     const offsettable = kind === 'bill' && may(payBills) ? await billsToSetOff(client, tenant, id.toLowerCase(), now) : [];
+    const held_ = kind === 'invoice' && may(writeCredits) ? await heldFor(client, tenant, id.toLowerCase()) : [];
     const history = await historyOf(client, { tenant, id, key, kind, currency, fileNames: may(readFiles) });
     return {
       history,
@@ -302,6 +305,7 @@ export async function documentDetail(
       net: money(sum(lines.map(({ net }) => net))),
       tax: money(sum(lines.map(({ tax }) => tax))),
       ...(offsettable.length && { setOffs: offsettable.map(({ owed, ...other }) => ({ ...other, owed: money(owed) })) }),
+      ...(held_.length && { held: held_ }),
       lines: lines.map(({ description, code, name, taxCode, net, tax, gross }) => ({
         description,
         quantity: null,
@@ -316,7 +320,7 @@ export async function documentDetail(
       ...(raisedHere && { raisedHere }),
       ...(carriedIn && { carriedIn }),
       linesKept: { descriptions: lines.some(({ description }) => description !== null), quantities: false },
-      payments: payments.map(({ date, amount, from, booked, refusal, lineId, account, lineDate, other, setOff, adjustedBy: credit, undoing, posting, note }) => ({
+      payments: payments.map(({ date, amount, from, booked, refusal, lineId, account, lineDate, other, setOff, held: fromHeld, adjustedBy: credit, undoing, posting, note }) => ({
         date,
         amount: money(amount),
         from,
@@ -326,6 +330,7 @@ export async function documentDetail(
         bankLine: lineId === null ? null : { id: lineId, account: account!, date: lineDate! },
         ...(other && { id: other }),
         ...(setOff && { setOff }),
+        ...(fromHeld && { held: true as const }),
         ...(credit && { adjustedBy: credit }),
         ...(undoing && { undoing: true as const }),
         ...writeOffsOn(posting),

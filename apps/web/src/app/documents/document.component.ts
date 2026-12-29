@@ -143,7 +143,7 @@ import { lookAgain } from '../look-again.ts';
                           <span class="wrong">{{ payment.refusal }}</span>
                         }
                         @if (payment.takeBack && mayTakeBack()) {
-                          <app-take-back [document]="id()" [kind]="kind" [payment]="payment.takeBack" [amount]="payment.back!" [on]="payment.takenOn!" [setOff]="!!payment.other" (done)="changedNow()" />
+                          <app-take-back [document]="id()" [kind]="kind" [payment]="payment.takeBack" [amount]="payment.back!" [on]="payment.takenOn!" [setOff]="!!payment.other" [held]="!!payment.held" (done)="changedNow()" />
                         }
                         @if (heldSaid()[$index]; as held) {
                           <span class="muted">{{ held.words }}</span>

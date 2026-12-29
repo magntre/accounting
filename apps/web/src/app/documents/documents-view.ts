@@ -76,7 +76,8 @@ const otherFrom = { sales: 'Refund paid out', purchases: 'Paid another way' };
 
 const unsigned = (amount: string) => amount.replace(/^-/, '');
 
-function paidFrom({ from, setOff, amount }: Paid['payments'][number], kind: Kind): string {
+function paidFrom({ from, setOff, held, amount }: Paid['payments'][number], kind: Kind): string {
+  if (held) return 'Paid from money held';
   if (setOff) return amount.amount.startsWith('-') ? 'Credit used on' : 'Set off with the credit on';
   if (from === 'bank') return 'Bank line';
   return from === 'other' ? otherFrom[kind] : `Sent with the ${pageWords[kind].one.toLowerCase()}`;
@@ -90,6 +91,7 @@ export function paymentLines({ payments, decimals }: Paid, kind: Kind, { currenc
     state: payment.undoing ? 'Being taken back: still counted until the ledger has the reversal' : [states[payment.booked], payment.note].filter(Boolean).join(': '),
     ...(payment.from === 'other' && payment.booked === 'booked' && !payment.undoing && {
       takeBack: payment.id,
+      ...(payment.held && { held: true as const }),
       takenOn: payment.date,
       back: money({ ...payment.amount, amount: unsigned(payment.amount.amount) }, decimals, currency),
     }),

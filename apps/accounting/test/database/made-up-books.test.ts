@@ -155,6 +155,32 @@ test('a part paid bill may hold one cent more GST after an earlier payment is un
   assert.ok(done.has('cent left by an undo'), JSON.stringify([...done]));
 });
 
+test('a deposit is used on invoices a part at a time, refused, taken back and used again, and is not undone while it stands used', async () => {
+  const all = { size: 'all', hundredths: 1 } as const;
+  const part = { size: 'part', hundredths: 33 } as const;
+  const done: Reached = new Map();
+  await keep(books.server, [
+    { kind: 'typed', contact: 0, day: 0, amount: '11612' },
+    { kind: 'deposit', of: 0, day: 3, amount: '10001' },
+    { kind: 'use', of: 0, to: 0, day: 30, amount: part },
+    { kind: 'undo', of: 0 },
+    { kind: 'use', of: 0, to: 0, day: 31, amount: { size: 'over', hundredths: 1 } },
+    { kind: 'use', of: 0, to: 0, day: 31, amount: part, refused: true },
+    { kind: 'use', of: 0, to: 0, day: 32, amount: part },
+    { kind: 'takeback', of: 0 },
+    { kind: 'again', of: 0, dealt: true },
+    { kind: 'use', of: 0, to: 0, day: 60, amount: all },
+    { kind: 'takeback', of: 0 },
+    { kind: 'takeback', of: 0 },
+    { kind: 'undo', of: 0 },
+  ], done);
+  assert.deepEqual(
+    ['deposit taken', 'use saved', 'use outstanding', 'use refused', 'use taken back', 'deposit held by its use', 'deposit undone'].map((what) => done.get(what)),
+    [1, 4, 1, 1, 3, 1, 1],
+  );
+  done.forEach((count, what) => reached.set(what, count));
+});
+
 test('the seeds above reach payouts, bills in NZD and abroad, a close, entries on the first open day and refused entries settled or left out, GST periods filed, bills paid with own money, refunds and set-offs', () => {
   const wanted = [
     'paid out', 'unsettled', 'bill saved', 'bill entry_refused', 'closed', 'first open day', 'held late', 'late payment', 'close waits', 'foreign bill paid',

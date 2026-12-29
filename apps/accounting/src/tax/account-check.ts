@@ -191,11 +191,12 @@ export async function unpaidTax(client: PoolClient, tenant: string, date: Day): 
 }
 
 const taxOnDeposits = `SELECT coalesce(sum(t.home_tax), 0)::text AS tax
-  FROM money_held h
+  FROM (SELECT tenant_id, match_id, position FROM money_held WHERE tenant_id = $1
+    UNION ALL SELECT tenant_id, match_id, 1 FROM money_held_use WHERE tenant_id = $1) h
   JOIN tax_rows t ON t.tenant_id = h.tenant_id AND t.match_id = h.match_id AND t.position = h.position
-  JOIN bank_matches m ON m.tenant_id = h.tenant_id AND m.id = h.match_id
+  JOIN bank_matches m ON m.tenant_id = t.tenant_id AND m.id = t.match_id
   JOIN postings p ON p.tenant_id = m.tenant_id AND p.id = m.posting_id AND p.state = 'booked' AND p.posting_date <= $2
-  WHERE h.tenant_id = $1 AND NOT EXISTS (SELECT FROM postings r
+  WHERE NOT EXISTS (SELECT FROM postings r
     WHERE r.tenant_id = p.tenant_id AND r.reverses_posting_id = p.id AND r.state = 'booked' AND r.posting_date <= $2)`;
 
 type Account = ChartAccount & { role: string | null };

@@ -1,7 +1,7 @@
 import { mock } from 'node:test';
 import { newZealand } from '../../src/countries/nz/index.ts';
 import { keep, shortest, testDatabase, type Basis, type Reached } from './books.ts';
-import { madeUp, withBankSteps } from './steps.ts';
+import { madeUp, withBankSteps, withHeldSteps } from './steps.ts';
 
 const [seeds = 20, count = 100, first = 1] = process.argv.slice(2, 5).map(Number);
 const basis = (process.argv[5] ?? 'payments') as Basis;
@@ -15,7 +15,7 @@ const reached: Reached = new Map();
 let failed = 0;
 try {
   for (let seed = first; seed < first + seeds; seed += 1) {
-    const steps = withBankSteps(seed, madeUp(seed, count));
+    const steps = withHeldSteps(seed, withBankSteps(seed, madeUp(seed, count)));
     try {
       await keep(server, steps, reached, basis);
     } catch (error) {

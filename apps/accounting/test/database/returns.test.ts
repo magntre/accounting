@@ -14,6 +14,10 @@ import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import { writeOffDebt } from '../../src/documents/bad-debt.ts';
 import { undoCredit } from '../../src/documents/credit-undo.ts';
+import { approveInvoice } from '../../src/documents/approve-invoice.ts';
+import { planHeldUse, useHeld } from '../../src/documents/held-use.ts';
+import { undoRefund } from '../../src/documents/paid-other.ts';
+import { createInvoiceDraft, readInvoiceFields } from '../../src/documents/invoice-drafts.ts';
 import { documentDetail } from '../../src/documents/pages.ts';
 import { recordCodingSupplyInfo, withdrawCodingSupplyInfo, recordSupplyInfo, withdrawSupplyInfo } from '../../src/documents/supply-info.ts';
 import { holdingUpTo, listRefused } from '../../src/menu/refused.ts';
@@ -1129,4 +1133,79 @@ test('a bad debt taken back after its year is closed books on the first open day
   assert.deepEqual(['5', '13', '15'].map((box) => next.boxes[box]!.amount), ['11500', '0', '1500']);
   assert.deepEqual(next.late, []);
   assert.deepEqual(await figures(), before);
+});
+
+test('a deposit counts its GST when received, and using it in a later period counts that sale once', async () => {
+  mine = randomUUID();
+  await opened();
+  for (const [account, type, role] of [['250', 'liability', 'money_held'], ['830', 'liability', 'tax_pending'], ['610', 'asset', 'receivable'], ['200', 'income', 'sales'], ['490', 'expense', 'tax_rounding']]) {
+    await inTenant(`UPDATE accounts SET role = NULL WHERE role = '${role}'`);
+    await inTenant(`INSERT INTO accounts (tenant_id, id, code, name, type, role)
+      VALUES ('${mine}', '${randomUUID()}', '${account}', 'x', '${type}', '${role}')
+      ON CONFLICT (tenant_id, code) DO UPDATE SET role = '${role}'`);
+  }
+  const bookAll = async () => {
+    for (const { id } of await inTenant("SELECT id FROM postings WHERE state <> 'booked'")) await book(id);
+  };
+  const line = randomUUID();
+  await inTenant(`INSERT INTO bank_lines (tenant_id, id, bank_account_id, upload_id)
+    VALUES ('${mine}', '${line}', '${bank}', '${upload}')`);
+  await inTenant(`INSERT INTO bank_line_versions (tenant_id, line_id, bank_account_id, number, line_date, amount, currency,
+      description) VALUES ('${mine}', '${line}', '${bank}', 1, '2024-05-01', 11500, 'NZD', 'x')`);
+  const parts = [{ account: '250', amount: '115.00', held: 'deposit', tax: 'standard_sale' }];
+  const deposit = await saveCoding(server, mine, line, parts, recorder, { contact: { name: 'A Buyer' } });
+  assert.ok('id' in deposit, JSON.stringify(deposit));
+  await bookAll();
+  const deposits = async () => {
+    const found = await taxAccountCheck(server, ledger, mine, '2099-12-31');
+    assert.ok(!('refused' in found), JSON.stringify(found));
+    return found.pending?.deposits?.amount;
+  };
+  assert.equal(await deposits(), '1500');
+  const first = await previewed('2024-09-30');
+  assert.equal(first.boxes['5'].amount, '11500');
+  const filed = await fileReturn(server, async () => {}, mine, { previewId: first.id, filedOn: '2025-04-20' }, recorder, {});
+  assert.equal(code(filed), 'done');
+
+  const invoice = randomUUID();
+  const fields = readInvoiceFields({
+    customer: 'A Buyer', date: '2024-10-15', currency: 'NZD',
+    lines: [{ description: 'Work', amount: '18000', account: '200', taxCode: 'standard_sale' }],
+  })!;
+  await createInvoiceDraft(server, mine, invoice, fields, recorder);
+  const approved = await approveInvoice(server, null, mine, { id: invoice, revision: 1 }, recorder);
+  assert.ok('id' in approved, JSON.stringify(approved));
+  await bookAll();
+  const [{ id: from }] = await inTenant(`SELECT id FROM bank_matches WHERE posting_id = '${deposit.id}'`);
+  const use = { id: randomUUID(), date: '2024-10-20', from, part: 1, amount: '11500' };
+  const [{ id: document }] = await inTenant("SELECT id FROM documents WHERE kind = 'invoice'");
+  const plan = await planHeldUse(server, mine, document, use, recorder);
+  assert.ok(plan && 'tax' in plan, JSON.stringify(plan));
+  assert.deepEqual(plan.tax.map(({ tax, gross }) => [tax.amount, gross.amount]), [['-1500', '-11500'], ['1500', '11500']]);
+  assert.equal(plan.dueDay, '2024-10-20');
+  const used = await useHeld(server, null, mine, document, use, recorder);
+  assert.ok(used && 'id' in used, JSON.stringify(used));
+  assert.deepEqual(await useHeld(server, null, mine, document, use, recorder), { id: use.id });
+  const changed = await useHeld(server, null, mine, document, { ...use, amount: '100' }, recorder);
+  assert.equal(code(changed!), 'payment_exists');
+  const otherDay = await useHeld(server, null, mine, document, { ...use, date: '2024-10-21' }, recorder);
+  assert.equal(code(otherDay!), 'payment_exists');
+  await bookAll();
+  assert.equal(await deposits(), undefined);
+  const second = await previewed('2025-03-31');
+  const about = `Money held, used on invoice ${approved.number}`;
+  assert.deepEqual(second.lines.map(({ description, gross }) => [description, gross.amount]).sort(), [
+    [about, '-11500'],
+    [about, '11500'],
+  ]);
+  assert.equal(second.boxes['5'].amount, '0');
+
+  const again = () => useHeld(server, null, mine, document, { ...use, id: randomUUID(), amount: '100' }, recorder);
+  assert.equal(code((await again())!), 'outstanding');
+  const takenBack = await undoRefund(server, null, mine, { document, payment: use.id }, recorder);
+  assert.ok(takenBack && 'id' in takenBack, JSON.stringify(takenBack));
+  assert.equal(code((await again())!), 'outstanding', 'the money stays used until the books have the reversal');
+  await bookAll();
+  assert.equal(await deposits(), '1500');
+  assert.equal(code((await again())!), 'done');
 });
