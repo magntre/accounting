@@ -61,6 +61,14 @@ function releasedBy({ lines, paid, released = 0n }: OpenDocument, paying: bigint
 
 type Held = Record<'gross' | 'tax' | 'dueGross' | 'dueTax', bigint>;
 
+export function ownSigned<Moved extends Sums>(lines: readonly Held[], moved: readonly Moved[]): readonly Moved[] {
+  if (lines.every(({ gross, dueGross }, index) => dueGross + moved[index]!.gross === gross)) return moved;
+  const kept = moved.map((each) => (each.tax * each.gross > 0n ? each : { ...each, net: each.gross, tax: 0n }));
+  const own = lines.reduce((sum, { tax }) => sum + tax, 0n);
+  const claimed = kept.reduce((sum, { tax }) => sum + tax, 0n);
+  return own * claimed < 0n ? kept.map((each) => ({ ...each, net: each.gross, tax: 0n })) : kept;
+}
+
 export function dueAtHome({ gross, tax, dueGross, dueTax }: Held, home: Held, moved: TaxAmounts): Sums {
   const grossNow = shareOf(home.gross, dueGross + moved.gross, gross) - home.dueGross;
   const taxNow = shareOf(home.tax, dueTax + moved.tax, tax) - home.dueTax;
@@ -123,10 +131,15 @@ export function judgeAllocation(
     { minor: document.paid + paying, currency },
   );
   if ('refused' in moved) return moved;
-  const fallsDue = kind === 'bill' && refund ? [] : moved;
+  const fallsDue = kind === 'bill' && refund ? [] : refund ? moved : ownSigned(taxed, moved);
+  const atHome = fallsDue.map((amounts, index) => {
+    const line = taxed[index];
+    return line.home && (refund ? refundAtHome : dueAtHome)(line, line.home, amounts);
+  });
+  const homes = refund || !atHome.every((home) => home !== undefined) ? atHome : ownSigned(taxed.map((line) => line.home!), atHome);
   const dues = fallsDue.flatMap((amounts: TaxAmounts, index): Due[] => {
     const line = taxed[index];
-    const home = line.home && (refund ? refundAtHome : dueAtHome)(line, line.home, amounts);
+    const home = homes[index];
     const { net, tax, gross } = amounts;
     return gross || tax || home?.gross || home?.tax ? [{ taxRow: line.taxRow!, net, tax, gross, home }] : [];
   });
