@@ -41,6 +41,21 @@ under the report, and the downloaded file in the note of its row.
 more and a line saying how many are shown. A name's figures and the total count
 all of them, shown or not, and printing includes them all.
 
+## A statement for a customer
+
+On **Owed by age**, press **Statement** beside a customer's name to see the
+invoices they still owe on at that day, with what has been paid on each, what is
+owing and what of it is overdue. **Print** it, or save it as a PDF from the print
+window, and send it yourself. The books send nothing.
+
+No statement is made while one of their invoices, or a payment on it, is not in
+the books, or while the books have refused any booking: the page says which, so
+that you can sort it out first. Money received
+that is not yet matched to an invoice is not taken off, so look at your bank
+lines before you send it. The page also says when what all customers owe does not
+match the books: see why on **Owed by age** first. Two customers with exactly the same name
+are one customer on this page, as on **Owed by age**.
+
 ## Year-end figures
 
 **Year-end figures** fills the boxes of the IR10 for one financial year, as far
