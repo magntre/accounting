@@ -1737,7 +1737,15 @@ test('a usual code is offered for an account not coded yet, and not for one on i
     return found.accounts.filter(({ usual, code }) => usual && code.startsWith('599')).map(({ code }) => code);
   };
   assert.deepEqual(await offered(), ['5992']);
-  for (const reportLine of [null, 'salaries']) await setReportLine(server, mine, { code: '5991', line: reportLine }, who);
+  const fromName = async () => {
+    const listed = await reportLineAccounts(server, mine);
+    assert.ok('accounts' in listed);
+    return listed.accounts.filter((each) => each.fromName).map(({ code }) => code);
+  };
+  assert.deepEqual(await fromName(), ['5991']);
+  assert.deepEqual(await setReportLine(server, mine, { code: '5991', line: 'salaries' }, who), { changed: true });
+  assert.deepEqual(await fromName(), []);
+  assert.deepEqual(await setReportLine(server, mine, { code: '5991', line: 'salaries' }, who), { changed: false });
   assert.deepEqual(await offered(), ['5991', '5992']);
   const coded = await saveCoding(server, mine, coding, parts.map((part) => ({ ...part, account: '5992' })), who);
   assert.ok('id' in coded, JSON.stringify(coded));

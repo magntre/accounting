@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Database } from '../database/database.ts';
 import { reportLines } from '../countries/nz/report-lines.ts';
-import { askedAbout, placed, reportLineAccounts, type Placed } from './lines.ts';
+import { askedAbout, nameOnly, placed, reportLineAccounts, setReportLine, type Placed } from './lines.ts';
 
 const account = (name: string, type: string, more: Partial<Placed> = {}) => ({ name, type, role: null, bank: false, reportLine: null, ...more });
 
@@ -55,4 +55,26 @@ test('the list to choose report lines from leaves the opening balances account o
 test('every hint names a line of the country', () => {
   const keys = new Set(reportLines.lines.map(({ key }) => key));
   assert.deepEqual(reportLines.hints.filter(([key]) => !keys.has(key)), []);
+});
+
+test('a line counts as taken from the name only for an added account nobody has chosen for', () => {
+  const named = (more: object = {}) => nameOnly({ ...account('Owner drawings', 'equity', { reportLine: 'drawings' }), added: true, lineSet: false, ...more }, reportLines);
+  assert.deepEqual([named(), named({ lineSet: true }), named({ added: false }), named({ reportLine: 'equity' }), named({ reportLine: null })], [true, false, false, false, false]);
+});
+
+test('keeping a line that came from the name is recorded, and keeping any other line is not', async () => {
+  const kept = async (lineSet: boolean) => {
+    const sent: string[] = [];
+    const query = async (text: string) => {
+      sent.push(text);
+      if (/^SELECT country/.test(text)) return { rows: [{ country: 'NZ' }] };
+      if (/^SELECT \*/.test(text)) return { rows: [{ subject: 'a', added: true, lineSet }] };
+      return { rows: /^SELECT id, name/.test(text) ? [{ id: 'a', name: 'Owner drawings', type: 'equity', reportLine: 'drawings' }] : [] };
+    };
+    const books = { withTenant: async (_: string, work: (client: object) => unknown) => work({ query }) } as unknown as Database;
+    const answer = await setReportLine(books, 't', { code: '3030', line: 'drawings' }, { by: { user: 'u' } as never, now: new Date(0) });
+    return [answer, sent.some((text) => /INSERT INTO events/.test(text)), sent.some((text) => /^UPDATE accounts/.test(text))];
+  };
+  assert.deepEqual(await kept(false), [{ changed: true }, true, false]);
+  assert.deepEqual(await kept(true), [{ changed: false }, false, false]);
 });

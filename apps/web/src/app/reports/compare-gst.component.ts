@@ -69,7 +69,7 @@ const calculated: ReadonlySet<string> = new Set(['7', '8', '10', '12', '14']);
         @case ('failed') {
           <app-notice wrong>
             {{ refusal(step.error) }}
-            @if (step.error.requestId) {
+            @if (step.error.requestId && !step.error.details.length) {
               Reference: {{ step.error.requestId }}
             }
           </app-notice>

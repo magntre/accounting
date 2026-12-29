@@ -540,3 +540,14 @@ test('books opened with the balances at a year’s end show the year that follow
   const found = await yearRead([zone, opened], { now: new Date('2026-05-01T00:00:00Z') });
   assert.equal(found.to, '2027-03-31');
 });
+
+test('the file of a version marked final says who marked it instead of not final', () => {
+  const report = { ...pack(net(atYearEnd)), final: false, closedThrough: null };
+  assert.match(yearEndCsv(report), /not final: /);
+  const marked = yearEndCsv(report, { day: '2027-05-01', by: 'Alex Example', takenBack: false });
+  assert.doesNotMatch(marked, /not final/);
+  assert.match(marked, /figures as marked final on 2027-05-01 by Alex Example/);
+  const takenBack = yearEndCsv(report, { day: '2027-05-01', by: 'Alex Example', takenBack: true });
+  assert.match(takenBack, /by Alex Example, since taken back/);
+  assert.match(takenBack, /not final: /);
+});

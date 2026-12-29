@@ -84,20 +84,18 @@ import { RateLinkComponent } from '../rates/rate-link.component.ts';
               @case ('failed') {
                 <app-notice wrong>
                   @if (step.error.details.length) {
+                    @for (detail of step.error.details.slice(0, 20); track $index) {
+                      <div>{{ reason(detail) }}</div>
+                    }
                     Nothing was compared.
                   } @else {
                     {{ problem(step.error) }}
-                  }
-                  @if (step.error.requestId) {
-                    Reference: {{ step.error.requestId }}
+                    @if (step.error.requestId) {
+                      Reference: {{ step.error.requestId }}
+                    }
                   }
                 </app-notice>
                 @if (step.error.details.length) {
-                  <ul>
-                    @for (detail of step.error.details.slice(0, 20); track $index) {
-                      <li>{{ reason(detail) }}</li>
-                    }
-                  </ul>
                   @if (unrated(step.error.details); as missing) {
                     <app-rate-link [currencies]="missing" [date]="compared()" />
                   }

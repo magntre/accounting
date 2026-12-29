@@ -3,6 +3,7 @@ import { writeCsv, type Cell } from '../csv.ts';
 import { formatAmount, knownCurrency } from '../money.ts';
 import type { GeneralLedger, GeneralLedgerLine } from './general-ledger.ts';
 import { ages } from './owed.ts';
+import type { Marked } from './year-end-kept.ts';
 
 type Noted = { unsettled: Unsettled; final: boolean; closedThrough: string | null };
 
@@ -413,7 +414,7 @@ const toLookAt = {
 
 const amountText = ({ amount, currency }: Money) => `${formatAmount(BigInt(amount), currency)} ${currency}`;
 
-export function yearEndCsv(report: YearEnd): string {
+export function yearEndCsv(report: YearEnd, marked?: Marked): string {
   const { boxes, checks, unconverted, currency, to, oneMoment, changedWhileReading } = report;
   const imported = report.imported?.amount;
   const why = imported ? 'an import can be withdrawn' : undefined;
@@ -423,7 +424,8 @@ export function yearEndCsv(report: YearEnd): string {
   const note = [
     ...failed,
     unconverted.length ? 'some foreign amounts are not in the boxes' : '',
-    notes(report, to, oneMoment, why),
+    marked ? `figures as marked final on ${marked.day} by ${marked.by}${marked.takenBack ? ', since taken back' : ''}` : '',
+    notes(marked && !marked.takenBack ? { ...report, final: true } : report, to, oneMoment, why),
     changedWhileReading ? 'the books changed while they were read' : '',
     imported ? 'holds figures from an imported file, not proved against the books' : '',
   ].filter(Boolean).join('; ');
