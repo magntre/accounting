@@ -54,6 +54,7 @@ export function problemWith(record: PaidElsewhere, from: CalendarDate, to: Calen
   const dates = [...days, ...leave, ...answered].map(({ date }) => date);
   if (dates.some((date) => date < from || date > to)) return `every day is from ${from} to ${to}`;
   if (twice(days.map(({ date, day }) => `${date} ${day}`))) return 'a day of work is given twice';
+  if (days.some(({ date }) => days.filter((one) => one.date === date).reduce((sum, one) => sum + one.hoursHundredths, 0) > 2400)) return 'a day has more than 24 hours';
   if (twice(leave.map(({ date }) => date))) return 'a day of leave is given twice';
   if (twice(answered.map(({ date }) => date))) return 'a public holiday is given twice';
   const holidays = new Set(holidaysIn(from, to));
