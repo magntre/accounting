@@ -136,7 +136,7 @@ function cleared(lines: OpeningLine[], clearing: string): OpeningLine[] {
 
 export type BookedOpening = { entry?: string; account: string; role: string | null; side: Side; amount: bigint; currency: string };
 
-export function carriedIn(lines: BookedOpening[], home: string) {
+export function carriedIn<T extends BookedOpening>(lines: T[], home: string) {
   const owed = (role: string | null) => role === 'receivable' || role === 'payable';
   const foreign = lines.filter(({ role, currency }) => role !== 'fx_clearing' && currency !== home);
   const keyOf = ({ entry, account, currency, role }: BookedOpening) => `${entry} ${pairOf(account, currency, owed(role))}`;
@@ -312,7 +312,7 @@ export async function insertOpening(
   return id;
 }
 
-async function dateProblem(client: PoolClient, tenant: string, date: string): Promise<Refusal | undefined> {
+export async function dateProblem(client: PoolClient, tenant: string, date: string): Promise<Refusal | undefined> {
   return (
     (await bankDateProblem(client, tenant, date)) ??
     (await payRunDateProblem(client, tenant, date)) ??
@@ -343,7 +343,7 @@ async function bankDateProblem(client: PoolClient, tenant: string, date: string)
   return { code: 'bank_first_date', message };
 }
 
-async function foreignBankProblem(client: PoolClient, tenant: string, lines: OpeningLine[]): Promise<Refusal | undefined> {
+export async function foreignBankProblem(client: PoolClient, tenant: string, lines: OpeningLine[]): Promise<Refusal | undefined> {
   const { rows } = await client.query<{ currency: string }>(
     `SELECT ${foreignCurrency} AS currency FROM accounts a
      WHERE a.tenant_id = $1 AND a.id = ANY($2::uuid[]) AND ${foreignCurrency} IS NOT NULL`,

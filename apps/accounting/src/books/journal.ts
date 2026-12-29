@@ -34,7 +34,7 @@ export type Moved = { booking: Booking; result: boolean };
 export type Judged = { lines: EntryPart[]; rows: TaxRow[] };
 type Books = { currency: string; timeZone: string; opened?: string; tax?: { country: Country; settings?: Dated } };
 
-const printable = /^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+$/u;
+export const printable = /^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+$/u;
 
 const badJournal = () =>
   refused({
