@@ -6,17 +6,17 @@ import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts
 import { SayDirective } from '../../../../../libs/web/src/say.directive.ts';
 import { ApiError } from '../api.ts';
 import { ColumnChooserComponent } from '../bank/column-chooser.component.ts';
-import { fileRows, type FileRow } from '../bank/file-columns.ts';
+import { fileRows, headings, type FileRow } from '../bank/file-columns.ts';
 import { journalSession } from '../journals/session.ts';
 import { API } from '../services.ts';
 import { importFixedAssets } from './assets-api.ts';
 import { methods } from './assets-view.ts';
-import { accountFor, accountWords, assetFileColumns, beside, chosenColumns, dateAsked, entries, firstColumns, firstNamed, noAnswers, openingLines, stillNeeded, tooManyNames, unknownMethods, written, type Answers, type AssetChoice, type AssetColumn } from './assets-file.ts';
+import { accountFor, accountWords, assetFileColumns, beside, chosenColumns, dateAsked, entries, firstColumns, firstNamed, noAnswers, keptColumns, openingLines, stillNeeded, tooManyNames, totalProblems, totalRows, unknownMethods, written, type Answers, type AssetChoice, type AssetColumn } from './assets-file.ts';
 import { sendProblems } from './assets-refusal.ts';
 import { largestFile, readFile, readOpening } from './books-api.ts';
 import { orderWays, type DateOrder } from './date-order.ts';
 
-type Checked = { csv: string; rows: readonly number[]; bought: readonly [string, string]; rates: readonly [string, string]; unsent: boolean; openedOn: string; added: number; lines: readonly OpeningLine[] | null };
+type Checked = { csv: string; rows: readonly number[]; bought: readonly [string, string]; rates: readonly [string, string]; unsent: boolean; openedOn: string; added: number; lines: readonly OpeningLine[] | null; totalRow: number | undefined };
 
 const largest = 1024 * 1024;
 const maybeAdded = 'The assets may have been added: look at the register above before adding again.';
@@ -119,6 +119,9 @@ const maybeAdded = 'The assets may have been added: look at the register above b
       @if (checked(); as ready) {
         <p appSay>{{ ready.added === 1 ? '1 asset is' : ready.added + ' assets are' }} ready to add.</p>
         <p class="muted">Read as bought from {{ day(ready.bought[0]) }} to {{ day(ready.bought[1]) }}, at rates from {{ ready.rates[0] }}% to {{ ready.rates[1] }}% a year.</p>
+        @if (ready.totalRow) {
+          <p class="muted">Row {{ ready.totalRow }} is the total row. It is not added.</p>
+        }
         @if (ready.unsent) {
           <p class="muted">These opening balances are not booked yet.</p>
         }
@@ -138,6 +141,9 @@ const maybeAdded = 'The assets may have been added: look at the register above b
                   <td>
                     @for (code of each.codes; track code) {
                       <span class="problem">{{ named(code) }}</span>
+                    }
+                    @if (each.opening !== null && each.opening !== each.taxValue) {
+                      <strong class="problem">Differs by {{ apart(each.taxValue, each.opening) }}</strong>
                     }
                   </td>
                   <td class="amount" data-label="Tax value in the file">{{ figure(each.taxValue) }}</td>
@@ -198,6 +204,7 @@ export class AssetsImportComponent {
   readonly #injector = inject(Injector);
   #picked = 0;
   #edit = 0;
+  #last: readonly FileRow[] | null = null;
   protected readonly columns = assetFileColumns;
   protected readonly methodChoices = Object.entries(methods);
   protected readonly rows = signal<readonly FileRow[] | null>(null);
@@ -247,11 +254,14 @@ export class AssetsImportComponent {
     return formatFigure(String(minor), this.#session.decimals());
   }
 
+  protected apart(one: bigint, other: bigint): string {
+    return this.figure(one > other ? one - other : other - one);
+  }
+
   protected async choose(chosen: HTMLInputElement): Promise<void> {
     const picked = ++this.#picked;
     this.#forget();
     this.rows.set(null);
-    this.answers.update(({ yearEnd }) => ({ ...noAnswers, yearEnd }));
     const file = chosen.files?.[0];
     if (!file) return;
     const bytes = await readFile(file, largest)
@@ -260,7 +270,11 @@ export class AssetsImportComponent {
     if (picked !== this.#picked) return;
     const rows = bytes && fileRows(new Uint8Array(bytes));
     if (!rows) return this.problems.set(['The file could not be read. Save it as CSV UTF-8, no more than 1 MB, and choose it again. Nothing was sent.']);
-    this.choice.set(firstColumns(rows));
+    const before = this.choice();
+    const kept = this.#last && before ? keptColumns(rows, headings(this.#last[before.at]!), before) : undefined;
+    if (!kept) this.answers.update(({ yearEnd }) => ({ ...noAnswers, yearEnd }));
+    this.choice.set(kept ?? firstColumns(rows));
+    this.#last = rows;
     this.rows.set(rows);
   }
 
@@ -304,13 +318,16 @@ export class AssetsImportComponent {
     const edit = this.#edit;
     const choice = this.choice()!;
     const missing = stillNeeded(choice, this.answers(), this.read());
+    const totals = totalRows(this.rows()!, choice);
     const file = missing ? undefined : written(this.read(), choice, this.answers(), this.choices());
     if (!file || 'unread' in file) return this.#show(file ? firstNamed(file.unread) : [missing!]);
+    const off = totalProblems(totals, this.read(), choice, this.#session.currency(), this.#session.decimals());
+    if (off.length) return this.#show(off);
     if (new Blob([file.csv]).size > largestFile) return this.#show(['The rows are too large to send at once. Split the file and bring them over in parts.']);
     await this.#send(file.rows, '', async () => {
       const [{ added }, opening] = await Promise.all([this.#import(file.csv, true), readOpening(this.#api)]);
       if (edit !== this.#edit) return;
-      this.checked.set({ csv: file.csv, rows: file.rows, bought: file.bought, rates: file.rates, unsent: opening.opening?.state === 'pending', openedOn: opening.opening?.date ?? '', added, lines: openingLines(opening.opening) });
+      this.checked.set({ csv: file.csv, rows: file.rows, bought: file.bought, rates: file.rates, unsent: opening.opening?.state === 'pending', openedOn: opening.opening?.date ?? '', added, lines: openingLines(opening.opening), totalRow: totals[0]?.row });
       this.#show([]);
     });
   }

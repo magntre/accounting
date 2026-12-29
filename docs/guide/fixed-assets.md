@@ -49,13 +49,17 @@ CSV file and choose it under **Bring them over from a file**.
 4. Where you keep depreciation on an account of its own, choose it for each asset
    account.
 5. Press **Check the file**. A row that cannot be added is named, and nothing is
-   added until every row is right. Take rows that are not assets, such as totals,
-   out of the file.
+   added until every row is right. A row that says Total or Grand total and has
+   no day bought is the total row: it is not added, and the cost, tax value and
+   Investment Boost in it must be what the other rows add up to. Take any other
+   row that is not an asset, such as a subtotal, out of the file.
+   If you correct the file and choose it again, what you chose is kept, as long
+   as the headings are the same.
 6. The page says the first and last day bought and the lowest and highest rate as
    it read them: check they are right, and that a rate of 30% does not read
    0.30%. It shows the tax values of each asset account beside its opening
-   balance, for information. To bring them over, press the button that says how
-   many assets it will add.
+   balance, for information, and says by how much an account differs. To bring
+   them over, press the button that says how many assets it will add.
 
 Diminishing value, DV, straight line and SL are read as they are. An asset the
 register already has, with the same name, day bought and cost, is refused.
