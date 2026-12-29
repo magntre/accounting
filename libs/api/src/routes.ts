@@ -27,6 +27,7 @@ export const routes = {
   accountsStarter: 'api/accounts/starter',
   accountsUse: 'api/accounts/use',
   opening: 'api/opening',
+  openingCorrection: 'api/opening/correction',
   openingGst: 'api/opening/gst',
   openingGstBack: 'api/opening/gst/undo',
   openingItems: 'api/opening/items',
@@ -402,7 +403,26 @@ export type OpeningGstView =
 
 export type OpeningGstMoved = { key: string; date: string; from: string; to: string; amount: Money; closed?: string };
 
-export type Opening = { opening: OpeningEntry | null; sends: boolean; gst?: OpeningGstView | null; moved?: OpeningGstMoved };
+export type Opening = { opening: OpeningEntry | null; sends: boolean; gst?: OpeningGstView | null; moved?: OpeningGstMoved; corrected?: Corrected[] };
+
+export type Corrected = { by: string; at: string; reason: string };
+
+export type OpeningCorrection = {
+  date: string;
+  replaces: string;
+  rows: OpeningLine[];
+};
+
+export type BeforeAfter = { before: Money; after: Money; difference: Money };
+
+export type OpeningCorrectionPlan = {
+  date: string;
+  replaces: string;
+  changes: (BeforeAfter & { code: string; home?: BeforeAfter })[];
+  sides?: ItemSide[];
+  reconciled: { code: string; date: string }[];
+  final?: string;
+};
 
 export type ItemSide = {
   side: 'receivable' | 'payable';

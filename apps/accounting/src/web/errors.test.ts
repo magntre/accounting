@@ -26,3 +26,9 @@ test('the date of a matching bill with no number reaches the answer', () => {
   const { details } = rejected({ refused: [{ code: 'likely_bill', message: 'm', value: 'b', on: '2026-07-02' }], more: 0 });
   assert.equal(details![0]!.on, '2026-07-02');
 });
+
+test('a refused correction of the opening balances is a conflict only for what changed under it or fixes its date', () => {
+  const answered = (code: string) => codeFor(rejected({ refused: [{ code, message: 'm' }], more: 0 }));
+  for (const code of ['opening_changed', 'opening_unbooked', 'reversal_pending', 'bank_first_date', 'history_covers']) assert.equal(answered(code), 'conflict', code);
+  for (const code of ['unchanged', 'period_locked', 'rests_on_it', 'opening_gst_moved', 'date_booked_since']) assert.equal(answered(code), 'refused', code);
+});

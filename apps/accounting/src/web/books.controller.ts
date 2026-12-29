@@ -6,6 +6,7 @@ import { importAccounts } from '../books/import-accounts.ts';
 import { addStarterChart, isStarterKind } from '../books/starter-chart.ts';
 import { setBooksName } from '../books/name.ts';
 import { delivered, submitOpening, type Send } from '../books/submit-opening.ts';
+import { corrections } from '../books/opening-correction.ts';
 import { setInUse } from '../books/account-use.ts';
 import { addAccount, changeAccount, offerAccount } from '../books/own-account.ts';
 import { listAccounts, openingEntry } from '../books/views.ts';
@@ -232,7 +233,8 @@ export class BooksController {
     const { tenant } = request.session!;
     const gst = await openingGstView(this.#database, tenant);
     const moved = await openingGstMoved(this.#database, tenant);
-    return { opening: await openingEntry(this.#database, tenant), sends: this.#sends(tenant), gst, moved };
+    const corrected = await corrections(this.#database, tenant);
+    return { opening: await openingEntry(this.#database, tenant), sends: this.#sends(tenant), gst, moved, corrected };
   }
 
   @Post(routes.openingGst)

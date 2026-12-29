@@ -116,6 +116,11 @@ async function notReturned(client: PoolClient, tenant: string, totals: Totals): 
   return (await invoiceBasisAtTheStart(client, tenant)) ? { ...totals, taxPending: 0n } : totals;
 }
 
+export async function itemTotals(client: PoolClient, tenant: string, date: string, home: string): Promise<Totals | undefined> {
+  const saved = await savedAtTheStart(client, tenant, date, home);
+  return saved.length ? notReturned(client, tenant, totalsOf(saved)) : undefined;
+}
+
 async function savedAtTheStart(client: PoolClient, tenant: string, date: string, home: string): Promise<Summed[]> {
   const { rows } = await client.query<{ kind: Item['kind']; currency: string; gross: string; tax: string; homeGross: string; homeTax: string }>(
     `SELECT d.kind, d.currency, sum(l.gross)::text AS gross, sum(l.tax)::text AS tax,
