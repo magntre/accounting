@@ -1,5 +1,5 @@
 import { Component, computed, inject, input, type OnChanges } from '@angular/core';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import type { ApiError } from '../api.ts';
@@ -13,7 +13,7 @@ import { StatementComponent } from './statement.component.ts';
 
 @Component({
   selector: 'app-cash-months',
-  imports: [BusinessNameComponent, NoticeComponent, PageComponent, StatementComponent],
+  imports: [RouterLink, BusinessNameComponent, NoticeComponent, PageComponent, StatementComponent],
   template: `
     @let now = store.state();
     @let period = dates();
@@ -55,6 +55,9 @@ import { StatementComponent } from './statement.component.ts';
             <p>{{ note }}</p>
           }
           <p>{{ view.accounts }}</p>
+          @if (view.uncoded) {
+            <p>{{ view.uncoded }} <a class="no-print" routerLink="/bank/lines">Lines to code</a></p>
+          }
           @if (view.unconverted) {
             <p>{{ view.unconverted }}</p>
           }

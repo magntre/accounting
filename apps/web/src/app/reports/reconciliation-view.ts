@@ -53,6 +53,11 @@ const refusals: Record<string, string | undefined> = {
 
 export const reconciledProblem = (code: string | undefined, otherwise: string) => (code && Object.hasOwn(refusals, code) && refusals[code]) || otherwise;
 
+function apart(statement: Money, books: Money, decimals: number | null): string {
+  const by = BigInt(statement.amount) - BigInt(books.amount);
+  return by ? figure({ amount: String(by < 0n ? -by : by), currency: books.currency }, decimals) : '';
+}
+
 function lastReconciled({ reconciled, decimals }: BankReconciliation, timeZone: string) {
   if (!reconciled) return null;
   const { id, date, statement, books, by, at, changed } = reconciled;
@@ -63,26 +68,30 @@ function lastReconciled({ reconciled, decimals }: BankReconciliation, timeZone: 
     : changed.books.amount === books.amount
       ? `Entries up to that day have been added since. The books still hold ${amount(books)}.`
       : `The books up to that day have changed since: they held ${amount(books)} then and hold ${amount(changed.books)} now.`;
+  const explained = apart(statement, books, decimals);
+  const held = explained ? `, with ${explained} of differences explained. The books held ${amount(books)}` : '';
   return {
     id,
-    said: `Reconciled to ${amount(statement)} at the end of ${formatDay(date, 0)}. Recorded by ${by} on ${on}.`,
+    said: `Reconciled to ${amount(statement)} at the end of ${formatDay(date, 0)}${held}. Recorded by ${by} on ${on}.`,
     changed: [entered, changed?.lines ? 'The bank lines up to that day have changed since.' : ''].filter(Boolean),
   };
 }
 
 function toRecord(report: BankReconciliation, day: string) {
   const { date, statement, unexplained, groups, reconciled, books, account, decimals } = report;
-  if (!statement) return { asked: null, label: '', needs: '' };
-  if (date >= day) return { asked: null, label: '', needs: 'This can be recorded as reconciled once this day is over.' };
+  if (!statement) return { asked: null, label: '', note: '', needs: '' };
+  if (date >= day) return { asked: null, label: '', note: '', needs: 'This can be recorded as reconciled once this day is over.' };
   const already = reconciled?.date === date && !reconciled.changed && reconciled.statement.amount === statement.amount.amount;
-  if (already) return { asked: null, label: '', needs: '' };
+  if (already) return { asked: null, label: '', note: '', needs: '' };
   if (unexplained?.amount !== '0' || groups.some(({ why }) => unfinished.includes(why))) {
     const needs = 'This can be recorded as reconciled when every bank line up to this day is coded and booked, no entry differs from its line and nothing is left unexplained.';
-    return { asked: null, label: '', needs };
+    return { asked: null, label: '', note: '', needs };
   }
+  const explained = apart(statement.amount, books, decimals);
   return {
     asked: { account: account.id, date, statement: statement.amount.amount, books: books.amount },
     label: `Record as reconciled to ${figure(statement.amount, decimals)}`,
+    note: explained ? `This records it with ${explained} of differences explained. The books hold ${figure(books, decimals)}.` : '',
     needs: '',
   };
 }

@@ -87,6 +87,7 @@ test('a day can be recorded once the difference is explained and every line is b
   const view = reconciliationView(settled, 'UTC', '2026-05-03');
   assert.deepEqual(view.record.asked, { account: 'a', date: '2026-04-30', statement: '125300', books: '89900' });
   assert.equal(view.record.label, 'Record as reconciled to 1,253.00');
+  assert.equal(view.record.note, 'This records it with 354.00 of differences explained. The books hold 899.00.');
   const uncoded = { why: 'uncoded' as const, total: nzd('0'), items: [] };
   for (const unfit of [report, { ...settled, groups: [uncoded] }, { ...settled, groups: [{ ...uncoded, why: 'differs' as const }] }]) {
     const { record } = reconciliationView(unfit, 'UTC', '2026-05-03');
@@ -97,13 +98,18 @@ test('a day can be recorded once the difference is explained and every line is b
     const { record } = reconciliationView(settled, 'UTC', running);
     assert.deepEqual([record.asked, record.needs], [null, 'This can be recorded as reconciled once this day is over.']);
   }
-  assert.deepEqual(reconciliationView({ ...settled, statement: null }, 'UTC', '2026-05-03').record, { asked: null, label: '', needs: '' });
+  assert.deepEqual(reconciliationView({ ...settled, statement: null }, 'UTC', '2026-05-03').record, { asked: null, label: '', note: '', needs: '' });
+  assert.equal(reconciliationView({ ...settled, books: nzd('125300') }, 'UTC', '2026-05-03').record.note, '');
 });
 
 test('the record says who and when, and what changed up to that day since', () => {
   const kept = { id: 'r', date: '2026-04-30', statement: nzd('125300'), books: nzd('89900'), by: 'Aroha', at: '2026-05-01T23:00:00Z', changed: null };
   const unchanged = reconciliationView({ ...settled, reconciled: kept }, 'Pacific/Auckland', '2026-05-03');
-  assert.deepEqual(unchanged.reconciled, { id: 'r', said: 'Reconciled to 1,253.00 at the end of 30 Apr 2026. Recorded by Aroha on 2 May 2026.', changed: [] });
+  assert.deepEqual(unchanged.reconciled, { id: 'r', said: 'Reconciled to 1,253.00 at the end of 30 Apr 2026, with 354.00 of differences explained. The books held 899.00. Recorded by Aroha on 2 May 2026.', changed: [] });
+  const agreed = reconciliationView({ ...settled, reconciled: { ...kept, books: nzd('125300') } }, 'Pacific/Auckland', '2026-05-03');
+  assert.equal(agreed.reconciled!.said, 'Reconciled to 1,253.00 at the end of 30 Apr 2026. Recorded by Aroha on 2 May 2026.');
+  const above = reconciliationView({ ...settled, reconciled: { ...kept, books: nzd('130000') } }, 'Pacific/Auckland', '2026-05-03');
+  assert.match(above.reconciled!.said, /, with 47\.00 of differences explained\. The books held 1,300\.00\./);
   assert.equal(unchanged.record.asked, null);
   const moved = reconciliationView({ ...settled, reconciled: { ...kept, changed: { books: nzd('90000'), lines: true } } }, 'UTC', '2026-05-03');
   assert.deepEqual(moved.reconciled!.changed, [
