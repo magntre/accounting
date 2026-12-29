@@ -104,6 +104,7 @@ export const marks: { [Name in ToolName]: Marks<Results[Name]> } = {
   },
   profit_and_loss: {
     imported,
+    uncoded: 'ours',
     decimals: 'ours',
     oneMoment: 'ours',
     final: 'ours',
@@ -123,6 +124,7 @@ export const marks: { [Name in ToolName]: Marks<Results[Name]> } = {
   },
   balance_sheet: {
     imported,
+    uncoded: 'ours',
     decimals: 'ours',
     oneMoment: 'ours',
     final: 'ours',

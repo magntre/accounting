@@ -1,5 +1,5 @@
 import { Component, computed, inject, input, type OnChanges } from '@angular/core';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { API, SESSION } from '../services.ts';
 import { profitView } from './profit-view.ts';
@@ -14,7 +14,7 @@ import { DownloadComponent } from './download.component.ts';
 
 @Component({
   selector: 'app-profit',
-  imports: [DownloadComponent, BusinessNameComponent, NoticeComponent, StatementComponent, PageComponent],
+  imports: [RouterLink, DownloadComponent, BusinessNameComponent, NoticeComponent, StatementComponent, PageComponent],
   template: `
     @let now = store.state();
     @let period = dates();
@@ -62,6 +62,9 @@ import { DownloadComponent } from './download.component.ts';
           }
           @for (note of view.notes; track note) {
             <p>{{ note }}</p>
+          }
+          @if (view.uncoded) {
+            <p>{{ view.uncoded }} <a class="no-print" routerLink="/bank/lines">Lines to code</a></p>
           }
           @if (view.empty) {
             <p>No income or expenses are booked in these days.</p>

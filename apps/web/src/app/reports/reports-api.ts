@@ -105,6 +105,7 @@ const isConverted = (row: Converted, home: string) =>
 const isProfit = (body: Partial<ProfitAndLoss>, { from, to }: ProfitAsked) => {
   const currency = body.currency;
   return (
+    Number.isInteger(body.uncoded) &&
     (from || to ? body.from === from && body.to === to : !!dayAsked(body.from) && !!dayAsked(body.to)) &&
     typeof currency === 'string' &&
     isPlaces(body.decimals) &&
@@ -146,6 +147,7 @@ const sheetQuery = ({ date, compare }: SheetAsked) => new URLSearchParams({ date
 const isSheet = (body: Partial<BalanceSheet>, { date }: SheetAsked) => {
   const currency = body.currency;
   return (
+    Number.isInteger(body.uncoded) &&
     body.date === date &&
     typeof currency === 'string' &&
     isPlaces(body.decimals) &&

@@ -841,6 +841,7 @@ export type Converted = Unconverted & {
 export type ImportedFigures = { amount: boolean; earlier: boolean; notAdded: boolean };
 
 export type ProfitAndLoss = {
+  uncoded: number;
   imported?: ImportedFigures;
   from: string;
   to: string;
@@ -861,6 +862,7 @@ export type ProfitAndLoss = {
 };
 
 export type BalanceSheet = {
+  uncoded: number;
   imported?: ImportedFigures;
   bookedLater?: ({ code: string; name: string } & BookedLater)[];
   date: string;

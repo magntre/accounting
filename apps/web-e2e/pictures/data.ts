@@ -127,6 +127,7 @@ const profit: ProfitAndLoss = {
   changedWhileReading: false,
   unsettled: { count: 0, postings: [] },
   closedThrough: null,
+  uncoded: 0,
 };
 
 export async function inventedBusiness(page: Page): Promise<void> {

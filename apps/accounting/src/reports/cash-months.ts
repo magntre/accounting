@@ -1,6 +1,6 @@
 import type { AccountRole } from '../../../../libs/api/src/account-roles.ts';
 import type { CashMonths, CashRow } from '../../../../libs/api/src/routes.ts';
-import { current, listed, uncoded, waiting } from '../bank/views.ts';
+import { linesNotCoded } from './not-coded.ts';
 import type { Database } from '../database/database.ts';
 import { today } from '../dates.ts';
 import { decimalsOf } from '../money.ts';
@@ -135,10 +135,6 @@ export function buildCashMonths(
 
 const cashAccounts = 'SELECT account_id AS id, currency FROM bank_accounts WHERE tenant_id = $1';
 
-export const linesNotCoded = `SELECT count(*)::int AS lines FROM ${listed}
-  WHERE v.tenant_id = $1 AND ${current} AND l.removed_at IS NULL AND ((${uncoded}) OR (${waiting}))
-    AND v.line_date BETWEEN $2 AND $3 AND b.currency = $4`;
-
 export const reversalEntries = `SELECT entry_id AS id FROM postings
   WHERE tenant_id = $1 AND entry_id = ANY($2) AND reverses_posting_id IS NOT NULL AND state = 'booked'`;
 
@@ -176,7 +172,7 @@ export async function cashMonths(
   const { imported, held, notCoded } = await database.withTenant(tenant, async (client) => ({
     imported: (await client.query(importedWithin, [tenant, from, to])).rowCount,
     held: (await client.query<{ id: string; currency: string }>(cashAccounts, [tenant])).rows,
-    notCoded: (await client.query<{ lines: number }>(linesNotCoded, [tenant, from, to, currency])).rows[0]!.lines,
+    notCoded: (await client.query<{ lines: number }>(linesNotCoded, [tenant, to, from, currency])).rows[0]!.lines,
   }));
   const cash = new Set(held.map(({ id }) => id));
   if (imported) {

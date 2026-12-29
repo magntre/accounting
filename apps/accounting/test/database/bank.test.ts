@@ -30,7 +30,7 @@ import { gate } from '../../../../libs/signin/src/web/limits.ts';
 import { exit, run, type Host } from '../../src/commands.ts';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
-import { linesNotCoded } from '../../src/reports/cash-months.ts';
+import { linesNotCoded } from '../../src/reports/not-coded.ts';
 import { postingStore } from '../../src/outbox/store.ts';
 import { postedByEntry } from '../../src/reports/reports.ts';
 import { firstOpening } from '../../src/reports/profit-and-loss.ts';
@@ -942,9 +942,10 @@ test('lines are paged newest first, without removed uploads, for their own tenan
   assert.deepEqual([waiting.open, waiting.held], [97, 1]);
   const shown = new Set(waiting.lines.map((line) => line.id));
   assert.deepEqual([excluded, held, gone, early].map((line) => shown.has(line)), [false, true, false, false]);
-  const notCoded = async (from: string, to: string, currency = 'NZD') =>
-    (await server.withTenant(theirs, (client) => client.query(linesNotCoded, [theirs, from, to, currency]))).rows[0].lines;
+  const notCoded = async (from: string | null, to: string, currency: string | null = 'NZD') =>
+    (await server.withTenant(theirs, (client) => client.query(linesNotCoded, [theirs, to, from, currency]))).rows[0].lines;
   assert.deepEqual([await notCoded('1999-01-01', '2026-12-31'), await notCoded('1999-01-01', '2026-04-01'), await notCoded('1999-01-01', '2026-12-31', 'AUD')], [waiting.open! + waiting.held!, 0, 0]);
+  assert.equal(await notCoded(null, '2026-12-31', null), waiting.open! + waiting.held!);
   const [onSecond, onThird] = [await notCoded('2026-04-02', '2026-04-02'), await notCoded('2026-04-03', '2026-04-03')];
   assert.ok(onSecond > 0 && onThird > 0);
   assert.equal(onSecond + onThird, waiting.open! + waiting.held!);

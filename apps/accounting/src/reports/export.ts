@@ -147,7 +147,7 @@ export function cashMonthsCsv(report: CashMonths): string {
   const { months, currency, unconverted, moneyIn, moneyOut } = report;
   const other = unconverted.length ? `amounts in ${unconverted.join(' and ')} are not counted` : '';
   const moved = report.changedWhileReading ? 'the end figure differs from the ledger balance: export again' : '';
-  const missing = report.uncoded === 1 ? '1 bank line not coded yet is not in these figures' : report.uncoded ? `${report.uncoded} bank lines not coded yet are not in these figures` : '';
+  const missing = notCodedNote(report.uncoded);
   const note = [missing, other, moved, notes(report, report.to, false)].filter(Boolean).join('; ');
   const line = (row: string, code: string, name: string, figures: Money[], total: Money | null) =>
     [row, code, name, currency, ...figures.map(amount), amount(total), note];
@@ -225,6 +225,11 @@ export function generalLedgerCsv(report: GeneralLedger): AsyncGenerator<string> 
   });
 }
 
+function notCodedNote(lines: number): string {
+  if (lines === 1) return '1 bank line not coded yet is not in these figures';
+  return lines ? `${lines} bank lines not coded yet are not in these figures` : '';
+}
+
 function statementCsv(
   report: ProfitAndLoss | BalanceSheet,
   before: string,
@@ -237,7 +242,7 @@ function statementCsv(
   const changed = changedWhileReading ? 'the books changed while they were read' : '';
   const byRate = 'converted' in report && converted.length + unconverted.length > 0;
   const why = report.imported?.amount || report.imported?.earlier ? 'an import can be withdrawn' : byRate ? 'a rate can be added or corrected later' : undefined;
-  const note = [notes(report, 'date' in report ? report.date : report.to, oneMoment, why), changed, importedNote(report.imported, before)].filter(Boolean).join('; ');
+  const note = [notCodedNote(report.uncoded), notes(report, 'date' in report ? report.date : report.to, oneMoment, why), changed, importedNote(report.imported, before)].filter(Boolean).join('; ');
   const row = (section: string, line: string, box: string | null, code: string, name: string, figure: Figure) => [
     section,
     line,

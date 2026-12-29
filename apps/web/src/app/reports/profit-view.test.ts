@@ -30,6 +30,7 @@ const report: ProfitAndLoss = {
   changedWhileReading: false,
   unsettled: { count: 0, postings: [] },
   closedThrough: null,
+  uncoded: 0,
 };
 
 test('sections that hold something are listed with their accounts and totals, and a loss keeps its sign', () => {
@@ -146,6 +147,14 @@ test('what is missing from the figures is said', () => {
   assert.equal(profitView({ ...report, sections: [] }, false).empty, true);
 });
 
+test('bank lines not coded in the period are said beside the figures', () => {
+  assert.deepEqual([0, 1, 3].map((uncoded) => profitView({ ...report, uncoded }, false).uncoded), [
+    '',
+    '1 bank line in this period is not coded yet, so its money is not in these figures.',
+    '3 bank lines in this period are not coded yet, so their money is not in these figures.',
+  ]);
+});
+
 test('asked without a period, the report is the one the server chose, days and all', async () => {
   const paths: string[] = [];
   const read = (body: unknown) =>
@@ -188,6 +197,7 @@ test('the report is asked with its period and comparison, and one not as agreed 
     { comparedWith: { from: 5 } },
     { unsettled: { count: 0, postings: 'none' } },
     { sections: undefined },
+    { uncoded: undefined },
     { sections: [{ ...sales, amount: money('1.5') }] },
     { sections: [{ ...sales, lines: [{ ...sales!.lines[0], accounts: undefined }] }] },
     { netProfit: undefined },

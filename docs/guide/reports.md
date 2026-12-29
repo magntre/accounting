@@ -292,10 +292,13 @@ before it then shows. A record taken back is kept, and is no longer shown.
 
 ## Check what is not in them
 
-A line that is not [coded](coding-bank-lines.md) is in no report's figures. Cash in
-and out says how many such lines its period has on accounts in your books' currency,
-and Bank reconciliation lists them.
-For the other reports, look under **Bank**, then **Lines to code**, first.
+A line that is not [coded](coding-bank-lines.md) is in no report's figures. Profit
+and loss, Balance sheet and Cash in and out say how many such lines there are, with
+a link to **Lines to code**, and Bank reconciliation lists them. Profit and loss
+counts the lines of its period, the Balance sheet all up to its day, and both count
+accounts in every currency. Neither says it for figures that come from an imported
+file. Cash in and out counts its period's lines on accounts in
+your books' currency. Lines you left out are not counted.
 
 A report does say when bookings are still on their way or were refused. The CSV
 says it in its **note** column, also when there is nothing else to list: the file
