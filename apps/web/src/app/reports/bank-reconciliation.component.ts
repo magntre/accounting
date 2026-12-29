@@ -274,7 +274,9 @@ export class BankReconciliationComponent implements OnChanges {
   }
 
   protected takeBack(id: string): void {
-    void this.#send(() => takeBackBankReconciled(this.#api, id));
+    void this.#send(() => takeBackBankReconciled(this.#api, id)).then(() => {
+      if (!this.refusal()) this.#announcer.say('Reconciled record taken back.');
+    });
   }
 
   async #send(work: () => Promise<void>): Promise<void> {
