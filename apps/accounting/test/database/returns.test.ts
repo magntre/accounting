@@ -807,6 +807,22 @@ test('a reason for an item over two years old is kept with who gave it, and one 
   const kept = (await taxReturn(server, mine, filed.id))!.late.flatMap(({ items }) => items);
   assert.deepEqual(kept.map(({ id, reason, reasonBy }) => [id, reason, reasonBy]), [[first, 'mistake', 'Sam']]);
   assert.deepEqual((await asked('2027-09-30')).late.flatMap(({ items }) => items.map(({ id, advice }) => [id, advice])), [[second, 'reason_needed']]);
+  const coding = await coded('2024-10-01', ['46.00'], 'standard_purchase', 'not_held');
+  await book(coding);
+  const [{ line }] = await inTenant(`SELECT line_id AS line FROM bank_matches WHERE posting_id = '${coding}'`);
+  const { key } = (await lineCoding(server, mine, line, () => true))!.coding!;
+  const held = await recordCodingSupplyInfo(server, mine, { line, key, heldOn: '2027-09-01', by: recorder.by, now: later.now });
+  assert.equal(code(held!), 'done');
+  const cameLate = (await asked('2027-09-30')).late.find(({ period }) => period.end === '2025-03-31')!;
+  assert.deepEqual(cameLate.items.map(({ date, advice }) => [date, advice]), [['2027-09-01', 'reason_needed']]);
+  const [{ id }] = cameLate.items;
+  const claimed = await asked('2027-09-30', [{ periodEnd: '2025-03-31', reasons: { [id]: 'no_information' } }]);
+  const next = await fileReturn(server, null, mine, { previewId: claimed.id, filedOn: '2027-10-09' }, { ...later, by: { user } }, {});
+  assert.ok('id' in next, JSON.stringify(next));
+  const record = (await taxReturn(server, mine, next.id))!;
+  assert.deepEqual(record.late.map(({ period, items }) => [period.end, items.map((item) => [item.id, item.reason, item.reasonBy])]),
+    [['2025-03-31', [[id, 'no_information', 'Sam']]]]);
+  assert.ok(!record.lines.some((line) => line.id === id));
 });
 
 test('periods filed elsewhere are recorded through a day in one step, all or none', async () => {

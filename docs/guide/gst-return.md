@@ -102,8 +102,9 @@ law, which is not confirmed yet. Check with your accountant.
 
 GST you could have claimed more than two years ago is counted only for one of
 the reasons the law allows. The two years run from the day you paid or the date
-of the tax invoice, whichever came first. Under **Items more than two years
-old** the page asks which reason it was:
+of the tax invoice, whichever came first. A tax invoice that reaches you late
+does not start them again: the page asks then too. Under **Items more than two
+years old** it asks which reason it was:
 
 - We could not get the tax invoice or the details needed
 - The amount was in dispute

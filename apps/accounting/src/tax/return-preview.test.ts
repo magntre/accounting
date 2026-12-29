@@ -212,3 +212,35 @@ test('a reversal in a later period does not empty the earlier one of what record
   assert.ok(Array.isArray(through));
   assert.deepEqual(through.map((dues) => dues.map(({ id }) => id)), [[bought.id], [undone.id]]);
 });
+
+test('a tax invoice that comes more than two years after the payment needs a reason in the return that claims it', () => {
+  const older = { ...found, history: [{ ...found.history[0], startsOn: '2023-04-01' }] };
+  const claimed = (paid: string, given?: string, documentDate?: string) => {
+    const came = { ...due('standard_purchase', '2028-01-10', 23_000n, 3_000n, 'held'), belongs: paid, documentDate };
+    const result = previewReturn(older, second, [came], [{ end: '2025-09-30' }], given ? [{ periodEnd: '2025-09-30', reason: given }] : []);
+    assert.ok('figures' in result);
+    return result;
+  };
+  const asked = claimed('2025-09-30');
+  assert.deepEqual(asked.late.map(({ period }) => period.end), ['2025-09-30']);
+  assert.deepEqual(advised(asked), [['reason_needed', 'over_two_years', false]]);
+  assert.deepEqual([asked.current.length, asked.figures.boxes['11']], [0, 0n]);
+  const given = claimed('2025-09-30', 'no_information');
+  assert.deepEqual(advised(given), [['include', 'no_information', true]]);
+  assert.equal(given.figures.boxes['11'], 23_000n);
+  for (const within of [claimed('2025-10-01'), claimed('2027-09-30')]) {
+    assert.deepEqual([within.late.length, within.current.length, within.figures.boxes['11']], [0, 1, 23_000n]);
+  }
+  assert.deepEqual(advised(claimed('2027-09-30', undefined, '2025-09-30')), [['reason_needed', 'over_two_years', false]]);
+  const paidNow = claimed('2027-10-15', undefined, '2025-09-30');
+  assert.deepEqual([paidNow.late.length, paidNow.current.length], [0, 1]);
+  const came = { ...due('standard_purchase', '2028-01-10', 23_000n, 3_000n, 'held'), belongs: '2025-09-30' };
+  for (const [history, end] of [[older.history, '2025-09-30'], [found.history, '2027-09-30']] as const) {
+    const unfiled = previewReturn({ ...found, history: [...history] }, second, [came], []);
+    assert.ok('figures' in unfiled);
+    assert.deepEqual([unfiled.late.map(({ period }) => period.end), advised(unfiled)], [[end], [['reason_needed', 'over_two_years', false]]]);
+  }
+  const two = previewReturn(older, second, [came, { ...came, id: 'earlier', belongs: '2024-09-30' }], []);
+  assert.ok('figures' in two);
+  assert.deepEqual(two.late.map(({ period }) => period.end), ['2024-09-30', '2025-09-30']);
+});
