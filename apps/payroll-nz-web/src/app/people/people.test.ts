@@ -1,0 +1,34 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { peopleProblem, personOf, roleOf, roleSaid } from './people.ts';
+
+const typed = {
+  code: ' E1 ', name: 'Invented, Person', born: '1975-02-02',
+  irdState: 'given-and-valid', irdDigits: '123', irdReference: 'folder-3',
+  bankState: 'not-given', bankDigits: '9999', bankReference: 'left over',
+};
+
+test('a typed person is sent trimmed, and a number not given carries nothing else', () => {
+  assert.deepEqual(personOf(typed), {
+    code: 'E1', name: 'Invented, Person', born: '1975-02-02',
+    ird: { state: 'given-and-valid', lastDigits: '123', reference: 'folder-3' },
+    bank: { state: 'not-given' },
+  });
+});
+
+test('what is left out or mistyped is said before anything is sent', () => {
+  assert.match(personOf({ ...typed, born: '' }) as string, /date of birth/);
+  assert.equal(personOf({ ...typed, irdState: '' }), 'IRD number: say whether they have given it.');
+  assert.equal(personOf({ ...typed, irdDigits: '1234' }), 'IRD number: give the last 3 digits only.');
+  assert.equal(personOf({ ...typed, irdDigits: 'ab3' }), 'IRD number: give the last 3 digits only.');
+  assert.equal(personOf({ ...typed, bankState: 'given-and-valid', bankDigits: '12 4' }), 'Bank account: give the last 4 digits only.');
+  assert.equal(personOf({ ...typed, bankState: 'given-and-valid', bankReference: ' ' }), 'Bank account: say where you keep the full number.');
+  assert.match(roleOf('E1', { role: 'Cook', start: '' }) as string, /started/);
+  assert.deepEqual(roleOf('E1', { role: ' Cook ', start: '2026-01-05' }), { code: 'E1', role: 'Cook', start: '2026-01-05', end: null });
+});
+
+test('a refusal names the field, and an unknown one gives the reference', () => {
+  assert.equal(peopleProblem({ requestId: 'R', details: [{ column: 'employee', code: 'is already used' }] }), 'Code: is already used.');
+  assert.equal(peopleProblem({ requestId: 'R', details: [{ code: 'set up the employer first' }] }), 'That did not work. Try again. Reference: R');
+  assert.equal(roleSaid({ role: 'Cook', start: '2026-01-05', end: '2026-03-01' }, 2026), 'Cook, from 5 Jan to 1 Mar');
+});

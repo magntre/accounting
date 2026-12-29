@@ -73,7 +73,7 @@ export function peopleRoutes(database: Database): Record<string, Route> {
       needs: 'people.manage',
       act: async (request, response, { tenant, name }) => {
         saved(await importEmployees(database, tenant, name, personAsked(request.body), { expect: 'new' }));
-        response.statusCode = 201;
+        response.statusCode = 204;
         response.end();
       },
     },
@@ -89,7 +89,7 @@ export function peopleRoutes(database: Database): Record<string, Route> {
       needs: 'people.manage',
       act: async (request, response, { tenant, name }) => {
         saved(await importEmployments(database, tenant, name, employmentAsked(request.body), { expect: 'new' }));
-        response.statusCode = 201;
+        response.statusCode = 204;
         response.end();
       },
     },
