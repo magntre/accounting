@@ -1,3 +1,4 @@
+import { holidayRegions } from '../../../../libs/payroll-nz/src/nz/holiday-regions.ts';
 import { InvalidInput } from '../../../../libs/payroll-nz/src/run/invalid-input.ts';
 import { parseNzd } from '../../../../libs/payroll-nz/src/run/money.ts';
 import type { CalendarDate } from '../../../../libs/payroll-nz/src/run/dates.ts';
@@ -29,20 +30,6 @@ type Column = (typeof termsColumns)[number];
 const fixedBy: readonly PayRun['payFixedBy'][] = ['hour-or-piece', 'day', 'week', 'other'];
 const ratePers = ['hour', 'day', 'week', 'fortnight', 'four-weeks', 'month', 'year'] as const;
 export const payCycles: readonly PayFrequency[] = ['weekly', 'fortnightly', 'four-weekly', 'monthly'];
-const holidayRegions = [
-  'auckland',
-  'taranaki',
-  'hawkes-bay',
-  'wellington',
-  'marlborough',
-  'nelson',
-  'canterbury',
-  'canterbury-south',
-  'westland',
-  'otago',
-  'southland',
-  'chatham-islands',
-] as const;
 const weekdays = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
 export const notSpecified = 'not-specified';
 const mostRateCents = 999_999_999n;

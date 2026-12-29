@@ -3,10 +3,12 @@ import { isDeepStrictEqual } from 'node:util';
 import type { PoolClient } from 'pg';
 import type { Database } from '../../../../libs/database/src/database.ts';
 import { parseDate, type CalendarDate } from '../../../../libs/payroll-nz/src/run/dates.ts';
+import type { HolidayRegion } from '../../../../libs/payroll-nz/src/nz/holiday-regions.ts';
 import { publicHolidaysFor, weekendHolidayDates } from '../../../../libs/payroll-nz/src/nz/calc/public-holidays.ts';
 import { refused, type Refused } from '../../../../libs/signin/src/refused.ts';
 import { notAllowed, type Actor } from '../access/actor.ts';
 import { locked } from '../days/store.ts';
+import { anniversaryProblem } from './holidays.ts';
 import { holidaysAnswered, type LeaveKind, type PaidElsewhere } from './past.ts';
 import { replacedRun } from './standing.ts';
 import { readBack, written } from './stored.ts';
@@ -106,6 +108,14 @@ const currentRecord = async (client: PoolClient, tenant: string, employmentId: s
   return one && { id: one.id, replaces: one.replaces, record: one.record === null ? null : readBack<PaidElsewhere>(one.record) };
 };
 
+async function regionsOf(client: PoolClient, tenant: string, employmentId: string) {
+  const { rows } = await client.query<{ dated: CalendarDate; region: HolidayRegion }>(
+    'SELECT dated::text AS dated, holiday_region AS region FROM current_terms WHERE tenant_id = $1 AND employment_id = $2 ORDER BY dated',
+    [tenant, employmentId],
+  );
+  return (date: CalendarDate) => rows.filter(({ dated }) => dated <= date).at(-1)?.region;
+}
+
 export type OnRecord = {
   readonly date: CalendarDate;
   readonly kind: 'hours' | 'leave';
@@ -166,6 +176,9 @@ export function recordElsewhere(database: Database, actor: Actor, recording: Rec
     const { from, to } = period;
     const problem = record && problemWith(record, from, to, on ?? (await todayOf(client, tenant)));
     if (problem) return refused('invalid_record', problem);
+    const answered = record?.anniversaryDay;
+    const notTheirs = answered !== undefined && anniversaryProblem(answered?.date ?? null, period, await regionsOf(client, tenant, employmentId));
+    if (notTheirs) return refused('invalid_record', notTheirs);
     if (!record && replaces === null) return refused('invalid_record', 'there is no record to take back');
     const current = await currentRecord(client, tenant, employmentId, from, to);
     if (current && current.replaces === replaces && sameRecord(current.record, record)) return { id: current.id };
