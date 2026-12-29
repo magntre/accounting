@@ -8,6 +8,7 @@ import { decimalsOf } from '../money.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { allLines, type Line } from '../tax/account-check.ts';
 import { openedOn } from './owed.ts';
+import { linesUpTo, markOf, type Mark, type Read } from './reconciled.ts';
 import { books } from './reports.ts';
 import type { ChartAccount, Reads } from './trial-balance.ts';
 
@@ -34,6 +35,7 @@ export type Reconciled = {
   opened: Day | null;
   unsettled: Unsettled;
   closedThrough: Day | null;
+  mark: Mark | null;
 };
 
 const order: ReconciliationWhy[] = ['uncoded', 'held', 'left_out', 'waiting', 'refused', 'entry_later', 'line_later', 'no_line', 'differs'];
@@ -92,7 +94,25 @@ function found(date: Day, entries: Entry[], lines: BankLine[]): Found[] {
   return items;
 }
 
-export function buildReconciliation(read: Reconciled): BankReconciliation {
+function marked({ mark, lines, currency }: Reconciled, entries: Entry[]): BankReconciliation['reconciled'] {
+  if (!mark) return null;
+  const money = (amount: bigint | string) => ({ amount: String(amount), currency });
+  const upTo = entries.filter((entry) => entry.date <= mark.date);
+  const books = upTo.reduce((sum, { net }) => sum + net, 0n);
+  const entered = books !== BigInt(mark.books) || upTo.length !== mark.entries;
+  const relined = linesUpTo(lines, mark.date) !== mark.lines;
+  return {
+    id: mark.id,
+    date: mark.date,
+    statement: money(mark.statement),
+    books: money(mark.books),
+    by: mark.by,
+    at: mark.at.toISOString(),
+    changed: entered || relined ? { books: entered ? money(books) : null, lines: relined } : null,
+  };
+}
+
+export function buildReconciliation(read: Reconciled): Read {
   const { date, account, currency, statement, opened, unsettled, closedThrough } = read;
   const money = (amount: bigint) => ({ amount: String(amount), currency });
   const entries = entriesOf(read.entries, read.postings, currency);
@@ -107,6 +127,9 @@ export function buildReconciliation(read: Reconciled): BankReconciliation {
   const shown = ({ date, otherDate, description, effect, lineId, entryId }: Found): ReconciliationItem =>
     ({ date, otherDate, description, amount: money(effect), lineId, entryId });
   return {
+    reconciled: marked(read, entries),
+    entryCount: entries.length,
+    linesMark: () => linesUpTo(read.lines, date),
     date,
     account,
     currency,
@@ -174,7 +197,7 @@ export async function bankReconciliation(
   ledger: Reads,
   tenant: string,
   { account, date, statement }: { account: string; date: Day; statement: bigint | undefined },
-): Promise<BankReconciliation | Refused> {
+): Promise<Read | Refused> {
   const held = await books<ChartAccount>(database, tenant, date);
   if ('refused' in held) return held;
   const unknown = refused({ code: 'no_account', message: 'there is no such bank account' });
@@ -190,6 +213,7 @@ export async function bankReconciliation(
   const entries = ledgerAccount ? await allLines(ledger, { tenant, ledgerId, account: ledgerAccount, to: date, named: 'the bank account' }) : [];
   if ('refused' in entries) return entries;
   const stored = await database.withTenant(tenant, async (client) => ({
+    mark: await markOf(client, tenant, account, date),
     lines: await linesRead(client, tenant, account, date),
     postings: (await client.query<BankPosting>(postingsOf, [tenant, [...new Set(entries.map(({ entryId }) => entryId))]])).rows,
   }));

@@ -2,7 +2,7 @@ import { ApiError, type Api } from '../api.ts';
 import { ages } from './owed-view.ts';
 import { dayAsked } from './report-texts.ts';
 import { headings, likely } from './reconciliation-view.ts';
-import { routes, type BankReconciliation, type AccountBalance, type AccountLine, type AccountLinesPage, type BalanceSheet, type CashMonths, type CashSide, type Converted, type Figure, type FxPosition, type FxPositionRow, type Money, type NewYearEndLine, type NewYearEndVersion, type Owed, type OwedDocument, type OwedSide, type PartyTotals, type PartyTotalsSide, type ProfitAndLoss, type StatementLine, type StatementSection, type TrialBalance, type TrialBalanceAccount, type TrialBalanceTotal, type Unconverted, type YearEnd, type YearEndBox, type YearEndPage } from '../../../../../libs/api/src/routes.ts';
+import { routes, type BankReconciliation, type ReconciledRecord, type AccountBalance, type AccountLine, type AccountLinesPage, type BalanceSheet, type CashMonths, type CashSide, type Converted, type Figure, type FxPosition, type FxPositionRow, type Money, type NewYearEndLine, type NewYearEndVersion, type Owed, type OwedDocument, type OwedSide, type PartyTotals, type PartyTotalsSide, type ProfitAndLoss, type StatementLine, type StatementSection, type TrialBalance, type TrialBalanceAccount, type TrialBalanceTotal, type Unconverted, type YearEnd, type YearEndBox, type YearEndPage } from '../../../../../libs/api/src/routes.ts';
 
 const isMoney = (value: Money | undefined, currency: string) => typeof value?.amount === 'string' && /^-?\d{1,30}$/.test(value.amount) && value.currency === currency;
 
@@ -372,7 +372,26 @@ export async function fxPosition(api: Api, date: string): Promise<FxPosition> {
 
 export type ReconciliationAsked = { readonly account: string; readonly date: string; readonly statement?: string };
 
+export type ReconciledAsked = { readonly account: string; readonly date: string; readonly statement: string; readonly books: string };
+
+export async function markBankReconciled(api: Api, asked: ReconciledAsked): Promise<void> {
+  await api.post(`/${routes.bankReconciled}`, asked);
+}
+
+export async function takeBackBankReconciled(api: Api, id: string): Promise<void> {
+  await api.post(`/${routes.bankReconciledTakeBacks}`, { id });
+}
+
 const reconciliationQuery = ({ account, date, statement }: ReconciliationAsked) => new URLSearchParams({ account, date, ...(statement === undefined ? {} : { statement }) }).toString();
+
+const isReconciledRecord = (record: Partial<ReconciledRecord> | undefined, currency: string) =>
+  typeof record?.id === 'string' &&
+  !!dayAsked(record.date) &&
+  typeof record.by === 'string' &&
+  !Number.isNaN(Date.parse(record.at ?? '')) &&
+  isMoney(record.statement, currency) &&
+  isMoney(record.books, currency) &&
+  (record.changed === null || (typeof record.changed?.lines === 'boolean' && (record.changed.books === null || isMoney(record.changed.books, currency))));
 
 const isReconciliation = (body: Partial<BankReconciliation>, { account, date }: ReconciliationAsked): body is BankReconciliation => {
   const currency = body.currency;
@@ -393,6 +412,7 @@ const isReconciliation = (body: Partial<BankReconciliation>, { account, date }: 
     [body.difference, body.unexplained].every((money) => money === null || isMoney(money, currency)) &&
     (body.opening === null || (!!dayAsked(body.opening?.date) && isMoney(body.opening?.amount, currency))) &&
     isMoney(body.books, currency) &&
+    (body.reconciled === null || isReconciledRecord(body.reconciled, currency)) &&
     Array.isArray(body.groups) &&
     body.groups.every((group) => Object.hasOwn(headings, group?.why) && isMoney(group?.total, currency) && Array.isArray(group.items) && group.items.every((item) => !!dayAsked(item?.date) && typeof item.description === 'string' && isMoney(item.amount, currency)))
   );

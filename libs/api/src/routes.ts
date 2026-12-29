@@ -132,6 +132,8 @@ export const routes = {
   cashMonthsExport: 'api/reports/cash-months/export',
   bankReconciliation: 'api/reports/bank-reconciliation',
   bankReconciliationExport: 'api/reports/bank-reconciliation/export',
+  bankReconciled: 'api/reports/bank-reconciliation/reconciled',
+  bankReconciledTakeBacks: 'api/reports/bank-reconciliation/reconciled/take-back',
   compare: 'api/reports/compare',
   compareMatching: 'api/reports/compare/matching',
   compareGstReturn: 'api/reports/compare/gst-return',
@@ -253,6 +255,7 @@ export const shownPermissions = [
   'reports.cash_months.export',
   'reports.bank_reconciliation.read',
   'reports.bank_reconciliation.export',
+  'reports.bank_reconciliation.record',
   'reports.compare.read',
   'reports.compare.run',
   'reports.compare.matching.save',
@@ -1064,7 +1067,18 @@ export type CashMonths = {
   closedThrough: string | null;
 };
 
+export type ReconciledRecord = {
+  id: string;
+  date: string;
+  statement: Money;
+  books: Money;
+  by: string;
+  at: string;
+  changed: { books: Money | null; lines: boolean } | null;
+};
+
 export type BankReconciliation = {
+  reconciled: ReconciledRecord | null;
   date: string;
   account: { id: string; code: string; label: string };
   currency: string;
