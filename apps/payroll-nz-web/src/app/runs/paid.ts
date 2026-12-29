@@ -112,6 +112,16 @@ function centsTyped(value: string): bigint | undefined {
   return BigInt(`${whole}${cents.padEnd(2, '0')}`);
 }
 
+export function offWithoutLeave(view: Pick<ToRecord, 'from' | 'to' | 'holidays'>, fields: Fields) {
+  const without = (date: string, answer: string | undefined) => answer === 'off' && !fields[`paid-leave ${date}`]?.trim();
+  const fell = fields['anniversaryFell'] === 'yes' ? (fields['anniversaryDate'] ?? '') : '';
+  const inPeriod = fell >= view.from && fell <= view.to && !view.holidays.includes(fell);
+  return {
+    holidays: view.holidays.filter((date) => without(date, fields[`holiday ${date}`])),
+    anniversary: inPeriod && without(fell, fields['anniversaryAnswer']) ? fell : undefined,
+  };
+}
+
 const apartKinds = ['reimbursement', 'employer-superannuation'];
 
 export function summaryOf(view: Pick<ToRecord, 'from' | 'to'>, fields: Fields, rows: number) {

@@ -182,6 +182,8 @@ period.
 
 The page starts with the hours and leave already entered for the period, and
 asks about each public holiday in it and about your regional anniversary day.
+If they did not work such a day but were paid for it, enter its hours as paid
+leave on that date, so that their average daily pay counts it.
 Enter the pay before tax by kind, and any other day they worked or had leave.
 For pay marked “Other pay” it asks two things:
 

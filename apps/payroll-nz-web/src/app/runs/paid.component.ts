@@ -6,7 +6,7 @@ import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { API } from '../services.ts';
 import { PaidStore } from './paid-state.ts';
-import { datesOf, holidayAnswers, leaveNames, payKinds, startOf, summaryOf, type Fields } from './paid.ts';
+import { datesOf, holidayAnswers, leaveNames, offWithoutLeave, payKinds, startOf, summaryOf, type Fields } from './paid.ts';
 import { money } from './runs.ts';
 
 const read = (form: HTMLFormElement) => Object.fromEntries(new FormData(form)) as Fields;
@@ -139,9 +139,15 @@ const read = (form: HTMLFormElement) => Object.fromEntries(new FormData(form)) a
                       }
                     </select>
                   </label>
+                  @if (unpaid().holidays.includes(date)) {
+                    <ng-container *ngTemplateOutlet="paidNote; context: { $implicit: date }" />
+                  }
                 }
               </fieldset>
             }
+            <ng-template #paidNote let-date>
+              <p>If they were paid for this day, enter its hours as paid leave on {{ day(date) }} above.</p>
+            </ng-template>
             <fieldset>
               <legend>Was your regional anniversary day in this period?</legend>
               <label class="check">
@@ -166,6 +172,9 @@ const read = (form: HTMLFormElement) => Object.fromEntries(new FormData(form)) a
                     }
                   </select>
                 </label>
+                @if (unpaid().anniversary; as date) {
+                  <ng-container *ngTemplateOutlet="paidNote; context: { $implicit: date }" />
+                }
               }
             </fieldset>
             @let sum = summary();
@@ -221,6 +230,9 @@ const read = (form: HTMLFormElement) => Object.fromEntries(new FormData(form)) a
     p {
       margin: 0;
     }
+    input[type='date'] {
+      width: auto;
+    }
     legend span {
       margin-inline-start: var(--s2);
     }
@@ -266,6 +278,10 @@ export class PaidComponent {
     const view = this.#view();
     return view ? summaryOf(view, this.typed(), this.rows().length) : { paid: { minor: '0' }, apart: { minor: '0' }, days: 0, unread: false };
   });
+  protected readonly unpaid = computed(() => {
+    const view = this.#view();
+    return view ? offWithoutLeave(view, this.typed()) : { holidays: [], anniversary: undefined };
+  });
   readonly #router = inject(Router);
   readonly #year = new Date().getFullYear();
 
@@ -286,6 +302,7 @@ export class PaidComponent {
 
   protected typedIn(event: Event): void {
     this.typed.set(read(event.currentTarget as HTMLFormElement));
+    this.store.changed();
   }
 
   protected async save(event: Event): Promise<void> {
