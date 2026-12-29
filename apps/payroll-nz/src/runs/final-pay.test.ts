@@ -53,7 +53,7 @@ const cook = (starts: string, weeks: number): Employed => ({
       ratePer: 'hour',
       payCycle: 'weekly',
       workPattern: 'mon=8 tue=8 wed=8 thu=8 fri=8',
-      agreedWeek: { daysInHundredths: 500n, dayHundredths: 800n, agreedBy: 'both', agreedOn: day(starts) },
+      agreedWeek: { daysInHundredths: 500n, daySeconds: 28_800n, agreedBy: 'both', agreedOn: day(starts) },
     },
   ],
   declarations: [{ received: day(starts), taxCode: 'M', kiwisaver: 'member', rate: '4', esctCents: 6_000_000n }],
@@ -111,8 +111,8 @@ test('recent overtime raises the week that holidays not taken are paid at', () =
 test('monthly pay with no agreed hours in a day refuses the holidays not taken, not a quarter of a month', () => {
   const month: RunRequest = { ...june, frequency: 'monthly', from: day('2026-06-01'), to: day('2026-06-30'), payDate: day('2026-06-30') };
   const [terms] = settled.terms;
-  const monthly = (dayHundredths: bigint | null) => {
-    const agreed = { ...terms!, payCycle: 'monthly' as const, agreedWeek: { ...terms!.agreedWeek!, dayHundredths } };
+  const monthly = (daySeconds: bigint | null) => {
+    const agreed = { ...terms!, payCycle: 'monthly' as const, agreedWeek: { ...terms!.agreedWeek!, daySeconds } };
     const employments = [{ ...settled, ends: month.to, hours: [], terms: [agreed], past: history(month.from, 52) }];
     const result = assembleRun(month, { today: addDays(month.to, 1), switchesOn: undefined, employments });
     return 'refused' in result ? result.refused.join(' ') : '';

@@ -11,16 +11,16 @@ const differ = (records: 'hours' | 'leave', day: 'worked_on' | 'taken_on', colum
         AND NOT EXISTS (SELECT FROM ${records} n WHERE n.tenant_id = c.tenant_id AND n.replaces = c.id))
   (TABLE used EXCEPT TABLE now) UNION ALL (TABLE now EXCEPT TABLE used))`;
 
-const terms = (t: string, known: '<=' | '>') => `terms ${t}
+const terms = (t: string, known: '<=' | '>', table = 'terms') => `${table} ${t}
   JOIN imports ${t}i ON ${t}i.tenant_id = ${t}.tenant_id AND ${t}i.id = ${t}.import_id AND ${t}i.imported_at ${known} r.calculated_at
   WHERE ${t}.tenant_id = $1 AND ${t}.employment_id = p.employment_id`;
 
-const rateChanged = `EXISTS (SELECT FROM ${terms('n', '>')} AND n.dated <= r.period_to
+const rateChanged = `EXISTS (SELECT FROM ${terms('n', '>', 'current_terms')} AND n.dated <= r.period_to
   AND NOT EXISTS (SELECT FROM terms s WHERE s.tenant_id = $1 AND s.employment_id = p.employment_id
     AND s.dated > n.dated AND s.dated <= r.period_from)
   AND ROW(n.rate_cents, n.overtime_rate_cents) IS DISTINCT FROM
     (SELECT ROW(o.rate_cents, o.overtime_rate_cents) FROM ${terms('o', '<=')} AND o.dated <= greatest(n.dated, r.period_from)
-      ORDER BY o.dated DESC LIMIT 1))`;
+      ORDER BY o.dated DESC, o.revision DESC LIMIT 1))`;
 
 const current = (records: 'hours' | 'leave', day: 'worked_on' | 'taken_on', amount: string) => `EXISTS (SELECT FROM ${records} c
   WHERE c.tenant_id = $1 AND c.employment_id = m.id AND c.${day} BETWEEN r.period_from AND r.period_to AND ${amount} > 0
@@ -35,7 +35,7 @@ const addedSince = `SELECT r.id, m.id, false, false, false, true
   WHERE r.tenant_id = $1 AND r.id = ANY($2) AND m.id <> ALL(r.without_hours) AND NOT ${paidElsewhere}
     AND NOT EXISTS (SELECT FROM pay_run_left_out l WHERE l.tenant_id = $1 AND l.run_id = r.id AND l.employment_id = m.id)
     AND NOT ${replacedRun('r')}
-    AND EXISTS (SELECT FROM terms t WHERE t.tenant_id = $1 AND t.employment_id = m.id AND t.pay_cycle = r.pay_cycle
+    AND EXISTS (SELECT FROM current_terms t WHERE t.tenant_id = $1 AND t.employment_id = m.id AND t.pay_cycle = r.pay_cycle
       AND t.dated <= r.period_to AND NOT EXISTS (SELECT FROM terms s WHERE s.tenant_id = $1 AND s.employment_id = m.id
         AND s.dated > t.dated AND s.dated <= r.period_from))
     AND (${current('hours', 'worked_on', 'c.ordinary_seconds + c.overtime_seconds')}

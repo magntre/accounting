@@ -77,7 +77,7 @@ export const plainFiles: PlainFile[] = [
     ],
     values: [],
     query: `SELECT e.code, e.name, m.role, t.dated::text, t.rate_cents::text AS rate, t.rate_per AS per, t.pay_cycle AS cycle,
-        t.overtime_rate_cents::text AS overtime, t.work_pattern AS pattern, t.holiday_region AS region FROM terms t ${ofEmployment}
+        t.overtime_rate_cents::text AS overtime, t.work_pattern AS pattern, t.holiday_region AS region FROM current_terms t ${ofEmployment}
       WHERE t.tenant_id = $1 ORDER BY e.code, m.role, t.dated`,
     row: (row) => [
       ...named(row),

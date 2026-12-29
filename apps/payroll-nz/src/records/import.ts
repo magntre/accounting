@@ -39,7 +39,7 @@ export async function importing<Result>(
     if (!today) return { refused: ['set up the employer first'] };
     const begin = async () => {
       const id = randomUUID();
-      await client.query('INSERT INTO imports (tenant_id, id, kind, sha256, imported_by) VALUES ($1, $2, $3, $4, $5)', [
+      await client.query('INSERT INTO imports (tenant_id, id, kind, sha256, imported_by, imported_at) VALUES ($1, $2, $3, $4, $5, clock_timestamp())', [
         tenant,
         id,
         kind,
