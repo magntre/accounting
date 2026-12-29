@@ -143,8 +143,10 @@ or none, 1 to 500 rows, `none` where there is nothing.
 A start is not before the employee's date of birth.
 
 An employment is named by its employee, role and start. An import adds it, or
-ends one that was running; an end, once set, cannot be changed, and no
-employment is removed. Two employments of one employee in one role never overlap,
+ends one that was running; an end, once set, cannot be changed by an import, and
+no employment is removed. A date of birth or an end that was mistyped can be put
+right as a correction, which keeps the old value and is refused where an
+approved pay run rests on it; no command does that yet. Two employments of one employee in one role never overlap,
 so a new one starts after the last day of the old. A role is written one way: the
 same words in another case or spacing are refused. An employment is continued by
 one other at most.

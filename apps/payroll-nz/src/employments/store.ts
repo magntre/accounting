@@ -3,8 +3,9 @@ import type { PoolClient } from 'pg';
 import type { Database } from '../../../../libs/database/src/database.ts';
 import { csvLine } from '../records/cells.ts';
 import { importing, type Refused } from '../records/import.ts';
+import { approvedPays, restsOnEnd, runNamed } from '../records/rests.ts';
 import { employmentColumns, readEmployments } from './file.ts';
-import { planEmployments, type Person, type Stored } from './plan.ts';
+import { planEmployments, type Person, type Stored, type Write } from './plan.ts';
 
 export type ImportedEmployments = { added: number; ended: number; unchanged: number } | Refused;
 
@@ -19,7 +20,23 @@ export async function storedEmployments(client: PoolClient, tenant: string): Pro
   return rows;
 }
 
-export function importEmployments(database: Database, tenant: string, by: string, text: string): Promise<ImportedEmployments> {
+async function endsRefused(client: PoolClient, tenant: string, writes: readonly Write[]): Promise<string[]> {
+  const refused: string[] = [];
+  for (const { employment, personId, was } of writes) {
+    if (!was?.ends || was.ends === employment.ends) continue;
+    const rests = restsOnEnd(await approvedPays(client, tenant, personId), was.id, was.ends);
+    if (rests) refused.push(`${was.employee}, ${was.role}, end: cannot be corrected: ${runNamed(rests)} paid this employment on the end on record`);
+  }
+  return refused;
+}
+
+export function importEmployments(
+  database: Database,
+  tenant: string,
+  by: string,
+  text: string,
+  { correct = false } = {},
+): Promise<ImportedEmployments> {
   return importing(database, { tenant, by, kind: 'employments', text }, async ({ client, record }) => {
     const file = readEmployments(text);
     if ('refused' in file) return file;
@@ -32,23 +49,26 @@ export function importEmployments(database: Database, tenant: string, by: string
       await storedEmployments(client, tenant),
       new Map(people.rows.map((person) => [person.code, person])),
       randomUUID,
+      { correct },
     );
     if ('refused' in plan) return plan;
+    const rested = await endsRefused(client, tenant, plan.writes);
+    if (rested.length) return { refused: rested };
     for (const { kind, employment, personId } of plan.writes) {
       const { id, role, starts, ends, endReason, continuesId } = employment;
       if (kind === 'add') {
         await client.query(
-          `INSERT INTO employments (tenant_id, id, employee_id, role, starts, ends, end_reason, continues_id)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+          `INSERT INTO employments (tenant_id, id, employee_id, role, starts, ends, end_reason, continues_id, ends_recorded_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, CASE WHEN $6::date IS NOT NULL THEN clock_timestamp() END)`,
           [tenant, id, personId, role, starts, ends, endReason, continuesId],
         );
       } else {
-        await client.query('UPDATE employments SET ends = $3, end_reason = $4 WHERE tenant_id = $1 AND id = $2', [
-          tenant,
-          id,
-          ends,
-          endReason,
-        ]);
+        await client.query(
+          `UPDATE employments SET ends = $3, end_reason = $4,
+             ends_recorded_at = CASE WHEN ends IS NOT DISTINCT FROM $3 THEN ends_recorded_at WHEN $3::date IS NOT NULL THEN clock_timestamp() END
+           WHERE tenant_id = $1 AND id = $2`,
+          [tenant, id, ends, endReason],
+        );
       }
     }
     await record(
@@ -58,6 +78,9 @@ export function importEmployments(database: Database, tenant: string, by: string
         kind: kind === 'add' ? 'employment-added' : 'employment-ended',
         changed: kind === 'add' ? [] : ['ends', 'end_reason'],
       })),
+      plan.writes.flatMap(({ was, personId }) =>
+        was?.ends ? [{ employee: personId, employment: was.id, ends: was.ends, endReason: was.endReason }] : [],
+      ),
     );
     const added = plan.writes.filter(({ kind }) => kind === 'add').length;
     return { added, ended: plan.writes.length - added, unchanged: plan.unchanged };
