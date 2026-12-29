@@ -1,6 +1,6 @@
 # 0005. Storing tax
 
-Status: accepted, 2026-12-25, amended 2026-12-28
+Status: accepted, 2026-12-25, amended 2026-12-28 and 2026-12-29
 
 ## Context
 
@@ -80,4 +80,9 @@ A second country is a module and needs no change to these tables. A new setting
 starts after the latest one, and may start in the past: a wrong `tax set` is
 repaired by a later setting, and a wrong first date cannot be moved earlier
 once tax is booked or a return is recorded.
-A setting must also not start on or before a date that has live tax.
+A setting must also not start on or before a date that has live tax, with one
+exception. A change of the filing periods that the tax office makes from the day
+of registration restates that start day while no return is recorded and the
+books are not closed: tax already booked is then counted in the new periods, and
+no entry changes. A restated day is a further row for the same day; the latest
+one counts and the earlier ones are kept.

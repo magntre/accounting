@@ -23,6 +23,8 @@ import { chosenRoles, setRole, usedCodes } from '../../src/tax/roles.ts';
 import { taxReturn } from '../../src/tax/record.ts';
 import { compareGstReturn } from '../../src/compare/gst-return.ts';
 import { duesWithin, taxReturnPreview } from '../../src/tax/returns.ts';
+import { changeFilingPeriod, periodChoice, takeBackFilingPeriod } from '../../src/tax/period-change.ts';
+import { periodHolding } from '../../src/tax/return-preview.ts';
 import { lastTaxed, registration, setTax, takeBackRegistration } from '../../src/tax/settings.ts';
 import { takeBackElsewhere } from '../../src/tax/take-back.ts';
 import { asTheLedger } from '../ledger-refusals.ts';
@@ -813,4 +815,82 @@ test('periods filed elsewhere are recorded through a day in one step, all or non
     { reason: '2024_10_01_to_2025_03_31' },
     { reason: '2025_04_01_to_2025_09_30' },
   ]);
+});
+
+const perPeriod = () => server.withTenant(mine, async (client) => {
+  const found = await registration(client, mine);
+  assert.ok(!('refused' in found));
+  const periods: { start: string; dues: string[]; gross: bigint }[] = [];
+  for (let day = '2024-04-01'; day <= '2025-09-30';) {
+    const period = periodHolding(found, day);
+    assert.ok(!('refused' in period));
+    assert.equal(period.start, day);
+    const dues = await duesWithin(client, mine, period.start, period.end);
+    periods.push({ start: period.start, dues: dues.map(({ id }) => id), gross: dues.reduce((sum, due) => sum + due.gross, 0n) });
+    day = new Date(Date.parse(period.end) + 86_400_000).toISOString().slice(0, 10);
+  }
+  return periods;
+});
+
+test('periods changed from the day of registration keep every booked entry in one period, and a return holds them', async () => {
+  mine = randomUUID();
+  await opened();
+  for (const date of ['2024-04-01', '2024-09-30', '2024-10-01', '2025-03-31']) await book(await coded(date, ['115.00'], 'standard_sale'));
+  const held = await coded('2024-05-31', ['23.00'], 'standard_sale');
+  const totals = async () => {
+    await book(held);
+    const periods = await perPeriod();
+    const dues = periods.flatMap((period) => period.dues);
+    assert.equal(new Set(dues).size, dues.length);
+    return { periods: periods.length, dues: dues.length, gross: periods.reduce((sum, period) => sum + period.gross, 0n) };
+  };
+  const before = await totals();
+  const stale = await previewed('2024-09-30');
+  const user = randomUUID();
+  await inTenant(`INSERT INTO users (tenant_id, id, name) VALUES ('${mine}', '${user}', 'Sam')`);
+  const by = { by: user, now: who.now };
+  const asked = { filingMonths: '2', cycleEndMonth: '3', after: 'registration', confirmed: true };
+  const change = () => changeFilingPeriod(server, mine, asked, by).then((done) => code(done ?? {}));
+  const offered = async () => (await periodChoice(server, mine, who.now)) as { fromRegistration: unknown; last: unknown };
+  assert.deepEqual((await offered()).fromRegistration, { booked: 5 });
+  const refusal = async (done: ReturnType<typeof takeBackFilingPeriod>) => code((await done)!);
+  assert.equal(await refusal(changeFilingPeriod(server, mine, { ...asked, confirmed: false }, by)), 'tax_confirm');
+  assert.equal(await refusal(changeFilingPeriod(server, mine, { ...asked, after: 'soon' }, by)), 'date');
+  assert.equal(await refusal(takeBackFilingPeriod(server, mine, '2024-04-01', by)), 'tax_last');
+  assert.equal(await refusal(takeBackFilingPeriod(server, mine, '2024-05-01', by)), 'tax_last');
+
+  await inTenant(`INSERT INTO book_closes (tenant_id, seq, to_date, user_id) VALUES ('${mine}', 1, '2024-04-30', '${user}')`);
+  assert.equal(await change(), 'tax_from');
+  await inTenant(`INSERT INTO book_closes (tenant_id, seq, from_date, user_id) VALUES ('${mine}', 2, '2024-04-30', '${user}')`);
+  assert.equal(await change(), 'done');
+  assert.equal(await change(), 'done');
+  assert.deepEqual(await totals(), { ...before, periods: 9 });
+  const filing = { previewId: stale.id, filedOn: '2025-04-20' };
+  assert.equal(code(await fileReturn(server, null, mine, filing, recorder, {})), 'no_preview');
+
+  const external = await markExternal(server, mine, '2024-05-31', recorder);
+  assert.equal('taken' in external ? external.taken : code(external), 2);
+  assert.equal((await offered()).fromRegistration, null);
+  const back = changeFilingPeriod(server, mine, { ...asked, filingMonths: '6' }, by);
+  assert.equal(code((await back)!), 'tax_from');
+
+  const later = { filingMonths: '1', cycleEndMonth: '1', after: '2025-03-31', confirmed: true };
+  assert.equal(code((await changeFilingPeriod(server, mine, { ...later, after: '2024-07-31' }, by))!), 'tax_booked');
+  const refusedLater = (change: Partial<typeof later>) => refusal(changeFilingPeriod(server, mine, { ...later, ...change }, by));
+  assert.equal(await refusedLater({ filingMonths: '2', cycleEndMonth: '3', after: '2025-05-31' }), 'tax_same');
+  assert.equal(await refusedLater({ after: '2025-04-15' }), 'tax_from');
+  const closes = (seq: number, column: 'to_date' | 'from_date') =>
+    inTenant(`INSERT INTO book_closes (tenant_id, seq, ${column}, user_id) VALUES ('${mine}', ${seq}, '2025-04-30', '${user}')`);
+  await closes(3, 'to_date');
+  assert.equal(await refusedLater({}), 'books_closed');
+  await closes(4, 'from_date');
+  assert.equal(await changeFilingPeriod(server, mine, later, by), undefined);
+  assert.equal((await offered()).last, '2025-04-01');
+  await closes(5, 'to_date');
+  assert.equal(await refusal(takeBackFilingPeriod(server, mine, '2025-04-01', by)), 'books_closed');
+  await closes(6, 'from_date');
+  assert.equal(await takeBackFilingPeriod(server, mine, '2025-04-01', by), undefined);
+  assert.equal(await takeBackFilingPeriod(server, mine, '2025-04-01', by), undefined);
+  assert.equal((await offered()).last, null);
+  assert.equal((await inTenant("SELECT FROM events WHERE action = 'tax_period_taken_back'")).length, 1);
 });

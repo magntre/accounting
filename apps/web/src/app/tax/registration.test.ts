@@ -2,19 +2,23 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Api, ApiError } from '../api.ts';
 import { RegistrationStore } from './registration-state.ts';
-import { askedOf, historyWords, periodWords, registrationProblem, unpaidWords } from './registration-texts.ts';
+import { askedOf, changeOf, historyWords, movedWords, newStart, periodWords, registrationProblem, unpaidWords } from './registration-texts.ts';
 
 const none = { history: [], declined: false, unpaidAccount: null, takeBack: false };
+const change = { ends: ['2026-05-31'], usual: '2026-05-31', fromRegistration: { booked: 2 }, last: null };
 const registered = { history: [{ from: '2026-04-01', basis: 'payments', filingMonths: 2, cycleEndMonth: 3 }], declined: false, unpaidAccount: null, takeBack: true };
 const asked = { from: '2026-04-01', filingMonths: '2', cycleEndMonth: '3' };
 const refusal = (code: string) => ({ error: { code: 'refused', requestId: 'r', details: [{ code }] } });
 const fields = (values: Record<string, string>) => ({ get: (name: string) => values[name] ?? null });
 
-const loaded = async (...answers: [status: number, body: unknown][]) => {
+const loaded = async (...answers: [status: number, body: unknown][]) => loadedWith([200, change], ...answers);
+
+const loadedWith = async (choices: [status: number, body: unknown], ...answers: [status: number, body: unknown][]) => {
   const sent: [string, unknown][] = [];
   const api = new Api(async (path, init) => {
-    sent.push([path, init.body && JSON.parse(String(init.body))]);
-    const [status, body] = answers.shift()!;
+    const read = path === '/api/tax/filing-period' && !init.body;
+    if (!read) sent.push([path, init.body && JSON.parse(String(init.body))]);
+    const [status, body] = read ? choices : answers.shift()!;
     return new Response(JSON.stringify(body), { status });
   });
   const store = new RegistrationStore(api);
@@ -141,4 +145,57 @@ test('a lost take back is settled once the registration is gone', async () => {
     assert.equal(store.problem() === '', gone);
     assert.equal(store.step().kind, 'choosing');
   }
+});
+
+const changed = { ...registered, history: [...registered.history, { from: '2026-06-01', basis: 'payments', filingMonths: 1, cycleEndMonth: 1 }] };
+const monthly = { filingMonths: '1', cycleEndMonth: '1', after: '2026-05-31', confirmed: true };
+
+test('a change of filing period needs a start and the tick before it can be confirmed', () => {
+  const given = { filingMonths: '1', after: '2026-05-31', confirmed: 'on' };
+  assert.deepEqual(changeOf(fields(given)), monthly);
+  assert.match(String(changeOf(fields({ ...given, confirmed: '' }))), /confirmed/);
+  assert.match(String(changeOf(fields({ ...given, after: '' }))), /start/);
+  assert.match(String(changeOf(fields({ ...given, filingMonths: '6' }))), /month a period ends/);
+});
+
+test('the new periods start the day after the chosen period, or with the registration', () => {
+  assert.equal(newStart('2026-12-31', registered.history), '2027-01-01');
+  assert.equal(newStart('registration', registered.history), '2026-04-01');
+});
+
+test('what moves is said only when GST is booked', () => {
+  assert.equal(movedWords(0), '');
+  assert.match(movedWords(1), /on 1 entry will/);
+  assert.match(movedWords(12), /on 12 entries will/);
+});
+
+test('a confirmed change is sent once, and a refusal returns to the form', async () => {
+  const { store, sent } = await loaded([200, registered], [200, changed]);
+  store.checkChange(monthly);
+  await store.recordChange();
+  assert.deepEqual(sent[1], ['/api/tax/filing-period', monthly]);
+  assert.equal(store.step().kind, 'choosing');
+
+  const refused = await loaded([200, registered], [409, refusal('books_closed')], [200, registered]);
+  refused.store.checkChange(monthly);
+  await refused.store.recordChange();
+  assert.deepEqual(refused.store.step(), { kind: 'changing', asked: monthly });
+  assert.match(refused.store.problem(), /closed/);
+});
+
+test('the choices for a change are read only once registered, and a failed read keeps what was saved', async () => {
+  const before = await loadedWith([500, refusal('internal')], [200, none], [200, registered]);
+  assert.equal(before.store.state().kind, 'ready');
+  before.store.check(asked);
+  await before.store.register();
+  const saved = before.store.state();
+  assert.equal(saved.kind === 'ready' && saved.history.length, 1);
+  assert.equal(saved.kind === 'ready' && saved.change, null);
+});
+
+test('the last change is taken back by the day it started', async () => {
+  const { store, sent } = await loaded([200, changed], [200, registered]);
+  store.askTakeBackChange('2026-06-01');
+  await store.takeBackChange();
+  assert.deepEqual(sent[1], ['/api/tax/filing-period/take-back', { from: '2026-06-01' }]);
 });

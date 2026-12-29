@@ -57,11 +57,11 @@ test('the settings that are built are accepted and the rest refused', () => {
   assert.equal(refusal(checkSettings({ ...sixMonthly, balanceMonth: 6 })), 'not-built');
 });
 
-test('GST Act s 15D: a change of periods is taken only where the old and new periods meet', () => {
+test('GST Act s 15D: a change of periods is taken where an old period ends', () => {
   const to = { ...sixMonthly, filingMonths: 2 };
   assert.equal(checkSettings(to, { from: sixMonthly, startsOn: '2027-04-01' }), undefined);
   assert.equal(refusal(checkSettings(to, { from: sixMonthly, startsOn: '2027-06-01' })), 'not-built');
-  assert.equal(refusal(checkSettings(sixMonthly, { from: monthly, startsOn: '2027-06-01' })), 'not-built');
+  assert.equal(checkSettings(sixMonthly, { from: monthly, startsOn: '2027-06-01' }), undefined);
   assert.equal(refusal(checkSettings({ ...to, registered: false }, { from: to, startsOn: '2027-04-01' })), 'not-built');
   assert.equal(refusal(checkSettings(to, { from: { ...sixMonthly, basis: 'invoice' }, startsOn: '2027-04-01' })), 'not-built');
   assert.equal(checkSettings(to, { from: { ...to, registered: false }, startsOn: '2027-06-17' }), undefined);

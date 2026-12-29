@@ -4,11 +4,13 @@ test.use({ baseURL: 'https://accounting:8443' });
 
 const owner = { user: { name: 'Robin Vale' }, currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland', permissions: ['tax.registration.read', 'tax.registration.record', 'tax.registration.decline'] };
 const none = { history: [], declined: false, unpaidAccount: null, takeBack: false };
+const change = { ends: ['2026-05-31'], usual: '2026-05-31', fromRegistration: { booked: 0 }, last: null };
 const registered = { ...none, takeBack: true, history: [{ from: '2026-04-01', basis: 'payments', filingMonths: 2, cycleEndMonth: 3 }] };
 
 test('GST is registered by keyboard, and pressing Enter twice does not do it', async ({ page }) => {
   await page.clock.setFixedTime('2026-04-10T01:00:00Z');
   await page.route('**/api/session', (route) => route.fulfill({ json: owner }));
+  await page.route('**/api/tax/filing-period', (route) => route.fulfill({ json: change }));
   const sent: unknown[] = [];
   await page.route('**/api/tax/registration', (route) => {
     if (route.request().method() !== 'POST') return route.fulfill({ json: sent.length ? registered : none });
@@ -38,6 +40,7 @@ test('GST is registered by keyboard, and pressing Enter twice does not do it', a
 
 test('taking the registration back is asked first, and pressing Enter twice does not do it', async ({ page }) => {
   await page.route('**/api/session', (route) => route.fulfill({ json: owner }));
+  await page.route('**/api/tax/filing-period', (route) => route.fulfill({ json: change }));
   let sent = 0;
   await page.route('**/api/tax/registration', (route) => route.fulfill({ json: registered }));
   await page.route('**/api/tax/registration/take-back', (route) => {
@@ -46,6 +49,10 @@ test('taking the registration back is asked first, and pressing Enter twice does
   });
 
   await page.goto('/settings/gst');
+  await page.getByRole('button', { name: 'Change how often you file…' }).press('Enter');
+  await expect(page.getByLabel('Inland Revenue has confirmed this change.')).toBeVisible();
+  expect(await accessibilityFaults(page)).toEqual([]);
+  await page.getByRole('button', { name: 'Cancel' }).press('Enter');
   await page.getByRole('button', { name: 'Take back the registration…' }).press('Enter');
   await expect(page.getByRole('button', { name: 'Cancel' })).toBeFocused();
   expect(await accessibilityFaults(page)).toEqual([]);

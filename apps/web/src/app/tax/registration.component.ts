@@ -6,13 +6,14 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { journalSession } from '../journals/session.ts';
 import { API } from '../services.ts';
+import { FilingPeriodComponent } from './filing-period.component.ts';
 import type { Asked } from './registration-api.ts';
 import { RegistrationStore } from './registration-state.ts';
 import { askedOf, frequencies, historyWords, monthNames, periodWords, unpaidWords } from './registration-texts.ts';
 
 @Component({
   selector: 'app-tax-registration',
-  imports: [ChartLinkComponent, NoticeComponent, PageComponent, RouterLink],
+  imports: [ChartLinkComponent, FilingPeriodComponent, NoticeComponent, PageComponent, RouterLink],
   template: `
     @let now = store.state();
     @let step = store.step();
@@ -31,9 +32,11 @@ import { askedOf, frequencies, historyWords, monthNames, periodWords, unpaidWord
             @for (setting of now.history; track setting.from) {
               <p>{{ words(setting) }}</p>
             }
-            <p class="muted">A change of how often you file is recorded by the person running the server.</p>
+            @if (now.change && session.may('tax.registration.record')) {
+              <app-filing-period [store]="store" [now]="now" />
+            }
             <p>The accounts that hold GST are chosen on <a routerLink="/settings/chart">Chart of accounts</a>, under Accounts the books need.</p>
-            @if (now.takeBack && session.may('tax.registration.record')) {
+            @if (now.takeBack && session.may('tax.registration.record') && (step.kind === 'choosing' || step.kind === 'taking-back')) {
               @if (step.kind === 'taking-back') {
                 <section aria-labelledby="take-back">
                   <h2 id="take-back">Take back the GST registration from {{ day(now.history[0]!.from) }}?</h2>
@@ -47,9 +50,6 @@ import { askedOf, frequencies, historyWords, monthNames, periodWords, unpaidWord
                 <p class="muted">If this is wrong, you can take it back until GST is booked or a return is recorded.</p>
                 <p><button type="button" class="take" (click)="askTakeBack()">Take back the registration…</button></p>
               }
-            }
-            @if (store.problem()) {
-              <app-notice wrong>{{ store.problem() }} <app-chart-link [said]="store.problem()" /></app-notice>
             }
           } @else {
             @if (now.declined) {
@@ -107,7 +107,7 @@ import { askedOf, frequencies, historyWords, monthNames, periodWords, unpaidWord
                 <section aria-labelledby="confirm">
                   <h2 id="confirm">Record that you are registered for GST from {{ day(step.asked.from) }}?</h2>
                   <p>Returns {{ period(step.asked.filingMonths, step.asked.cycleEndMonth) }}, on the payments basis.</p>
-                  <p>You can take this back until GST is booked or a return is recorded. After that this start stays, and the person running the server can add a later change.</p>
+                  <p>You can take this back until GST is booked or a return is recorded. After that this start stays. You can change how often you file.</p>
                   <p>What is already in the books carries no GST and stays so. Take a coded bank line back and code it again to count its GST.</p>
                   <p class="actions">
                     <button type="button" class="cancel" (click)="back(step.asked)">Cancel</button>

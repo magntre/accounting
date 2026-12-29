@@ -1,5 +1,5 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Req, Res } from '@nestjs/common';
-import { routes, type CodingSupplyInfoHeld, type CodingSupplyInfoWithdrawn, type SupplyInfoHeld, type SupplyInfoWithdrawn, type TaxOutcomePlan, type TaxRegistrationState, type TaxReturn, type TaxReturnPreview, type TaxElsewhere, type TaxReturns, type TaxReturnUntaken } from '../../../../libs/api/src/routes.ts';
+import { routes, type CodingSupplyInfoHeld, type CodingSupplyInfoWithdrawn, type SupplyInfoHeld, type SupplyInfoWithdrawn, type TaxOutcomePlan, type TaxPeriodChoice, type TaxRegistrationState, type TaxReturn, type TaxReturnPreview, type TaxElsewhere, type TaxReturns, type TaxReturnUntaken } from '../../../../libs/api/src/routes.ts';
 import { Database } from '../database/database.ts';
 import { isDate } from '../dates.ts';
 import { roundingMoved } from '../books/late.ts';
@@ -13,6 +13,7 @@ import { taxReturn } from '../tax/record.ts';
 import { holdingUpTo } from '../menu/refused.ts';
 import { taxReturnPreview } from '../tax/returns.ts';
 import { declineTax, setTax, takeBackRegistration, taxAnswer } from '../tax/settings.ts';
+import { changeFilingPeriod, periodChoice, takeBackFilingPeriod } from '../tax/period-change.ts';
 import { takeBackElsewhere } from '../tax/take-back.ts';
 import { sendPending } from './books.controller.ts';
 import { requestedLate } from './late.ts';
@@ -91,6 +92,41 @@ export class TaxController {
     const { tenant, user } = request.session!;
     const done = await takeBackRegistration(this.#database, tenant, { user, now: new Date() });
     if (done !== true) throw rejected(done);
+    return this.registration(request);
+  }
+
+  @Get(routes.taxFilingPeriod)
+  @Needs(readTaxRegistration)
+  async periodChoices(@Req() request: SignedInRequest): Promise<TaxPeriodChoice> {
+    const done = await periodChoice(this.#database, request.session!.tenant, new Date());
+    if ('refused' in done) throw rejected(done);
+    return done;
+  }
+
+  @Post(routes.taxFilingPeriod)
+  @HttpCode(200)
+  @Needs(recordTaxRegistration)
+  async changePeriod(@Req() request: SignedInRequest, @Body() body: unknown): Promise<TaxRegistrationState> {
+    const { tenant, user } = request.session!;
+    const { filingMonths, cycleEndMonth, after, confirmed, ...unknown } = (body ?? {}) as Record<string, unknown>;
+    if (Object.keys(unknown).length) throw new ApiError('bad_request', { details: [{ code: 'field' }] });
+    if (typeof filingMonths !== 'string' || typeof cycleEndMonth !== 'string' || typeof after !== 'string' || typeof confirmed !== 'boolean') throw new ApiError('bad_request');
+    const asked = { filingMonths, cycleEndMonth, after, confirmed };
+    const done = await changeFilingPeriod(this.#database, tenant, asked, { by: user, now: new Date() });
+    if (done) throw rejected(done);
+    return this.registration(request);
+  }
+
+  @Post(routes.taxFilingPeriodTakeBack)
+  @HttpCode(200)
+  @Needs(recordTaxRegistration)
+  async takeBackPeriod(@Req() request: SignedInRequest, @Body() body: unknown): Promise<TaxRegistrationState> {
+    const { tenant, user } = request.session!;
+    const { from, ...unknown } = (body ?? {}) as Record<string, unknown>;
+    if (Object.keys(unknown).length) throw new ApiError('bad_request', { details: [{ code: 'field' }] });
+    if (typeof from !== 'string') throw new ApiError('bad_request');
+    const done = await takeBackFilingPeriod(this.#database, tenant, from, { by: user, now: new Date() });
+    if (done) throw rejected(done);
     return this.registration(request);
   }
 

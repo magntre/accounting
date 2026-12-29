@@ -33,11 +33,11 @@ test('the setting of a day is the latest one that has started, and an unbuilt on
   ];
   const on = (day: string) => {
     const result = settingsOn({ country: newZealand, history: [setting, monthly, hybrid], balances }, day);
-    return 'refused' in result ? result.refused[0].code : [result.settings.startsOn, result.registeredOn];
+    return 'refused' in result ? result.refused[0].code : [result.settings.startsOn, result.since];
   };
   assert.equal(on('2024-03-31'), 'not-registered');
   assert.deepEqual(on('2025-03-31'), ['2024-04-01', '2024-04-01']);
-  assert.deepEqual(on('2025-04-01'), ['2025-04-01', '2024-04-01']);
+  assert.deepEqual(on('2025-04-01'), ['2025-04-01', '2025-04-01']);
   assert.equal(on('2025-05-01'), 'not-built');
 });
 
