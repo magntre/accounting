@@ -76,6 +76,11 @@ another.
 The top of every page shows the name of your business, once the person running
 the server has recorded it.
 
+Under **Settings**, **Your business**, an owner can change that name and the
+balance date. Inland Revenue has to approve a balance date other than 31 March,
+and any change of it. While nothing is booked you may choose a date before the
+approval comes: ask for it before you file with that date.
+
 ## GST registration
 
 This only records it here. Registering is done with Inland Revenue.

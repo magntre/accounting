@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { showComparison } from '../compare-commands.ts';
 import { comparisonAnswer } from './answer.ts';
+import { explain, type Candidate } from './causes.ts';
 import type { Row } from '../history/read.ts';
 import type { PlacedAccount } from '../reports/profit-and-loss.ts';
 import type { Seen, What } from './reasons.ts';
@@ -264,6 +265,81 @@ test('an open invoice or bill is taken as missing there only when it makes what 
   const found = (owed: bigint) => compareBalances(books, 'NZD', ours({ '620': owed, '210': -owed }), rows({}), mapping(), missing) as Comparison;
   assert.equal(found(100n).causes.length, 1);
   assert.equal(found(250n).causes.length, 0);
+});
+
+test('a draft of theirs is named when an entry only here hides it in what is owed', () => {
+  const draft = (key: string) => [seen('draft', '400', -5000n, key, key), seen('draft', '825', -750n, key, key), seen('draft', '800', 5750n, key, key)];
+  const bill = [seen('missing', '440', 10000n, 'p', 'bill PF-7'), seen('missing', '825', 1500n, 'p', 'bill PF-7'), seen('missing', '800', -11500n, 'p', 'bill PF-7')];
+  const found = (given: Seen[]) =>
+    compareBalances(books, 'NZD', ours({ '440': 10000n, '825': 1500n, '800': -11500n }), rows({ '400': 5000n, '825': 750n, '800': -5750n }), mapping(), given) as Comparison;
+  for (const given of [[...draft('KS-30'), ...bill], [...bill, ...draft('KS-30')]]) {
+    assert.deepEqual(printed(found(given)), ['causes found: 2', '  draft bill KS-30 is not approved here: 50.00 on 400, 7.50 on 825, 57.50 on 800', '  bill PF-7 is not in the other system: 100.00 on 440, 15.00 on 825, 115.00 on 800']);
+  }
+  const either = found([...draft('KS-30'), ...draft('KS-31'), ...bill]);
+  assert.deepEqual(either.causes.map(({ found: of }) => of.map(({ of: name }) => name)), [['KS-30', 'KS-31'], ['bill PF-7']]);
+});
+
+test('two entries that make a difference agree are taken before one that only comes near', () => {
+  const later = (amount: bigint, key: string) => seen('later', '404', amount, key, key);
+  const found = net404(100n, [later(70n, 'a'), later(60n, 'b'), later(40n, 'c')]);
+  assert.deepEqual([found.causes.map(({ found: of }) => of.map(({ of: name }) => name)), found.differences], [[['b'], ['c']], []]);
+});
+
+test('an entry missing there that makes a difference agree goes before a draft that only comes near', () => {
+  const found = net404(100n, [seen('draft', '404', 40n, 'd', 'd'), seen('missing', '404', 100n, 'm', 'm')]);
+  assert.deepEqual(found.causes.map(({ what }) => what), ['missing']);
+});
+
+test('a pair is not named when its two parts cancel on an account that is still out', () => {
+  const draft = (key: string, fees: bigint, other: bigint) => [seen('draft', '404', fees, key, key), seen('draft', '469', other, key, key)];
+  const given = [...draft('x', 100n, 20n), ...draft('y', 50n, -20n)];
+  const found = compareBalances(chart, 'NZD', ours({}), rows({ '404': -150n, '469': -50n }), mapping({ retained: '960' }), given) as Comparison;
+  assert.deepEqual(found.causes.map(({ found: of }) => of.map(({ of: name }) => name)), [['x']]);
+});
+
+const named = ({ causes }: Comparison) => causes.map(({ found }) => found.map(({ of }) => of));
+
+test('a pair may be out by a rounding and no more', () => {
+  const later = (amount: bigint, key: string) => seen('later', '404', amount, key, key);
+  const given = (amount: bigint) => named(net404(100n, [later(75n, 'a'), later(60n, 'b'), later(amount, 'c')]));
+  assert.deepEqual([given(35n), given(34n)], [[['b'], ['c']], [['a']]]);
+});
+
+test('the search for pairs stops after so much looking and names none', () => {
+  const beside = (what: Candidate['what'], amount: bigint, key: string): Candidate =>
+    ({ what, key, of: key, parts: [{ line: '404', amount }, ...(key.length > 1 ? [{ line: key, amount: 1000n }] : [])] });
+  const found = (each: number) => {
+    const crowd = Array.from({ length: each }, (_, index) => [beside('draft', 60n, `d${index}`), beside('later', 40n, `m${index}`)]).flat();
+    const pair = [beside('later', 70n, 'a'), beside('later', 60n, 'b'), beside('later', 40n, 'c')];
+    return explain([...pair, ...crowd], new Map([['404', 100n]]), new Set(), new Set()).map(({ found }) => found.map(({ of }) => of));
+  };
+  assert.deepEqual(found(10), [['b'], ['c']]);
+  assert.deepEqual(found(330), [['a']]);
+});
+
+test('an open invoice that can only settle what is owed is still looked at after other entries are taken', () => {
+  const entry = (what: Candidate['what'], amount: bigint, key: string): Candidate => ({ what, key, of: key, parts: [{ line: '620', amount }] });
+  const causes = explain([entry('later', 30n, 'a'), entry('later', 31n, 'b'), entry('missing', 39n, 'i')], new Map([['620', 100n]]), new Set(['620']), new Set());
+  assert.deepEqual(causes.map(({ found }) => found[0]!.of), ['b', 'a', 'i']);
+});
+
+test('pairs on different accounts do not stand against each other', () => {
+  const later = (code: string, amount: bigint, key: string) => seen('later', code, amount, key, key);
+  const given = [...['404', '469'].flatMap((code) => [later(code, 70n, `${code}a`), later(code, 60n, `${code}b`), later(code, 40n, `${code}c`)])];
+  const found = compareBalances(chart, 'NZD', ours({}), rows({ '404': -100n, '469': -100n }), mapping({ retained: '960' }), given) as Comparison;
+  assert.deepEqual([named(found).flat().toSorted(), found.differences], [['404b', '404c', '469b', '469c'], []]);
+});
+
+test('two entries that are alike are named together when both make it agree', () => {
+  const later = (amount: bigint, key: string) => seen('later', '404', amount, key, key);
+  const found = net404(100n, [later(60n, 'c'), later(50n, 'a'), later(50n, 'b')]);
+  assert.deepEqual([named(found).flat().toSorted(), found.differences], [['a', 'b'], []]);
+});
+
+test('when two different pairs would make it agree, none of the four is named', () => {
+  const later = (amount: bigint, key: string) => seen('later', '404', amount, key, key);
+  const found = net404(100n, [later(60n, 'x'), later(40n, 'y'), later(30n, 'p'), later(70n, 'q')]);
+  assert.deepEqual([found.causes, found.differences.map(({ explained }) => explained)], [[], [0n]]);
 });
 
 test('a bank line not coded names no likely place when two accounts could be it', () => {

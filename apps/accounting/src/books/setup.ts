@@ -3,7 +3,7 @@ import { countries } from '../countries/countries.ts';
 import { isTenant, type Database } from '../database/database.ts';
 import { earliest } from '../dates.ts';
 import { refused, type Refusal, type Refused } from '../refusal.ts';
-import { monthOf } from './balance-dates.ts';
+import { balanceDates, monthOf } from './balance-dates.ts';
 import { badName, isName, recordNaming } from './name.ts';
 
 export type BooksInput = { country: string; currency: string; timeZone: string; balanceMonth?: string; name?: string };
@@ -75,13 +75,11 @@ function zoneName(name: string): string | undefined {
 
 function stored(database: Database, tenant: string): Promise<Stored | undefined> {
   return database.withTenant(tenant, async (client) => {
-    const { rows } = await client.query<Stored>(
-      `SELECT country, home_currency AS currency, time_zone AS "timeZone", name,
-         (SELECT month FROM balance_dates d WHERE d.tenant_id = b.tenant_id ORDER BY starts_on LIMIT 1) AS "balanceMonth"
-       FROM books b WHERE tenant_id = $1`,
+    const { rows } = await client.query<Omit<Stored, 'balanceMonth'>>(
+      'SELECT country, home_currency AS currency, time_zone AS "timeZone", name FROM books WHERE tenant_id = $1',
       [tenant],
     );
-    return rows[0];
+    return rows[0] && { ...rows[0], balanceMonth: (await balanceDates(client, tenant))[0]?.balanceMonth ?? null };
   });
 }
 

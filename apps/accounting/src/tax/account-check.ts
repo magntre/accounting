@@ -1,5 +1,6 @@
 import { creditsOnceBooked } from '../documents/credited.ts';
 import { reversedBy } from '../reports/owed.ts';
+import { invoiceBasisAtTheStart, returnedBefore } from '../documents/tax-day.ts';
 import { claimedTax } from './adjustment.ts';
 import { status } from '@grpc/grpc-js';
 import type { PoolClient } from 'pg';
@@ -158,7 +159,7 @@ const unpaidByDocument = `SELECT c.id, c.kind, c.number, c.party, c.document_dat
   LEFT JOIN LATERAL (SELECT sum(coalesce(c.home_tax, c.tax)) AS tax FROM (${creditsOnceBooked}) c
     JOIN postings p ON p.tenant_id = c.tenant_id AND p.id = c.posting_id AND p.state = 'booked' AND p.posting_date <= $2
     WHERE NOT ${reversedBy('p')} AND c.tenant_id = t.tenant_id AND c.document_id = t.document_id AND c.position = t.position) n ON true
-  WHERE t.tenant_id = $1 AND c.removed_at IS NULL AND c.document_date <= $2
+  WHERE t.tenant_id = $1 AND c.removed_at IS NULL AND c.document_date <= $2 AND NOT ${returnedBefore('c')}
     AND NOT ${billBookedAfter('c', '$2')}
   GROUP BY c.tenant_id, c.id
   HAVING sum(${taxWaiting}) <> 0
@@ -227,7 +228,8 @@ export async function taxAccountCheck(
     const returns = await client.query<Recorded>(returnsUpTo, [tenant, date]);
     const documents = waiting ? await unpaidTax(client, tenant, date) : [];
     const late = await lateRows(client, tenant, date);
-    return { posted: posted.rows, returns: returns.rows, documents, late };
+    const unpaidSide = !!waiting && (!(await invoiceBasisAtTheStart(client, tenant)) || pendingHeld !== 0n || documents.length > 0);
+    return { posted: posted.rows, returns: returns.rows, documents, late, unpaidSide };
   });
   return buildTaxAccountCheck({
     date,
@@ -236,7 +238,7 @@ export async function taxAccountCheck(
     posted: stored.posted,
     returns: stored.returns,
     late: stored.late,
-    pending: waiting ? { ledger: pendingHeld, documents: stored.documents } : null,
+    pending: stored.unpaidSide ? { ledger: pendingHeld, documents: stored.documents } : null,
     unsettled,
   });
 }

@@ -91,16 +91,14 @@ type Column = 'date' | 'account' | 'amount' | 'debit' | 'credit' | 'description'
       @case ('failed') {
         @let why = problem(step.error);
         <app-notice wrong>
+          @for (detail of why.details; track $index) {
+            <div>{{ detail }}</div>
+          }
           {{ why.text }}
-          @if (step.error.requestId) {
+          @if (step.error.requestId && !why.details.length) {
             Reference: {{ step.error.requestId }}
           }
         </app-notice>
-        <ul>
-          @for (detail of why.details; track $index) {
-            <li>{{ detail }}</li>
-          }
-        </ul>
       }
       @case ('compared') {
         @let view = shown()!;

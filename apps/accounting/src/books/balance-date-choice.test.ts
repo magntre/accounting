@@ -1,0 +1,103 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { Database } from '../database/database.ts';
+import { balanceDateChoice, chooseBalanceDate, planBalanceDate } from './balance-date-choice.ts';
+
+type State = {
+  history?: [string, number][];
+  booked?: boolean;
+  closed?: string;
+  final?: string;
+  taxed?: string;
+  lines?: boolean;
+  imported?: boolean;
+  said?: string;
+  gst?: object;
+};
+
+const now = new Date('2027-01-15T00:00:00Z');
+const change = { month: 6, lastEnd: '2026-03-31' };
+
+function books({ history = [['1900-01-01', 3]], booked = true, closed, final, taxed, lines, imported, said, gst }: State = {}) {
+  const written: string[] = [];
+  const answers: [string, object[]][] = [
+    ['AS booked', [{ zone: 'UTC', booked }]],
+    ['SELECT country FROM books', [{ country: 'NZ' }]],
+    ['SELECT starts_on', history.map(([startsOn, balanceMonth]) => ({ startsOn, balanceMonth }))],
+    ['FROM tax_registrations', gst ? [{ id: 'r', startsOn: '2025-04-01', registered: true, basis: 'payments', rounding: 'per_line', ...gst }] : []],
+    ['FROM book_closes', closed ? [{ through: closed }] : []],
+    ['FROM year_end_versions', [{ day: final ?? null }]],
+    ['FROM bank_matches', [{ date: taxed ?? null }]],
+    ['FROM year_end_lines', lines ? [{}] : []],
+    ['FROM history_imports', imported ? [{}] : []],
+    ['FROM events', said ? [{ action: said }] : []],
+  ];
+  const client = {
+    query: async (sql: string) => {
+      if (sql.trimStart().startsWith('INSERT')) written.push(sql);
+      const rows = answers.find(([asked]) => sql.includes(asked))?.[1] ?? [];
+      return { rows, rowCount: rows.length };
+    },
+  };
+  const database = { withTenant: async (_tenant: string, work: (given: typeof client) => unknown) => work(client) } as unknown as Database;
+  return { database, written };
+}
+
+test('a change is refused, with what it met, where it would move a year already used', async () => {
+  const sixMonthly = { filingMonths: 2, cycleEndMonth: 3 };
+  for (const [state, code, value] of [
+    [{ final: '2027-03-31' }, 'year_final', '2027-03-31'],
+    [{ closed: '2026-04-01' }, 'books_closed', '2026-04-01'],
+    [{ lines: true }, 'year_lines', '2026-04-01'],
+    [{ imported: true }, 'history_imported', '2026-04-01'],
+    [{ gst: sixMonthly }, 'tax_periods', '1,3,5,7,9,11'],
+  ] as const) {
+    const planned = await planBalanceDate(books(state).database, 'tenant', change, now);
+    assert.deepEqual('refused' in planned && [planned.refused[0]!.code, planned.refused[0]!.value], [code, value]);
+  }
+});
+
+test('the month kept and a year end that was not offered are refused', async () => {
+  for (const [asked, code] of [[{ ...change, month: 13 }, 'balance_month'], [{ ...change, month: 3 }, 'balance_same'], [{ ...change, lastEnd: '2026-02-28' }, 'balance_from'], [{ month: 6 }, 'balance_from']] as const) {
+    const planned = await planBalanceDate(books().database, 'tenant', asked, now);
+    assert.equal('refused' in planned && planned.refused[0]!.code, code);
+  }
+});
+
+test('the date is chosen freely only while nothing is booked, closed, final or filed', async () => {
+  for (const [state, first] of [
+    [{ booked: false }, true],
+    [{ booked: true }, false],
+    [{ booked: false, closed: '2026-03-31' }, false],
+    [{ booked: false, final: '2026-03-31' }, false],
+    [{ booked: false, taxed: '2026-05-28' }, false],
+  ] as const) {
+    const found = await balanceDateChoice(books(state).database, 'tenant', now);
+    assert.ok(!('refused' in found), JSON.stringify(state));
+    assert.equal(found.first, first, JSON.stringify(state));
+  }
+});
+
+test('the year ends offered include the end of an earlier short year', async () => {
+  const found = await balanceDateChoice(books({ history: [['1900-01-01', 3], ['2026-04-01', 6]] }).database, 'tenant', now);
+  assert.deepEqual(!('refused' in found) && [found.ends, found.lastEnd], [['2026-06-30', '2027-06-30', '2028-06-30'], '2026-06-30']);
+});
+
+test('a change needs approval, and one already made answers the same and writes nothing', async () => {
+  const unapproved = books();
+  const refused = await chooseBalanceDate(unapproved.database, 'tenant', { ...change, approved: false }, { by: { user: 'u' }, now });
+  assert.equal('refused' in refused && refused.refused[0]!.code, 'balance_approval');
+  const again = books({ history: [['1900-01-01', 3], ['2026-04-01', 6]] });
+  const answered = await chooseBalanceDate(again.database, 'tenant', { ...change, approved: true }, { by: { user: 'u' }, now });
+  assert.deepEqual(answered, { from: '2026-04-01', year: { from: '2026-04-01', to: '2026-06-30' } });
+  assert.deepEqual([...unapproved.written, ...again.written], []);
+});
+
+test('an approval that follows an unapproved first choice is recorded once, and no second date is added', async () => {
+  for (const [said, written] of [['balance_date_unapproved', 1], ['balance_date_set', 0]] as const) {
+    const made = books({ history: [['1900-01-01', 6]], booked: false, said });
+    await chooseBalanceDate(made.database, 'tenant', { month: 6, approved: true }, { by: { user: 'u' }, now });
+    assert.equal(made.written.length, written, said);
+    assert.ok(made.written.every((sql) => !sql.includes('balance_dates')));
+  }
+});

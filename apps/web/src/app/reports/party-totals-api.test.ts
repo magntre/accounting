@@ -44,5 +44,5 @@ test('an answer for another period, or with money that is not in the books curre
 
 test('the download covers the period on the page, and an imported year is refused in words', () => {
   assert.equal(partyTotalsExport(asked), '/api/reports/party-totals/export?from=2026-05-01&to=2026-05-31');
-  assert.equal(reportProblem(new ApiError(422, 'refused', '', [{ code: 'imported_year' }])), 'An imported year has no entries to name anyone by. Choose a period after the imported years.');
+  assert.equal(reportProblem(new ApiError(422, 'refused', '', [{ code: 'imported_year' }])), 'An imported year has no entries, so this report cannot be made for it. Choose a period after the imported years.');
 });

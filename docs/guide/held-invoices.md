@@ -128,7 +128,7 @@ service, and no sale is booked again.
   what is still owing as an open invoice with the same number. Then press **Try to
   book it**: the payment is taken against it.
 - It is not booked where the GST would belong to a period before these books,
-  which is the case on any basis but the payments basis. Ask Inland Revenue, or
+  which is the case on any basis but the payments and invoice bases. Ask Inland Revenue, or
   your accountant if you have one, how to book the money, and dismiss the held
   invoice.
 

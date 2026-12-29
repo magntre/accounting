@@ -2,7 +2,7 @@ import { ApiError, type Api } from '../api.ts';
 import { ages } from './owed-view.ts';
 import { dayAsked } from './report-texts.ts';
 import { headings, likely } from './reconciliation-view.ts';
-import { routes, type BankReconciliation, type AccountBalance, type AccountLine, type AccountLinesPage, type BalanceSheet, type Converted, type Figure, type FxPosition, type FxPositionRow, type Money, type NewYearEndLine, type NewYearEndVersion, type Owed, type OwedDocument, type OwedSide, type PartyTotals, type PartyTotalsSide, type ProfitAndLoss, type StatementLine, type StatementSection, type TrialBalance, type TrialBalanceAccount, type TrialBalanceTotal, type Unconverted, type YearEnd, type YearEndBox, type YearEndPage } from '../../../../../libs/api/src/routes.ts';
+import { routes, type BankReconciliation, type AccountBalance, type AccountLine, type AccountLinesPage, type BalanceSheet, type CashMonths, type CashSide, type Converted, type Figure, type FxPosition, type FxPositionRow, type Money, type NewYearEndLine, type NewYearEndVersion, type Owed, type OwedDocument, type OwedSide, type PartyTotals, type PartyTotalsSide, type ProfitAndLoss, type StatementLine, type StatementSection, type TrialBalance, type TrialBalanceAccount, type TrialBalanceTotal, type Unconverted, type YearEnd, type YearEndBox, type YearEndPage } from '../../../../../libs/api/src/routes.ts';
 
 const isMoney = (value: Money | undefined, currency: string) => typeof value?.amount === 'string' && /^-?\d{1,30}$/.test(value.amount) && value.currency === currency;
 
@@ -203,6 +203,47 @@ export async function partyTotals(api: Api, asked: PartyTotalsAsked): Promise<Pa
   const body = (await api.get(`/${routes.partyTotals}${partyQuery(asked)}`)) as Partial<PartyTotals> | undefined;
   if (!body || !isPartyTotals(body, asked)) throw new ApiError(502, 'bad_answer', '');
   return body as PartyTotals;
+}
+
+export type CashAsked = PartyTotalsAsked;
+
+const isColumns = (currency: string, length: number, monies: Money[] | undefined) => Array.isArray(monies) && monies.length === length && isMonies(currency, ...monies);
+
+const isCashSide = (side: CashSide | undefined, currency: string, length: number) =>
+  !!side &&
+  Array.isArray(side.rows) &&
+  side.rows.every((row) => typeof row?.code === 'string' && typeof row.name === 'string' && isColumns(currency, length, row.months) && isMonies(currency, row.total)) &&
+  isColumns(currency, length, side.total?.months) &&
+  isMonies(currency, side.total?.total as Money);
+
+function isCashMonths(body: Partial<CashMonths>, { from, to }: CashAsked): boolean {
+  if (!Array.isArray(body.months) || !body.months.length || !body.months.every((month) => dayAsked(month?.from) && dayAsked(month.to))) return false;
+  const columns = body.months.length;
+  return (
+    (from || to ? body.from === from && body.to === to : !!dayAsked(body.from) && !!dayAsked(body.to)) &&
+    typeof body.currency === 'string' &&
+    isPlaces(body.decimals) &&
+    typeof body.final === 'boolean' &&
+    typeof body.changedWhileReading === 'boolean' &&
+    typeof body.unsettled?.count === 'number' &&
+    Array.isArray(body.unsettled.postings) &&
+    Array.isArray(body.unconverted) &&
+    Array.isArray(body.accounts) &&
+    body.accounts.every((account) => typeof account?.name === 'string') &&
+    isColumns(body.currency, columns, body.start) &&
+    isColumns(body.currency, columns, body.opened) &&
+    isColumns(body.currency, columns, body.end) &&
+    isCashSide(body.moneyIn, body.currency, columns) &&
+    isCashSide(body.moneyOut, body.currency, columns)
+  );
+}
+
+export const cashMonthsExport = (asked: CashAsked) => `/${routes.cashMonthsExport}${partyQuery(asked)}`;
+
+export async function cashMonths(api: Api, asked: CashAsked): Promise<CashMonths> {
+  const body = (await api.get(`/${routes.cashMonths}${partyQuery(asked)}`)) as Partial<CashMonths> | undefined;
+  if (!body || !isCashMonths(body, asked)) throw new ApiError(502, 'bad_answer', '');
+  return body as CashMonths;
 }
 
 const isOwedDocument = (document: OwedDocument) =>

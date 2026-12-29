@@ -6,7 +6,7 @@ import { refused, refusedAll, type Refusal, type Refused } from '../refusal.ts';
 import { gstOf, judgeBasics, judgeTax, type BillContext, type BillLine, type Report } from './approval.ts';
 
 export type SaleContext = Pick<BillContext, 'currency' | 'openingDate' | 'accounts' | 'country' | 'settingsAt'> & {
-  control: { receivable: string; taxPending: string; tax?: string };
+  control: { receivable: string; taxPending?: string; tax?: string };
 };
 
 export type TypedSale = {

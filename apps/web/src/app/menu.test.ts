@@ -7,7 +7,7 @@ import { listedAt, menu, sectionAt, visibleMenu } from './menu.ts';
 test('every page sits under its section, once, with a permission', () => {
   const paths = menu.flatMap((section) => section.pages.map((page) => page.path));
   assert.equal(new Set(paths).size, paths.length);
-  const own: Record<string, string> = { 'settings/journals': 'journals.read', 'settings/report-lines': 'reports.lines.read', 'settings/close': 'books.closes.read', 'settings/gst': 'tax.registration.read', 'settings/unpaid': 'opening.items.add', 'settings/rates': 'rates.read', 'settings/gateways': 'gateways.read', 'settings/payroll': 'payroll.accounts.read', 'settings/invoices': 'sales.invoices.settings.read', 'settings/business': 'books.name.update', 'purchases/pay-runs': 'payroll.runs.read', 'tax/account': 'tax.returns.read', 'reports/compare': 'reports.compare.read', 'reports/sales-and-spending': 'reports.party_totals.read', 'reports/currency-position': 'reports.fx_position.read', 'reports/year-end': 'reports.year_end.read', 'reports/bank-reconciliation': 'reports.bank_reconciliation.read' };
+  const own: Record<string, string> = { 'settings/journals': 'journals.read', 'settings/report-lines': 'reports.lines.read', 'settings/close': 'books.closes.read', 'settings/gst': 'tax.registration.read', 'settings/unpaid': 'opening.items.add', 'settings/rates': 'rates.read', 'settings/gateways': 'gateways.read', 'settings/payroll': 'payroll.accounts.read', 'settings/invoices': 'sales.invoices.settings.read', 'settings/business': 'books.name.update', 'purchases/pay-runs': 'payroll.runs.read', 'tax/account': 'tax.returns.read', 'reports/compare': 'reports.compare.read', 'reports/cash-months': 'reports.cash_months.read', 'reports/sales-and-spending': 'reports.party_totals.read', 'reports/currency-position': 'reports.fx_position.read', 'reports/year-end': 'reports.year_end.read', 'reports/bank-reconciliation': 'reports.bank_reconciliation.read' };
   for (const permission of Object.values(own)) assert.ok((shownPermissions as readonly string[]).includes(permission), permission);
   for (const section of menu) {
     assert.ok(section.pages.length > 0, section.id);
@@ -37,6 +37,7 @@ test('a page outside the second row marks the one it was reached from', () => {
   assert.equal(listedAt('/reports/account-lines?account=1100&back=owed-by-age'), 'reports/owed-by-age');
   assert.equal(listedAt('/reports/account-lines?account=1100&back=compare'), 'reports/compare');
   assert.equal(listedAt('/reports/account-lines?account=1000&back=bank-reconciliation'), 'reports/bank-reconciliation');
+  assert.equal(listedAt('/reports/account-lines?account=4000&since=2025-04-01&back=cash-months'), 'reports/cash-months');
   assert.equal(listedAt('/reports/account-lines?account=4000&since=2025-04-01'), 'reports/profit');
   assert.equal(listedAt('/bank/lines?line=3'), 'bank/lines');
   assert.equal(listedAt('/sales/contacts/new'), 'sales/contacts');
