@@ -6,8 +6,26 @@ const issues = (d: string) => `(SELECT g.id FROM ${postingsByKey('g', `${d}.tena
   UNION ALL SELECT s.id FROM sent_invoices v JOIN postings s ON s.tenant_id = v.tenant_id AND s.external_id = v.sale_key
   WHERE v.tenant_id = ${d}.tenant_id AND v.source_id = ${d}.source_id)`;
 
-export const dueSinceIssue = (d: string) => `EXISTS (SELECT FROM ${issues(d)} issue
+const dueAtIssue = (d: string) => `EXISTS (SELECT FROM ${issues(d)} issue
   JOIN tax_dues gd ON gd.tenant_id = ${d}.tenant_id AND gd.posting_id = issue.id)`;
+
+export const basisAtTheStart = (tenant: string) =>
+  `(SELECT ts.basis FROM tax_settings ts WHERE ts.tenant_id = ${tenant} ORDER BY ts.starts_on LIMIT 1)`;
+
+export const returnedBefore = (d: string) => `(coalesce(${basisAtTheStart(`${d}.tenant_id`)} = 'invoice', false)
+  AND EXISTS (SELECT FROM postings o WHERE o.tenant_id = ${d}.tenant_id AND o.kind = 'opening' AND o.state <> 'refused'
+    AND o.posting_date >= ${d}.document_date)
+  AND NOT ${dueAtIssue(d)})`;
+
+export const dueSinceIssue = (d: string) => `(${dueAtIssue(d)} OR ${returnedBefore(d)})`;
+
+export async function invoiceBasisAtTheStart(client: PoolClient, tenant: string): Promise<boolean> {
+  const { rows } = await client.query<{ invoice: boolean }>(
+    `SELECT coalesce(${basisAtTheStart('$1')} = 'invoice', false) AS invoice`,
+    [tenant],
+  );
+  return rows[0]?.invoice ?? false;
+}
 
 export const paidBeforeIssue = (rows: string, due: string) => `(SELECT min(paid.day) AS day FROM documents c
   CROSS JOIN LATERAL ${issues('c')} issue
