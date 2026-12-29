@@ -60,6 +60,6 @@ export type TaxRules = {
     dues: readonly T[],
     original: EarlierReturn | undefined,
     current: Period,
-    reason?: string,
+    reasonFor?: (due: T) => string | undefined,
   ): LateAdvice<T>[] | Refused;
 };

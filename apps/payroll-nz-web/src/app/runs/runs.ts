@@ -33,7 +33,7 @@ const stillLeftOut = ({ employmentId, note, paidElsewhere }: Summary['leftOut'][
   ...(paidElsewhere && { paidElsewhere }),
 });
 
-export const toPayElsewhere = (leftOut: Summary['leftOut']) => leftOut.some((one) => !one.paidElsewhere && !one.takenBack);
+export const toPayElsewhere = (leftOut: Summary['leftOut']) => leftOut.some((one) => !one.paidElsewhere && !one.takenBack && !one.recorded);
 
 export type Elsewhere = Readonly<Record<string, boolean>>;
 
@@ -150,6 +150,7 @@ const refusals: Readonly<Record<string, string>> = {
   own_entry: 'Another owner has to approve a run you calculated.',
   unreachable: 'The app is not answering. It may still have been done: look before you do it again.',
   forbidden: 'Only an owner may see or do this.',
+  invalid_record: 'That was not accepted. Check each date and amount, and that the day it was paid is not before the period or after today.',
 };
 
 export type Cannot = { readonly employmentId: string; readonly reason: string };

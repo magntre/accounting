@@ -1,5 +1,5 @@
 import type { PoolClient } from 'pg';
-import type { TaxPeriodChoice, TaxPeriodRequest } from '../../../../libs/api/src/routes.ts';
+import type { TaxPeriodChoice, TaxPeriodNext, TaxPeriodRequest } from '../../../../libs/api/src/routes.ts';
 import { closedThrough } from '../books/closes.ts';
 import { lockPostings } from '../books/opening-balances.ts';
 import type { Day } from '../countries/tax.ts';
@@ -83,41 +83,63 @@ function refusedStart(start: Day, { closed, booked }: { closed: Day; booked: Day
   return undefined;
 }
 
+type Planned = { id: string; found: Registration; next: Dated; standing: boolean };
+
+async function planned(client: PoolClient, tenant: string, asked: TaxPeriodRequest): Promise<Planned | Refused> {
+  const found = await registration(client, tenant);
+  if ('refused' in found) return found;
+  const latest = found.history.at(-1);
+  if (!latest) return refused({ code: 'not_registered', message: 'the business is not registered for tax here' });
+  if (!asked.confirmed) return refused({ code: 'tax_confirm', message: 'the tax office has to confirm a change of filing period' });
+  const restated = asked.after === fromRegistration;
+  if (!restated && !isDate(asked.after)) return refused({ code: 'date', message: 'the new periods start after a date as YYYY-MM-DD' });
+  const next: Dated = {
+    ...latest,
+    startsOn: restated ? found.history[0]!.startsOn : addDays(asked.after, 1),
+    filingMonths: Number(asked.filingMonths),
+    cycleEndMonth: Number(asked.cycleEndMonth),
+  };
+  const unfit = refusedByBalanceDates(found, next);
+  if (unfit) return unfit;
+  const plan = { id: found.id!, found, next, standing: false };
+  if (sameCycle(next, latest)) {
+    return next.startsOn === latest.startsOn ? { ...plan, standing: true } : refused({ code: 'tax_same', message: 'you already file for these periods' });
+  }
+  if (restated) {
+    if (!(await mayRestate(client, tenant, found, await closedThrough(client, tenant)))) {
+      return refused({ code: 'tax_from', message: 'the periods can no longer change from the day of registration' });
+    }
+    return plan;
+  }
+  const period = periodHolding(found, asked.after);
+  if ('refused' in period || period.end !== asked.after || next.startsOn <= latest.startsOn) {
+    return refused({ code: 'tax_from', message: 'the new periods start after one of the period ends offered' });
+  }
+  return refusedStart(next.startsOn, await heldThrough(client, tenant)) ?? plan;
+}
+
+export function nextFilingPeriods(database: Database, tenant: string, asked: TaxPeriodRequest): Promise<TaxPeriodNext | Refused> {
+  return database.withTenant(tenant, async (client) => {
+    const plan = await planned(client, tenant, asked);
+    if ('refused' in plan) return plan;
+    const { found, next } = plan;
+    const changed = { ...found, history: [...found.history.filter(({ startsOn }) => startsOn < next.startsOn), next] };
+    const first = periodHolding(changed, next.startsOn);
+    if ('refused' in first) return first;
+    const second = periodHolding(changed, addDays(first.end, 1));
+    if ('refused' in second) return second;
+    return { periods: [first, second].map(({ start, end }) => ({ start, end })), due: first.due };
+  });
+}
+
 export function changeFilingPeriod(database: Database, tenant: string, asked: TaxPeriodRequest, { by, now }: By & { by: string }): Promise<Refused | undefined> {
   return database.withTenant(tenant, async (client) => {
     await lockPostings(client, tenant);
-    const found = await registration(client, tenant);
-    if ('refused' in found) return found;
-    const latest = found.history.at(-1);
-    if (!latest) return refused({ code: 'not_registered', message: 'the business is not registered for tax here' });
-    if (!asked.confirmed) return refused({ code: 'tax_confirm', message: 'the tax office has to confirm a change of filing period' });
-    const restated = asked.after === fromRegistration;
-    if (!restated && !isDate(asked.after)) return refused({ code: 'date', message: 'the new periods start after a date as YYYY-MM-DD' });
-    const next: Dated = {
-      ...latest,
-      startsOn: restated ? found.history[0]!.startsOn : addDays(asked.after, 1),
-      filingMonths: Number(asked.filingMonths),
-      cycleEndMonth: Number(asked.cycleEndMonth),
-    };
-    const unfit = refusedByBalanceDates(found, next);
-    if (unfit) return unfit;
-    if (sameCycle(next, latest)) {
-      return next.startsOn === latest.startsOn ? undefined : refused({ code: 'tax_same', message: 'you already file for these periods' });
-    }
-    if (restated) {
-      if (!(await mayRestate(client, tenant, found, await closedThrough(client, tenant)))) {
-        return refused({ code: 'tax_from', message: 'the periods can no longer change from the day of registration' });
-      }
-    } else {
-      const period = periodHolding(found, asked.after);
-      if ('refused' in period || period.end !== asked.after || next.startsOn <= latest.startsOn) {
-        return refused({ code: 'tax_from', message: 'the new periods start after one of the period ends offered' });
-      }
-      const held = refusedStart(next.startsOn, await heldThrough(client, tenant));
-      if (held) return held;
-    }
-    await addSetting(client, tenant, found.id!, next);
-    await record(client, { tenant, at: now, by: { user: by }, action: 'tax_set', subject: found.id! });
+    const plan = await planned(client, tenant, asked);
+    if ('refused' in plan) return plan;
+    if (plan.standing) return undefined;
+    await addSetting(client, tenant, plan.id, plan.next);
+    await record(client, { tenant, at: now, by: { user: by }, action: 'tax_set', subject: plan.id });
     return undefined;
   });
 }

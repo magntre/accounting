@@ -148,4 +148,5 @@ test('the page says to pay someone another way only while nothing says they were
   assert.equal(toPayElsewhere([left]), true);
   assert.equal(toPayElsewhere([{ ...left, paidElsewhere: true }]), false);
   assert.equal(toPayElsewhere([{ ...left, takenBack: true }]), false);
+  assert.equal(toPayElsewhere([{ ...left, recorded: true }]), false);
 });

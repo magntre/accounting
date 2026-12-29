@@ -1,13 +1,13 @@
 import { signal } from '@angular/core';
 import { ApiError, unanswered, type Api } from '../api.ts';
-import { changeFilingPeriod, declineTax, periodChoice, registerForTax, takeBackFilingPeriod, takeBackRegistration, taxRegistration, type Asked, type ChangeAsked, type Shown, type TaxRegistrationState } from './registration-api.ts';
+import { changeFilingPeriod, declineTax, nextFilingPeriods, periodChoice, registerForTax, takeBackFilingPeriod, takeBackRegistration, taxRegistration, type Asked, type ChangeAsked, type Shown, type TaxPeriodNext, type TaxRegistrationState } from './registration-api.ts';
 import { newStart, registrationProblem } from './registration-texts.ts';
 
 type Registration = { readonly kind: 'loading' } | { readonly kind: 'failed' } | ({ readonly kind: 'ready' } & Shown);
 
 export type Step = { readonly kind: 'choosing' } | { readonly kind: 'filling'; readonly asked?: Asked } | { readonly kind: 'confirming'; readonly asked: Asked } | { readonly kind: 'taking-back' }
   | { readonly kind: 'changing'; readonly asked?: ChangeAsked }
-  | { readonly kind: 'confirming-change'; readonly asked: ChangeAsked }
+  | { readonly kind: 'confirming-change'; readonly asked: ChangeAsked; readonly next: TaxPeriodNext }
   | { readonly kind: 'taking-back-change'; readonly from: string };
 
 const choosing: Step = { kind: 'choosing' };
@@ -60,24 +60,39 @@ export class RegistrationStore {
     this.#step.set({ kind: 'changing', asked });
   }
 
-  checkChange(asked: ChangeAsked | string): boolean {
+  async checkChange(asked: ChangeAsked | string): Promise<boolean> {
     if (typeof asked === 'string') {
       this.#problem.set(asked);
       return false;
     }
+    if (this.#busy()) return false;
+    this.#busy.set(true);
     this.#problem.set('');
-    this.#step.set({ kind: 'confirming-change', asked });
-    return true;
+    const step = this.#step();
+    try {
+      const next = await nextFilingPeriods(this.#api, asked);
+      if (this.#step() !== step) return false;
+      this.#step.set({ kind: 'confirming-change', asked, next });
+      return true;
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error;
+      if (this.#step() !== step) return false;
+      this.#problem.set(unanswered(error) ? 'No answer, so nothing was recorded. Try again.' : registrationProblem(error));
+      return false;
+    } finally {
+      this.#busy.set(false);
+    }
   }
 
-  async recordChange(): Promise<void> {
+  async recordChange(): Promise<boolean> {
     const step = this.#step();
-    if (step.kind !== 'confirming-change') return;
+    if (step.kind !== 'confirming-change' || this.#busy()) return false;
     const { filingMonths } = step.asked;
     await this.#send(
       () => changeFilingPeriod(this.#api, step.asked),
       ({ history }) => history.some((each) => each.from === newStart(step.asked.after, history) && String(each.filingMonths) === filingMonths),
     );
+    return this.#settled();
   }
 
   askTakeBackChange(from: string): void {
@@ -85,13 +100,14 @@ export class RegistrationStore {
     this.#step.set({ kind: 'taking-back-change', from });
   }
 
-  async takeBackChange(): Promise<void> {
+  async takeBackChange(): Promise<boolean> {
     const step = this.#step();
-    if (step.kind !== 'taking-back-change') return;
+    if (step.kind !== 'taking-back-change' || this.#busy()) return false;
     await this.#send(
       () => takeBackFilingPeriod(this.#api, step.from),
       ({ history }) => !history.some((each) => each.from === step.from),
     );
+    return this.#settled();
   }
 
   forget(): void {
@@ -128,6 +144,10 @@ export class RegistrationStore {
 
   async #choice({ history }: TaxRegistrationState): Promise<Shown['change']> {
     return history.length ? periodChoice(this.#api) : null;
+  }
+
+  #settled(): boolean {
+    return this.#step().kind === 'choosing' && !this.#problem();
   }
 
   #holds(asked: (now: TaxRegistrationState) => boolean): boolean | undefined {

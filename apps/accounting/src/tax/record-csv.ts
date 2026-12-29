@@ -3,7 +3,7 @@ import { writeCsv, type Cell } from '../csv.ts';
 import { formatAmount } from '../money.ts';
 
 export const recordHeader = ['row', 'box', 'value', 'period start', 'period end', 'late reason', 'date', 'code', 'net', 'tax', 'gross',
-  'currency', 'document kind', 'number', 'party', 'description', 'entry id', 'document id', 'bank line id'] as const;
+  'currency', 'document kind', 'number', 'party', 'description', 'entry id', 'document id', 'bank line id', 'late reason given by'] as const;
 
 type Named = Partial<Record<(typeof recordHeader)[number], Cell>>;
 
@@ -48,6 +48,7 @@ export function recordRows(record: TaxReturn): Cell[][] {
           'period start': group.period.start,
           'period end': group.period.end,
           'late reason': item.reason ?? '',
+          'late reason given by': item.reasonBy ?? '',
         }))),
   ];
 }

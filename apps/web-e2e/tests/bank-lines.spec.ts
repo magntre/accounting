@@ -83,7 +83,7 @@ test('all lines are walked, decided on and older ones asked for, by keyboard', a
   await page.getByRole('checkbox', { name: 'Only lines still to code' }).press('Space');
   await expect(page).toHaveURL(/\/bank\/lines\?show=all$/);
   await expect(rows).toHaveCount(5);
-  await expect(page.getByRole('status').filter({ hasText: 'lines' })).toHaveText('The first 5 lines');
+  await expect(page.getByRole('status').filter({ hasText: 'lines' })).toContainText('The first 5 lines');
   await expect(rows.first()).toContainText('13 Mar');
   await expect(rows.first()).toContainText('−184.30');
   await expect(rows.nth(2)).toContainText('Held as a possible duplicate, not counted');

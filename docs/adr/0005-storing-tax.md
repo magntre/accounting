@@ -80,6 +80,11 @@ it was booked, and the general part of accounting knows no country.
   about an overpayment that we found. A taxed deposit on the invoice and hybrid
   bases is refused until its invoice is made, and a voucher is refused until it
   is built.
+- Money recovered after a write-off is a credit of its own kind that names the
+  write-off and takes back part of it, so the invoice is owed that much again.
+  Where the write-off claimed tax, the recovered share of it, rounded to the
+  nearest cent, is a due of the day of the recovery, shown as a debit
+  adjustment.
 - Codes, rates by date, rounding and periods are the country module's. General
   code stores what the module returns as strings and amounts, and never
   recomputes an amount that is stored.

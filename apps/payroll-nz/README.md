@@ -535,7 +535,8 @@ public holidays, and at least one amount above zero that is not a
 `time-worked`, `paid-leave`, `other-pay`, `reimbursement`,
 `employer-superannuation`, `acc-weekly-compensation` or `cash-up`; `contractual`
 says the employment agreement requires it, `regular` that it is a regular part of
-the pay. A day's `hoursHundredths` is from 1 to 2400 (800 is 8 hours). A leave
+the pay. A day's `hoursHundredths` is from 1 to 2400 (800 is 8 hours), and hours worked
+and on paid leave of one date come to 2400 at most. A leave
 `kind` is `annual`, `sick`, `bereavement`, `family-violence` or
 `alternative`. The answer is the record's `id`; the same record sent again, its lists in
 any order, gives the same `id`. Keep it: `replaces` names it. It is also in

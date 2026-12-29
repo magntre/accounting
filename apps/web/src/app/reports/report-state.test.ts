@@ -101,3 +101,23 @@ test('trying again is not offered when the same request would be refused again',
   assert.equal(worthRetrying(new ApiError(503, 'reports_not_set_up', '', [])), false);
   assert.deepEqual([retry(403), retry(503), retry(0), retry(422, 'page_token')], [false, true, true, true]);
 });
+
+test('a refresh keeps the report shown, and says it is refreshing until the latest answer', async () => {
+  const releases: (() => void)[] = [];
+  const shown = store(async (path) => {
+    await new Promise<void>((resolve) => releases.push(resolve));
+    return { ...report, date: path.slice(-10) };
+  });
+  const loading = shown.load('2026-03-01');
+  releases[0]!();
+  await loading;
+  const first = shown.refresh('2026-03-01');
+  const second = shown.refresh('2026-03-31');
+  assert.deepEqual([shown.state().kind, shown.refreshing()], ['ready', true]);
+  releases[1]!();
+  await first;
+  assert.equal(shown.refreshing(), true);
+  releases[2]!();
+  await second;
+  assert.equal(shown.refreshing(), false);
+});

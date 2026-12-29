@@ -5,7 +5,7 @@
   "targets": {
     "typecheck": {
       "cache": true,
-      "inputs": ["{projectRoot}/**/*", "{workspaceRoot}/tsconfig.base.json", "{workspaceRoot}/apps/payroll-nz/src/views/**/*", "{workspaceRoot}/libs/payroll-nz/src/**/*", "{workspaceRoot}/libs/web/src/**/*", "{workspaceRoot}/package-lock.json"],
+      "inputs": ["{projectRoot}/**/*", "{workspaceRoot}/tsconfig.base.json", "{workspaceRoot}/apps/payroll-nz/src/views/**/*", "{workspaceRoot}/apps/payroll-nz/src/runs/**/*", "{workspaceRoot}/libs/payroll-nz/src/**/*", "{workspaceRoot}/libs/web/src/**/*", "{workspaceRoot}/package-lock.json"],
       "executor": "nx:run-commands",
       "options": {
         "commands": ["ngc -p apps/payroll-nz-web/tsconfig.app.json --noEmit", "tsc -p apps/payroll-nz-web/tsconfig.json"],
@@ -14,13 +14,13 @@
     },
     "test": {
       "cache": true,
-      "inputs": ["{projectRoot}/**/*", "{workspaceRoot}/apps/payroll-nz/src/views/**/*", "{workspaceRoot}/libs/payroll-nz/src/**/*", "{workspaceRoot}/libs/web/src/**/*"],
+      "inputs": ["{projectRoot}/**/*", "{workspaceRoot}/apps/payroll-nz/src/views/**/*", "{workspaceRoot}/apps/payroll-nz/src/runs/**/*", "{workspaceRoot}/libs/payroll-nz/src/**/*", "{workspaceRoot}/libs/web/src/**/*"],
       "executor": "nx:run-commands",
       "options": { "command": "node --test \"apps/payroll-nz-web/src/**/*.test.ts\"" }
     },
     "build": {
       "cache": true,
-      "inputs": ["{projectRoot}/**/*", "{workspaceRoot}/tsconfig.base.json", "{workspaceRoot}/apps/payroll-nz/src/views/**/*", "{workspaceRoot}/libs/payroll-nz/src/**/*", "{workspaceRoot}/libs/web/src/**/*", "{workspaceRoot}/package-lock.json"],
+      "inputs": ["{projectRoot}/**/*", "{workspaceRoot}/tsconfig.base.json", "{workspaceRoot}/apps/payroll-nz/src/views/**/*", "{workspaceRoot}/apps/payroll-nz/src/runs/**/*", "{workspaceRoot}/libs/payroll-nz/src/**/*", "{workspaceRoot}/libs/web/src/**/*", "{workspaceRoot}/package-lock.json"],
       "outputs": ["{workspaceRoot}/dist/apps/payroll-nz-web"],
       "executor": "nx:run-commands",
       "options": { "cwd": "apps/payroll-nz-web", "commands": [

@@ -8,8 +8,10 @@ test('an exchange rate is added by keyboard', async ({ page }) => {
   }));
   const rates = [{ currency: 'USD', date: '2026-07-01', quote: 'home_per_foreign', rate: '1.62', source: 'Typed from the bank statement' }];
   const sent: string[] = [];
+  let refusing = true;
   await page.route('**/api/rates?*', (route) => route.fulfill({ json: { rates: sent.length ? [{ ...rates[0]!, date: '2026-07-03', rate: '1.9' }, ...rates] : rates, next: null } }));
   await page.route('**/api/rates/import*', (route) => {
+    if (refusing) return route.fulfill({ json: {} });
     sent.push(route.request().postData()!);
     return route.fulfill({ json: { added: 1, corrected: 0, replaces: [], unchanged: 0 } });
   });
@@ -19,7 +21,12 @@ test('an exchange rate is added by keyboard', async ({ page }) => {
   await expect(page.getByLabel('Day')).toHaveValue('2026-07-03');
   await page.getByLabel('Rate', { exact: true }).fill('1.9');
   await page.getByLabel('Where it is from').fill('Typed from the bank statement');
-  await page.getByLabel('Where it is from').press('Enter');
+  const add = page.getByRole('button', { name: 'Add rate' });
+  await add.press('Enter');
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(add).toBeFocused();
+  refusing = false;
+  await page.keyboard.press('Enter');
   await expect(page.getByText('Added.')).toBeVisible();
   await expect(page.getByRole('cell', { name: '1 USD = 1.9 NZD' })).toBeVisible();
   expect(await accessibilityFaults(page)).toEqual([]);

@@ -152,3 +152,27 @@ test('the seeds above reach payouts, bills in NZD and abroad, a close, entries o
   ];
   assert.ok(wanted.every((what) => reached.has(what)), JSON.stringify([...reached]));
 });
+
+test('money in and out by month agrees with the bank accounts through transfers, undone and recoded lines and a payout from abroad', async () => {
+  const all = { size: 'all', hundredths: 1 } as const;
+  const done: Reached = new Map();
+  await keep(books.server, [
+    { kind: 'invoice', contact: 0, day: 0, nets: ['10000'], currency: 'USD', paid: [{ day: 10, amount: all }] },
+    { kind: 'payout', currency: 'USD', amount: all, received: '17000', fee: 3 },
+    { kind: 'move', from: 0, day: 29, gap: 2, amount: '2500' },
+    { kind: 'move', from: 1, day: 40, gap: 0, amount: '700', half: true },
+    { kind: 'money', account: 0, day: 5, amount: '-4200' },
+    { kind: 'money', account: 1, day: 35, amount: '900' },
+    { kind: 'bill', contact: 0, day: 0, amounts: ['11500'] },
+    { kind: 'settle', of: 0, day: 50, amount: { size: 'part', hundredths: 50 } },
+    { kind: 'close', day: 39 },
+    { kind: 'undo', of: 3, again: true },
+    { kind: 'undo', of: 4 },
+    { kind: 'undo', of: 0, again: true },
+  ], done);
+  assert.deepEqual(
+    ['paid out', 'transfer over a month end', 'transfer on its way', 'money coded again', 'bill payment undone', 'transfer coded again'].map((what) => done.get(what)),
+    [1, 1, 1, 1, 1, 1],
+  );
+  done.forEach((count, what) => reached.set(what, count));
+});

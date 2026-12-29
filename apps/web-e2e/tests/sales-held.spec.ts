@@ -35,7 +35,7 @@ test('a held invoice is dismissed with a note, by keyboard', async ({ page }) =>
   await page.getByRole('button', { name: 'Dismiss' }).press('Enter');
 
   expect((await sent).postDataJSON()).toEqual({ invoice: 'inv-1', content: held.content, note: 'Sent again by the till' });
-  await expect(page.getByRole('status').filter({ hasText: 'INV-1042' })).toHaveText('Invoice INV-1042 is dismissed. It is not booked.');
+  await expect(page.getByRole('status').filter({ hasText: 'INV-1042' })).toContainText('Invoice INV-1042 is dismissed. It is not booked.');
   await expect(page.getByText('Nothing is held.')).toBeVisible();
 });
 

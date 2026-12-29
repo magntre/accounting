@@ -25,6 +25,9 @@ test('a record of pay paid elsewhere holds only what its period can hold', () =>
   assert.match(problem({ leave: [{ date: day('2027-03-29'), kind: 'sick' }] })!, /from 2027-03-22 to 2027-03-28/);
   assert.match(problem({ days: [...record.days, ...record.days] })!, /day of work is given twice/);
   assert.match(problem({ leave: [...record.leave, ...record.leave] })!, /day of leave is given twice/);
+  const rest = (hoursHundredths: number) => [...record.days, { date: day('2027-03-22'), day: 'paid-leave' as const, hoursHundredths }];
+  assert.equal(problem({ days: rest(1600) }), undefined);
+  assert.match(problem({ days: rest(1601) })!, /more than 24 hours/);
   assert.match(problem({ publicHolidays: [{ date: day('2027-03-24'), worked: true, alternativeOwed: false }] })!, /not a public holiday/);
   assert.match(problem({ publicHolidays: [{ date: day('2027-03-26'), worked: false, alternativeOwed: true }] })!, /only for a public holiday that was worked/);
   assert.match(problem({ days: [] })!, /days worked or on paid leave/);

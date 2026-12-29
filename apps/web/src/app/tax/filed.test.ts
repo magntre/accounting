@@ -21,7 +21,7 @@ const record: TaxReturn = {
   reference: null,
   note: null,
   lines: [item('now', 'standard_sale')],
-  late: [{ period: { start: '2025-11-01', end: '2025-12-31' }, items: [{ ...item('late', 'standard_sale'), reason: 'Found in a drawer' }] }],
+  late: [{ period: { start: '2025-11-01', end: '2025-12-31' }, items: [{ ...item('late', 'standard_sale'), reason: 'mistake', reasonBy: 'Example Owner' }] }],
 };
 
 const answering = (status: number, body: unknown) => new Api(async () => new Response(JSON.stringify(body), { status }));
@@ -33,7 +33,7 @@ test('a recorded return shows its boxes with the late entries that counted', asy
   const sales = view.boxes!.find((box) => box.number === '7')!;
   assert.deepEqual(sales.entries!.map((entry) => entry.what), ['now', 'late']);
   assert.match(sales.entries![1]!.kind, /Late, from the period ending 31 Dec 2025/);
-  assert.equal(view.reasons[0]!.words, '20 Jan 2026: Found in a drawer');
+  assert.equal(view.reasons[0]!.words, '20 Jan 2026, late: GST 15.00. We forgot it, or made a clear mistake. Given by Example Owner.');
 });
 
 test('a return filed elsewhere has no figures', () => {
