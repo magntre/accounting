@@ -1,4 +1,4 @@
-import { dueCode } from './adjustment.ts';
+import { dueCode, onReturn } from './adjustment.ts';
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import type { Money, TaxReturnItem, TaxReturnPreview } from '../../../../libs/api/src/routes.ts';
@@ -26,8 +26,8 @@ const listed = 100;
 const posted = `SELECT count(*) OVER ()::int AS total, d.id, p.id AS posting, p.reverses_posting_id AS reverses,
     d.reduces_id AS awaits,
     ${countsOn}::text AS date, ${dueCode('d', 't')} AS code,
-    CASE WHEN k.held_on IS NULL THEN ${supplyInfoNow} ELSE 'held' END AS "supplyInfo", d.home_net::text AS net, d.home_tax::text AS tax,
-    d.home_gross::text AS gross, m.line_id AS "bankLineId", l.bank_account_id AS "bankAccountId", coalesce(v.description, j.reason) AS description, c.id AS "documentId", c.kind AS "documentKind",
+    CASE WHEN k.held_on IS NULL THEN ${supplyInfoNow} ELSE 'held' END AS "supplyInfo", ${onReturn('d', 'home_net')}::text AS net, ${onReturn('d', 'home_tax')}::text AS tax,
+    ${onReturn('d', 'home_gross')}::text AS gross, m.line_id AS "bankLineId", l.bank_account_id AS "bankAccountId", coalesce(v.description, j.reason) AS description, c.id AS "documentId", c.kind AS "documentKind",
     c.number, c.party, c.document_date::text AS "documentDate"
   FROM tax_dues d
   JOIN tax_rows t ON t.tenant_id = d.tenant_id AND t.id = d.tax_row_id

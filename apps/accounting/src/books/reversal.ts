@@ -9,6 +9,7 @@ import { bookingDay, type Booking, type Late } from './first-open-day.ts';
 import { lockPostings } from './opening-balances.ts';
 import { creditUndone } from '../documents/credited.ts';
 import { adjustedBy } from '../tax/adjustment.ts';
+import type { CreditKind } from '../documents/credited.ts';
 import { writeOffStands } from '../tax/written-off.ts';
 
 export type Original = {
@@ -138,22 +139,26 @@ async function writtenOff(client: PoolClient, tenant: string, { id }: Original):
   return refused({ code: 'written_off', message, value: rows[0].id });
 }
 
+const creditName = ({ number, kind }: { number: string; kind: CreditKind }) =>
+  kind === 'bad_debt' ? 'the bad debt write-off' : `credit note ${number}`;
+
 async function adjusted(client: PoolClient, tenant: string, { id }: Original): Promise<Refused | undefined> {
-  const { rows } = await client.query<{ credit: { id: string; number: string } | null }>(
-    `SELECT ${adjustedBy('p')} AS credit FROM postings p WHERE p.tenant_id = $1 AND p.id = $2`,
+  const { rows } = await client.query<{ credit: { id: string; number: string } | null; kind: CreditKind | null }>(
+    `SELECT a.credit, n.kind FROM (SELECT p.tenant_id, ${adjustedBy('p')} AS credit FROM postings p WHERE p.tenant_id = $1 AND p.id = $2) a
+     LEFT JOIN credit_notes n ON n.tenant_id = a.tenant_id AND n.id = (a.credit ->> 'id')::uuid`,
     [tenant, id],
   );
-  const credit = rows[0]?.credit;
-  if (!credit) return undefined;
-  const message = `undo credit note ${credit.number} first: it changed the GST of this`;
+  const { credit, kind } = rows[0] ?? {};
+  if (!credit || !kind) return undefined;
+  const message = `undo ${creditName({ ...credit, kind })} first: it changed the GST of this`;
   return refused({ code: 'credit_adjusted', message, value: credit.id });
 }
 
 async function creditUsed(client: PoolClient, tenant: string, { id }: Original): Promise<Refused | undefined> {
   const made = (posting: string) => `coalesce(${posting}.made_at, ${posting}.created_at)`;
-  const { rows } = await client.query<{ credit: { id: string; number: string } | null; money: string | null }>(
+  const { rows } = await client.query<{ credit: { id: string; number: string; kind: CreditKind } | null; money: string | null }>(
     `SELECT
-       (SELECT json_build_object('id', l.id, 'number', l.number) FROM credit_notes l
+       (SELECT json_build_object('id', l.id, 'number', l.number, 'kind', l.kind) FROM credit_notes l
           JOIN postings q ON q.tenant_id = l.tenant_id AND q.id = l.posting_id AND q.state <> 'refused' AND NOT ${creditUndone('q')}
           WHERE l.tenant_id = n.tenant_id AND l.document_id = n.document_id AND ${made('q')} > ${made('p')}
           ORDER BY ${made('q')} DESC LIMIT 1) AS credit,
@@ -175,7 +180,7 @@ async function creditUsed(client: PoolClient, tenant: string, { id }: Original):
   );
   const { credit, money } = rows[0]!;
   if (credit !== null) {
-    return refused({ code: 'later_credit', message: `undo credit note ${credit.number} first: it was recorded after this one`, value: credit.id });
+    return refused({ code: 'later_credit', message: `undo ${creditName(credit)} first: it was recorded after this one`, value: credit.id });
   }
   if (money === 'returned') {
     return refused({ code: 'refunded', message: 'money has been refunded or set off since this credit note: undo that first' });

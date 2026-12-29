@@ -53,7 +53,7 @@ export function returnFigures(dues: readonly Due[], before?: ReturnFigures): Ret
   const adjustments = added('9', ['input_adjustment'], 'tax');
   const purchases = added('11', ['standard_purchase'], 'gross');
   const purchaseTax = share(purchases, 3n, 23n);
-  const credits = added('13', ['import_tax'], 'tax');
+  const credits = added('13', ['import_tax', 'bad_debt'], 'tax');
   const boxes = {
     '5': sales,
     '6': zeroRated,

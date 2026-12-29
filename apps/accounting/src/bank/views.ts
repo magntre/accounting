@@ -61,7 +61,7 @@ const newestFirst = 'v.line_date DESC, l.created_at DESC, coalesce(l.position, l
 
 export const uncoded = 'm.id IS NULL AND l.excluded_reason IS NULL AND NOT l.held AND l.gone_at IS NULL AND v.line_date >= b.first_date';
 
-const waiting = 'l.held AND l.gone_at IS NULL AND l.excluded_reason IS NULL AND v.line_date >= b.first_date';
+export const waiting = 'l.held AND l.gone_at IS NULL AND l.excluded_reason IS NULL AND v.line_date >= b.first_date';
 
 const newest = `JOIN LATERAL (SELECT n.line_date FROM bank_line_versions n WHERE n.tenant_id = l.tenant_id AND n.line_id = l.id
   ORDER BY n.number DESC LIMIT 1) v ON true`;

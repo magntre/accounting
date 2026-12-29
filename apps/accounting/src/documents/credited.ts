@@ -16,3 +16,5 @@ export const creditedOn = (document: string) => `(SELECT coalesce(sum(c.gross), 
 
 export const creditedLine = (column: 'net' | 'tax' | 'gross' | 'home_net' | 'home_tax' | 'home_gross', line: string) => `(SELECT coalesce(sum(c.${column}), 0) FROM (${creditsOf}) c
   WHERE c.tenant_id = ${line}.tenant_id AND c.document_id = ${line}.document_id AND c.position = ${line}.position)`;
+
+export type CreditKind = 'credit' | 'bad_debt';

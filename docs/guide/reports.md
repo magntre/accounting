@@ -229,6 +229,11 @@ shown there with a minus. A paid invoice or bill is listed under money owed to y
 sales or expense account. A transaction you undo comes off
 where it was; undone in a later month, that month shows it there with a minus.
 
+Only booked money is here. When bank lines of the period are not coded yet on
+accounts in your books' currency, held ones and ones whose coding you took back
+included, the page says how many and links to Lines to code. Lines you left out,
+and lines of accounts in another currency, are not counted.
+
 Money moved between your own accounts is in neither total. It has a row of its own only when it left one
 account in one month and reached the other in a later one, or when it went to or came from an account in
 another currency. Money held in another currency is not in the figures, and the page names the currency. An
@@ -276,7 +281,9 @@ The report is worked out each time you open it, and booking is never part of it.
 When the day is over, every bank line up to it is coded and booked, no entry differs from
 its line and nothing is left **Not explained**, press **Record as reconciled to** the balance. It notes the
 balance, the day, your name and when you pressed it. It closes and locks
-nothing.
+nothing. Where the statement and the books differ and you have explained why, the
+page gives the amount of the difference and what the books hold, both beside the
+button and on the record.
 
 The report for that day or a later one shows the latest record. It says when the
 books or the bank lines up to the recorded day have changed since, so you know to
@@ -285,9 +292,10 @@ before it then shows. A record taken back is kept, and is no longer shown.
 
 ## Check what is not in them
 
-A line that is not [coded](coding-bank-lines.md) is in no report, and the reports
-do not say how many there are. Look under **Bank**, then **Lines to code**,
-first.
+A line that is not [coded](coding-bank-lines.md) is in no report's figures. Cash in
+and out says how many such lines its period has on accounts in your books' currency,
+and Bank reconciliation lists them.
+For the other reports, look under **Bank**, then **Lines to code**, first.
 
 A report does say when bookings are still on their way or were refused. The CSV
 says it in its **note** column, also when there is nothing else to list: the file

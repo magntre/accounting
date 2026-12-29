@@ -1,6 +1,11 @@
-ALTER TABLE tax_settings ADD COLUMN seq integer NOT NULL DEFAULT 0;
-ALTER TABLE tax_settings DROP CONSTRAINT tax_settings_pkey;
-ALTER TABLE tax_settings ADD PRIMARY KEY (tenant_id, registration_id, starts_on, seq);
+ALTER TABLE credit_notes ADD COLUMN kind text NOT NULL DEFAULT 'credit';
+ALTER TABLE credit_notes ADD CONSTRAINT credit_notes_kind_check CHECK (kind IN ('credit', 'bad_debt')) NOT VALID;
+
+ALTER TABLE credit_lines DROP CONSTRAINT credit_lines_gross_check;
+ALTER TABLE credit_lines ADD CONSTRAINT credit_lines_amount_check CHECK (gross <> 0 OR tax <> 0) NOT VALID;
+
+ALTER TABLE tax_dues DROP CONSTRAINT tax_dues_kind_check;
+ALTER TABLE tax_dues ADD CONSTRAINT tax_dues_kind_check CHECK (kind IN ('ordinary', 'adjustment', 'bad_debt')) NOT VALID;
 
 ALTER TABLE events DROP CONSTRAINT events_action_check;
 ALTER TABLE events ADD CONSTRAINT events_action_check CHECK (action IN ('user_added', 'code_issued', 'linked',
@@ -18,7 +23,4 @@ ALTER TABLE events ADD CONSTRAINT events_action_check CHECK (action IN ('user_ad
   'tax_registration_taken_back', 'tax_elsewhere_taken_back',
   'bill_numbered', 'invoice_drafted', 'invoice_draft_changed', 'invoice_draft_discarded', 'invoice_approved',
   'account_stopped', 'account_used_again', 'invoice_settings_set', 'account_added', 'account_changed', 'year_end_line_added', 'year_end_line_removed', 'year_end_marked_final', 'year_end_final_taken_back',
-  'balance_date_unapproved', 'balance_date_taken_back',
-  'bank_reconciled', 'bank_reconciled_taken_back', 'tax_period_taken_back')) NOT VALID;
-
-ALTER TABLE return_previews ADD COLUMN period_start date;
+  'balance_date_unapproved', 'debt_written_off', 'balance_date_taken_back', 'bank_reconciled', 'bank_reconciled_taken_back')) NOT VALID;

@@ -225,6 +225,7 @@ function isCashMonths(body: Partial<CashMonths>, { from, to }: CashAsked): boole
     isPlaces(body.decimals) &&
     typeof body.final === 'boolean' &&
     typeof body.changedWhileReading === 'boolean' &&
+    Number.isInteger(body.uncoded) &&
     typeof body.unsettled?.count === 'number' &&
     Array.isArray(body.unsettled.postings) &&
     Array.isArray(body.unconverted) &&
