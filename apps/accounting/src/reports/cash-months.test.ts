@@ -63,7 +63,7 @@ test('each month starts with the cash the last one ended with, and money moved b
 
 test('the file has a column for each month and a total', () => {
   const file = cashMonthsCsv({
-    from: '2025-04-01', to: '2025-05-31', currency: 'NZD', decimals: 2, months, accounts: [], ...built, changedWhileReading: false,
+    from: '2025-04-01', to: '2025-05-31', currency: 'NZD', decimals: 2, months, accounts: [], ...built, uncoded: 0, changedWhileReading: false,
     unsettled: { count: 0, postings: [] }, final: true, closedThrough: null,
   });
   const rows = file.split('\r\n');
@@ -84,20 +84,27 @@ test('the file has a column for each month and a total', () => {
     'total: money out,230.00,500.00,730.00',
     'at the end,1380.00,913.00,',
   ]);
+  const one = cashMonthsCsv({
+    from: '2025-04-01', to: '2025-05-31', currency: 'NZD', decimals: 2, months, accounts: [], ...built, uncoded: 1, changedWhileReading: false,
+    unsettled: { count: 0, postings: [] }, final: true, closedThrough: null,
+  });
+  assert.match(one, /,"1 bank line not coded yet is not in these figures;/);
   const apart = cashMonthsCsv({
-    from: '2025-04-01', to: '2025-05-31', currency: 'NZD', decimals: 2, months, accounts: [], ...built,
+    from: '2025-04-01', to: '2025-05-31', currency: 'NZD', decimals: 2, months, accounts: [], ...built, uncoded: 3,
     between: [{ amount: '-10000', currency: 'NZD' }, { amount: '10000', currency: 'NZD' }], changedWhileReading: false,
     exchanged: [{ amount: '0', currency: 'NZD' }, { amount: '-17000', currency: 'NZD' }],
     unsettled: { count: 0, postings: [] }, final: true, closedThrough: null,
   });
   assert.match(apart, /\r\non its way between your accounts,,,NZD,-100\.00,100\.00,0\.00,/);
   assert.match(apart, /\r\nmoved to or from accounts in other currencies,,,NZD,0\.00,-170\.00,-170\.00,/);
-  assert.doesNotMatch(file, /between your accounts|other currencies/);
+  assert.match(apart, /,"3 bank lines not coded yet are not in these figures; amounts in USD are not counted;/);
+  assert.doesNotMatch(file, /between your accounts|other currencies|not coded/);
 });
 
-function database({ imported = false, opening = [] as object[], loaded = [] as object[], reversed = [] as object[], banks = [{ id: 'bank', currency: 'NZD' }], booked = 1400, final = true, history = [{ startsOn: '2000-01-01', balanceMonth: 3 }] }) {
+function database({ imported = false, opening = [] as object[], loaded = [] as object[], reversed = [] as object[], banks = [{ id: 'bank', currency: 'NZD' }], booked = 1400, final = true, history = [{ startsOn: '2000-01-01', balanceMonth: 3 }], notCoded = 0, counted = [] as unknown[][] }) {
   const answers: [RegExp, object[]][] = [
     [/^SELECT country/, [{ country: 'NZ' }]],
+    [/^SELECT count\(\*\)::int AS lines/, [{ lines: notCoded }]],
     [/^SELECT starts_on/, history],
     [/^SELECT time_zone/, [{ timeZone: 'Pacific/Auckland' }]],
     [/^SELECT ledger_id/, [{ ledgerId: 'ledger', currency: 'NZD' }]],
@@ -109,7 +116,8 @@ function database({ imported = false, opening = [] as object[], loaded = [] as o
     [/^SELECT p\.posting_date/, opening],
     [/^SELECT (r\.id|external_id)/, []],
   ];
-  const query = async (text: string) => {
+  const query = async (text: string, values: unknown[]) => {
+    if (text.startsWith('SELECT count(*)::int AS lines')) counted.push(values);
     const rows = answers.find(([asked]) => asked.test(text))![1];
     return { rows, rowCount: rows.length };
   };
@@ -142,6 +150,14 @@ test('no dates means the financial year so far, from the balance of the day befo
   assert.deepEqual(amounts(report.end), ['500', '1400', '1400']);
   assert.deepEqual([read[0], read[1], read.at(-1)], ['balance l-bank 2025-03-31', 'lines 2025-04-01 2025-06-01', 'balance l-bank 2025-06-01']);
   assert.deepEqual([report.changedWhileReading, report.final], [false, true]);
+});
+
+test('bank lines not coded yet in the period are counted, to be said beside the figures', async () => {
+  const counted: unknown[][] = [];
+  const { report } = await asked(null, { notCoded: 3, counted });
+  assert.ok(!('refused' in report), JSON.stringify(report));
+  assert.equal(report.uncoded, 3);
+  assert.deepEqual(counted, [['tenant', '2025-04-01', '2025-06-01', 'NZD']]);
 });
 
 test('opening balances come in apart from money in, and an end the ledger does not agree with is said', async () => {

@@ -1,4 +1,5 @@
 import { afterNextRender, Component, ElementRef, inject, Injector, input, output, signal, type OnInit } from '@angular/core';
+import { formatAmount, formatDay } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { claimedWhen } from '../documents/tax-invoice-state.ts';
 import { TaxInvoiceComponent } from '../documents/tax-invoice.component.ts';
@@ -43,13 +44,21 @@ import { SayDirective } from '../../../../../libs/web/src/say.directive.ts';
         @if (coding.note) {
           <p class="muted">Note: {{ coding.note }}</p>
         }
+        @if (coding.undo?.state !== 'pending') {
+          @if (coding.was; as was) {
+            <p class="refused">{{ changedSince(was) }}</p>
+          }
+          @if (coding.gone) {
+            <p class="refused">The bank no longer lists this line. If the money did not move, take the coding back.</p>
+          }
+        }
         <div>
           @if (coding.state === 'pending') {
             <p class="muted" appSay>On its way to the ledger. It can be taken back once it is booked.</p>
           } @else if (coding.state === 'conflicted') {
             <app-notice wrong>Not booked: the ledger already holds a different booking. Tell the person who runs the server.</app-notice>
           } @else if (!coding.undo) {
-            <p class="muted">Taking it back books the opposite entry. Nothing is removed, and the line can then be coded again.</p>
+            <p class="muted">Taking it back books the opposite entry. Nothing is removed{{ coding.gone ? '.' : ', and the line can then be coded again.' }}</p>
           } @else if (coding.undo.state === 'pending') {
             <p class="muted" appSay>Being taken back. The line can be coded again once the ledger has the opposite entry.</p>
           } @else if (coding.undo.state === 'refused') {
@@ -106,6 +115,9 @@ import { SayDirective } from '../../../../../libs/web/src/say.directive.ts';
     p {
       margin: 0;
     }
+    .refused {
+      color: var(--late);
+    }
     app-notice span {
       display: block;
     }
@@ -141,6 +153,11 @@ export class CodedComponent implements OnInit {
 
   protected convertedWords(other: Parameters<typeof convertedText>[0]): string {
     return convertedText(other, new Date().getFullYear());
+  }
+
+  protected changedSince({ date, amount }: { date: string; amount: { amount: string } }): string {
+    const coded = `${formatAmount(amount.amount, this.line().decimals)} on ${formatDay(date, new Date().getFullYear())}`;
+    return `The bank changed this line after it was coded. It was ${coded}. Take the coding back and code it again if the books should follow.`;
   }
 
   protected payeeLabel(): string {

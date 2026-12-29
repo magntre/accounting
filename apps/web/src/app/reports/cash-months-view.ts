@@ -1,7 +1,7 @@
 import type { CashMonths, CashSide, Money } from '../../../../../libs/api/src/routes.ts';
 import { formatDay } from '../../../../../libs/web/src/format.ts';
 import { monthHeading } from './profit-view.ts';
-import { closedNote, figure, standing, unsettledNotes } from './report-texts.ts';
+import { closedNote, figure, standing, uncodedNote, unsettledNotes } from './report-texts.ts';
 import type { StatementRow } from './statement.ts';
 
 export function cashMonthsView(report: CashMonths) {
@@ -32,6 +32,7 @@ export function cashMonthsView(report: CashMonths) {
       : `No bank account in ${currency} is set up, so there is no money to follow. Add one under Bank.`,
     warnings: [report.changedWhileReading ? 'Something was booked while this was read. Press Show to read it again.' : '', refused].filter(Boolean),
     notes: [waiting, closedNote(report, report.to)].filter(Boolean),
+    uncoded: uncodedNote(report.uncoded),
     months: monthly ? report.months.map(monthHeading) : [],
     heading: monthly ? 'Total' : 'Amount',
     caption: `Amounts in ${currency}${decimals === null ? ', in the smallest unit' : ''}`,

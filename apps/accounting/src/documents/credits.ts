@@ -171,7 +171,7 @@ type GivenBack = { line: number; excess: bigint; inHome: bigint; unclaimed?: { g
 type Due = Moved & { inHome: Amounts };
 export type Adjusted = { given: GivenBack[]; moved: Due[] };
 
-const takenBack = ({ line, net, tax, gross, home }: CreditedLine, currency: string): Due => {
+export const takenBack = ({ line, net, tax, gross, home }: CreditedLine, currency: string): Due => {
   const inHome = home ?? { net, tax, gross };
   return { line, currency, net: -net, tax: -tax, gross: -gross, inHome: { net: -inHome.net, tax: -inHome.tax, gross: -inHome.gross } };
 };
@@ -329,8 +329,8 @@ export async function standing(client: PoolClient, tenant: string, document: str
      LEFT JOIN LATERAL (SELECT sum(c.tax) AS tax, sum(c.gross) AS gross, sum(c.home_tax) AS home_tax,
        sum(c.home_gross) AS home_gross FROM (${creditsHeld}) c
        WHERE c.tenant_id = l.tenant_id AND c.document_id = l.document_id AND c.position = l.position) c ON true
-     LEFT JOIN LATERAL (SELECT sum(x.gross) FILTER (WHERE x.kind = 'ordinary') AS gross, sum(${claimedTax('x', 'tax')}) AS tax,
-        sum(x.home_gross) FILTER (WHERE x.kind = 'ordinary') AS home_gross, sum(${claimedTax('x')}) AS home_tax,
+     LEFT JOIN LATERAL (SELECT sum(x.gross) FILTER (WHERE x.kind <> 'adjustment') AS gross, sum(${claimedTax('x', 'tax')}) AS tax,
+        sum(x.home_gross) FILTER (WHERE x.kind <> 'adjustment') AS home_gross, sum(${claimedTax('x')}) AS home_tax,
         bool_or(EXISTS (SELECT FROM postings q WHERE q.tenant_id = x.tenant_id AND q.id = x.posting_id AND q.state <> 'booked')) AS pending
       FROM tax_rows t
        JOIN tax_dues x ON x.tenant_id = t.tenant_id AND x.tax_row_id = t.id
@@ -437,7 +437,7 @@ async function judged(
 
 type Entry = [string, 'debit' | 'credit', bigint, string];
 
-async function entriesOf(
+export async function entriesOf(
   client: PoolClient,
   tenant: string,
   { of, currency, home, dueSinceIssue }: Creditable,
@@ -543,7 +543,7 @@ async function alike(client: PoolClient, tenant: string, of: Credited, document:
   }));
 }
 
-async function post(
+export async function post(
   client: PoolClient,
   tenant: string,
   { id, date, trueDate }: { id: string } & Booking,
@@ -593,11 +593,12 @@ async function claimsOf(client: PoolClient, tenant: string, document: string, li
   }));
 }
 
-async function adjust(
+export async function adjust(
   client: PoolClient,
   tenant: string,
   { document, posting, date }: { document: string; posting: string; date: string },
   { given, moved }: Adjusted,
+  as: 'ordinary' | 'bad_debt' = 'ordinary',
 ) {
   for (const { line, excess, inHome, unclaimed } of given) {
     if (!unclaimed || !(unclaimed.gross || excess)) continue;
@@ -615,7 +616,7 @@ async function adjust(
   const back = given.flatMap(({ line, excess, inHome, unclaimed }) => !unclaimed && (excess || inHome)
     ? [{ line, kind: 'adjustment', net: 0n, tax: excess, gross: excess, inHome: { net: 0n, tax: inHome, gross: inHome } }]
     : []);
-  for (const { line, kind, net, tax, gross, inHome } of [...back, ...moved.map((due) => ({ ...due, kind: 'ordinary' }))]) {
+  for (const { line, kind, net, tax, gross, inHome } of [...back, ...moved.map((due) => ({ ...due, kind: as }))]) {
     const amounts = [net, tax, gross, inHome.net, inHome.tax, inHome.gross].map(String);
     await client.query(
       `INSERT INTO tax_dues (tenant_id, id, tax_row_id, posting_id, due_date, kind, net, tax, gross, home_net, home_tax, home_gross)

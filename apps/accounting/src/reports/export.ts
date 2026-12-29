@@ -147,7 +147,8 @@ export function cashMonthsCsv(report: CashMonths): string {
   const { months, currency, unconverted, moneyIn, moneyOut } = report;
   const other = unconverted.length ? `amounts in ${unconverted.join(' and ')} are not counted` : '';
   const moved = report.changedWhileReading ? 'the end figure differs from the ledger balance: export again' : '';
-  const note = [other, moved, notes(report, report.to, false)].filter(Boolean).join('; ');
+  const missing = report.uncoded === 1 ? '1 bank line not coded yet is not in these figures' : report.uncoded ? `${report.uncoded} bank lines not coded yet are not in these figures` : '';
+  const note = [missing, other, moved, notes(report, report.to, false)].filter(Boolean).join('; ');
   const line = (row: string, code: string, name: string, figures: Money[], total: Money | null) =>
     [row, code, name, currency, ...figures.map(amount), amount(total), note];
   const sides = ([['money in', moneyIn], ['money out', moneyOut]] as const).flatMap(([side, { rows, total }]) => [

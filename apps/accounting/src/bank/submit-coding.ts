@@ -13,6 +13,7 @@ import { codingUnheld } from '../documents/supply-info.ts';
 import { codingClaimed, latestCodingSupply } from '../tax/supply.ts';
 import { notTakenBack } from '../tax/written-off.ts';
 import { recordSupply, type Permission } from '../web/permissions.ts';
+import { current } from './views.ts';
 
 const moneyIn = (currency: string) => (amount: bigint | string) => ({ amount: String(amount), currency });
 
@@ -191,6 +192,17 @@ export async function lineCoding(
       [tenant, latest.id, line],
     );
     const converted = other.rows.at(0);
+    const bank = await client.query<{ gone: boolean; changed: boolean; date: string; amount: string; currency: string }>(
+      `SELECT l.gone_at IS NOT NULL AS gone, c.line_date::text AS date, c.amount::text AS amount, c.currency,
+         (c.line_date, c.amount) IS DISTINCT FROM (v.line_date, v.amount) AS changed
+       FROM bank_matches m
+       JOIN bank_lines l ON l.tenant_id = m.tenant_id AND l.id = m.line_id
+       JOIN bank_line_versions c ON c.tenant_id = m.tenant_id AND c.line_id = m.line_id AND c.number = m.line_version
+       JOIN bank_line_versions v ON v.tenant_id = l.tenant_id AND v.line_id = l.id AND ${current}
+       WHERE m.tenant_id = $1 AND m.line_id = $2 AND m.released_at IS NULL`,
+      [tenant, line],
+    );
+    const coded = bank.rows.at(0);
     const { key, state, refusal, note, contactId, contactName, unheld, withdrawable, refund } = latest;
     return {
       coding: {
@@ -202,6 +214,8 @@ export async function lineCoding(
         entry: entry.rows.map(({ currency, amount, ...line }) => ({ ...line, amount: moneyIn(currency)(amount) })),
         undo: undo.rows.at(0) ?? null,
         ...(converted && { converted: { name: converted.name, date: converted.date, amount: moneyIn(converted.currency)(converted.amount) } }),
+        ...(coded?.gone && { gone: coded.gone }),
+        ...(coded?.changed && !coded.gone && { was: { date: coded.date, amount: moneyIn(coded.currency)(coded.amount) } }),
         ...(unheld && may(recordSupply) ? { supplyWanted: true as const } : {}),
         ...(withdrawable && may(recordSupply) ? { supplyWithdrawable: true as const } : {}),
         ...(refund ? { refund: true as const } : {}),

@@ -1,6 +1,6 @@
 # 0005. Storing tax
 
-Status: accepted, 2026-12-25, amended 2026-12-28
+Status: accepted, 2026-12-25, amended 2026-12-29
 
 ## Context
 
@@ -61,6 +61,14 @@ it was booked, and the general part of accounting knows no country.
 - A sales credit claims and releases nothing when it is saved. The next receipt
   spreads what was paid over the lines again, and the last receipt brings the
   total tax to what is left of the invoice.
+- A bad debt written off is a credit of its own kind against an expense account,
+  for all or a part of what an invoice is owed, in the books' own currency. Its
+  tax is the written off share of the invoice's tax, rounded down, spread over
+  the lines. Where that tax was returned (the invoice basis), it is a due of its
+  own kind dated the day of the write-off, taken in the return as a credit
+  adjustment, and the invoice's own dues stay as booked. Where it was not (the
+  payments basis), the write-off takes the tax from tax pending and adds no due:
+  there is nothing to claim back (GSTA 1985 s 26(1AB)).
 - Codes, rates by date, rounding and periods are the country module's. General
   code stores what the module returns as strings and amounts, and never
   recomputes an amount that is stored.

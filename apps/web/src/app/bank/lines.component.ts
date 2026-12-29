@@ -131,12 +131,17 @@ import { ANNOUNCER, found } from '../../../../../libs/web/src/announcer.ts';
                       <td colspan="3">
                         <div class="with-files">
                           <div>
-                            @if (line.held) {
+                            @if (line.gone && !line.coding) {
+                              <p>The bank no longer lists this line. There is nothing to do.</p>
+                              @if (line.excluded !== null) {
+                                <app-leave-out [line]="line" [marked]="marked" [gone]="gone" (closed)="close(line.id)" (keydown.escape)="close(line.id)" />
+                              }
+                            } @else if (line.held) {
                               <app-held [line]="line" [decimals]="now.account.decimals" [decided]="decided" [gone]="gone" (closed)="close(line.id)" (keydown.escape)="close(line.id)" />
                             } @else if (line.coding) {
                               <app-coded [line]="entryLine(line, now.account.decimals)" [reopened]="reopened" (closed)="close(line.id)" (keydown.escape)="close(line.id)" />
                             } @else {
-                              @if (line.excluded === null && !line.gone) {
+                              @if (line.excluded === null) {
                                 <app-entry [line]="entryLine(line, now.account.decimals)" [typed]="typed" [booked]="booked" [gone]="gone" (closed)="close(line.id)" (keydown.escape)="close(line.id)">
                                   <app-line-files [line]="line.id" [date]="line.date" />
                                 </app-entry>

@@ -42,6 +42,7 @@ export function codes({ registered }: TaxSettings): readonly TaxCode[] {
 }
 
 export function directionOf(code: string): TaxCode['direction'] | undefined {
+  if (code === 'bad_debt') return 'purchase';
   return code === 'input_adjustment' ? 'sale' : codeList.find((candidate) => candidate.code === code)?.direction;
 }
 
