@@ -340,6 +340,12 @@ under way, for up to `PAYROLL_NZ_WEB_REQUEST_SECONDS`, 30 unless set.
 | `POST api/holiday-pay-agreements` with `{"employmentId","agreedOn"}`, and `"replaces"` to change one | 201 `{"id"}`. `"agreedOn": null` records that the agreement no longer stands |
 | `GET api/pay-runs?before=` | 50 runs, newest period first, with how many each pays and its gross and net, and `next` |
 | `GET api/pay-run?id=` | the run, the employer’s name when it was calculated (`employerName`, or `null`), a payslip for each employment it pays and whom it leaves out (`leftOut`, each with a `reason` and `paidElsewhere`, true where they were paid for the period another way, and `recorded`, true while what they were paid is on record). Until it is approved, `unworked` lists each employment it covers where a day its terms say is worked has neither hours nor leave, other than a public holiday or a day answered as not one to be worked (`days`; `none` when the period has neither hours nor leave). Where the terms set no days, it lists one with no hours in the period (`none`, with the days of any leave in `leave`) |
+| `GET api/people` | each person's `code`, `name` and employments (`role`, `start`, `end`), and nothing else about them |
+| `GET api/people/person?code=` | born date, number details, employments and what is `missing` before they can be paid. Owners only, as are the calls below |
+| `POST api/people` with `{"code","name","born","ird","bank"}` | 201. `ird` and `bank` are `{"state"}`, with `lastDigits` and `reference` when given |
+| `POST api/people/changes` with the same | 204, and puts right a name, born date or number details |
+| `POST api/people/employments` with `{"code","role","start","end"}`, and `"endReason"` with an end | 201 |
+| `POST api/people/ends` with the same, `end` of null takes an end back | `{"paidAfter"}`: the approved pay periods that run past the end |
 | `POST api/pay-runs` with `{"frequency","from","payDate","anniversaryDayInPeriod"}`, and if wanted `"replaces"` and `"leaveOut"` | 201 `{"id"}` |
 | `POST api/pay-runs/approvals` with `{"id"}`, for a correction that pays someone less `"overpaid"`, for a run that leaves someone out `"leftOut"`, for a correction that takes someone in `"notElsewhere"`, and for a run with people who have no hours, or none on a day their terms say they work, their ids as `"noHours"` | 204 |
 | `POST api/pay-runs/marks` with `{"id","kind","on"}`: `kind` is `paid` or `filed`, and `"on": null` takes the date back. Sending the date that already stands adds nothing, otherwise the last one sent stands. A run that is not approved is refused as `not_approved`, a later day than today as `future_date` | 204 |
@@ -405,7 +411,12 @@ time zone). Sent twice, it is refused the second time: read the agreement again 
 
 A clerk's permissions are `employees.read`, `hours.read`, `hours.enter`,
 `leave.read` and `leave.enter`. An owner also has `hours.approve`,
-`leave.approve`, `leave.sensitive`, `pay.read`, `pay.run` and `pay.approve`.
+`leave.approve`, `leave.sensitive`, `people.manage`, `pay.read`, `pay.run` and
+`pay.approve`.
+
+The people calls send one record through the checks of the CSV import, under the
+signed-in user's name, and are refused with the same words, each with the
+`column` it is about.
 
 The two working day calls need `leave.approve`. A pay run reads the answers for
 public holidays. `proposal.from` is

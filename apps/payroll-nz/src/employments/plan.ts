@@ -32,7 +32,7 @@ export function planEmployments(
   stored: readonly Stored[],
   people: ReadonlyMap<string, Person>,
   newId: () => string,
-  { correct = false } = {},
+  { correct = false, expect }: { correct?: boolean; expect?: 'new' | 'known' | undefined } = {},
 ): Plan {
   const refused: string[] = [];
   const all: Stored[] = [...stored];
@@ -71,6 +71,8 @@ export function planEmployments(
       bad('continues_start', 'names an employment that another one already continues');
     }
     const employment = { id: known?.id ?? newId(), employee, role, starts, ends, endReason, continuesId };
+    if (expect === 'new' && known) bad('start', 'is already on record for this role');
+    if (expect === 'known' && !known) bad('start', 'is not on record');
     if (known) {
       if (known.continuesId !== continuesId) bad('continues_start', 'differs from the record');
       const rewritten = known.ends !== null && (known.ends !== ends || known.endReason !== endReason);

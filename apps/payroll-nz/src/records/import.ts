@@ -27,7 +27,7 @@ export type Importing = {
   readonly record: (changes: readonly Change[], replaced?: readonly Replaced[]) => Promise<void>;
 };
 
-async function todayFor(client: PoolClient, tenant: string): Promise<CalendarDate | undefined> {
+export async function todayFor(client: PoolClient, tenant: string): Promise<CalendarDate | undefined> {
   const { rows } = await client.query<{ today: string }>(
     'SELECT (now() AT TIME ZONE time_zone)::date::text AS today FROM employers WHERE tenant_id = $1',
     [tenant],

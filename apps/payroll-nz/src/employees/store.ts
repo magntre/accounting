@@ -46,7 +46,7 @@ async function bornRefused(client: PoolClient, tenant: string, { id, born }: Row
   return rests && `cannot be corrected: ${runNamed(rests)} was worked out on the age it gives`;
 }
 
-export function importEmployees(database: Database, tenant: string, by: string, text: string, { correct = false } = {}): Promise<Imported> {
+export function importEmployees(database: Database, tenant: string, by: string, text: string, { correct = false, expect }: { correct?: boolean; expect?: 'new' | 'known' } = {}): Promise<Imported> {
   return importing(database, { tenant, by, kind: 'employees', text }, async ({ client, today, record }) => {
     const file = readEmployees(text, today);
     if ('refused' in file) return file;
@@ -54,7 +54,9 @@ export function importEmployees(database: Database, tenant: string, by: string, 
     const moved: string[] = [];
     for (const [index, employee] of file.employees.entries()) {
       const row = stored.get(employee.code);
-      if (!row || row.born === employee.born) continue;
+      if (expect === 'new' && row) moved.push(`row ${index + 2}, employee: is already used`);
+      if (expect === 'known' && !row) moved.push(`row ${index + 2}, employee: is not on record`);
+      if (expect === 'new' || !row || row.born === employee.born) continue;
       const problem = correct ? await bornRefused(client, tenant, row, employee.born) : 'differs from the date of birth on record';
       if (problem) moved.push(`row ${index + 2}, born: ${problem}`);
     }
