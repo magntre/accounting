@@ -36,12 +36,15 @@ export function runsPage(viewing: Viewing, { runs, next }: { readonly runs: read
   return { mayRun: allowed(viewing.viewer.role, 'pay.run'), runs: runs.map((run) => summary(viewing, run)), next, people: people(viewing) };
 }
 
+type AfterLastDay = { readonly employmentId: string; readonly lastDay: string };
+
 type Read = {
   readonly run: StoredRun;
   readonly pays: readonly StoredPay[];
   readonly corrected: readonly StoredPay[];
   readonly unworked: readonly Unworked[];
   readonly overpayments: readonly Overpayment[];
+  readonly afterLastDay: readonly AfterLastDay[];
   readonly employerName: string | null;
   readonly idInUse: boolean;
   readonly notYetBooked: boolean;
@@ -70,7 +73,7 @@ function differences(pays: readonly StoredPay[], corrected: readonly StoredPay[]
   });
 }
 
-export function runPage(viewing: Viewing, { run, pays, unworked, corrected, overpayments, employerName, idInUse, notYetBooked, marks, earlier }: Read) {
+export function runPage(viewing: Viewing, { run, pays, unworked, corrected, overpayments, afterLastDay, employerName, idInUse, notYetBooked, marks, earlier }: Read) {
   const byId = new Map(viewing.employments.map((employment) => [employment.id, employment]));
   const order = new Map(viewing.employments.map((employment, index) => [employment.id, index]));
   const person = (id: string) => {
@@ -100,6 +103,7 @@ export function runPage(viewing: Viewing, { run, pays, unworked, corrected, over
     withoutHours: inOrder(run.withoutHours, (id) => id).map(person),
     unworked: inOrder(unworked, ({ employmentId }) => employmentId).map(({ employmentId, ...found }) => ({ ...person(employmentId), ...found })),
     takenIn: inOrder(run.takenIn, (id) => id).map(person),
+    afterLastDay: inOrder(afterLastDay, ({ employmentId }) => employmentId).map(({ employmentId, ...ended }) => ({ ...person(employmentId), ...ended })),
     differences:
       run.corrects === null
         ? null

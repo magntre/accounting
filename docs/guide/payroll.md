@@ -34,8 +34,14 @@ names and roles. An owner can also:
 - **Record the last day.** Press **Record the last day** under the role, give
   the day and why they left. To put it right, press **Correct the last day**: change
   it, or press **They have not left: remove it**. A day that final pay rests on
-  cannot be changed. If approved pay covers days after the last day, the page
-  names them, so you can check the date and what was paid.
+  cannot be changed.
+- **A last day recorded late.** A pay run approved before the last day was
+  recorded has no final pay, such as holiday pay owed. While that is so, the
+  person's page and the run say it for a run whose period holds the last day or
+  ends on it, and for a run of days after it. If the period holds the day,
+  calculate a correction of the run. A correction cannot take a pay back yet, so
+  pay for days after the last day stays as it is: check the day first. A run not
+  approved yet only has to be calculated again.
 
 A person's page says what is still missing before they can be paid. Their tax
 and KiwiSaver declaration and pay terms are still added by CSV import, by the

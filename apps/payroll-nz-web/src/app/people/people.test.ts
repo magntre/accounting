@@ -41,11 +41,21 @@ test('a day in a refusal is written as the page writes days', () => {
 });
 
 test('a last day may be the first day, and nothing is said when no pay follows it', () => {
-  const role = { role: 'Cook', start: '2026-01-05', end: null, endReason: null };
+  const role = { role: 'Cook', start: '2026-01-05', end: null, endReason: null, paidAfter: [] };
   assert.deepEqual(endOf('E1', role, { end: role.start, endReason: ' resigned ' }), { code: 'E1', role: 'Cook', start: role.start, end: role.start, endReason: 'resigned' });
-  assert.equal(paidAfterSaid(role.start, [], 2026), '');
-  assert.equal(
-    paidAfterSaid('2026-03-04', [{ from: '2026-03-02', to: '2026-03-08' }], 2025),
-    'The last day is saved. Approved pay already covers days after 4 Mar 2026: 2 Mar 2026 to 8 Mar 2026. Check whether that day is wrong, or pay went out after they left.',
-  );
+  assert.deepEqual(paidAfterSaid({ ...role, end: role.start, paidAfter: [] }, 2026), []);
+  const paid = { from: '2026-03-02', to: '2026-03-08', run: 'r1', correction: null };
+  const ended = (end: string, one: typeof paid | (Omit<typeof paid, 'correction'> & { correction: string })) =>
+    paidAfterSaid({ ...role, end, paidAfter: [one] }, 2025)[0]!;
+  const approved = 'The pay for 2 Mar 2026 to 8 Mar 2026 was approved before this last day was recorded,';
+  const next = 'If the day is right, calculate a correction of that pay run.';
+  for (const end of ['2026-03-02', '2026-03-04', '2026-03-08']) {
+    assert.equal(ended(end, paid).said, `${approved} so it has no final pay, such as holiday pay owed. ${next}`);
+  }
+  assert.equal(ended('2026-03-01', paid).said, `${approved} and is for days after it. If the day is wrong, correct it. If it is right, this pay cannot be taken back here yet.`);
+  assert.deepEqual(ended('2026-03-04', { ...paid, correction: 'r2' }), {
+    run: 'r2',
+    said: `${approved} so it has no final pay, such as holiday pay owed. A correction of that pay run is waiting for approval.`,
+    open: 'Open the correction',
+  });
 });

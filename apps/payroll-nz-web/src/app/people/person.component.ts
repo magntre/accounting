@@ -7,7 +7,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { API } from '../services.ts';
 import { NumberFieldsComponent } from './number-fields.component.ts';
 import { PersonStore, type Form } from './people-state.ts';
-import { fromFile, missingSaid, numbers, roleSaid, type Fields, type Person, type Role } from './people.ts';
+import { fromFile, missingSaid, numbers, paidAfterSaid, roleSaid, type Fields, type Person, type Role } from './people.ts';
 
 @Component({
   selector: 'app-person',
@@ -74,11 +74,11 @@ import { fromFile, missingSaid, numbers, roleSaid, type Fields, type Person, typ
           </form>
         }
         <h2>Roles</h2>
-        @if (now.said) {
-          <app-notice>{{ now.said }}</app-notice>
-        }
         @for (role of person.employments; track role.role + role.start; let at = $index) {
           <p>{{ said(role) }}</p>
+          @for (covered of afterLastDay(role); track covered.run) {
+            <app-notice>{{ covered.said }} <a routerLink="/pay-run" [queryParams]="{ id: covered.run }">{{ covered.open }}</a></app-notice>
+          }
           @if (now.form !== end(at)) {
             <p>
               <button type="button" [attr.data-opener]="end(at)" (click)="store.open(end(at))">
@@ -208,6 +208,10 @@ export class PersonComponent {
 
   protected said(role: Person['employments'][number]): string {
     return roleSaid(role, this.#year);
+  }
+
+  protected afterLastDay(role: Role) {
+    return paidAfterSaid(role, this.#year);
   }
 
   protected day(date: string): string {
