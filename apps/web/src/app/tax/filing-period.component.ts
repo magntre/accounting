@@ -1,10 +1,11 @@
 import { afterNextRender, Component, computed, ElementRef, inject, Injector, input, signal } from '@angular/core';
+import { ANNOUNCER } from '../../../../../libs/web/src/announcer.ts';
 import { formatDay } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { ChartLinkComponent } from '../chart-link.component.ts';
 import type { ChangeAsked, Shown } from './registration-api.ts';
 import type { RegistrationStore } from './registration-state.ts';
-import { changeOf, frequencies, monthNames, movedWords, newStart, periodWords } from './registration-texts.ts';
+import { changeOf, frequencies, monthNames, movedWords, newStart, nextWords, periodWords } from './registration-texts.ts';
 
 @Component({
   selector: 'app-filing-period',
@@ -56,11 +57,12 @@ import { changeOf, frequencies, monthNames, movedWords, newStart, periodWords } 
           <app-notice wrong>{{ store().problem() }} <app-chart-link [said]="store().problem()" /></app-notice>
         }
         <p class="actions">
-          <button type="submit" class="go">Continue</button>
+          <button type="submit" class="go" [disabled]="store().busy()">Continue</button>
           <button type="button" (click)="leave()">Cancel</button>
         </p>
       </form>
     } @else if (step.kind === 'confirming-change') {
+      @let next = words(step.next, step.asked);
       <section aria-labelledby="confirm-change">
         <h2 id="confirm-change">File {{ period(step.asked.filingMonths, step.asked.cycleEndMonth) }}, from {{ day(starts()) }}?</h2>
         @if (step.asked.after === 'registration') {
@@ -70,11 +72,12 @@ import { changeOf, frequencies, monthNames, movedWords, newStart, periodWords } 
         } @else {
           <p>Periods up to {{ day(step.asked.after) }} stay as they are.</p>
         }
-        <p>If {{ day(starts()) }} is partway through one of the new periods, the first one is shorter.</p>
+        <p>{{ next.periods }}</p>
+        <p>{{ next.due }}</p>
         <p>If you pay provisional tax, the dates you pay it may change.</p>
         <p class="actions">
           <button type="button" class="cancel" (click)="again(step.asked)">Cancel</button>
-          <button type="button" class="go" [disabled]="store().busy()" (click)="store().recordChange()">Record</button>
+          <button type="button" class="go" [disabled]="store().busy()" (click)="record()">Record</button>
         </p>
       </section>
     } @else if (step.kind === 'taking-back-change') {
@@ -83,7 +86,7 @@ import { changeOf, frequencies, monthNames, movedWords, newStart, periodWords } 
         <p>You then file from that day as you did before it.</p>
         <p class="actions">
           <button type="button" class="cancel" (click)="leave()">Cancel</button>
-          <button type="button" class="go" [disabled]="store().busy()" (click)="store().takeBackChange()">Take back</button>
+          <button type="button" class="go" [disabled]="store().busy()" (click)="takeBack()">Take back</button>
         </p>
       </section>
     } @else if (step.kind === 'choosing') {
@@ -124,11 +127,13 @@ import { changeOf, frequencies, monthNames, movedWords, newStart, periodWords } 
 export class FilingPeriodComponent {
   readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly #injector = inject(Injector);
+  readonly #announcer = inject(ANNOUNCER);
   readonly store = input.required<RegistrationStore>();
   readonly now = input.required<Shown>();
   protected readonly frequencies = frequencies;
   protected readonly months = monthNames;
   protected readonly period = periodWords;
+  protected readonly words = nextWords;
   protected readonly chosen = signal('');
   protected readonly after = signal('');
   protected readonly starts = computed(() => newStart(this.after(), this.now().history));
@@ -145,15 +150,23 @@ export class FilingPeriodComponent {
     this.#focus('form h2');
   }
 
+  protected async record(): Promise<void> {
+    if (await this.store().recordChange()) this.#announcer.say('Filing period change recorded.');
+  }
+
+  protected async takeBack(): Promise<void> {
+    if (await this.store().takeBackChange()) this.#announcer.say('Filing period change taken back.');
+  }
+
   protected again(asked: ChangeAsked): void {
     this.fill(asked);
   }
 
-  protected check(event: Event): void {
+  protected async check(event: Event): Promise<void> {
     event.preventDefault();
     const asked = changeOf(new FormData(event.target as HTMLFormElement));
     if (typeof asked !== 'string') this.after.set(asked.after);
-    if (this.store().checkChange(asked)) this.#focus('.cancel');
+    if (await this.store().checkChange(asked)) this.#focus('.cancel');
   }
 
   protected askTakeBack(from: string): void {

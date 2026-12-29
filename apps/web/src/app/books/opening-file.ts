@@ -1,5 +1,6 @@
 import { headingAt, headings, type FileRow } from '../bank/file-columns.ts';
-import { typedAmount, wireAmount } from '../bank/parts-draft.ts';
+import { foreignDecimals, typedAmount, wireAmount } from '../bank/parts-draft.ts';
+import { sendable } from './opening-typed.ts';
 import { formatFigure } from '../../../../../libs/web/src/format.ts';
 import type { Account } from './books-api.ts';
 import { column, inTheirFile, mostWords, quoted } from './chart-file.ts';
@@ -19,12 +20,14 @@ export type Choice = {
   readonly totalColumn: string;
   readonly totalText: string;
   readonly accounts: Readonly<Record<string, string>>;
+  readonly held: Readonly<Record<string, string>>;
 };
 
-export type Entry = { readonly row: number; readonly theirs: string; readonly name: string; readonly code: string; readonly debit: bigint; readonly credit: bigint };
-export type Balance = { readonly row: number; readonly rows: readonly number[]; readonly code: string; readonly debit: bigint; readonly credit: bigint };
+export type Entry = { readonly row: number; readonly theirs: string; readonly name: string; readonly code: string; readonly debit: bigint; readonly credit: bigint; readonly currency?: string; readonly amount?: bigint };
+export type Balance = { readonly row: number; readonly rows: readonly number[]; readonly code: string; readonly debit: bigint; readonly credit: bigint; readonly abroad?: { readonly currency: string; readonly amount: bigint } };
+export type Foreign = ReadonlyMap<string, string>;
 
-type Line = { readonly row: number; readonly theirs: string; readonly name: string; readonly debit: bigint | undefined; readonly credit: bigint | undefined; readonly currency: string | undefined };
+type Line = { readonly row: number; readonly theirs: string; readonly name: string; readonly debit: bigint | undefined; readonly credit: bigint | undefined; readonly currency: string | undefined; readonly stated: boolean };
 
 const ourHeadings = ['code,debit,credit', 'code,debit,credit,currency,home_value'];
 
@@ -54,6 +57,7 @@ export function chosenAt(rows: readonly FileRow[], at: number, before?: Choice):
     totalColumn: kept ? before.totalColumn : (total?.name ?? ''),
     totalText: kept ? before.totalText : (total?.cell ?? ''),
     accounts: before?.accounts ?? {},
+    held: before?.held ?? {},
   };
 }
 
@@ -94,7 +98,8 @@ function linesOf(rows: readonly FileRow[], choice: Choice, money: Money) {
     const sides = choice.sides
       ? { debit: one, credit: amountRead(second!, money) }
       : { debit: one === undefined ? undefined : one > 0n ? one : 0n, credit: one === undefined ? undefined : one < 0n ? -one : 0n };
-    const line = { row: skip + 1, theirs: theirs!, name: (cells[nameAt] ?? '').trim(), currency: currencies.map((at) => (cells[at] ?? '').trim().toUpperCase()).find((code) => !homeWritten(code, money)), ...sides };
+    const written = currencies.map((at) => (cells[at] ?? '').trim().toUpperCase());
+    const line = { row: skip + 1, theirs: theirs!, name: (cells[nameAt] ?? '').trim(), currency: written.find((code) => !homeWritten(code, money)), stated: written.some((code) => code && homeWritten(code, money)), ...sides };
     const isTotal = totalAt >= 0 && (cells[totalAt] ?? '').trim().toLowerCase().startsWith(marked);
     (isTotal ? totals : lines).push(line);
   }
@@ -127,28 +132,45 @@ export function otherNames(entries: readonly Entry[], accounts: readonly Account
   return [...new Map(differs.map(({ theirs, name }) => [theirs, { theirs, name, ours: named.get(theirs)! }])).values()];
 }
 
+export const heldKey = ({ currency, row }: Pick<Entry, 'currency' | 'row'>) => `${currency} ${row}`;
+
+function heldAmount(written = '') {
+  const amount = sendable(written, foreignDecimals);
+  return amount !== undefined && amount > 0n ? amount : undefined;
+}
+
+const abroad = (group: readonly Entry[]) =>
+  group[0]!.currency ? { abroad: { currency: group[0]!.currency, amount: group.reduce((total, { amount }) => total + (amount ?? 0n), 0n) } } : {};
+
+const bothWays = (group: readonly Entry[]) => group.some(({ debit }) => debit !== 0n) && group.some(({ credit }) => credit !== 0n);
+
 function joined(entries: readonly Entry[], { accounts }: Choice): readonly Balance[] {
   const groups = Map.groupBy(entries, (entry) => entry.code || `row ${entry.row}`);
   return [...groups.values()].flatMap((group) => {
     const unasked = group.filter(({ theirs }) => !Object.hasOwn(accounts, theirs)).map(({ theirs }) => theirs);
     const separate = group.length < 2 || new Set(unasked).size < unasked.length || group.some(({ debit, credit }) => debit !== 0n && credit !== 0n);
-    if (separate) return group.map(({ row, code, debit, credit }) => ({ row, rows: [row], code, debit, credit }));
+    if (separate) return group.map((entry) => ({ row: entry.row, rows: [entry.row], code: entry.code, debit: entry.debit, credit: entry.credit, ...abroad([entry]) }));
     const net = group.reduce((total, { debit, credit }) => total + debit - credit, 0n);
-    return [{ row: group[0]!.row, rows: group.map(({ row }) => row), code: group[0]!.code, debit: net > 0n ? net : 0n, credit: net < 0n ? -net : 0n }];
+    return [{ row: group[0]!.row, rows: group.map(({ row }) => row), code: group[0]!.code, debit: net > 0n ? net : 0n, credit: net < 0n ? -net : 0n, ...abroad(group) }];
   });
 }
 
-export function readBalances(rows: readonly FileRow[], choice: Choice, accounts: readonly Account[], money: Money) {
+export function readBalances(rows: readonly FileRow[], choice: Choice, accounts: readonly Account[], money: Money, foreign: Foreign = new Map()) {
   const read = linesOf(rows, choice, money);
   const ours = chartCodes(accounts);
-  const entries: Entry[] = (read?.lines.filter((line) => !empty(line)) ?? []).map(({ row, theirs, name, debit, credit }) => ({
-    row,
-    theirs,
-    name,
-    code: goesTo(theirs, choice, ours),
-    debit: debit ?? 0n,
-    credit: credit ?? 0n,
-  }));
+  const entries: Entry[] = (read?.lines.filter((line) => !empty(line)) ?? []).map(({ row, theirs, name, debit, credit }) => {
+    const code = goesTo(theirs, choice, ours);
+    const currency = foreign.get(code);
+    return {
+      row,
+      theirs,
+      name,
+      code,
+      debit: debit ?? 0n,
+      credit: credit ?? 0n,
+      ...(currency && { currency, amount: heldAmount(choice.held[heldKey({ currency, row })]) }),
+    };
+  });
   const all = joined(entries, choice);
   return {
     entries,
@@ -161,7 +183,34 @@ export function readBalances(rows: readonly FileRow[], choice: Choice, accounts:
 
 const sum = (lines: readonly Line[], side: 'debit' | 'credit') => lines.reduce((total, line) => total + (line[side] ?? 0n), 0n);
 
-export function unfinished(rows: readonly FileRow[], choice: Choice, accounts: readonly Account[], money: Money): string | null {
+function misplaced(amounts: readonly Line[], entries: readonly Entry[], money: Money): string | null {
+  for (const [at, entry] of entries.entries()) {
+    const { currency: said, stated } = amounts[at]!;
+    const wrong = said ? said !== entry.currency && said : stated && entry.currency && money.currency;
+    if (!wrong) continue;
+    const together = entries.filter(({ code }) => code === entry.code).map(({ row }) => row);
+    const holds = entry.currency ? `which holds ${entry.currency}` : `which is not a ${wrong} bank account`;
+    const why = `row ${entry.row} is in ${wrong}, and it goes to ${entry.code}, ${holds}`;
+    if (together.length > 1) return `Rows ${listed(together)} are not added together: ${why}. Choose another account for row ${entry.row}.`;
+    return `${why.replace('row', 'Row')}. Choose another account for it${entry.currency ? '' : ', or type the balances below instead'}.`;
+  }
+  for (const entry of entries) {
+    if (!entry.currency) continue;
+    const together = entries.filter(({ code }) => code === entry.code);
+    if (bothWays(together)) {
+      return `Rows ${listed(together.map(({ row }) => row))} go to ${entry.code}, which holds ${entry.currency}, as both debits and credits. These columns cannot add them together: type the balances below instead.`;
+    }
+    if (together.some(({ credit }) => credit !== 0n)) {
+      return `Row ${entry.row}: ${entry.code} holds ${entry.currency} and the file has it in credit. A balance below zero in another currency cannot be entered yet.`;
+    }
+    if (entry.amount === undefined) {
+      return `Row ${entry.row}: say how much ${entry.currency} was in it, above zero. If that old account did not hold ${entry.currency}, choose another account for it.`;
+    }
+  }
+  return null;
+}
+
+export function unfinished(rows: readonly FileRow[], choice: Choice, accounts: readonly Account[], money: Money, foreign: Foreign = new Map()): string | null {
   const read = linesOf(rows, choice, money);
   if (!read) return choice.sides ? 'Choose a column of its own for the code, the debits and the credits.' : 'Choose a column of its own for the code and the amount.';
   const { lines, totals } = read;
@@ -171,8 +220,6 @@ export function unfinished(rows: readonly FileRow[], choice: Choice, accounts: r
   if (unread) return `Row ${unread.row}: the amount cannot be read. Check the columns chosen.`;
   const minus = choice.sides && lines.find(({ debit, credit }) => debit! < 0n || credit! < 0n);
   if (minus) return `Row ${minus.row}: a minus or brackets in a debit or credit column is not read. Put the amount in the other column in the file.`;
-  const foreign = lines.find((line) => !empty(line) && line.currency);
-  if (foreign) return `Row ${foreign.row} is in ${foreign.currency}, and these columns are read as ${money.currency}. Type the balances below instead, or use a file with our headings.`;
   const marks = !choice.sides && rows.slice(choice.at + 1).find(({ cells }) => cells.some((cell) => /^(dr|cr)\.?$/i.test(cell.trim())));
   if (marks) return `Row ${marks.skip + 1} says Dr or Cr beside the amount, which is not read with one column. Choose a debit and a credit column, or use a file with our headings.`;
   const codes = chartCodes(accounts);
@@ -202,14 +249,46 @@ export function unfinished(rows: readonly FileRow[], choice: Choice, accounts: r
   if (unknown.length > mostWords) return `${unknown.length} codes in the file are not in the chart of accounts. Add the accounts first, or check the code column.`;
   if (unknown.some((theirs) => !matched(theirs, choice))) return 'Choose an account for each code that is not in the chart.';
   if (amounts.some(({ theirs }) => !goesTo(theirs, choice, codes))) return 'Choose an account for each row.';
-  if (amounts.length && !readBalances(rows, choice, accounts, money).balances.length) return 'The rows add up to nothing in every account, so there is nothing to check.';
+  const taken = readBalances(rows, choice, accounts, money, foreign);
+  if (taken.entries.filter(({ currency }) => currency).length > mostWords) {
+    return `More than ${mostWords} rows go to accounts in another currency. Check the accounts chosen, or type the balances below instead.`;
+  }
+  const wrong = misplaced(amounts, taken.entries, money);
+  if (wrong) return wrong;
+  if (amounts.length && !taken.balances.length) return 'The rows add up to nothing in every account, so there is nothing to check.';
   return amounts.length ? null : 'No row has an amount, so there is nothing to check.';
 }
 
 export function ourFile(balances: readonly Balance[], { decimals }: Money): Blob {
   const written = (minor: bigint) => (minor === 0n ? '' : wireAmount(minor, decimals));
-  const lines = balances.map(({ code, debit, credit }) => [code, written(debit), written(credit)].map(quoted).join());
-  return new Blob([['code,debit,credit', ...lines].join('\n') + '\n']);
+  const two = balances.some(({ abroad }) => abroad);
+  const lines = balances.map(({ code, debit, credit, abroad }) => {
+    if (!abroad) return [code, written(debit), written(credit), ...(two ? ['', ''] : [])].map(quoted).join();
+    const held = wireAmount(abroad.amount, foreignDecimals);
+    return [code, debit ? held : '', credit ? held : '', abroad.currency, written(debit || credit)].map(quoted).join();
+  });
+  return new Blob([[two ? 'code,debit,credit,currency,home_value' : 'code,debit,credit', ...lines].join('\n') + '\n']);
+}
+
+const rateScale = 10n ** 10n;
+
+export function impliedRate(home: bigint, amount: bigint, { decimals }: Money): bigint {
+  return (home * 10n ** BigInt(foreignDecimals) * rateScale) / (amount * 10n ** BigInt(decimals));
+}
+
+export function knownRate({ rate, quote }: { readonly rate: string; readonly quote: string }): bigint {
+  const [whole, part = ''] = rate.split('.');
+  const scaled = BigInt(`${whole}${part.padEnd(10, '0')}`);
+  return quote === 'home_per_foreign' ? scaled : (rateScale * rateScale) / scaled;
+}
+
+export function farFrom(rate: bigint, known: bigint): boolean {
+  return (rate > known ? rate - known : known - rate) * 100n > known * 10n;
+}
+
+export function rateWords(rate: bigint): string {
+  const places = (rate + 500000n) / 1000000n;
+  return `${places / 10000n}.${String(places % 10000n).padStart(4, '0')}`;
 }
 
 export function theirProblem(detail: ErrorDetail, sent: readonly Balance[]): string {
@@ -218,6 +297,6 @@ export function theirProblem(detail: ErrorDetail, sent: readonly Balance[]): str
   const said =
     detail.code !== 'currency'
       ? rowProblem(theirs)
-      : `Row ${theirs.row}: this account holds money in another currency, and these columns do not say how much of it. Type the balances below instead, or use a file with our headings.`;
+      : `Row ${theirs.row}: this account holds money in another currency, and the page did not ask how much. Reload the page and choose the file again.`;
   return rows.length > 1 ? said.replace(/^Row \d+/, `Rows ${listed(rows)}`) : said;
 }

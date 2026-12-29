@@ -12,7 +12,7 @@ import { approveDraft, planApproval } from '../../src/documents/approve.ts';
 import { payOther, refundThroughGateway } from '../../src/documents/paid-other.ts';
 import { createDraft, readFields } from '../../src/documents/drafts.ts';
 import { addCredit, planCredit } from '../../src/documents/credits.ts';
-import { writeOffDebt } from '../../src/documents/bad-debt.ts';
+import { recoverDebt, writeOffDebt } from '../../src/documents/bad-debt.ts';
 import { documentDetail } from '../../src/documents/pages.ts';
 import { undoCredit } from '../../src/documents/credit-undo.ts';
 import { createInvoiceDraft, readInvoiceFields } from '../../src/documents/invoice-drafts.ts';
@@ -394,11 +394,11 @@ test('a bad debt written off is claimed in box 13 and leaves the sales alone, an
   await createInvoiceDraft(server, tenant, id, sale, context);
   assert.ok('id' in (await approveInvoice(server, null, tenant, { id, revision: 1 }, context)));
   const booked = () => rows(`UPDATE postings SET state = 'booked', entry_id = 'entry-' || id WHERE state = 'pending'`);
-  const boxes = async () => {
+  const boxes = async (shown = ['5', '13']) => {
     await booked();
     const worked = await returnAsItStands(server, tenant, '2026-11-30', context.now);
     assert.ok('preview' in worked && 'boxes' in worked.preview.figures);
-    return ['5', '13'].map((box) => BigInt(worked.preview.figures.boxes[box as '5']));
+    return shown.map((box) => BigInt(worked.preview.figures.boxes[box as '5']));
   };
   const before = await boxes();
   const [{ account }] = await rows(`SELECT id AS account FROM accounts WHERE code = '400'`);
@@ -435,6 +435,9 @@ test('a bad debt written off is claimed in box 13 and leaves the sales alone, an
   await rows(`INSERT INTO users (tenant_id, id, name) VALUES ('${tenant}', '${user}', 'Kit')`);
   assert.equal(await bookCreditAgain(server, 'invoice', { tenant, posting, user, now: context.now, late: {} }), 'booked');
   const [{ again }] = await rows(`SELECT id AS again FROM credit_notes WHERE document_id = '${id}' AND id <> '${asked.id}'`);
+  const early = await recoverDebt(server, tenant, id, { id: randomUUID(), writeOff: again, date: '2026-11-30', amount: 1n }, context);
+  assert.ok(typeof early === 'object' && 'refused' in early);
+  assert.equal(early.refused[0].code, 'not_booked');
   assert.deepEqual(await boxes(), [before[0], before[1]! + 1500n]);
   assert.equal(await refusal({ id: randomUUID() }), 'write_off_amount');
   const [{ sold }] = await rows(`SELECT p.external_id AS sold FROM postings p JOIN tax_dues d ON d.posting_id = p.id
@@ -443,6 +446,29 @@ test('a bad debt written off is claimed in box 13 and leaves the sales alone, an
   const done = 'refused' in undo ? undo : await saveReversal(server, tenant, undo);
   assert.ok(typeof done === 'object' && 'refused' in done);
   assert.equal(done.refused[0].message, 'undo the bad debt write-off first: it changed the GST of this');
+  const back = { id: randomUUID(), writeOff: again as string, date: '2026-11-30', amount: 5750n };
+  const recovering = async (fields: Partial<typeof back> = {}) => {
+    const done = await recoverDebt(server, tenant, id, { ...back, ...fields }, context);
+    return typeof done === 'object' ? done.refused[0].code : done;
+  };
+  const [nineBefore] = await boxes(['9']);
+  assert.equal(await recovering({ writeOff: asked.id }), undefined);
+  assert.equal(await recovering(), 'saved');
+  assert.equal(await recovering(), 'unchanged');
+  assert.equal(await recovering({ amount: 1n }), 'recovery_exists');
+  assert.equal(await recovering({ id: randomUUID(), amount: 5751n }), 'recovery_amount');
+  const [{ nine }] = await rows(`SELECT sum(d.tax)::int AS nine FROM tax_dues d JOIN credit_notes c ON c.posting_id = d.posting_id WHERE c.id = '${back.id}'`);
+  assert.equal(nine, 750);
+  const [{ lost }] = await rows(`UPDATE postings SET state = 'refused', refusal = 'NO_ACCOUNT'
+    WHERE id = (SELECT posting_id FROM credit_notes WHERE id = '${back.id}') RETURNING id AS lost`);
+  assert.equal(await bookCreditAgain(server, 'invoice', { tenant, posting: lost, user, now: context.now, late: {} }), 'booked');
+  const [{ restored }] = await rows(`SELECT id AS restored FROM credit_notes WHERE recovers = '${again}' AND id <> '${back.id}'`);
+  assert.deepEqual(await boxes(['13', '9']), [before[1]! + 1500n, nineBefore! + 750n]);
+  const held = await undoCredit(server, null, tenant, 'invoice', { document: id, credit: again }, context);
+  assert.ok(held && 'refused' in held);
+  assert.equal(held.refused[0].message, 'undo the bad debt recovery first: it was recorded after this one');
+  assert.deepEqual(await undoCredit(server, null, tenant, 'invoice', { document: id, credit: restored }, context), { id: restored });
+  await booked();
   assert.deepEqual(await undoCredit(server, null, tenant, 'invoice', { document: id, credit: again }, context), { id: again });
   assert.deepEqual(await boxes(), before);
 });

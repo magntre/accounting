@@ -3,6 +3,8 @@ import { formatDay } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import type { ApiError } from '../api.ts';
 import { API, SESSION } from '../services.ts';
+import type { BankAccountView } from '../../../../../libs/api/src/routes.ts';
+import { bankAccounts } from '../bank/bank-api.ts';
 import { OpeningLinesComponent } from './opening-lines.component.ts';
 import type { GstSource } from '../../../../../libs/api/src/routes.ts';
 import { OpeningStore } from './opening-state.ts';
@@ -82,7 +84,7 @@ import { lookAgain } from '../look-again.ts';
               nothing.
             </p>
             @if (theirs(); as rows) {
-              <app-opening-columns [rows]="rows" [accounts]="now.accounts" [money]="money()" [choice]="choice()!" (choiceChange)="change($event)" />
+              <app-opening-columns [rows]="rows" [accounts]="now.accounts" [money]="money()" [foreign]="foreign()" [date]="asAt()" [choice]="choice()!" (choiceChange)="change($event)" />
             }
             @if (amiss(); as said) {
               <app-notice wrong>{{ said }}</app-notice>
@@ -90,7 +92,7 @@ import { lookAgain } from '../look-again.ts';
             @if (missing()) {
               <app-notice wrong>{{ missing() }}</app-notice>
             }
-            <button type="submit" [disabled]="busy || reading()">Check file</button>
+            <button type="submit" [disabled]="busy || reading() || waiting()">Check file</button>
           </form>
           <app-opening-typed [accounts]="now.accounts" [busy]="busy" (changed)="missing.set(''); store.forget()" (checked)="checkTyped($event, date)" />
         }
@@ -279,10 +281,15 @@ export class OpeningComponent {
     const now = this.#session.state();
     return { currency: now.kind === 'signed-in' ? now.session.currency : '', decimals: this.decimals() };
   });
+  readonly #banks = signal<readonly Partial<BankAccountView>[] | null>(null);
+  protected readonly foreign = computed(() => new Map((this.#banks() ?? []).flatMap(({ code, currency }) => (code && currency && currency !== this.money().currency ? [[code, currency] as const] : []))));
+  readonly #banksFailed = signal(false);
+  protected readonly waiting = computed(() => !!this.theirs() && !this.#banks() && !this.#banksFailed());
   protected readonly amiss = computed(() => {
     const rows = this.theirs();
     const now = this.store.entry();
-    return rows && now.kind === 'ready' ? unfinished(rows, this.choice()!, now.accounts, this.money()) : this.refused();
+    if (rows && this.#banksFailed()) return 'The bank accounts could not be read, so this file cannot be checked. Reload the page, or type the balances below.';
+    return rows && now.kind === 'ready' ? unfinished(rows, this.choice()!, now.accounts, this.money(), this.foreign()) : this.refused();
   });
   #sent: readonly Balance[] | null = null;
   #picked = 0;
@@ -299,6 +306,10 @@ export class OpeningComponent {
 
   constructor() {
     void this.store.load();
+    void bankAccounts(inject(API)).then(
+      (banks) => this.#banks.set(banks),
+      () => this.#banksFailed.set(true),
+    );
     lookAgain(
       () => {
         const now = this.store.entry();
@@ -318,11 +329,11 @@ export class OpeningComponent {
     this.missing.set(!date.value ? 'Give the day the balances are at first.' : file ? '' : 'Choose a file first.');
     if (!date.value) return date.focus();
     if (!file) return chosen.focus();
-    if (this.reading() || this.amiss()) return;
+    if (this.reading() || this.waiting() || this.amiss()) return;
     this.typed.set(null);
     const rows = this.theirs();
     const now = this.store.entry();
-    this.#sent = rows && now.kind === 'ready' ? readBalances(rows, this.choice()!, now.accounts, this.money()).balances : null;
+    this.#sent = rows && now.kind === 'ready' ? readBalances(rows, this.choice()!, now.accounts, this.money(), this.foreign()).balances : null;
     await this.store.check(this.#sent ? ourFile(this.#sent, this.money()) : file, date.value);
     this.#showOutcome('.outcome');
   }
@@ -345,7 +356,7 @@ export class OpeningComponent {
     this.refused.set(unread(rows));
     if (this.refused() || !rows || isOurFile(rows)) return;
     const before = this.choice();
-    this.choice.set(firstChoice(rows, before && { ...before, accounts: {} }));
+    this.choice.set(firstChoice(rows, before && { ...before, accounts: {}, held: {} }));
     this.theirs.set(rows);
   }
 

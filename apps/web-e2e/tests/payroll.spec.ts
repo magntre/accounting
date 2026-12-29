@@ -28,6 +28,7 @@ test('hours are entered and approved, and a pay run of them is calculated', asyn
   await expect(page.getByRole('button', { name: 'Calculate again' })).toBeVisible();
   expect(await accessibilityFaults(page)).toEqual([]);
 
+  await page.getByRole('checkbox', { name: /^Aroha Example .* did not work on / }).check();
   await page.getByRole('button', { name: 'Approve this run' }).click();
   await page.getByRole('button', { name: 'Calculate a correction' }).click();
   await expect(page.getByRole('dialog')).toContainText('The approved run stands until you approve the correction.');

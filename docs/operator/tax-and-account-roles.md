@@ -47,6 +47,11 @@ also refuses `tax_confirm`, `date`, `tax_same` for the periods already filed,
 `not-built` for periods that cannot be worked. A take-back refuses `tax_last`
 for anything but the last change.
 
+`POST /api/tax/filing-period/next` (`tax.registration.record`) records nothing.
+It takes what a change takes, refuses what a change refuses, and answers
+`periods`, the first two periods from the new start as `start` and `end`, and
+`due`, the day the first return is due.
+
 `GET /api/tax/registration` (`tax.registration.read`) answers `history`,
 `declined`, `unpaidAccount` and `takeBack`, which says that the registration can
 still be taken back.

@@ -208,7 +208,7 @@ export class AssetsComponent {
     this.problem.set('');
     try {
       await work();
-      await this.store.load(undefined, true);
+      await this.store.refresh(undefined);
     } catch (error) {
       if (!(error instanceof ApiError)) throw error;
       this.problem.set(assetProblem(error));

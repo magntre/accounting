@@ -1,5 +1,5 @@
-import { expect, test } from './fixtures.ts';
-import { standInAmendment, standInTax } from './tax.ts';
+import { accessibilityFaults, expect, test } from './fixtures.ts';
+import { standInAmendment, standInLate, standInTax } from './tax.ts';
 
 test.use({ baseURL: 'https://accounting:8443' });
 
@@ -67,4 +67,38 @@ test('a late entry is put in a request to amend a filed return, and the outcome 
   await page.getByLabel('Date of the answer').fill('2026-04-09');
   await page.getByRole('button', { name: 'Record the outcome' }).press('Enter');
   await expect(page.getByText('Amendment accepted 9 Apr 2026')).toBeVisible();
+});
+
+test('an item more than two years old is counted only once a reason is chosen, by keyboard', async ({ page }) => {
+  await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland', permissions: ['tax.returns.read', 'tax.returns.file'] } }));
+  const asked = await standInLate(page);
+  await page.goto('/tax/return');
+  await expect(page.getByRole('heading', { name: 'Items more than two years old' })).toBeVisible();
+  await expect(page.locator('input[type=radio][name^=reason]:checked')).toHaveCount(0);
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/api/tax/returns/preview', async (route) => {
+    await held;
+    await route.fallback();
+  });
+  await page.getByRole('radio', { name: 'The amount was in dispute' }).press('Space');
+  await expect(page.getByRole('button', { name: 'Record as filed' })).toBeDisabled();
+  release();
+  await expect(page.getByRole('button', { name: 'Record as filed' })).toBeEnabled();
+  await expect.poll(() => asked.at(-1)).toEqual([{ periodEnd: '2023-10-31', reasons: { x: 'price_dispute', y: 'price_dispute' } }]);
+  await expect(page.getByRole('radio', { name: 'The amount was in dispute' })).toBeFocused();
+  await page.getByRole('button', { name: 'Choose for each item' }).press('Enter');
+  await page.getByRole('group', { name: /TOOL SHED/ }).getByRole('radio', { name: 'None of these' }).press('Space');
+  await expect(page.getByText('Left out of this return: 15.00 of GST from 1 item.')).toBeVisible();
+  await expect.poll(() => asked.at(-1)).toEqual([{ periodEnd: '2023-10-31', reasons: { x: 'price_dispute' } }]);
+  expect(await accessibilityFaults(page)).toEqual([]);
+  await page.getByRole('button', { name: 'Choose one for all of these' }).press('Enter');
+  await expect(page.locator('input[type=radio][name^=reason]:checked')).toHaveCount(0);
+  await expect.poll(() => asked.at(-1)).toEqual([]);
+  await page.getByRole('radio', { name: 'We forgot it, or made a clear mistake' }).press('Space');
+  await page.getByRole('button', { name: 'Choose for each item' }).press('Enter');
+  await page.getByRole('button', { name: 'Choose one for all of these' }).press('Enter');
+  await expect(page.getByRole('button', { name: 'Choose for each item' })).toBeVisible();
+  await expect(page.getByRole('radio', { name: 'We forgot it, or made a clear mistake' })).toBeChecked();
+  await expect.poll(() => asked.at(-1)).toEqual([{ periodEnd: '2023-10-31', reasons: { x: 'mistake', y: 'mistake' } }]);
 });

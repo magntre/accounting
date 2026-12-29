@@ -77,6 +77,11 @@ function knownFrom(onRecord: ToRecord['onRecord']): Fields {
 
 const yesNo = (answer: boolean) => (answer ? 'yes' : 'no');
 
+export function startOf(view: Pick<ToRecord, 'onRecord' | 'current'>): { readonly key: string; readonly fields: Fields } {
+  const fields = filledFrom(view);
+  return { key: JSON.stringify([view.current?.id ?? '', fields]), fields };
+}
+
 export function filledFrom(view: Pick<ToRecord, 'onRecord' | 'current'>): Fields {
   if (!view.current?.record) return knownFrom(view.onRecord);
   const { paidOn, lines, days, leave, publicHolidays, anniversaryDay } = view.current.record;
@@ -105,6 +110,16 @@ function centsTyped(value: string): bigint | undefined {
   if (!/^\d{1,7}(\.\d{1,2})?$/.test(value)) return undefined;
   const [whole, cents = ''] = value.split('.');
   return BigInt(`${whole}${cents.padEnd(2, '0')}`);
+}
+
+export function offWithoutLeave(view: Pick<ToRecord, 'from' | 'to' | 'holidays'>, fields: Fields) {
+  const without = (date: string, answer: string | undefined) => answer === 'off' && !fields[`paid-leave ${date}`]?.trim();
+  const fell = fields['anniversaryFell'] === 'yes' ? (fields['anniversaryDate'] ?? '') : '';
+  const inPeriod = fell >= view.from && fell <= view.to && !view.holidays.includes(fell);
+  return {
+    holidays: view.holidays.filter((date) => without(date, fields[`holiday ${date}`])),
+    anniversary: inPeriod && without(fell, fields['anniversaryAnswer']) ? fell : undefined,
+  };
 }
 
 const apartKinds = ['reimbursement', 'employer-superannuation'];

@@ -34,6 +34,9 @@ test('a record that cannot be read is said and not sent, a good one is sent', as
   const said = store.state();
   assert.ok(said.kind === 'ready' && 'problem' in said);
   assert.equal(sent.length, 0);
+  store.changed();
+  const after = store.state();
+  assert.ok(after.kind === 'ready' && after.problem === '');
   assert.equal(await store.record(typed, 1, (date) => date), true);
   assert.equal(sent.length, 1);
 });

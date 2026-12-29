@@ -102,18 +102,22 @@ test('trying again is not offered when the same request would be refused again',
   assert.deepEqual([retry(403), retry(503), retry(0), retry(422, 'page_token')], [false, true, true, true]);
 });
 
-test('a reload that keeps what is shown does not go back to loading', async () => {
-  let release = () => {};
-  const slow = new Promise<void>((resolve) => (release = resolve));
-  let asked = 0;
-  const shown = store(async () => {
-    if (++asked > 1) await slow;
-    return report;
+test('a refresh keeps the report shown, and says it is refreshing until the latest answer', async () => {
+  const releases: (() => void)[] = [];
+  const shown = store(async (path) => {
+    await new Promise<void>((resolve) => releases.push(resolve));
+    return { ...report, date: path.slice(-10) };
   });
-  await shown.load('2026-03-31');
-  const again = shown.load('2026-03-31', true);
-  assert.equal(shown.state().kind, 'ready');
-  release();
-  await again;
-  assert.equal(shown.state().kind, 'ready');
+  const loading = shown.load('2026-03-01');
+  releases[0]!();
+  await loading;
+  const first = shown.refresh('2026-03-01');
+  const second = shown.refresh('2026-03-31');
+  assert.deepEqual([shown.state().kind, shown.refreshing()], ['ready', true]);
+  releases[1]!();
+  await first;
+  assert.equal(shown.refreshing(), true);
+  releases[2]!();
+  await second;
+  assert.equal(shown.refreshing(), false);
 });
