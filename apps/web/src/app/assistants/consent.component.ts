@@ -1,5 +1,6 @@
 import { Component, inject, input, resource, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { levelsShown } from '../../../../../libs/api/src/assistant-ticks.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { ApiError } from '../api.ts';
@@ -145,7 +146,7 @@ export class ConsentComponent {
       return;
     }
     const code = String(form.get('code') ?? '');
-    void this.#leave(() => allow(this.#api, this.id(), code, ticked));
+    void this.#leave(() => allow(this.#api, this.id(), code, ticked, levelsShown(ticked)));
   }
 
   protected refuse(): void {

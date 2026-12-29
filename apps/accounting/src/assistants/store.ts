@@ -1,3 +1,4 @@
+import type { Levels } from '../../../../libs/api/src/assistant-ticks.ts';
 import type { Kind, Store } from '../../../../libs/assistant-access/src/store.ts';
 import { busy, type Gate } from '../../../../libs/signin/src/web/limits.ts';
 import { isTenant, type Database } from '../database/database.ts';
@@ -43,7 +44,9 @@ export function assistantStore(database: Database, now: () => Date, lookups: Gat
         await client.query(
           `INSERT INTO assistant_tokens (tenant_id, token_sha256, kind, grant_sha256, user_id, data, expires_at)
            VALUES ($1, $2, $3, $4, $5, $6, $7)
-           ON CONFLICT (tenant_id, token_sha256) DO UPDATE SET data = excluded.data, expires_at = excluded.expires_at`,
+           ON CONFLICT (tenant_id, token_sha256) DO UPDATE
+           SET data = excluded.data || jsonb_strip_nulls(jsonb_build_object('levels', assistant_tokens.data->'levels')),
+             expires_at = excluded.expires_at`,
           [tenant, digest, kind, grant, user, data, new Date(at.getTime() + expiresIn * 1000)],
         );
       });
@@ -102,6 +105,16 @@ export async function roleOf(database: Database, account: string): Promise<strin
       [tenant, user],
     );
     return rows[0]?.role;
+  });
+}
+
+export async function levelsOf(database: Database, tenant: string, connection: string): Promise<Levels> {
+  return database.withTenant(tenant, async (client) => {
+    const { rows } = await client.query<{ levels: Levels | null }>(
+      `SELECT data->'levels' AS levels FROM assistant_tokens WHERE tenant_id = $1 AND grant_sha256 = decode($2, 'hex') AND kind = 'Grant'`,
+      [tenant, connection],
+    );
+    return rows[0]?.levels ?? {};
   });
 }
 

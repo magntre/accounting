@@ -17,6 +17,8 @@ export const routes = {
   assistantRequestCancel: 'api/assistants/requests/:request/cancel',
   assistantConnections: 'api/assistants/connections',
   assistantConnection: 'api/assistants/connections/:id',
+  assistantConnectionAllow: 'api/assistants/connections/:id/allow',
+  assistantConnectionKeep: 'api/assistants/connections/:id/keep',
   accounts: 'api/accounts',
   accountsImport: 'api/accounts/import',
   accountsAdd: 'api/accounts/add',
@@ -324,13 +326,15 @@ export type AssistantRequest = {
   scopes: AssistantScope[];
 };
 
-export type AssistantAllow = { code: string; ticked: AssistantScope[] };
+export type AssistantAllow = { code: string; ticked: AssistantScope[]; levels: Partial<Record<AssistantScope, number>> };
+
+export type AssistantAllowMore = Pick<AssistantAllow, 'code' | 'levels'>;
 
 export type AssistantAnswer = { redirect: string };
 
 export type AssistantRefusal = 'too_many_connections';
 
-export type AssistantConnection = { id: string; client: string; user: string; scopes: AssistantScope[]; allowed: string; ends: string };
+export type AssistantConnection = { id: string; client: string; user: string; yours: boolean; scopes: AssistantScope[]; levels: Partial<Record<AssistantScope, number>>; allowed: string; ends: string };
 
 export type AssistantConnections = { address: string | null; connections: AssistantConnection[] };
 

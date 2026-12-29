@@ -10,7 +10,7 @@ import type { Database } from '../database/database.ts';
 import type { AssistantEndpoints, Assistants } from './endpoints.ts';
 import { callLimits } from './limits.ts';
 import { reply, unreadable, type Reply } from './protocol.ts';
-import { LookupsBusy, roleOf } from './store.ts';
+import { levelsOf, LookupsBusy, roleOf } from './store.ts';
 import type { Toolbox } from './tools.ts';
 
 export const mcpPath = '/api/mcp';
@@ -59,7 +59,7 @@ export function mcpEndpoint(
     const [tenant, user] = held.account.split('.') as [string, string];
     const role = await roleOf(database, held.account);
     if (!role) return unauthorized(response);
-    return { tenant, user, role, client: held.client!, scopes: held.scopes, connection: held.connection };
+    return { tenant, user, role, client: held.client!, scopes: held.scopes, connection: held.connection, levels: await levelsOf(database, tenant, held.connection) };
   };
 
   const answer = async (request: Request, response: Response) => {

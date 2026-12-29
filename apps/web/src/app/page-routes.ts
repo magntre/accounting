@@ -95,6 +95,11 @@ export const pageRoutes: Routes = [
     loadComponent: () => import('./assistants/consent.component.ts').then((file) => file.ConsentComponent),
   },
   {
+    path: 'assistants/more/:id',
+    title: titled('Allow more'),
+    loadComponent: () => import('./assistants/more.component.ts').then((file) => file.AllowMoreComponent),
+  },
+  {
     path: 'overview/refused',
     title: titled('Refused bookings'),
     loadComponent: () => import('./overview/refused.component.ts').then((file) => file.RefusedBookingsComponent),
