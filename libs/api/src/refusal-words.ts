@@ -40,7 +40,7 @@ const codingFaults: Record<string, string> = {
   supply_info: 'for a purchase with tax, say whether the tax invoice is held, or on money coming back whether you claimed its GST',
   'not-registered': 'no GST code applies on this date',
   no_rate: noRate(),
-  unsettled: 'money that came into this account has not reached the books yet. Ask the person who runs the server',
+  unsettled: 'the booking before it is still on its way to the ledger. Try again in a moment',
   overdrawn: 'the account does not hold this much. Code the money that came into it first',
   too_large: 'this amount is too large to work out in NZ dollars',
   spent: 'some of this money has been paid out since. Take those payments back first',
