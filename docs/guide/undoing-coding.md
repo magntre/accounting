@@ -15,8 +15,10 @@ back**: the books add an opposite entry, and you code the line again.
 
 The form opens as you had it: the account or invoice, a split part by part, the
 payee, the note, the GST code and the tax invoice answer. Nothing is booked until
-you press **Book**. An account or GST code no longer in use is left empty and
-named. A payout in another currency from a payment gateway, money held for a
+you press **Book**. What cannot be chosen now, such as an account no longer in
+use or a bill since paid, is left empty and named, and the page starts there.
+Where the bank has changed the line since, the form says so: one part takes the
+new amount, and a split says what is left over. A payout in another currency from a payment gateway, money held for a
 customer, GST on imported goods, a transfer between two currencies, payment of an
 invoice or bill where it or the line is in a currency other than your own, and a
 split in another currency where you are not registered for GST are not filled in:

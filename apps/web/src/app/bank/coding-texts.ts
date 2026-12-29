@@ -24,11 +24,14 @@ export function earlierText({ refused, parts }: Earlier, lost: readonly string[]
   const day = (date: string) => formatDay(date, thisYear);
   const tried = refused && `Refused on ${day(today(timeZone, new Date(refused.at)))}: ${refusalReason(refused.refusal, day)}.`;
   const filled = parts
-    ? `Filled in from the coding ${refused ? 'that was refused' : 'you took back'}.`
-    : `${refused ? 'What was tried' : 'What you took back'} cannot be filled in here: choose it again.`;
-  const empty = lost.length ? `Left empty, as no longer in use: ${lost.join(', ')}.` : '';
+    ? `Filled in from the coding that was ${refused ? 'refused' : 'taken back'}.`
+    : `What was ${refused ? 'tried' : 'taken back'} cannot be filled in here: choose it again.`;
+  const empty = lost.length ? `Left empty, as ${lost.length > 1 ? 'they' : 'it'} cannot be chosen now: ${lost.join(', ')}.` : '';
   return [tried, filled, empty, tried && codeToTell(refused?.refusal)].filter(Boolean).join(' ');
 }
+
+export const changedText = (left: bigint | undefined, decimals: number) =>
+  left === undefined ? '' : ['The bank changed this line since.', left ? unfinishedText({ left }, decimals, true) : ''].filter(Boolean).join(' ');
 
 export const offerText = (from: { readonly date: string; readonly text: string; readonly account: string }, thisYear: number) =>
   `Code it as on ${formatDay(from.date, thisYear)}: ${from.text}, ${from.account}`;

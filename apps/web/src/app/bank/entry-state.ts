@@ -5,7 +5,8 @@ import { codingChoices, codingPlan, saveCoding, type Annotation, type CodingChoi
 import { codingProblems, onItsWay, partWords, shareRefused, unfinishedText } from './coding-texts.ts';
 import { documentsOf, options, fitting, transferOptions } from './find.ts';
 import { unrated } from '../rates/rates-texts.ts';
-import { homePayout, entered, lastUsed, foreignDecimals, restInLast, sent, sameShare, signedAs, sharedAmount, split, typedFields, wireAmount, type Entered } from './parts-draft.ts';
+import { codeLabels } from '../tax/nz-boxes.ts';
+import { homePayout, entered, lastUsed, foreignDecimals, restInLast, sent, sameShare, signedAs, sharedAmount, split, typedAmount, typedFields, wireAmount, remaining, type Entered } from './parts-draft.ts';
 
 export type EntryState =
   | { readonly kind: 'loading' }
@@ -85,8 +86,41 @@ export function fromEarlier(choices: CodingChoices, line: Line): { readonly part
   if (!earlier) return undefined;
   const known = [...options(choices, [], line), ...transferOptions(choices, line.amount)];
   const lost: string[] = [];
-  const parts = earlier.map((part) => asBefore(choices, line, known, part, lost));
+  const whole = earlier.length === 1 && changedSince(choices, line);
+  const parts = earlier.map((part) => asBefore(choices, line, known, whole ? { ...part, amount: String(line.amount) } : part, lost));
   return { parts, lost: [...new Set(lost)] };
+}
+
+const changedSince = ({ earlier }: CodingChoices, line: Line) => !!earlier?.parts && earlier.parts.reduce((sum, { amount }) => sum + BigInt(amount), 0n) !== line.amount;
+
+export function leftByChange(choices: CodingChoices, line: Line, parts: readonly Entered[]): bigint | undefined {
+  if (!changedSince(choices, line)) return undefined;
+  if (parts.length < 2) return 0n;
+  const left = remaining(line.amount, parts.map(({ amount }) => {
+    const typed = typedAmount(amount, line.decimals);
+    return typed === undefined ? undefined : signedAs(line.amount, typed);
+  }));
+  return left === undefined ? 0n : signedAs(line.amount, left);
+}
+
+export type EarlierField = '.pays input' | '.shared input' | 'button[type="submit"]' | `[data-part="${number}"] ${'.pays input' | '.tax' | '.reason'}`;
+
+const emptyIn = ({ registered, taxCodes }: CodingChoices, { pays, tax, reason }: Entered, before: EarlierPart | undefined) => {
+  if (!pays) return '.pays input';
+  if (!registered || !before || !('account' in before)) return undefined;
+  if (before.tax && !tax) return '.tax';
+  return before.reason && !reason && taxCodes.some(({ code, reasons }) => code === tax && reasons.length) ? '.reason' : undefined;
+};
+
+export function earlierFocus(choices: CodingChoices, line: Line, parts: readonly Entered[]): EarlierField | undefined {
+  const { earlier } = choices;
+  if (!earlier?.parts) return undefined;
+  for (const [index, part] of parts.entries()) {
+    const empty = emptyIn(choices, part, earlier.parts[index]);
+    if (empty) return `[data-part="${index}"] ${empty}`;
+  }
+  if (leftByChange(choices, line, parts)) return '.shared input';
+  return earlier.refused ? 'button[type="submit"]' : '.pays input';
 }
 
 function asBefore(choices: CodingChoices, line: Line, known: ReturnType<typeof options>, part: EarlierPart, lost: string[]): Entered {
@@ -102,7 +136,7 @@ function asBefore(choices: CodingChoices, line: Line, known: ReturnType<typeof o
   if (!('account' in part) || !part.tax) return filled;
   const code = choices.taxCodes.find((each) => each.code === part.tax);
   if (!code) {
-    lost.push(`GST code ${part.tax}`);
+    lost.push(`GST code ${codeLabels[part.tax] ?? part.tax}`);
     return filled;
   }
   const reason = code.reasons.find((each) => each.code === part.reason)?.code ?? '';
