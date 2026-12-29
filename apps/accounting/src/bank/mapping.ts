@@ -1,4 +1,4 @@
-import type { AmountColumns } from '../../../../libs/api/src/bank-text.ts';
+import { dateFormats as bankDateFormats, type AmountColumns, type DateFormat } from '../../../../libs/api/src/bank-text.ts';
 import { refused, type Refused } from '../refusal.ts';
 
 export const mappingBytes = 16 * 1024;
@@ -6,7 +6,7 @@ export const dateFormats = ['DD/MM/YYYY', 'YYYY-MM-DD'] as const;
 
 export type Mapping = {
   skip: number;
-  date: { column: string; format: (typeof dateFormats)[number] };
+  date: { column: string; format: DateFormat };
   amount: AmountColumns;
   description: string[];
 };
@@ -36,10 +36,10 @@ export function judgeMapping(bytes: Uint8Array): Mapping | Refused {
     return bad('skip is the number of rows above the heading row, from 0 to 100');
   }
   const written = only(date, ['column', 'format']) ? date : {};
-  const format = dateFormats.find((known) => known === written.format);
+  const format = bankDateFormats.find((known) => known === written.format);
   const dateColumn = written.column;
   if (!format || !column(dateColumn)) {
-    return bad(`date is a column and a format, one of ${dateFormats.join(', ')}`);
+    return bad(`date is a column and a format, one of ${bankDateFormats.join(', ')}`);
   }
   if (!columns(amount)) return bad('amount is the column with the signed amount, or two different columns as in and out');
   if (!Array.isArray(description) || !description.length || description.length > 10 || !description.every(column)) {

@@ -1,7 +1,7 @@
 import { signal } from '@angular/core';
 import { ApiError, type Api } from '../api.ts';
 import { codingChoices, codingPlan, saveCoding, type Annotation, type CodingChoices, type CodingPlan } from './coding-api.ts';
-import { codingProblems, partWords, shareRefused, unfinishedText } from './coding-texts.ts';
+import { codingProblems, onItsWay, partWords, shareRefused, unfinishedText } from './coding-texts.ts';
 import { documentsOf, options, fitting } from './find.ts';
 import { unrated } from '../rates/rates-texts.ts';
 import { homePayout, entered, lastUsed, foreignDecimals, restInLast, sent, sameShare, sharedAmount, split, typedFields, wireAmount, type Entered } from './parts-draft.ts';
@@ -18,6 +18,7 @@ export type EntryState =
       readonly plan: CodingPlan | undefined;
       readonly problems: readonly string[];
       readonly unrated?: readonly string[] | undefined;
+      readonly waiting?: boolean;
       readonly busy: boolean;
     };
 
@@ -27,7 +28,7 @@ export type Line = { readonly id: string; readonly amount: bigint; readonly curr
 
 export type Outcome = 'booked' | 'stays' | { readonly gone: string };
 
-const cleared = { problems: [], unrated: undefined };
+const cleared = { problems: [], unrated: undefined, waiting: false };
 
 const gone = new Set(['coded', 'excluded', 'held', 'gone', 'no_line']);
 
@@ -248,7 +249,7 @@ export class EntryStore {
       }
       const choices = await codingChoices(this.#api, id).catch((again: unknown) => (failure(again), now.choices));
       const problems = codingProblems(found, false, partWords(choices, now.parts), now.parts.length > 1);
-      this.#state.set({ ...now, choices, parts: relabelled(choices, now.parts, this.#line), plan: undefined, problems, unrated: unrated(found.details), busy: false });
+      this.#state.set({ ...now, choices, parts: relabelled(choices, now.parts, this.#line), plan: undefined, problems, unrated: unrated(found.details), waiting: onItsWay(found), busy: false });
     }
     return 'stays';
   }

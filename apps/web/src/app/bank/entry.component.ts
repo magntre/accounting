@@ -1,7 +1,8 @@
-import { afterNextRender, Component, computed, ElementRef, inject, Injector, input, output, type OnInit } from '@angular/core';
+import { afterNextRender, Component, computed, ElementRef, inject, Injector, input, output, runInInjectionContext, type OnInit } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { formatFigure } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
+import { lookAgain } from '../look-again.ts';
 import { movedDay, movedWords } from '../moved-words.ts';
 import { API } from '../services.ts';
 import { BookingComponent } from './booking.component.ts';
@@ -399,7 +400,19 @@ export class EntryComponent implements OnInit {
 
   ngOnInit(): void {
     this.store = new EntryStore(this.#api, this.line(), this.typed());
+    runInInjectionContext(this.#injector, () => lookAgain(() => this.#waiting(), () => void this.#askAgain()));
     this.load();
+  }
+
+  #waiting(): boolean | undefined {
+    const now = this.store.state();
+    return now.kind !== 'ready' || now.busy ? undefined : !!now.waiting;
+  }
+
+  async #askAgain(): Promise<void> {
+    const gone = this.gone();
+    const outcome = await this.store.go();
+    if (typeof outcome !== 'string') gone(this.line().id, outcome.gone);
   }
 
   protected load(): void {

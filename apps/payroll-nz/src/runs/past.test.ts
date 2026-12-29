@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parseDate as day } from '../../../../libs/payroll-nz/src/run/dates.ts';
-import { averageOf, holidayPayHistory, type Past } from './past.ts';
+import { averageOf, holidayPayHistory, takenWhileLeftOut, type Past } from './past.ts';
 
 const of = { starts: day('2020-01-06'), switchesOn: day('2027-03-01'), from: day('2027-03-22') };
 
@@ -20,6 +20,7 @@ const past: Past = {
   openingDays: Array.from({ length: 7 }, (_, index) => day(`2026-06-0${index + 1}`)),
   runs: [],
   records: [],
+  leftOut: [],
 };
 
 const cents = (change: Partial<Past> = {}, when: Partial<typeof of> = {}) => {
@@ -59,6 +60,20 @@ test('a gap in the past is refused and named', () => {
   assert.equal(cents({ records: [{ id: 'h', date: day('2026-03-22') }] }), 456_000n);
   assert.match(String(cents({ records: [{ id: 'h', date: day('2026-03-23') }] })), /in no approved pay run/);
   assert.throws(() => cents({}, { starts: day('2027-03-24') }), /no earnings to average/);
+});
+
+test('a period a person was left out of counts against what reaches into it, not against what came later', () => {
+  const leftOut = (to: string) => ({ leftOut: [{ from: day('2026-03-02'), to: day(to), holidays: [] }] });
+  assert.match(String(cents(leftOut('2026-03-23'))), /they were left out of the pay run for 2026-03-02 to 2026-03-23/);
+  assert.equal(cents(leftOut('2026-03-22')), 456_000n);
+  assert.match(String(holidayPayHistory({ ...past, ...leftOut('2026-03-22') }, of, day('2026-03-02'))), /they were left out/);
+});
+
+test('holidays taken in a period a person was left out of leave the balance of that kind uncounted', () => {
+  const uncounted = { ...past, leftOut: [{ from: day('2025-03-03'), to: day('2025-03-09'), holidays: ['annual' as const] }] };
+  assert.match(String(takenWhileLeftOut(uncounted, 'annual')), /annual holidays entered for 2025-03-03 to 2025-03-09/);
+  assert.equal(takenWhileLeftOut(uncounted, 'alternative'), undefined);
+  assert.equal(takenWhileLeftOut(past, 'annual'), undefined);
 });
 
 test('someone who started after the switch needs nothing from before it', () => {

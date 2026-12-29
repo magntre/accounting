@@ -34,7 +34,7 @@ const cook: Employed = {
   hours: ['2027-03-01', '2027-03-02', '2027-03-03'].map((date) => shift(date)),
   leave: [],
   answers: new Map(),
-  past: { opening: [], openingDays: [], runs: [], records: [] },
+  past: { opening: [], openingDays: [], runs: [], records: [], leftOut: [] },
 };
 
 const sinceLastYear = {
@@ -210,15 +210,16 @@ test('someone paid for the period another way stays out of a correction, though 
   assert.deepEqual(unworkable.leftOut, result.leftOut);
 });
 
-test('pay a person was left out of is unknown, so nothing that looks back over it is worked out', () => {
-  const notPaidHere = [{ from: day('2027-02-15'), to: day('2027-02-21') }, { from: day('2027-02-22'), to: day('2027-02-28') }];
-  const unknown = /was left out of the pay run for 2027-02-15 to 2027-02-21, so what they were paid for it is not on record/;
-  assert.match(refusal({ notPaidHere, leave: [{ id: 'l', date: day('2027-03-04'), kind: 'annual', approved: true }] }), unknown);
-  assert.match(refusal({ notPaidHere, leave: [{ id: 'l', date: day('2027-03-04'), kind: 'sick', approved: true }] }), unknown);
-  assert.match(refusal({ notPaidHere, ends: day('2027-03-05') }), unknown);
-  assert.match(refusal({ notPaidHere, answers: new Map([[day('2027-03-04'), { working: true, average: true }]]) }), unknown);
-  assert.ok('pays' in run({ notPaidHere }));
-  assert.ok('pays' in run({ notPaidHere, leave: [{ id: 'l', date: day('2027-03-04'), kind: 'unpaid', approved: true }] }));
+test('pay a person was left out of stops only what looks back over it', () => {
+  const past = { ...cook.past, leftOut: [{ from: day('2027-02-15'), to: day('2027-02-21'), holidays: [] }] };
+  const leave = [{ id: 'l', date: day('2027-03-04'), kind: 'sick' as const, approved: true }];
+  const off = { ...sinceLastYear, past, leave };
+  assert.ok('pays' in run(off, {}, { switchesOn: undefined }));
+  const alternative = [{ ...leave[0]!, kind: 'alternative' as const }];
+  const uncounted = { ...off, leave: alternative, past: { ...past, leftOut: [{ ...past.leftOut[0]!, holidays: ['alternative' as const] }] } };
+  assert.match(refusal(uncounted, {}, { switchesOn: undefined }), /has alternative holidays entered for 2027-02-15 to 2027-02-21/);
+  const averaged = new Map([[day('2027-03-04'), { working: true, average: true }]]);
+  assert.match(refusal({ ...off, answers: averaged }, {}, { switchesOn: undefined }), /average daily pay cannot be worked out: they were left out of the pay run for 2027-02-15 to 2027-02-21/);
 });
 
 test('each pay cycle has its own period end, and a monthly one starts by the 28th', () => {

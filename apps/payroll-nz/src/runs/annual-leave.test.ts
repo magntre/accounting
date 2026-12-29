@@ -28,6 +28,7 @@ const history = (from: CalendarDate, gross: (weeksBack: number) => bigint, weeks
   opening: [],
   openingDays: [],
   records: [],
+  leftOut: [],
   runs: weeksBefore(from, gross, weeks),
 });
 

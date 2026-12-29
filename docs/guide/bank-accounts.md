@@ -43,9 +43,12 @@ it a little differently, so you say once which column is which.
 6. Tick at least one of the **Details columns**, such as payee and reference.
    You can tick up to 10.
 
-A date is written day first, such as `01/04/2026` or `1/4/26`, or year first, as
-`2026-04-01`. A year of two digits is read as 20yy. A file
-without a row of headings cannot be used. To change the columns later,
+Choose how **Dates are written**: day first, such as `01/04/2026` or `1/4/26`,
+month first, such as `12/29/2026`, or year first, such as `2026-04-01`. The parts
+may also be separated by `-` or `.`; a year of two digits is read only with `/`,
+as 20yy. **Add account** adds nothing while a date or amount in the file you
+picked cannot be read. A file without a row of headings cannot be used. To change
+the columns later,
 press **File columns** beside the account.
 
 ## US dollar and euro accounts

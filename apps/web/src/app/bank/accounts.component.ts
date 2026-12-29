@@ -1,4 +1,4 @@
-import { Component, computed, ElementRef, inject, Injector, signal } from '@angular/core';
+import { Component, computed, ElementRef, inject, Injector, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ApiError } from '../api.ts';
 import { focusAfterRender } from '../../../../../libs/web/src/focus.ts';
@@ -242,6 +242,7 @@ export class BankAccountsComponent {
 
   readonly #year = new Date().getFullYear();
   protected readonly picked = signal('');
+  private readonly fields = viewChild(MappingFieldsComponent);
 
   protected readonly unread = computed(() => {
     const now = this.store.list();
@@ -294,6 +295,8 @@ export class BankAccountsComponent {
   protected sendAccount(event: Event): void {
     const account = accountOf(this.#fields(event));
     if (typeof account === 'string') return this.store.invalid(account);
+    const unread = this.fields()?.refusalOf(account.mapping);
+    if (unread) return this.store.invalid(unread);
     void this.store.add(account);
   }
 

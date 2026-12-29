@@ -80,7 +80,7 @@ export async function conversionSides(database: Database, { tenant, line, accoun
   });
 }
 
-type Sides = { tenant: string; line: string; other: string; maxAgeDays: number; late?: Late };
+type Sides = { tenant: string; line: string; other: string; maxAgeDays: number; late?: Late; digest?: typeof conversionDigest };
 
 async function pairOf(database: Database, { tenant, line, other }: Sides): Promise<Pair | undefined> {
   if (!isUuid(line)) return undefined;
@@ -89,7 +89,7 @@ async function pairOf(database: Database, { tenant, line, other }: Sides): Promi
   return BigInt(own.amount) < 0n ? { out: line, in: other } : { out: other, in: line };
 }
 
-export async function shownConversion(database: Database, { late = {}, ...asked }: Sides): Promise<ConversionPlan | Refused> {
+export async function shownConversion(database: Database, { late = {}, digest = conversionDigest, ...asked }: Sides): Promise<ConversionPlan | Refused> {
   const pair = await pairOf(database, asked);
   if (!pair) return unknown;
   const { tenant, maxAgeDays } = asked;
@@ -99,7 +99,7 @@ export async function shownConversion(database: Database, { late = {}, ...asked 
   const moved = booked === date ? undefined : await movedPlan(database, tenant, { date: booked, trueDate: date }, result, undefined);
   const apart = daysApart(out.date, into.date);
   return {
-    plan: conversionDigest(pair, planned),
+    plan: digest(pair, planned),
     date,
     home: out.home,
     sold: money(size(BigInt(out.amount)), out.currency),

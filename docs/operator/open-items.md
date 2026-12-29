@@ -102,7 +102,7 @@ bill,B-31,Example Supplier,2026-03-20,400,standard_purchase,230.00,30.00,held
 | `code` | A tax code from `tax show`. Empty before GST registration. |
 | `gross` | The line's amount with its tax. For a document paid in part before the opening date, what was still unpaid of it. |
 | `tax` | The document's own tax figure. For one paid in part before the opening date, the tax in what was still unpaid. |
-| `supply_info` | On a bill line with tax, `held` or `not_held`: whether its tax invoice is held. Empty on every other line. |
+| `supply_info` | On a bill line with tax, `held` or `not_held`: whether its tax invoice is held. Empty on every other line. On the invoice basis only `held` is taken. |
 
 - A line may be negative, such as a discount, but a document totals more than zero.
 - Where the books were registered for GST on the document's date, each line names a
@@ -190,7 +190,7 @@ books open-items import --tenant <tenant> \
 | Key | Meaning |
 |---|---|
 | `number`, `party`, `account`, `gross` | The columns, all needed. |
-| `date` | `column`, and `format`: `YYYY-MM-DD` (when left out) or `DD/MM/YYYY`. `due_date` is read in the same format. A date such as `29 Dec 2026` is read with either. |
+| `date` | `column`, and `format`: `YYYY-MM-DD` (when left out) or `DD/MM/YYYY`. Under either, the parts may be separated by `/`, `-` or `.`. `due_date` is read in the same format. A date such as `29 Dec 2026` is read with either. |
 | `kind` or `all` | `kind` is the column that tells invoices from bills. For a file of one sort, `all` is `invoice` or `bill`. |
 | `due_date`, `tax`, `code`, `supply_info` | Columns, each optional. |
 | `kinds`, `accounts`, `codes`, `supplies` | What your file says, mapped to `invoice` or `bill`, to a code of the chart, to a tax code from `tax show`, and to `held` or `not_held`. A value the map does not name is read as written. A map needs the column it maps. |

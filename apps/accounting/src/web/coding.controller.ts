@@ -1,8 +1,8 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query, Req } from '@nestjs/common';
-import { routes, type CodingChoices, type CodingPlan, type CodingProposal, type CodingSaved, type CodingUndone, type ConversionPlan, type ConversionSaved, type ConversionSides, type JournalUndoPlan, type LineCoding, type WaitingProposals, type WaitingTransfers } from '../../../../libs/api/src/routes.ts';
+import { routes, type CodingChoices, type CodingPlan, type CodingProposal, type CodingSaved, type CodingUndone, type ConversionPlan, type ConversionProposal, type ConversionSaved, type ConversionSides, type JournalUndoPlan, type LineCoding, type WaitingProposals, type WaitingTransfers } from '../../../../libs/api/src/routes.ts';
 import { confirmProposal, rejectProposal } from '../assistants/deciding.ts';
 import type { Assistants } from '../assistants/endpoints.ts';
-import { prepareProposal, type Preparing } from '../assistants/proposals.ts';
+import { prepareConversion, prepareProposal, type Preparing } from '../assistants/proposals.ts';
 import { waitingProposals } from '../assistants/waiting.ts';
 import { readAnnotation, type Annotation } from '../bank/annotation.ts';
 import { codingChoices } from '../bank/choices.ts';
@@ -166,7 +166,7 @@ export class CodingController {
   @Needs(prepareCodings)
   @Offered({
     tool: 'prepare_coding',
-    description: 'Proposes the coding of one bank line. Nothing is booked: a person has to confirm it. A new proposal for a line replaces the one before.',
+    description: 'Proposes the coding of one bank line. Nothing is booked: a person has to confirm it. A new proposal for a line replaces the one before, and a waiting conversion that holds the line.',
     input: input(
       {
         line: aString('The id of the bank line'),
@@ -206,6 +206,24 @@ export class CodingController {
     const { tenant, user } = session!;
     const asked = { tenant, user, assistant, line, parts: partsOf(given.parts), about: annotationOf(given) };
     const prepared = await prepareProposal(this.#database, { ...asked, maxAgeDays: this.#maxAgeDays, now: new Date() });
+    if ('refused' in prepared) throw rejected(prepared);
+    return prepared;
+  }
+
+  @Post(routes.conversionProposal)
+  @HttpCode(200)
+  @Needs(prepareCodings)
+  @Offered({
+    tool: 'prepare_conversion',
+    description: 'Proposes one booking for money moved between two of your own bank accounts in different currencies. Give the line of each account, in either order; list_bank_lines gives their ids. Nothing is booked: a person has to confirm it. It replaces proposals waiting for either line.',
+    input: input({ line: aString('The id of one bank line'), other: aString('The id of the line on the other account') }, ['line', 'other']),
+  })
+  async proposeConversion(@Req() request: SignedInRequest & { assistant?: Preparing['assistant'] }, @Param('line') line: string, @Body() body: unknown): Promise<ConversionProposal> {
+    const { assistant, session } = request;
+    if (!assistant) throw new ApiError('forbidden');
+    const { tenant, user } = session!;
+    const asked = { tenant, user, assistant, line, other: otherOf(body).other, maxAgeDays: this.#maxAgeDays, now: new Date() };
+    const prepared = await prepareConversion(this.#database, asked);
     if ('refused' in prepared) throw rejected(prepared);
     return prepared;
   }

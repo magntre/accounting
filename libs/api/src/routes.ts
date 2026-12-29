@@ -1,4 +1,4 @@
-import type { AmountColumns } from './bank-text.ts';
+import type { AmountColumns, DateFormat } from './bank-text.ts';
 import type { AccountRole } from './account-roles.ts';
 import { signInRoutes } from '../../web/src/routes.ts';
 
@@ -61,6 +61,7 @@ export const routes = {
   codingSupplyInfo: 'api/bank/lines/:line/coding/supply-info',
   codingSupplyInfoWithdraw: 'api/bank/lines/:line/coding/supply-info/withdraw',
   codingProposal: 'api/bank/lines/:line/coding/proposal',
+  conversionProposal: 'api/bank/lines/:line/conversion/proposal',
   proposals: 'api/proposals',
   proposalConfirm: 'api/proposals/:proposal/confirm',
   proposalReject: 'api/proposals/:proposal/reject',
@@ -431,7 +432,7 @@ export type BankAccounts = { accounts: BankAccountView[] };
 
 export type BankMapping = {
   skip: number;
-  date: { column: string; format: 'DD/MM/YYYY' | 'YYYY-MM-DD' };
+  date: { column: string; format: DateFormat };
   amount: AmountColumns;
   description: string[];
 };
@@ -630,6 +631,7 @@ export type WaitingProposal = {
   expires: string;
   line: { id: string; account: string; date: string; amount: Money; decimals: number; description: string };
   coding: CodingPlan | null;
+  conversion?: { other: WaitingProposal['line']; plan: ConversionPlan | null };
   problems: { code: string; row?: number; value?: string }[];
 };
 
@@ -656,6 +658,8 @@ export type ConversionPlan = {
 };
 
 export type ConversionSaved = CodingSaved;
+
+export type ConversionProposal = Omit<ConversionPlan, 'plan'> & { expires: string };
 
 export type LineCoding = {
   coding: {

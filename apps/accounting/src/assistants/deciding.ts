@@ -2,6 +2,7 @@ import type { PoolClient } from 'pg';
 import type { CodingSaved } from '../../../../libs/api/src/routes.ts';
 import type { Annotation } from '../bank/annotation.ts';
 import { proposedDigest, saveCoding } from '../bank/coding.ts';
+import { proposedConversion, saveConversion } from '../bank/conversion.ts';
 import type { Part } from '../bank/parts.ts';
 import type { Late } from '../books/first-open-day.ts';
 import { lockPostings } from '../books/opening-balances.ts';
@@ -15,6 +16,7 @@ export type Confirming = Asked & { seen: string; maxAgeDays: number; permits: (a
 
 type Open = {
   line: string;
+  other: string | null;
   assistant: string;
   connection: string;
   parts: Part[];
@@ -29,7 +31,7 @@ const ended = refused({ code: 'connection_ended', message: 'the connection has e
 async function open(client: PoolClient, { tenant, user, proposal, now }: Asked, lock = ''): Promise<Open | undefined> {
   if (!isUuid(proposal)) return undefined;
   const { rows } = await client.query<Open>(
-    `SELECT line_id AS line, assistant_id AS assistant, connection, parts, contact, note, plan FROM assistant_proposals
+    `SELECT line_id AS line, other_line_id AS other, assistant_id AS assistant, connection, parts, contact, note, plan FROM assistant_proposals
      WHERE tenant_id = $1 AND id = $2 AND user_id = $3 AND expires_at > $4 AND posting_id IS NULL ${lock}`,
     [tenant, proposal, user, now],
   );
@@ -56,7 +58,7 @@ export async function confirmProposal(database: Database, asked: Confirming): Pr
   const { tenant, user, proposal, seen, maxAgeDays, now, late } = asked;
   const found = await database.withTenant(tenant, (client) => open(client, asked));
   if (!found) return gone;
-  const { line, parts, contact, note, plan, assistant } = found;
+  const { line, other, parts, contact, note, plan, assistant } = found;
   const within = async (client: PoolClient) => {
     const stopped = await mayBook(client, asked, found);
     if (stopped) return stopped;
@@ -73,7 +75,10 @@ export async function confirmProposal(database: Database, asked: Confirming): Pr
     };
   };
   const about = { contact: contact ?? undefined, note: note ?? undefined };
-  const saved = await saveCoding(database, tenant, line, parts, { by: { user }, now, seen, digest: proposedDigest, maxAgeDays, late, within }, about);
+  const by = { by: { user }, now, seen, maxAgeDays, late, within };
+  const saved = other
+    ? await saveConversion(database, tenant, { out: line, in: other }, { ...by, apart: true, digest: proposedConversion })
+    : await saveCoding(database, tenant, line, parts, { ...by, digest: proposedDigest }, about);
   if ('refused' in saved) return saved;
   return { coding: { key: saved.key, state: 'pending' } };
 }
