@@ -28,11 +28,19 @@ names and roles. An owner can also:
   account. Of each number only the last digits are stored, with a note of where
   you keep the full one.
 - **Add a role.** Press the person's name, then type the role and the first day.
+- **Change their details.** On the person's page, press **Change name, date of
+  birth or numbers**. A date of birth that approved pay was worked out on cannot
+  be changed, and the run is named.
+- **Record the last day.** Press **Record the last day** under the role, give
+  the day and why they left. To put it right, press **Correct the last day**: change
+  it, or press **They have not left: remove it**. A day that final pay rests on
+  cannot be changed. If approved pay covers days after the last day, the page
+  names them, so you can check the date and what was paid.
 
 A person's page says what is still missing before they can be paid. Their tax
 and KiwiSaver declaration and pay terms are still added by CSV import, by the
-person who runs your server. So are changes to a person's details and the end of
-a role, until there are pages for them.
+person who runs your server. So are changes to a person's code and to a role or
+its first day, until there are pages for them.
 
 ## Hours
 

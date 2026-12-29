@@ -1,13 +1,14 @@
 import type { Api, ApiError } from '../api.ts';
 import { ScreenStore } from '../screen-state.ts';
-import { codeTaken, peopleProblem, personOf, roleOf, type Fields, type People, type Person } from './people.ts';
+import { codeTaken, endOf, noEnd, paidAfterSaid, peopleProblem, personOf, roleOf, type End, type Fields, type People, type Person, type Role } from './people.ts';
 
-type Held = { readonly adding: boolean };
+export type Form = '' | 'add' | 'role' | 'details' | `end${number}`;
+type Held = { readonly form: Form; readonly said: string };
 
 abstract class FormStore<View> extends ScreenStore<View, Held> {
-  open(adding: boolean): void {
+  open(form: Form): void {
     const now = this.state();
-    if (now.kind === 'ready' && !now.busy) this.put({ adding, problem: '' });
+    if (now.kind === 'ready' && !now.busy) this.put({ form, said: '', problem: '' });
   }
 
   protected async keep<Asked extends object>(asked: Asked | string, act: (asked: Asked) => Promise<void>, then: 'stay' | 'leave'): Promise<boolean> {
@@ -19,11 +20,11 @@ abstract class FormStore<View> extends ScreenStore<View, Held> {
   }
 
   protected blank(): Held {
-    return { adding: false };
+    return { form: '', said: '' };
   }
 
-  protected told(error: ApiError, { adding }: Held) {
-    return { problem: peopleProblem(error), adding };
+  protected told(error: ApiError, { form }: Held) {
+    return { problem: peopleProblem(error), form, said: '' };
   }
 }
 
@@ -65,6 +66,30 @@ export class PersonStore extends FormStore<Person> {
 
   addRole(fields: Fields): Promise<boolean> {
     return this.keep(roleOf(this.#code, fields), (role) => this.#api.addEmployment(role), 'stay');
+  }
+
+  change(fields: Fields): Promise<boolean> {
+    const now = this.state();
+    if (now.kind !== 'ready') return Promise.resolve(false);
+    const { code, born } = now.view;
+    return this.keep(personOf({ born, ...fields, code }), (person) => this.#api.changePerson(person), 'stay');
+  }
+
+  recordEnd(role: Role, fields: Fields): Promise<void> {
+    return this.#end(endOf(this.#code, role, fields));
+  }
+
+  removeEnd(role: Role): Promise<void> {
+    return this.#end(noEnd(this.#code, role));
+  }
+
+  async #end(asked: End | string): Promise<void> {
+    let said = '';
+    const kept = await this.keep(asked, async (end) => {
+      const paid = await this.#api.recordEnd(end);
+      if (end.end !== null) said = paidAfterSaid(end.end, paid, new Date().getFullYear());
+    }, 'stay');
+    if (kept && said) this.put({ said, problem: '' });
   }
 
   protected read(code: string | undefined) {
