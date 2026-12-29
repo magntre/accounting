@@ -127,8 +127,8 @@ const refundWay: Way = {
       supplyInfo: null,
       home: invoice.currency === invoice.home ? undefined : heldAtHome(line),
     }));
-    const { currency, paid, released } = invoice;
-    return { id: document, kind: 'invoice', number, currency, paid, released, lines };
+    const { currency, paid, released, dueSinceIssue } = invoice;
+    return { id: document, kind: 'invoice', number, currency, paid, released, dueSinceIssue, lines };
   },
 };
 

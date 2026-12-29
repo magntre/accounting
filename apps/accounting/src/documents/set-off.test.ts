@@ -5,6 +5,7 @@ import { newZealand } from '../countries/nz/index.ts';
 import { judgeSetOff, readSetOff, settlement } from './set-off.ts';
 
 const owing = (gross: bigint, paid: bigint): OpenDocument => ({
+  dueSinceIssue: false,
   id: 'bill',
   kind: 'bill',
   number: '1',

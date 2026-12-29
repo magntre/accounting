@@ -15,7 +15,7 @@ export type OpenDocument = {
   paid: bigint;
   released?: bigint;
   unsettledGst?: boolean;
-  dueSinceIssue?: boolean;
+  dueSinceIssue: boolean;
   lines: {
     taxRow: string | null;
     gross: bigint;

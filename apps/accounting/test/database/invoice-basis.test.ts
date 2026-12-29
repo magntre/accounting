@@ -9,7 +9,7 @@ import { newZealand } from '../../src/countries/nz/index.ts';
 import type { Database } from '../../src/database/database.ts';
 import { approveInvoice, planInvoice } from '../../src/documents/approve-invoice.ts';
 import { approveDraft, planApproval } from '../../src/documents/approve.ts';
-import { payOther } from '../../src/documents/paid-other.ts';
+import { payOther, refundThroughGateway } from '../../src/documents/paid-other.ts';
 import { createDraft, readFields } from '../../src/documents/drafts.ts';
 import { addCredit, planCredit } from '../../src/documents/credits.ts';
 import { writeOffDebt } from '../../src/documents/bad-debt.ts';
@@ -275,6 +275,13 @@ test('an invoice the billing system sends counts once, on the earlier of its dat
       [{ tax: -1500 }],
     );
   }
+
+  const [{ id: paidBack }] = await rows(`SELECT id FROM documents WHERE number = 'S-1'`);
+  assert.equal(await addCredit(server, tenant, 'invoice', paidBack, { ...credit, id: randomUUID(), number: 'CN-5' }, context), 'saved');
+  const refund = { id: randomUUID(), date: '2026-11-20', account: '620', amount: '11500' };
+  assert.deepEqual(await refundThroughGateway(server, null, tenant, paidBack, refund, context), { id: refund.id });
+  assert.deepEqual((await counted('S-1')).map(([, tax]) => tax), [1500, -1500]);
+  assert.deepEqual(await rows(`SELECT FROM tax_dues d JOIN postings p ON p.id = d.posting_id WHERE p.kind = 'refund'`), []);
 });
 
 test('opening items on the invoice basis had their GST returned in the old books, and the account check ties to the cent over a year', async () => {

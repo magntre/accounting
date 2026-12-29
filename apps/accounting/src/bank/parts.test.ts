@@ -385,6 +385,7 @@ test('a part whose home value is too large is refused, also inside a small line'
 });
 
 const usdBill: OpenDocument = {
+  dueSinceIssue: false,
   id: 'one',
   kind: 'bill',
   number: 'S-1',
