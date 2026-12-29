@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { OpeningItems } from './books-api.ts';
 import { reaching } from '../list-page.ts';
-import { found, rowProblem, savedVisible, sideRows, sideWords } from './unpaid-texts.ts';
+import { found, oneTotalWords, rowProblem, savedVisible, sideRows, sideWords } from './unpaid-texts.ts';
 
 const counts = (added: number, known: number, contacts: number) => ({ added, known, contacts }) as OpeningItems;
 const nzd = (amount: string) => ({ amount, currency: 'NZD' });
@@ -77,14 +77,46 @@ test('the difference from the opening balances is said in words and stops nothin
   ];
   const said = (savable: boolean) => ({ sides, savable }) as Parameters<typeof sideWords>[0];
   assert.deepEqual(sideWords(said(true), 2), [
-    'For what you are owed, this is 150.00 more than the opening balances have. You can still save.',
+    'For what you are owed, this is 150.00 more than the opening balances have. If you left a credit out of the file, it is in this: the opening balance already counts it. You can still save.',
     'For what you owe, this is 2.00 less than the opening balances have. You can still save.',
     'For what you owe, this agrees with the opening balances.',
-    'For what you are owed in USD, the amounts agree, but their value is 5.00 NZD more than the opening balances have. You can still save.',
+    'For what you are owed in USD, the amounts agree, but their value is 5.00 NZD more than the opening balances have. If you left a credit out of the file, it is in this: the opening balance already counts it. You can still save.',
     'For what you owe in EUR, this agrees with the opening balances.',
-    'For what you owe in EUR, this is 8.00 more than the opening balances have. You can still save.',
+    'For what you owe in EUR, this is 8.00 more than the opening balances have. If you left a credit out of the file, it is in this: the opening balance already counts it. You can still save.',
   ]);
   const listed = sideWords(said(false), 2);
-  assert.equal(listed[0], 'For what you are owed, this is 150.00 more than the opening balances have.');
-  assert.equal(listed[3], 'For what you are owed in USD, the amounts agree, but their value is 5.00 NZD more than the opening balances have.');
+  assert.equal(listed[0], 'For what you are owed, this is 150.00 more than the opening balances have. If you left a credit out of the file, it is in this: the opening balance already counts it.');
+  assert.equal(listed[3], 'For what you are owed in USD, the amounts agree, but their value is 5.00 NZD more than the opening balances have. If you left a credit out of the file, it is in this: the opening balance already counts it.');
+});
+
+test('a credit in the file is called a credit, with a way on', () => {
+  assert.equal(
+    rowProblem({ code: 'credit', row: 5, column: 'gross', value: 'invoice\t115.00\tExample Ltd' }),
+    'Row 5 is a credit of 115.00: Example Ltd paid too much or was credited. It cannot be brought in here yet. Take it out of the file, and keep a note of it: the opening balance for what you are owed already counts it if it came from your old system’s trial balance.',
+  );
+  assert.match(rowProblem({ code: 'credit', value: 'bill\t5.00 USD\tExample Ltd' }), /^This is a credit of 5\.00 USD: you paid Example Ltd too much.*Do not enter it.*what you owe already counts it if it came from your old system’s trial balance\.$/);
+});
+
+test('one total in home currency with foreign documents beside it is said once, with what to change', () => {
+  const side = (opening: string, difference: string): OpeningItems['sides'] => [
+    { side: 'receivable', file: nzd('0'), opening: nzd(opening), difference: nzd(difference) },
+    { side: 'receivable', file: usd('10000'), opening: usd('0'), difference: usd('10000'), atHome: { file: nzd('16500'), opening: nzd('0'), difference: nzd('16500') } },
+  ];
+  assert.deepEqual(oneTotalWords({ sides: side('16500', '-16500') }, 2), [
+    'These look like the same money seen twice: the NZD opening balance for what you are owed seems to include what is in USD. Correct the opening balances: lower the NZD amount by 165.00 and add a line of 100.00 USD worth 165.00 NZD.',
+  ]);
+  assert.deepEqual(oneTotalWords({ sides: side('16000', '-16000') }, 2), []);
+  const [home, dollar] = side('16500', '-35500');
+  const eur = { ...dollar!, file: { amount: '10000', currency: 'EUR' }, atHome: { ...dollar!.atHome!, file: nzd('19000'), difference: nzd('19000') } };
+  assert.match(
+    oneTotalWords({ sides: [home!, dollar!, eur] }, 2)[0]!,
+    /in USD and EUR\. .* by 355\.00 and add a line of 100\.00 USD worth 165\.00 NZD, and a line of 100\.00 EUR worth 190\.00 NZD\.$/,
+  );
+});
+
+test('invoices that come to more than the opening balance point to a credit left out', () => {
+  const sides: OpeningItems['sides'] = [{ side: 'receivable', file: nzd('100000'), opening: nzd('88500'), difference: nzd('11500') }];
+  assert.match(sideWords({ sides, savable: true }, 2)[0]!, /115\.00 more .* If you left a credit out of the file/);
+  const none = [{ ...sides[0]!, opening: { amount: '0', currency: 'NZD' } }];
+  assert.doesNotMatch(sideWords({ sides: none, savable: true }, 2)[0]!, /credit/);
 });

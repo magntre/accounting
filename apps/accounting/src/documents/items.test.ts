@@ -153,14 +153,29 @@ test('what does not fit is refused', () => {
   assert.deepEqual(bill('400', 'standard_purchase', '115.00', ''), ['tax_amount']);
   assert.deepEqual(bill('400', 'standard_purchase', '1150.00', '151.01'), ['tax_above']);
   assert.deepEqual(bill('400', 'standard_purchase', '100.00', '30.00'), ['tax_above']);
-  assert.deepEqual(bill('400', 'standard_purchase', '-100.00', '-30.00'), ['tax_above', 'total']);
+  assert.deepEqual(bill('400', 'standard_purchase', '-100.00', '-30.00'), ['tax_above', 'credit']);
   assert.deepEqual(bill('400', 'standard_purchase', '1150.00', '0.01'), ['tax_amount']);
   assert.deepEqual(bill('400', 'standard_purchase', '115.00', 'x'), ['bad_amount']);
   assert.deepEqual(bill('400', 'exempt', '1.001', ''), ['bad_amount']);
   assert.deepEqual(codes(`bill,${'1'.repeat(51)},${'a'.repeat(201)},2026-03-01,400,exempt,1.00,`), ['number', 'party']);
   assert.deepEqual(codes('bill,1,"a\tb",2026-03-01,400,exempt,1.00,'), ['party']);
   assert.deepEqual(bill('400', 'standard_purchase', '1.00', '1.01'), ['tax_above']);
-  assert.deepEqual(bill('400', 'exempt', '-1.00', ''), ['total']);
+  assert.deepEqual(bill('400', 'exempt', '-1.00', ''), ['credit']);
+  assert.deepEqual(bill('400', 'exempt', '1.00', '', ''), ['bad_date']);
+  assert.deepEqual(bill('400', 'standard_purchase', '115.00', '15.00', ''), ['bad_date']);
+  assert.deepEqual(codes('bill,1,a,2026-03-01,400,exempt,1.00,', 'bill,1,a,2026-03-01,400,exempt,-1.00,'), ['total']);
+  for (const rows of [
+    ['bill,1,a,2026-03-01,400,exempt,1.00,,,,,', 'bill,1,a,2026-03-01,400,exempt,-100.00,,,,USD,-165.00'],
+    ['bill,2,a,2026-03-01,400,exempt,100.00,,,,USD,10.00', 'bill,2,a,2026-03-01,400,exempt,-50.00,,,,USD,-100.00'],
+  ]) {
+    const result = abroad(...rows);
+    assert.ok('refused' in result);
+    const found = result.refused.map((each) => each.code);
+    assert.ok(found.includes('total') && !found.includes('credit'), found.join());
+  }
+  const credit = abroad('bill,3,a,2026-03-01,400,exempt,-100.00,,,,USD,-165.00');
+  assert.ok('refused' in credit);
+  assert.deepEqual(credit.refused.map(({ code, value }) => [code, value]), [['credit', 'bill\t100.00 USD\ta']]);
   assert.deepEqual(bill('400', 'exempt', '0', ''), ['bad_amount']);
   assert.deepEqual(bill('400', 'exempt', '1.00', '', '2026-04-01'), ['bad_date']);
   assert.deepEqual(codes('credit,,,2026-03-01,400,exempt,1.00,'), ['kind', 'number', 'party']);
@@ -324,4 +339,9 @@ test('the templates the page offers are files the server takes', () => {
   const items = judgeItems(file.rows, context);
   assert.ok(!('refused' in items), JSON.stringify(items, (_, value) => (typeof value === 'bigint' ? String(value) : value)));
   assert.deepEqual(totalsOf(items).foreign, [{ currency: 'USD', receivable: 100000n, payable: 0n, receivableHome: 165000n, payableHome: 0n }]);
+});
+
+test('what is owed at the start is net of a credit, so invoices without it come to more', () => {
+  const line = (side: 'debit' | 'credit', amount: bigint) => ({ entry: 'opening', account: 'owed', role: 'receivable', side, amount, currency: 'NZD' });
+  assert.equal(openingTotals([line('debit', 100000n), line('credit', 11500n)], 'NZD').receivable, 88500n);
 });
