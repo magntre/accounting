@@ -96,8 +96,8 @@ export class InvoiceApproveStore {
     }
   }
 
-  #looked({ currency, date }: InvoiceDraft): Looked {
-    return { currency, dated: this.#dated(date), invoice: true };
+  #looked({ currency, date, moneyFrom }: InvoiceDraft): Looked {
+    return { currency, dated: this.#dated(moneyFrom ?? date), invoice: true };
   }
 
   async #look(draft: InvoiceDraft): Promise<void> {

@@ -45,6 +45,7 @@ const invoiceWords: typeof words = {
   date: ['The draft has no invoice date.'],
   before_opening: ['The invoice is dated on or before the opening date of the books. An invoice from before then that is still unpaid belongs in Settings, Unpaid invoices and bills.'],
   due_date: ['The due date is before the invoice date.'],
+  money_from: ['\u201cMoney received before this date\u201d must be a day before the invoice date and after the opening date of the books.'],
   total: ['An invoice must total more than zero.'],
   buyer_contact: ['A tax invoice this large shows the customer\u2019s address or email. Give one below.'],
   email_form: ['This does not look like an email address.'],
@@ -54,7 +55,7 @@ const invoiceWords: typeof words = {
   tax_code: ['A line needs a GST code for a sale.', 'needs a GST code for a sale.'],
   'unknown-tax-code': ['A line needs a GST code for a sale.', 'needs a GST code for a sale.'],
   'tax-reason': ['A line is zero-rated and does not say why. Choose the reason on the line.', 'is zero-rated and does not say why. Choose the reason on the line.'],
-  'not-built': ['Only an invoice in the currency of your books can be approved.', 'has a kind of tax that cannot be booked yet.'],
+  'not-built': ['Only invoices in EUR, USD and the currency of your books can be approved.', 'has a kind of tax that cannot be booked yet.'],
   'filing-months': ['The GST settings cannot be used on the invoice date. Ask the person who runs the server.'],
   month: ['The GST settings cannot be used on the invoice date. Ask the person who runs the server.'],
 };

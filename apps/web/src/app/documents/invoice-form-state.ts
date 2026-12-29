@@ -2,19 +2,23 @@ import type { InvoiceDraftFields } from '../../../../../libs/api/src/routes.ts';
 import { ApiError, type Api } from '../api.ts';
 import { billFields, started, textOf, type BillText } from './bill-draft.ts';
 import { DraftFormStore, refusalWords, type Shown, type Stored } from './draft-form-state.ts';
-import type { DraftBooks } from './draft-view.ts';
+import { decimalsFor, type DraftBooks } from './draft-view.ts';
 import { changeInvoiceDraft, createInvoiceDraft, discardInvoiceDraft, oneInvoiceDraft } from './invoice-drafts-api.ts';
 import { readInvoiceSettings } from '../settings/invoice-settings-api.ts';
 import { emptyLine, forSales, type Choices, type LineText } from './repeat-draft.ts';
 
-export type InvoiceText = Pick<BillText, 'date' | 'dueDate' | 'reference' | 'note' | 'lines'> & { readonly customer: string };
+export type InvoiceText = Pick<BillText, 'date' | 'dueDate' | 'currency' | 'reference' | 'note' | 'lines'> & { readonly customer: string; readonly moneyFrom: string };
+
+export function paidLate(date: string, dueDate: string): boolean {
+  return Date.parse(dueDate) - Date.parse(date) > 93 * 86_400_000;
+}
 
 export function dueFrom(date: string, days: number | null): string {
   const day = Date.parse(date);
   return days === null || Number.isNaN(day) ? '' : new Date(day + days * 86_400_000).toISOString().slice(0, 10);
 }
 
-const asBill = ({ customer, ...text }: InvoiceText, currency: string): BillText => ({ ...text, supplier: customer, number: '', currency });
+const asBill = ({ customer, moneyFrom: _, ...text }: InvoiceText): BillText => ({ ...text, supplier: customer, number: '' });
 
 const usualAccount = (accounts: Choices['accounts']) => accounts.find(({ role }) => role === 'sales')?.code ?? '';
 
@@ -22,15 +26,17 @@ const newLine = (key: number, account: string): LineText => ({ ...emptyLine(key)
 
 const untouched = (line: LineText, usual: string) => line.account === usual && ![line.description.trim(), line.taxCode, line.taxReason, line.amount.trim(), line.tax].some(Boolean);
 
-export function invoiceFields(typed: InvoiceText, currency: string, decimals: number, registered: boolean, usual: string): InvoiceDraftFields | string {
+export function invoiceFields(typed: InvoiceText, home: string, decimals: number, registered: boolean, usual: string): InvoiceDraftFields | string {
   const text = { ...typed, lines: typed.lines.map((line) => (untouched(line, usual) ? { ...line, account: '' } : line)) };
-  const written = text.reference.trim() || text.note.trim() || started(asBill({ ...text, date: '' }, currency));
+  const written = text.reference.trim() || text.note.trim() || started(asBill({ ...text, date: '', currency: home }));
   if (!written) return 'Write something on the invoice first.';
   if (text.date && text.dueDate && text.dueDate < text.date) return 'The due date is before the invoice date.';
-  const fields = billFields(asBill(text, currency), decimals, registered);
+  const early = text.currency !== home ? text.moneyFrom : '';
+  if (early && text.date && early >= text.date) return '\u201cMoney received before this date\u201d must be a day before the invoice date.';
+  const fields = billFields(asBill(text), decimals, registered);
   if (typeof fields === 'string') return fields;
   const { supplier, number: _, ...rest } = fields;
-  return { customer: supplier, ...rest };
+  return { customer: supplier, ...rest, ...(early && { moneyFrom: early }) };
 }
 
 export function invoiceProblem(error: ApiError): string {
@@ -39,7 +45,7 @@ export function invoiceProblem(error: ApiError): string {
 
 const gone = 'This draft is no longer here: it was discarded.';
 
-const empty: InvoiceText = { customer: '', date: '', dueDate: '', reference: '', note: '', lines: [emptyLine(1)] };
+const empty: InvoiceText = { customer: '', date: '', dueDate: '', currency: '', moneyFrom: '', reference: '', note: '', lines: [emptyLine(1)] };
 
 export class InvoiceFormStore extends DraftFormStore<InvoiceText, InvoiceDraftFields> {
   readonly customers = this.names;
@@ -49,8 +55,17 @@ export class InvoiceFormStore extends DraftFormStore<InvoiceText, InvoiceDraftFi
     super(api, id, editing, empty, forSales, gone);
   }
 
-  change(change: Partial<Pick<InvoiceText, 'dueDate' | 'reference' | 'note'>>): void {
-    this.write((text) => ({ ...text, ...change }));
+  get decimals(): number {
+    const books = this.books!;
+    return decimalsFor(this.text().currency, books) ?? books.decimals;
+  }
+
+  change(change: Partial<Pick<InvoiceText, 'dueDate' | 'currency' | 'moneyFrom' | 'reference' | 'note'>>): void {
+    this.write((text) => ({
+      ...text,
+      ...change,
+      ...(change.currency !== undefined && change.currency !== text.currency && { lines: text.lines.map((line) => ({ ...line, tax: null })) }),
+    }));
   }
 
   customer(name: string): Promise<void> {
@@ -83,21 +98,21 @@ export class InvoiceFormStore extends DraftFormStore<InvoiceText, InvoiceDraftFi
 
   protected async blank(books: DraftBooks): Promise<Shown<InvoiceText>> {
     const [choices, days] = await Promise.all([this.choicesOn(books.today), this.#usualDays()]);
-    return { choices, text: { ...empty, date: books.today, dueDate: dueFrom(books.today, days), lines: [newLine(1, usualAccount(choices.accounts))] } };
+    return { choices, text: { ...empty, currency: books.currency, date: books.today, dueDate: dueFrom(books.today, days), lines: [newLine(1, usualAccount(choices.accounts))] } };
   }
 
   protected async stored({ currency, decimals }: DraftBooks): Promise<Stored<InvoiceText>> {
     const draft = await oneInvoiceDraft(this.api, this.id);
-    if ((draft.currency ?? currency) !== currency) return { closed: `This draft is not in ${currency} and cannot be changed here.` };
-    const { supplier: _, number: __, currency: ___, ...text } = textOf({ ...draft, supplier: null, number: null }, currency, decimals);
+    const places = decimalsFor(draft.currency ?? currency, { currency, decimals });
+    if (places === null) return { closed: 'This draft is in a currency that cannot be changed here.' };
+    const { supplier: _, number: __, ...text } = textOf({ ...draft, supplier: null, number: null }, currency, places);
     const [choices] = await Promise.all([this.choicesOn(draft.date ?? ''), this.#usualDays()]);
     const lines = draft.lines.length ? text.lines : [newLine(1, usualAccount(choices.accounts))];
-    return { choices, revision: draft.revision, text: { customer: draft.customer ?? '', ...text, lines } };
+    return { choices, revision: draft.revision, text: { customer: draft.customer ?? '', moneyFrom: draft.moneyFrom ?? '', ...text, lines } };
   }
 
   protected fields(text: InvoiceText, choices: Choices): InvoiceDraftFields | string {
-    const { currency, decimals } = this.books!;
-    return invoiceFields(text, currency, decimals, choices.registered, usualAccount(choices.accounts));
+    return invoiceFields(text, this.books!.currency, this.decimals, choices.registered, usualAccount(choices.accounts));
   }
 
   protected create(fields: InvoiceDraftFields): Promise<void> {

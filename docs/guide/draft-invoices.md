@@ -20,11 +20,34 @@ one the books could not take, see [Held invoices](held-invoices.md).
    printed.
 5. For each line write what you sold and check the account: a new line starts
    with your sales account, and the income accounts come first. If the books
-   have GST, choose the GST code. Write the amount in your books' currency, GST
-   included if there is any. **Add a line** for more than one.
+   have GST, choose the GST code. Write the amount in the invoice's currency,
+   GST included if there is any. **Add a line** for more than one.
 6. Choose **Save draft**.
 
 You only see **New invoice** if your role lets you write invoices.
+
+## An invoice in US dollars or euros
+
+Choose the **Currency** on the form and write the amounts in it. Your customer
+owes you that currency. The books keep the sale and the GST in your books'
+currency, at the exchange rate of the invoice date, or the latest of the four
+days before it. Add a missing rate under [exchange rates](exchange-rates.md).
+The approval page shows the rate and its day. What your customer pays later is
+counted at what arrives, and the difference is an exchange gain or loss; the
+GST does not change.
+
+If your customer paid you anything before the invoice date, give the day the
+first of it came under **Money received before this date, first on**. The rate
+and the GST then go by that day, and the bank line can be matched to the
+invoice. Without it the bank line is refused: void the invoice if nothing else
+is on it, or [credit](credit-notes.md) it in full, and enter it again with the
+day.
+
+When the due date is more than 93 days after the invoice date, the form says
+that the sale may come under the financial arrangements rules for income tax,
+unless the work is done within 93 days. That is our reading of the law, not
+advice. Accounting does not work those rules out. Ask Inland Revenue or a tax
+adviser.
 
 ## Changing and discarding
 
