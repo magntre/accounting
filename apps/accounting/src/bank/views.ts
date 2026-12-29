@@ -1,4 +1,5 @@
 import type { PoolClient } from 'pg';
+import type { BankLine } from '../../../../libs/api/src/routes.ts';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
 import { pageOf, pageSize, type Place } from './pages.ts';
 
@@ -9,9 +10,15 @@ export type ListedLine = Place & {
   excluded: string | null;
   held: boolean;
   coding: 'pending' | 'booked' | 'conflicted' | null;
+  gone: boolean;
+  changed: boolean;
   late: boolean;
   files: number;
 };
+
+export function wireLine({ id, date, amount, currency, description, excluded, held, gone, changed, coding, late, files }: ListedLine): BankLine {
+  return { id, date, amount: { amount, currency }, description, excluded, held, ...(gone && { gone }), ...(changed && { changed }), coding: coding && { state: coding, ...(late && { late }) }, files };
+}
 
 export const current = `NOT EXISTS (SELECT FROM bank_line_versions n
   WHERE n.tenant_id = v.tenant_id AND n.line_id = v.line_id AND n.number > v.number)`;
@@ -76,7 +83,9 @@ export async function lineCounts(client: PoolClient, tenant: string, account?: s
 }
 
 const columns = `l.id, v.line_date::text AS date, v.amount::text AS amount, v.currency, v.description,
-  l.excluded_reason AS excluded, l.held, p.state AS coding,
+  l.excluded_reason AS excluded, l.held, p.state AS coding, l.gone_at IS NOT NULL AS gone,
+  EXISTS (SELECT FROM bank_line_versions c WHERE c.tenant_id = m.tenant_id AND c.line_id = m.line_id AND c.number = m.line_version
+    AND (c.line_date, c.amount) IS DISTINCT FROM (v.line_date, v.amount)) AS changed,
   (SELECT count(*)::int FROM file_links f WHERE f.tenant_id = l.tenant_id AND f.bank_line_id = l.id AND f.removed_at IS NULL) AS files`;
 
 const posted = 'LEFT JOIN postings p ON p.tenant_id = m.tenant_id AND p.id = m.posting_id';

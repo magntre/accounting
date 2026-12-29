@@ -24,6 +24,7 @@ export function historyWords({ from, filingMonths, cycleEndMonth, basis }: TaxRe
 export function askedOf(fields: { get(name: string): unknown }): Asked | string {
   const [from, filingMonths, cycleEndMonth] = ['from', 'filingMonths', 'cycleEndMonth'].map((name) => String(fields.get(name) ?? ''));
   if (!from) return 'Give the date the registration starts.';
+  if (!/^(19|[2-9]\d)\d\d-/.test(from)) return 'Give a year from 1900, in four digits.';
   if (!filingMonths) return 'Choose how often you file.';
   if (filingMonths !== '1' && !cycleEndMonth) return 'Choose a month a period ends in.';
   return { from, filingMonths, cycleEndMonth: filingMonths === '1' ? '1' : cycleEndMonth };
@@ -37,7 +38,7 @@ export function unpaidWords(account: TaxRegistrationState['unpaidAccount']): str
 
 const refusals: Record<string, string> = {
   date: 'This is not a date. Choose it again.',
-  no_balance_date: 'The books have no balance date yet. The person who runs the server records it.',
+  no_balance_date: 'The books have no balance date yet. Choose it on Settings, Your business.',
   tax_from: 'A new setting starts after the one already recorded.',
   tax_booked: 'GST is already booked up to that date or later, so a registration cannot start there.',
   'not-built': 'These periods cannot be set up yet: they have to end on your balance date.',

@@ -23,4 +23,4 @@ ALTER TABLE events ADD CONSTRAINT events_action_check CHECK (action IN ('user_ad
   'tax_registration_taken_back', 'tax_elsewhere_taken_back',
   'bill_numbered', 'invoice_drafted', 'invoice_draft_changed', 'invoice_draft_discarded', 'invoice_approved',
   'account_stopped', 'account_used_again', 'invoice_settings_set', 'account_added', 'account_changed', 'year_end_line_added', 'year_end_line_removed', 'year_end_marked_final', 'year_end_final_taken_back',
-  'balance_date_unapproved', 'debt_written_off', 'balance_date_taken_back')) NOT VALID;
+  'balance_date_unapproved', 'debt_written_off', 'balance_date_taken_back', 'bank_reconciled', 'bank_reconciled_taken_back')) NOT VALID;

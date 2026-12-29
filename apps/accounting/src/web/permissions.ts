@@ -72,6 +72,7 @@ export const readCashMonths = 'reports.cash_months.read';
 export const exportCashMonths = 'reports.cash_months.export';
 export const readBankReconciliation = 'reports.bank_reconciliation.read';
 export const exportBankReconciliation = 'reports.bank_reconciliation.export';
+export const recordBankReconciliation = 'reports.bank_reconciliation.record';
 export const readComparison = 'reports.compare.read';
 export const saveCompareMatching = 'reports.compare.matching.save';
 export const runComparison = 'reports.compare.run';
@@ -190,6 +191,7 @@ const owner = [
   exportCashMonths,
   readBankReconciliation,
   exportBankReconciliation,
+  recordBankReconciliation,
   readComparison,
   saveCompareMatching,
   runComparison,

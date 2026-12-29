@@ -133,6 +133,7 @@ const reconciliation = (account: string, date: string): BankReconciliation => ({
   account: { id: account, code: '1000', label: 'Everyday account' },
   currency: 'NZD',
   decimals: 2,
+  reconciled: null,
   books: money('89900'),
   statement: { amount: money('125300'), from: 'typed' },
   difference: money('35400'),

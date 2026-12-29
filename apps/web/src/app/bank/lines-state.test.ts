@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Api, ApiError } from '../api.ts';
-import { LinesStore, type Ready, nextToCode } from './lines-state.ts';
+import { codable, LinesStore, type Ready, nextToCode } from './lines-state.ts';
+import type { BankLine } from './bank-api.ts';
 
 const accounts = ['one', 'two'].map((id) => ({ id, label: id, currency: 'NZD', decimals: 2 }));
 const line = (id: string) => ({ id, date: '2026-02-03', amount: { amount: '-100', currency: 'NZD' }, description: id, excluded: null, held: false, coding: null });
@@ -130,6 +131,8 @@ test('a line or account that is not as agreed is a bad answer', async () => {
     { id: 7 },
     { coding: undefined },
     { coding: { state: 'refused' } },
+    { gone: false },
+    { changed: 'yes' },
   ].map((change) => ({ accounts, lines: [{ ...line('x'), ...change }], next: null, open: null as unknown, held: null as unknown, newer: false }));
   wrong.push({ accounts: [{ ...accounts[0]!, decimals: 9 }], lines: [], next: null, open: null, held: null, newer: false });
   wrong.push({ accounts, lines: [], next: 5 as unknown as null, open: null, held: null, newer: false });
@@ -277,4 +280,14 @@ test('the next line to code is the one below, then the nearest one above, then n
   assert.equal(next('oxo', 2), 2);
   assert.equal(next('o-x', 3), 0);
   assert.equal(next('---', 1), -1);
+});
+
+test('a line the bank withdrew or changed is read with its mark', async () => {
+  const plain: BankLine = { ...line('c'), files: 0 };
+  const marked: BankLine[] = [{ ...plain, id: 'a', gone: true }, { ...plain, id: 'b', changed: true }];
+  const { lines } = store((path) => (path === '/api/bank/accounts' ? { accounts } : { lines: marked, next: null, open: null, held: null, newer: false }));
+  await lines.load();
+  const state = lines.state();
+  assert.deepEqual(state.kind === 'ready' && state.lines, marked);
+  assert.deepEqual([plain, ...marked].map(codable), [true, false, true]);
 });

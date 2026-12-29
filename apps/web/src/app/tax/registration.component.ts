@@ -2,6 +2,7 @@ import { afterNextRender, Component, ElementRef, inject, Injector, signal } from
 import { RouterLink } from '@angular/router';
 import { formatDay } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
+import { ChartLinkComponent } from '../chart-link.component.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { journalSession } from '../journals/session.ts';
 import { API } from '../services.ts';
@@ -11,7 +12,7 @@ import { askedOf, frequencies, historyWords, monthNames, periodWords, unpaidWord
 
 @Component({
   selector: 'app-tax-registration',
-  imports: [NoticeComponent, PageComponent, RouterLink],
+  imports: [ChartLinkComponent, NoticeComponent, PageComponent, RouterLink],
   template: `
     @let now = store.state();
     @let step = store.step();
@@ -48,7 +49,7 @@ import { askedOf, frequencies, historyWords, monthNames, periodWords, unpaidWord
               }
             }
             @if (store.problem()) {
-              <app-notice wrong>{{ store.problem() }}</app-notice>
+              <app-notice wrong>{{ store.problem() }} <app-chart-link [said]="store.problem()" /></app-notice>
             }
           } @else {
             @if (now.declined) {
@@ -95,7 +96,7 @@ import { askedOf, frequencies, historyWords, monthNames, periodWords, unpaidWord
                   <p class="muted">The account that holds GST is chosen in the same place.</p>
                   <p><a routerLink="/settings/chart">Open the chart</a></p>
                   @if (store.problem()) {
-                    <app-notice wrong>{{ store.problem() }}</app-notice>
+                    <app-notice wrong>{{ store.problem() }} <app-chart-link [said]="store.problem()" /></app-notice>
                   }
                   <p class="actions">
                     <button type="submit" class="go">Continue</button>
@@ -115,7 +116,7 @@ import { askedOf, frequencies, historyWords, monthNames, periodWords, unpaidWord
                 </section>
               }
               @if (step.kind !== 'filling' && store.problem()) {
-                <app-notice wrong>{{ store.problem() }}</app-notice>
+                <app-notice wrong>{{ store.problem() }} <app-chart-link [said]="store.problem()" /></app-notice>
               }
             }
           }

@@ -85,6 +85,8 @@ export const actions = [
   'year_end_line_removed',
   'year_end_marked_final',
   'year_end_final_taken_back',
+  'bank_reconciled',
+  'bank_reconciled_taken_back',
 ] as const;
 export type Action = SignInAction | AuthenticatorAction | (typeof actions)[number];
 

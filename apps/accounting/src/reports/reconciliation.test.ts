@@ -7,6 +7,7 @@ import type { Line } from '../tax/account-check.ts';
 import { asStatement } from '../web/report-queries.ts';
 import type { Reads } from './trial-balance.ts';
 import { bankReconciliationCsv } from './export.ts';
+import { linesUpTo } from './reconciled.ts';
 import { bankReconciliation, buildReconciliation, mostBankLines, type BankLine, type BankPosting, type Reconciled } from './reconciliation.ts';
 
 const entry = (entryId: string, cents: bigint, date: string, currency = 'NZD'): Line => ({ entryId, key: entryId, date, currency, credit: -cents });
@@ -56,6 +57,7 @@ const april: Reconciled = {
   opened: '2026-04-01',
   unsettled: { count: 0, postings: [] },
   closedThrough: null,
+  mark: null,
 };
 
 const tied = (given: Partial<Reconciled> = {}) => {
@@ -170,4 +172,18 @@ test('more bank lines than the most that is read are refused, never cut short', 
   const many = (count: number) => asked(fed(bank, undefined, Array.from({ length: count }, () => stored)), '2026-04-30', { statement: 0n });
   assert.deepEqual(await many(mostBankLines), ['typed', '0']);
   assert.equal(await many(mostBankLines + 1), 'too_large');
+});
+
+test('a record of reconciliation shows what changed up to its day, in the books or in the bank lines', () => {
+  const kept = { id: 'r', date: '2026-04-15', statement: '10000', books: '0', entries: 0, lines: '', by: 'Aroha', at: new Date('2026-04-16T00:00:00Z') };
+  const upTo = april.entries.filter((row) => row.date <= kept.date);
+  const books = upTo.reduce((sum, { credit }) => sum - credit, 0n);
+  const same = { ...kept, books: String(books), entries: upTo.length, lines: linesUpTo(april.lines, kept.date) };
+  const changed = (mark: Reconciled['mark']) => tied({ mark }).found.reconciled!.changed;
+  assert.equal(changed(same), null);
+  assert.deepEqual(changed({ ...same, entries: upTo.length - 1 }), { books: { amount: String(books), currency: 'NZD' }, lines: false });
+  assert.deepEqual(changed({ ...same, books: String(books + 1n) }), { books: { amount: String(books), currency: 'NZD' }, lines: false });
+  const late = [...april.lines, line('late', '2026-04-14', -100n)];
+  assert.deepEqual(tied({ mark: same, lines: late }).found.reconciled!.changed, { books: null, lines: true });
+  assert.equal(tied({ mark: same, lines: [...april.lines, line('after', '2026-04-16', -100n)] }).found.reconciled!.changed, null);
 });

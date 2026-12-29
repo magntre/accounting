@@ -9,7 +9,7 @@ import { EntryComponent } from './entry.component.ts';
 import { HeldComponent } from './held.component.ts';
 import { LeaveOutComponent } from './leave-out.component.ts';
 import { LineFilesComponent } from './line-files.component.ts';
-import { LinesStore, nextToCode } from './lines-state.ts';
+import { codable, LinesStore, nextToCode } from './lines-state.ts';
 import { WaitingTransfersComponent } from './waiting-transfers.component.ts';
 import type { BankLine } from './bank-api.ts';
 import { rowInHand } from '../../../../../libs/web/src/row-in-hand.ts';
@@ -107,6 +107,12 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
                           <span class="refused">Coding not booked: the ledger already holds a different booking</span>
                         }
                       }
+                      @if (line.gone) {
+                        <span class="refused">Gone at the bank</span>
+                      }
+                      @if (line.changed) {
+                        <span class="refused">Changed at the bank</span>
+                      }
                       @if (line.coding?.late) {
                         <span class="muted">Dated before money already taken out of the foreign currency account</span>
                       }
@@ -129,7 +135,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
                             } @else if (line.coding) {
                               <app-coded [line]="entryLine(line, now.account.decimals)" [reopened]="reopened" (closed)="close(line.id)" (keydown.escape)="close(line.id)" />
                             } @else {
-                              @if (line.excluded === null) {
+                              @if (line.excluded === null && !line.gone) {
                                 <app-entry [line]="entryLine(line, now.account.decimals)" [typed]="typed" [booked]="booked" [gone]="gone" (closed)="close(line.id)" (keydown.escape)="close(line.id)">
                                   <app-line-files [line]="line.id" [date]="line.date" />
                                 </app-entry>
@@ -294,9 +300,7 @@ export class BankLinesComponent {
     rows[next]?.focus();
   }
 
-  protected codable(line: BankLine): boolean {
-    return line.coding === null && line.excluded === null && !line.held;
-  }
+  protected readonly codable = codable;
 
   protected toggle(line: BankLine): void {
     this.notice.set('');
@@ -351,7 +355,7 @@ export class BankLinesComponent {
     const now = this.store.state();
     if (!inHand || now.kind !== 'ready') return;
     this.open.set('');
-    const after = nextToCode(now.lines, index, (line) => this.codable(line));
+    const after = nextToCode(now.lines, index, codable);
     const next = now.lines[after];
     if (!next) return this.#focus('h1');
     this.held.set(after);

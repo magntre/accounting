@@ -21,6 +21,7 @@ import type { RateSettings } from '../fx/settings.ts';
 import type { Refused } from '../refusal.ts';
 import { accountLinesCsv, balanceSheetCsv, bankReconciliationCsv, fxPositionCsv, generalLedgerCsv, owedCsv, partyTotalsCsv, cashMonthsCsv, profitAndLossCsv, trialBalanceCsv, yearEndCsv } from '../reports/export.ts';
 import { balanceSheet } from '../reports/balance-sheet.ts';
+import { recordReconciled, takeBackReconciled } from '../reports/reconciled.ts';
 import { bankReconciliation } from '../reports/reconciliation.ts';
 import { partyTotals } from '../reports/party-totals.ts';
 import { cashMonths } from '../reports/cash-months.ts';
@@ -58,6 +59,7 @@ import {
   readAccountLines,
   readBalanceSheet,
   readBankReconciliation,
+  recordBankReconciliation,
   readPartyTotals,
   readCashMonths,
   readYearEnd,
@@ -271,6 +273,26 @@ export class ReportsController {
     return answered(await takeBackFinal(this.#database, tenant, text(id), { by: { user }, now: new Date() }));
   }
 
+  @Post(routes.bankReconciled)
+  @HttpCode(200)
+  @Needs(recordBankReconciliation)
+  async markBankReconciled(@Req() request: SignedInRequest, @Body() body: unknown): Promise<{ changed: boolean }> {
+    const { tenant, user } = request.session!;
+    const { account, date, statement, books } = (body ?? {}) as Params;
+    const asked = { account: text(account), date: asDate(date), statement: asStatement(text(statement)), books: String(asStatement(text(books))) };
+    const read = () => this.#read((ledger) => bankReconciliation(this.#database, ledger, tenant, asked));
+    return answered(await recordReconciled(this.#database, tenant, asked, { by: { user }, now: new Date(), read }));
+  }
+
+  @Post(routes.bankReconciledTakeBacks)
+  @HttpCode(200)
+  @Needs(recordBankReconciliation)
+  async takeBackBankReconciled(@Req() request: SignedInRequest, @Body() body: unknown): Promise<{ changed: boolean }> {
+    const { tenant, user } = request.session!;
+    const { id } = (body ?? {}) as Params;
+    return answered(await takeBackReconciled(this.#database, tenant, text(id), { by: { user }, now: new Date() }));
+  }
+
   @Get(routes.profitAndLoss)
   @Needs(readProfitAndLoss)
   @Offered({
@@ -378,9 +400,10 @@ export class ReportsController {
 
   @Get(routes.bankReconciliation)
   @Needs(readBankReconciliation)
-  bankReconciliation(@Req() request: SignedInRequest, @Query() query: Params): Promise<BankReconciliation> {
+  async bankReconciliation(@Req() request: SignedInRequest, @Query() query: Params): Promise<BankReconciliation> {
     const asked = { account: text(query.account), date: asDate(query.date), statement: asStatement(query.statement) };
-    return this.#read((ledger) => bankReconciliation(this.#database, ledger, request.session!.tenant, asked));
+    const { entryCount, linesMark, ...report } = await this.#read((ledger) => bankReconciliation(this.#database, ledger, request.session!.tenant, asked));
+    return report;
   }
 
   @Get(routes.bankReconciliationExport)

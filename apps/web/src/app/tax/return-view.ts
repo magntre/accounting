@@ -12,6 +12,12 @@ export type Box = { readonly number: string; readonly label: string; readonly wo
 
 export type Counted = TaxReturnItem & { original?: string };
 
+const boxed = new Set(boxes.flatMap(({ codes }) => codes ?? []));
+
+export const inBox = ({ code }: { code: string }) => boxed.has(code);
+
+export const unboxedTitle = 'Entries that belong in no box';
+
 export function entryOf(item: Counted, decimals: number, taxOnly = false): Entry {
   const { code, original, document, bankAccountId: account, bankLineId: line } = item;
   return {
@@ -57,7 +63,6 @@ export function returnView(report: TaxReturnPreview, decimals: number, today: st
   const counting = [...lines, ...late.filter((item) => item.included)];
   const leftOut = (advice: (typeof late)[number]['advice']) => late.filter((item) => !item.included && item.advice === advice);
   const entry = (item: Counted): Entry => entryOf(item, decimals);
-  const boxed = new Set(boxes.flatMap(({ codes }) => codes ?? []));
   const rounding = BigInt(report.rounding.amount);
   return {
     id: report.id,
@@ -100,9 +105,9 @@ export function returnView(report: TaxReturnPreview, decimals: number, today: st
         total: items.length,
       })),
       {
-        title: 'Entries that belong in no box',
-        entries: counting.filter((item) => !boxed.has(item.code)).map((item) => entry(item)),
-        total: counting.filter((item) => !boxed.has(item.code)).length,
+        title: unboxedTitle,
+        entries: counting.filter((item) => !inBox(item)).map((item) => entry(item)),
+        total: counting.filter((item) => !inBox(item)).length,
       },
     ].filter(({ total }) => total > 0),
   };

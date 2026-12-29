@@ -56,7 +56,7 @@ export const marks: { [Name in ToolName]: Marks<Results[Name]> } = {
   list_accounts: { accounts: [account] },
   list_bank_accounts: { accounts: [{ id: 'ours', code: 'ours', label: 'named', currency: 'ours', decimals: 'ours', firstDate: 'ours', kind: 'ours' }] },
   list_bank_lines: {
-    lines: [{ id: 'ours', date: 'ours', amount: money, description: 'theirs', excluded: 'theirs', held: 'ours', coding: { state: 'ours', late: 'ours' }, files: 'ours' }],
+    lines: [{ id: 'ours', date: 'ours', amount: money, description: 'theirs', excluded: 'theirs', held: 'ours', gone: 'ours', changed: 'ours', coding: { state: 'ours', late: 'ours' }, files: 'ours' }],
     open: 'ours',
     held: 'ours',
     newer: 'ours',

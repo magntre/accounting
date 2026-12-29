@@ -32,7 +32,7 @@ import { consentProblem, hostOf, newSince } from './assistants-texts.ts';
         <p>Until you allow it, it keeps to what it could do before. Allowing changes nothing else: the same ticks, ending on the same day.</p>
         <form novalidate (submit)="allow($event, connection.id, connection.scopes)">
           <label>Code from your authenticator app <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="12" /></label>
-          <app-no-authenticator then=", then come back to this page" />
+          <app-no-authenticator ending=", then come back to this page" />
           <p class="answers">
             <button class="go" type="submit" [disabled]="busy()">Allow</button>
             <button type="button" [disabled]="busy()" (click)="refuse(connection.id)">Cancel</button>

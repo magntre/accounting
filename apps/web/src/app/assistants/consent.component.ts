@@ -59,7 +59,7 @@ import { NoAuthenticatorComponent } from '../settings/no-authenticator.component
           <p>It lasts up to 90 days, and ends sooner if it is not used for 30 days. You can end it any time under Settings, Assistants.</p>
           @if (choices(wanted.scopes).length) {
             <label>Code from your authenticator app <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="12" /></label>
-            <app-no-authenticator then=", then start again from your assistant" />
+            <app-no-authenticator ending=", then start again from your assistant" />
           }
           <p class="answers">
             @if (choices(wanted.scopes).length) {
