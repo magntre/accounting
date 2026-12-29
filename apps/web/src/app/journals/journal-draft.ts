@@ -1,3 +1,4 @@
+import { boxNineJournal } from '../tax/nz-boxes.ts';
 import { formatFigure } from '../../../../../libs/web/src/format.ts';
 import { typedAmount, wireAmount } from '../bank/parts-draft.ts';
 import type { JournalChoices, JournalDetail, JournalRequest } from './journals-api.ts';
@@ -63,9 +64,9 @@ export function proposed(lines: readonly DraftLine[], key: number, decimals: num
 
 const coded = new Set(['tax', 'gateway_clearing']);
 
-export const boxNine = 'input_adjustment';
+export const boxNine = boxNineJournal.code;
 
-export const giveBack: JournalChoices['taxCodes'][number] = { code: boxNine, direction: 'sale', label: 'GST to give back (box 9)', supplyInfo: false, reasons: [] };
+export const giveBack: JournalChoices['taxCodes'][number] = { code: boxNine, direction: 'sale', label: boxNineJournal.label, supplyInfo: false, reasons: [] };
 
 export function codesFor({ accounts, taxCodes }: Pick<JournalChoices, 'accounts' | 'taxCodes'>, account: string): JournalChoices['taxCodes'] {
   const role = accounts.find(({ code }) => code === account)?.role;
