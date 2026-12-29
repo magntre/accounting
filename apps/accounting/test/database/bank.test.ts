@@ -11,6 +11,11 @@ import { bankUploadList } from '../../src/bank/uploads.ts';
 import { placeOf } from '../../src/bank/pages.ts';
 import { invoicesOpen, liveMatch, planCoding, planDigest, saveCoding } from '../../src/bank/coding.ts';
 import { planConversion, saveConversion } from '../../src/bank/conversion.ts';
+import { digestOf } from '../../../../libs/assistant-access/src/store.ts';
+import { confirmProposal } from '../../src/assistants/deciding.ts';
+import { prepareConversion, prepareProposal } from '../../src/assistants/proposals.ts';
+import { assistantStore } from '../../src/assistants/store.ts';
+import { waitingProposals } from '../../src/assistants/waiting.ts';
 import { conversionSides, shownConversion, submitConversion } from '../../src/bank/conversion-screen.ts';
 import { codingChoices } from '../../src/bank/choices.ts';
 import { listRefused } from '../../src/menu/refused.ts';
@@ -21,6 +26,7 @@ import { openingEntry } from '../../src/books/views.ts';
 import { linePage, linesById } from '../../src/bank/views.ts';
 import { planAddition, saveAddition } from '../../src/books/opening-add.ts';
 import { planOpening, saveOpening, type Opening } from '../../src/books/opening-balances.ts';
+import { gate } from '../../../../libs/signin/src/web/limits.ts';
 import { exit, run, type Host } from '../../src/commands.ts';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
@@ -596,6 +602,65 @@ test('a conversion codes one line of each account with one posting, and both are
   await submitUndo(server, { tenant, user, line: bought, key: sent.coding.key });
   await settle(await posting(`reverses_posting_id = (SELECT id FROM postings WHERE external_id = '${sent.coding.key}')`));
   assert.deepEqual(await keys(), [undefined, undefined]);
+
+  const grant = digestOf('conversions');
+  const tokens = assistantStore(server, () => who.now, gate(1, 1, 1000));
+  await tokens.keep('Grant', grant, { account: `${tenant}.${user}`, grant, data: { clientId: 'c' }, expiresIn: 3600 });
+  const used = { account: `${tenant}.${user}`, grant, data: {}, expiresIn: 3600 };
+  await tokens.keep('AccessToken', digestOf('conversions used'), used);
+  const assistant = { client: 'c', connection: grant.toString('hex') };
+  const prepare = async () => {
+    const prepared = await prepareConversion(server, { tenant, user, assistant, line: bought, other: sold, maxAgeDays: 4, now: who.now });
+    assert.ok('entry' in prepared, JSON.stringify(prepared));
+    const open = await inTenant(`SELECT id, plan, line_id AS line, other_line_id AS other FROM assistant_proposals WHERE posting_id IS NULL`, tenant);
+    assert.deepEqual(open.map(({ line, other }) => [line, other]), [[sold, bought]]);
+    return { proposal: open[0].id as string, seen: open[0].plan as string };
+  };
+  const waiting = async (late = {}) => {
+    const [first] = await waitingProposals(server, { tenant, user, maxAgeDays: 4, now: who.now, late, permits: () => true });
+    return first!;
+  };
+  const forOne = { tenant, user, assistant, line: bought, parts: [{ account: '200', amount: '8.50' }], about: {}, maxAgeDays: 4, now: who.now };
+  const prepareOne = async () => assert.ok('entry' in (await prepareProposal(server, forOne)));
+  const openFor = async () => (await inTenant('SELECT line_id AS line FROM assistant_proposals WHERE posting_id IS NULL', tenant)).map(({ line }) => line);
+  const refusalOf = async (line: string, other: string) => {
+    const refused = await prepareConversion(server, { tenant, user, assistant, line, other, maxAgeDays: 4, now: who.now });
+    return 'refused' in refused ? refused.refused[0].code : undefined;
+  };
+  assert.deepEqual(
+    [await refusalOf(sold, sold), await refusalOf(bought, 'nothing'), await refusalOf(bought, randomUUID())],
+    ['direction', 'no_line', 'no_line'],
+  );
+  await prepareOne();
+  await prepare();
+  await prepareOne();
+  assert.deepEqual(await openFor(), [bought]);
+  await prepare();
+  const byHand = await saveCoding(server, tenant, bought, [{ account: '200', amount: '8.50' }], who);
+  assert.ok('id' in byHand, JSON.stringify(byHand));
+  assert.deepEqual((await waiting()).problems.map(({ code }) => code), ['coded']);
+  await settle(byHand.id, 'refused');
+  await prepare();
+  const otherByHand = await saveCoding(server, tenant, sold, [{ account: '200', amount: '-5.00' }], who);
+  assert.ok('id' in otherByHand, JSON.stringify(otherByHand));
+  assert.deepEqual((await waiting()).problems.map(({ code }) => code), ['coded']);
+  await settle(otherByHand.id, 'refused');
+  const proposed = await prepare();
+  assert.deepEqual(await prepare(), proposed);
+  const closed = { lockedThrough: late.lockedThrough };
+  const held = await waiting(closed);
+  assert.deepEqual([held.problems, held.plan, held.conversion?.plan?.moved?.bookedOn], [[], proposed.seen, late.bookOn]);
+  const confirm = (seen: string) =>
+    confirmProposal(server, { tenant, user, proposal: proposed.proposal, seen, maxAgeDays: 4, now: who.now, late, permits: () => true });
+  const unmoved = await confirmProposal(server, { tenant, user, proposal: proposed.proposal, seen: proposed.seen, maxAgeDays: 4, now: who.now, late: closed, permits: () => true });
+  assert.equal('refused' in unmoved && unmoved.refused[0].code, 'period_locked');
+  const changed = await confirm('earlier');
+  assert.equal('refused' in changed && changed.refused[0].code, 'plan_changed');
+  const confirmed = await confirm(proposed.seen);
+  assert.ok('coding' in confirmed, JSON.stringify(confirmed));
+  assert.deepEqual(await inTenant(`SELECT count(*)::int AS n FROM assistant_proposals p JOIN postings b ON b.tenant_id = p.tenant_id AND b.id = p.posting_id
+    WHERE p.id = '${proposed.proposal}' AND b.posting_date = '${late.bookOn}'`, tenant), [{ n: 1 }]);
+  await settle(await posting(`external_id = '${confirmed.coding.key}'`), 'refused');
 
   const paidIn = randomUUID();
   await inTenant(`INSERT INTO accounts (tenant_id, id, code, name, type, role)

@@ -5,7 +5,7 @@ import type {
   BankAccounts,
   BankLines,
   CodingChoices,
-  CodingProposal,
+  CodingProposal, ConversionProposal,
   FinalYears,
   ProfitAndLoss,
   RefusedBrief,
@@ -22,6 +22,7 @@ export type Results = {
   balance_sheet: BalanceSheet;
   coding_choices: CodingChoices;
   prepare_coding: CodingProposal;
+  prepare_conversion: ConversionProposal;
   year_marked_final: FinalYears;
   list_refused_bookings: RefusedBrief;
 };
@@ -159,6 +160,16 @@ export const marks: { [Name in ToolName]: Marks<Results[Name]> } = {
     note: 'theirs',
     warnings: ['theirs'],
     hints: ['ours'],
+    moved: { bookedOn: 'ours', years: { counts: 'ours', not: 'ours' }, gst: { periodEnd: 'ours' } },
+    expires: 'ours',
+  },
+  prepare_conversion: {
+    date: 'ours',
+    home: 'ours',
+    sold: money,
+    bought: money,
+    rate: { quoted: 'ours', date: 'ours', source: 'named' },
+    entry: [{ code: 'ours', name: 'named', amount: money }],
     moved: { bookedOn: 'ours', years: { counts: 'ours', not: 'ours' }, gst: { periodEnd: 'ours' } },
     expires: 'ours',
   },

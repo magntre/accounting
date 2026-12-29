@@ -65,7 +65,11 @@ test.beforeEach(async ({ page }) => {
   };
   const waiting = { id: 'p', plan: coding.plan, assistant: connection.client, expires: '2026-07-21T00:00:00.000Z', line, coding, problems: [] };
   const overtaken = { ...waiting, id: 'q', line: { ...line, description: 'Paper shop 114', amount: nzd('-11500') }, coding: null, problems: [{ code: 'coded' }] };
-  await page.route('**/api/proposals', (route) => route.fulfill({ json: { proposals: [waiting, overtaken] } }));
+  const usd = { amount: '-10000', currency: 'USD' };
+  const other = { ...line, id: 'm', date: '2026-07-15', amount: nzd('16500'), description: 'FROM DOLLARS' };
+  const plan = { plan: 'c'.repeat(64), date: other.date, home: 'NZD', sold: { ...usd, amount: '10000' }, bought: other.amount, rate: null, entry: coding.entry };
+  const moving = { ...waiting, id: 'r', coding: null, conversion: { other, plan }, line: { ...line, id: 'n', account: 'US dollar account', amount: usd, description: 'TO EVERYDAY' } };
+  await page.route('**/api/proposals', (route) => route.fulfill({ json: { proposals: [waiting, overtaken, moving] } }));
 });
 
 for (const [name, path, heading, value] of [
