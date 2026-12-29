@@ -1,7 +1,12 @@
-import { keep, shortest, testDatabase, type Reached } from './books.ts';
+import { mock } from 'node:test';
+import { newZealand } from '../../src/countries/nz/index.ts';
+import { keep, shortest, testDatabase, type Basis, type Reached } from './books.ts';
 import { madeUp } from './steps.ts';
 
-const [seeds = 20, count = 100, first = 1] = process.argv.slice(2).map(Number);
+const [seeds = 20, count = 100, first = 1] = process.argv.slice(2, 5).map(Number);
+const basis = (process.argv[5] ?? 'payments') as Basis;
+if (!['payments', 'invoice'].includes(basis)) throw new Error('give the basis as payments or invoice');
+if (basis === 'invoice') mock.method(newZealand.tax, 'checkSettings', () => undefined);
 if (![seeds, count, first].every((given) => Number.isInteger(given) && given > 0)) {
   throw new Error('give the seeds, the steps and the first seed as whole numbers above zero');
 }
@@ -12,10 +17,10 @@ try {
   for (let seed = first; seed < first + seeds; seed += 1) {
     const steps = madeUp(seed, count);
     try {
-      await keep(server, steps, reached);
+      await keep(server, steps, reached, basis);
     } catch {
       failed += 1;
-      const found = await shortest(server, steps);
+      const found = await shortest(server, steps, basis);
       console.log(`seed ${seed} fails: ${found?.error.message}\n${JSON.stringify(found?.steps)}`);
     }
     if ((seed - first + 1) % 10 === 0) console.log(`done to seed ${seed}, ${failed} failed`);

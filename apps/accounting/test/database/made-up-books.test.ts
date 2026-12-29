@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
+import { newZealand } from '../../src/countries/nz/index.ts';
 import { keep, shortest, testDatabase, type Reached } from '../made-up-books/books.ts';
 import { madeUp } from '../made-up-books/steps.ts';
 
@@ -95,9 +96,46 @@ test('a credit of money still owed abroad is valued when the books book it, also
     { kind: 'invoice', contact: 0, day: 0, nets: ['20000', '97'], currency: 'EUR' },
     { kind: 'pay', of: 1, payments: [{ day: 40, amount: part }] },
     { kind: 'credit', of: 1, day: 90, line: 0, amount: { size: 'all', hundredths: 1 } },
+    { kind: 'invoice', contact: 0, day: 0, nets: ['500'], currency: 'USD' },
+    { kind: 'credit', of: 2, day: 90, line: 0, amount: { size: 'all', hundredths: 1 }, refused: true },
+    { kind: 'again', of: 0 },
+    { kind: 'again', of: 0, twice: true },
   ], done);
-  assert.deepEqual(['foreign credit', 'foreign credit booked again', 'foreign paid after a credit'].map((what) => done.get(what)), [3, 1, 2]);
+  assert.deepEqual(['foreign credit', 'foreign credit booked again', 'foreign paid after a credit', 'settled twice'].map((what) => done.get(what)), [4, 2, 2, 1]);
   done.forEach((count, what) => reached.set(what, count));
+});
+
+for (const seed of [3000, 3001, 3005]) {
+  test(`books made up from seed ${seed} agree with themselves on the invoice basis`, async (t) => {
+    t.mock.method(newZealand.tax, 'checkSettings', () => undefined);
+    const steps = madeUp(seed, 30);
+    const done: Reached = new Map();
+    await keep(books.server, steps, done, 'invoice').catch(async () => {
+      const found = await shortest(books.server, steps, 'invoice');
+      assert.fail(`seed ${seed}: ${found?.error.message}\n${JSON.stringify(found?.steps)}`);
+    });
+    assert.ok([...done.keys()].some((what) => what.endsWith(' paid before its date')), JSON.stringify([...done]));
+  });
+}
+
+test('on the invoice basis GST counts on the earlier of the date and a payment until a return has taken it', async (t) => {
+  t.mock.method(newZealand.tax, 'checkSettings', () => undefined);
+  const all = { size: 'all', hundredths: 1 } as const;
+  const done: Reached = new Map();
+  await keep(books.server, [
+    { kind: 'bill', contact: 0, day: 60, amounts: ['11500'] },
+    { kind: 'settle', of: 0, day: 3, amount: { size: 'part', hundredths: 50 } },
+    { kind: 'own', of: 0, day: 1, amount: { size: 'part', hundredths: 20 } },
+    { kind: 'takeback', of: 0 },
+    { kind: 'invoice', contact: 0, day: 70, nets: ['10000'] },
+    { kind: 'credit', of: 0, day: 1, line: 0, amount: { size: 'part', hundredths: 50 } },
+    { kind: 'file' },
+    { kind: 'file' },
+    { kind: 'file' },
+    { kind: 'pay', of: 0, payments: [{ day: 2, amount: { size: 'part', hundredths: 40 } }], old: true },
+    { kind: 'credit', of: 0, day: 1, line: 0, amount: all },
+  ], done, 'invoice');
+  assert.ok(done.has('bill paid before its date') && done.has('filed'), JSON.stringify([...done]));
 });
 
 test('the seeds above reach payouts, bills in NZD and abroad, a close, entries on the first open day and refused entries settled or left out, GST periods filed, bills paid with own money, refunds and set-offs', () => {
