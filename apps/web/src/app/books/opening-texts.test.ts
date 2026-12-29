@@ -62,7 +62,7 @@ test('lines in more than one currency name each, with the home value of a foreig
 
 test('a wrong home value is not worded as a wrong debit or credit', () => {
   assert.match(rowProblem({ code: 'bad_amount', row: 3, column: 'home_value' }), /^Row 3, home_value: A row with a foreign amount needs its worth here/);
-  assert.match(rowProblem({ code: 'bad_amount', row: 3, column: 'debit' }), /^Row 3, debit: Enter an amount/);
+  assert.match(rowProblem({ code: 'bad_amount', row: 3, column: 'debit' }), /^Row 3, debit: Enter an amount such as 1234\.50, .*, without commas or a minus sign\.$/);
   assert.match(rowProblem({ code: 'field_count', row: 3 }), /as many fields as the first row/);
 });
 

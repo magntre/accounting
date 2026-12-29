@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { newZealand } from '../countries/nz/index.ts';
 import { taxReturnCsv } from './record-csv.ts';
-import { asReturn, type EntryRow, type RecordRow } from './record.ts';
+import { asReturn, underTheirPeriods, type EntryRow, type RecordRow } from './record.ts';
 
 const header: RecordRow = {
   id: 'r', start: '2024-10-01', end: '2025-03-31', state: 'filed', boxes: { '15': '-2250' },
@@ -23,6 +24,26 @@ test('a recorded return lists its entries, late ones under the period they belon
   assert.deepEqual(found.lines.map(({ id, gross }) => [id, gross.amount]), [['b', '11500']]);
   assert.deepEqual(found.late.map(({ period, items }) => [period.end, items.map(({ id, reason }) => [id, reason])]),
     [['2024-09-30', [['a', 'dispute']]]]);
+});
+
+test('a recorded return lists its late periods oldest first', () => {
+  const later = { ...late, lateStart: '2024-10-01', lateEnd: '2025-03-31' };
+  const both = asReturn(header, [entry('c', '2024-11-01', later), entry('a', '2024-05-01', late)]);
+  assert.deepEqual(both.late.map(({ period }) => period.end), ['2024-09-30', '2025-03-31']);
+});
+
+test('a claimed entry keeps its filed period, or takes one from the registration', () => {
+  const registration = { country: newZealand, balances: [{ startsOn: '1900-01-01', balanceMonth: 3 as const }], history: [{
+    startsOn: '2023-04-01', registered: true, basis: 'payments' as const, filingMonths: 6 as const, cycleEndMonth: 3 as const,
+    balanceMonth: 3 as const, rounding: 'per_line' as const,
+  }] };
+  const periods = underTheirPeriods(registration, [
+    { ...entry('filed', '2027-09-01', { ...late, lateStart: '2023-10-01', lateEnd: '2024-03-31' }), claimedFor: '2024-05-01' },
+    { ...entry('unfiled', '2027-09-01'), claimedFor: '2024-05-01' },
+    { ...entry('before', '2027-09-01'), claimedFor: '2022-05-01' },
+  ]).map(({ lateStart, lateEnd }) => [lateStart, lateEnd]);
+  assert.deepEqual(periods, [['2023-10-01', '2024-03-31'], ['2024-04-01', '2024-09-30'], ['2023-04-01', '2023-09-30']]);
+  assert.throws(() => underTheirPeriods(undefined, [{ ...entry('lost', '2027-09-01'), claimedFor: '2024-05-01' }]), /lost/);
 });
 
 test('an amended version is exported with when it was asked and decided', () => {

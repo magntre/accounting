@@ -2,14 +2,19 @@ import type { PoolClient } from 'pg';
 import type { Money, TaxReturn, TaxReturnRecord } from '../../../../libs/api/src/routes.ts';
 import type { Day } from '../countries/tax.ts';
 import type { Database } from '../database/database.ts';
+import type { Refused } from '../refusal.ts';
 import { countedOn, counts, supplyJoins } from './filed.ts';
 import { returnItem, stored, type Row } from './returns.ts';
+import { periodHolding } from './return-preview.ts';
+import { registration, type Registration } from './settings.ts';
 import { dueCode, onReturn } from './adjustment.ts';
 
 export type RecordRow = Omit<TaxReturnRecord, 'period' | 'boxes'> &
   { start: Day; end: Day; boxes: Record<string, string> | null };
 
 export type EntryRow = Row & { lateStart: Day | null; lateEnd: Day | null; reason: string | null; reasonBy?: string | null };
+
+export type ReadRow = EntryRow & { claimedFor: Day | null };
 
 const elsewhere = (r: string) => `EXISTS (SELECT FROM tax_returns x WHERE x.tenant_id = ${r}.tenant_id
   AND x.registration_id = ${r}.registration_id AND x.period_end = ${r}.period_end AND x.state = 'external')`;
@@ -27,6 +32,17 @@ export function asRecord({ start, end, boxes, ...row }: RecordRow): TaxReturnRec
   return { ...row, period: { start, end }, boxes: boxes && Object.fromEntries(Object.entries(boxes).map(money)) };
 }
 
+export function underTheirPeriods(found: Registration | Refused | undefined, rows: readonly ReadRow[]): EntryRow[] {
+  return rows.map(({ claimedFor, ...row }) => {
+    if (!claimedFor || row.lateStart) return row;
+    if (!found || 'refused' in found) throw new Error(`no registration to place entry ${row.id}`);
+    const registered = found.history[0].startsOn;
+    const period = periodHolding(found, claimedFor > registered ? claimedFor : registered);
+    if ('refused' in period) throw new Error(`no period to place entry ${row.id}`);
+    return { ...row, lateStart: period.start, lateEnd: period.end };
+  });
+}
+
 export function asReturn(header: RecordRow, entries: readonly EntryRow[]): TaxReturn {
   const lines: TaxReturn['lines'] = [];
   const late: TaxReturn['late'] = [];
@@ -36,14 +52,17 @@ export function asReturn(header: RecordRow, entries: readonly EntryRow[]): TaxRe
     if (lateStart) late.push({ period: { start: lateStart, end: lateEnd! }, items });
     else lines.push(...items.map(({ reason, reasonBy, ...item }) => item));
   }
-  return { ...asRecord(header), lines, late };
+  return { ...asRecord(header), lines, late: late.sort((a, b) => a.period.end.localeCompare(b.period.end)) };
 }
+
+const claimedFor = `CASE WHEN ${countedOn} >= f.period_start THEN i.claimed_for END`;
 
 const entries = `SELECT 0 AS total, d.id, d.posting_id AS posting, p.reverses_posting_id AS reverses,
     ${countedOn}::text AS date, ${dueCode('d', 't')} AS code, NULL AS "supplyInfo", ${onReturn('d', 'home_net')}::text AS net, ${onReturn('d', 'home_tax')}::text AS tax,
     ${onReturn('d', 'home_gross')}::text AS gross, m.line_id AS "bankLineId", l.bank_account_id AS "bankAccountId", coalesce(v.description, j.reason) AS description, c.id AS "documentId", c.kind AS "documentKind",
     c.number, c.party, c.document_date::text AS "documentDate", e.period_start::text AS "lateStart",
-    e.period_end::text AS "lateEnd", i.late_reason AS reason, coalesce(u.name, ev.operator) AS "reasonBy"
+    e.period_end::text AS "lateEnd", i.late_reason AS reason, coalesce(u.name, ev.operator) AS "reasonBy",
+    (${claimedFor})::text AS "claimedFor"
   FROM tax_returns o
   JOIN tax_returns f ON f.tenant_id = o.tenant_id AND f.registration_id = o.registration_id
     AND f.period_end = o.period_end AND f.version <= o.version AND (f.id = o.id OR (${counts('f')} AND NOT ${elsewhere('o')}))
@@ -58,7 +77,8 @@ const entries = `SELECT 0 AS total, d.id, d.posting_id AS posting, p.reverses_po
   LEFT JOIN documents c ON c.tenant_id = t.tenant_id AND c.id = t.document_id
   ${supplyJoins}
   LEFT JOIN tax_returns e ON e.tenant_id = f.tenant_id AND e.registration_id = f.registration_id
-    AND e.version = 1 AND ${countedOn} < f.period_start AND ${countedOn} BETWEEN e.period_start AND e.period_end
+    AND e.version = 1 AND coalesce(${claimedFor}, ${countedOn}) < f.period_start
+    AND coalesce(${claimedFor}, ${countedOn}) BETWEEN e.period_start AND e.period_end
   LEFT JOIN events ev ON ev.tenant_id = f.tenant_id AND ev.subject = f.id AND ev.action = 'tax_filed'
     AND ev.reason IS NULL AND i.late_reason IS NOT NULL
   LEFT JOIN users u ON u.tenant_id = ev.tenant_id AND u.id = ev.user_id
@@ -71,7 +91,9 @@ export async function returnOn(client: PoolClient, tenant: string, id: string): 
     [tenant, id],
   );
   if (!header.rows[0]) return undefined;
-  return asReturn(header.rows[0], (await client.query<EntryRow>(entries, [tenant, id])).rows);
+  const { rows } = await client.query<ReadRow>(entries, [tenant, id]);
+  const found = rows.some(({ claimedFor, lateStart }) => claimedFor && !lateStart) ? await registration(client, tenant) : undefined;
+  return asReturn(header.rows[0], underTheirPeriods(found, rows));
 }
 
 export function taxReturn(database: Database, tenant: string, id: string): Promise<TaxReturn | undefined> {

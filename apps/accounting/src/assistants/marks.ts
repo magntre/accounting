@@ -12,6 +12,8 @@ import type {
   TrialBalance,
 } from '../../../../libs/api/src/routes.ts';
 
+export const withheld = { coding_choices: ['earlier'] } as const satisfies { coding_choices: readonly (keyof CodingChoices)[] };
+
 export type Results = {
   list_accounts: Accounts;
   list_bank_accounts: BankAccounts;
@@ -20,7 +22,7 @@ export type Results = {
   account_lines: AccountLinesPage;
   profit_and_loss: ProfitAndLoss;
   balance_sheet: BalanceSheet;
-  coding_choices: CodingChoices;
+  coding_choices: Omit<CodingChoices, (typeof withheld.coding_choices)[number]>;
   prepare_coding: CodingProposal;
   prepare_conversion: ConversionProposal;
   year_marked_final: FinalYears;

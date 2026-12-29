@@ -13,20 +13,26 @@ type State = {
   imported?: boolean;
   said?: string[];
   gst?: object;
+  later?: object;
+  last?: object;
+  filed?: string;
+  used?: boolean;
   gone?: boolean;
 };
 
 const now = new Date('2027-01-15T00:00:00Z');
 const change = { month: 6, lastEnd: '2026-03-31' };
 
-function books({ history = [['1900-01-01', 3]], booked = true, closed, final, taxed, lines, imported, said, gst, gone }: State = {}) {
+function books({ history = [['1900-01-01', 3]], booked = true, closed, final, taxed, lines, imported, said, gst, later, last, filed, used = false, gone }: State = {}) {
   const written: string[] = [];
   const answers: [string, object[]][] = [
     ['AS booked', [{ zone: 'UTC', booked }]],
     ['SELECT country FROM books', [{ country: 'NZ' }]],
     ['SELECT 1 FROM balance_dates', gone ? [{}] : []],
     ['SELECT starts_on', history.map(([startsOn, balanceMonth]) => ({ startsOn, balanceMonth }))],
-    ['FROM tax_registrations', gst ? [{ id: 'r', startsOn: '2025-04-01', registered: true, basis: 'payments', rounding: 'per_line', ...gst }] : []],
+    ['FROM tax_registrations', gst ? [gst, ...(later ? [later] : []), ...(last ? [last] : [])].map((setting) => ({ id: 'r', startsOn: '2025-04-01', registered: true, basis: 'payments', rounding: 'per_line', ...setting })) : []],
+    ['FROM tax_rows', [{ used }]],
+    ['AS "end" FROM tax_returns', [{ end: filed ?? null }]],
     ['FROM book_closes', closed ? [{ through: closed }] : []],
     ['FROM year_end_versions', [{ day: final ?? null }]],
     ['FROM tax_dues', [{ date: taxed ?? null }]],
@@ -129,7 +135,8 @@ test('a change something depends on stays, as does one that is no longer the las
     [{ ...changed, closed: '2026-05-31' }, '2026-04-01', 'books_closed'],
     [{ ...changed, lines: true }, '2026-04-01', 'year_lines'],
     [{ ...changed, imported: true }, '2026-04-01', 'history_imported'],
-    [{ ...changed, gst: { filingMonths: 6, cycleEndMonth: 6 } }, '2026-04-01', 'tax_periods'],
+    [{ ...changed, gst: { filingMonths: 6, cycleEndMonth: 6 } }, '2026-04-01', 'tax_registration'],
+    [{ ...changed, gst: { filingMonths: 6, cycleEndMonth: 6 }, used: true }, '2026-04-01', 'tax_registration_kept'],
     [{ history: [...changed.history!, ['2027-07-01', 9]] as [string, number][] }, '2026-04-01', 'balance_last'],
   ] as const) {
     const made = books(state as State);
@@ -151,5 +158,70 @@ test('the approval stays asked for until recorded, also after the change that fo
     await approveBalanceDate(made.database, 'tenant', who);
     assert.equal(made.written.length, unapproved ? 1 : 0);
     assert.ok(made.written.every((insert) => insert.includes('"balance_date_set"')));
+  }
+});
+
+const twoMonthly = { filingMonths: 2, cycleEndMonth: 3 };
+const together = { ...change, gst: { filingMonths: 2, confirmed: true } };
+
+test('a joined change is refused where the periods are unconfirmed, ill fitting, already changed later or held by tax', async () => {
+  for (const [state, asked, code] of [
+    [{ gst: twoMonthly }, { ...together, gst: { filingMonths: 2, confirmed: false } }, 'tax_confirm'],
+    [{ gst: twoMonthly }, { ...together, gst: { filingMonths: 3, confirmed: true } }, 'filing-months'],
+    [{ gst: twoMonthly, later: { filingMonths: 2, cycleEndMonth: 6, startsOn: '2027-01-01' } }, together, 'tax_later'],
+    [{ gst: twoMonthly, taxed: '2026-07-10' }, together, 'tax_booked'],
+    [{}, together, 'tax_fits'],
+  ] as const) {
+    const made = books(state);
+    const refusal = await chooseBalanceDate(made.database, 'tenant', { ...asked, approved: true }, who);
+    assert.equal('refused' in refusal && refusal.refused[0]!.code, code);
+    assert.deepEqual(made.written, []);
+  }
+});
+
+test('a return filed for the period cut short stops the joined change being taken back', async () => {
+  const made = books({ ...changed, gst: twoMonthly, later: { filingMonths: 2, cycleEndMonth: 6, startsOn: '2026-07-01' }, filed: '2026-06-30' });
+  const refusal = await takeBackBalanceDate(made.database, 'tenant', '2026-04-01', who);
+  assert.equal(refusal?.refused[0]!.code, 'tax_booked');
+  assert.deepEqual(made.written, []);
+});
+
+test('a first choice of balance date plans the periods from the day of registration', async () => {
+  const state = { booked: false, gst: { ...twoMonthly, startsOn: '2024-04-01' } };
+  const fitting = await planBalanceDate(books(state).database, 'tenant', { ...together, month: 9 }, now);
+  assert.equal('refused' in fitting && fitting.refused[0]!.code, 'tax_fits');
+  const plan = await planBalanceDate(books(state).database, 'tenant', together, now);
+  assert.deepEqual('refused' in plan ? plan : plan.gst, {
+    last: null,
+    periods: [{ start: '2024-04-01', end: '2024-04-30' }, { start: '2024-05-01', end: '2024-06-30' }],
+    due: '2024-05-28',
+  });
+});
+
+test('a joined change shows the period cut short, the next two and the date the first is due', async () => {
+  const plan = await planBalanceDate(books({ gst: twoMonthly }).database, 'tenant', together, now);
+  assert.deepEqual('refused' in plan ? plan : plan.gst, {
+    last: { start: '2026-06-01', end: '2026-06-30', due: '2026-07-28' },
+    periods: [{ start: '2026-07-01', end: '2026-08-31' }, { start: '2026-09-01', end: '2026-10-31' }],
+    due: '2026-09-28',
+  });
+});
+
+test('a later change of periods stops the take back for good only once tax is booked under it', async () => {
+  const registered = { filingMonths: 2, cycleEndMonth: 3 };
+  const sixMonthly = { filingMonths: 6, cycleEndMonth: 6, startsOn: '2026-10-01' };
+  const joinedThen = { filingMonths: 2, cycleEndMonth: 6, startsOn: '2026-07-01' };
+  for (const [state, code, value] of [
+    [{ gst: registered, later: sixMonthly }, 'tax_periods', undefined],
+    [{ gst: registered, later: sixMonthly, taxed: '2026-06-28' }, 'tax_periods', undefined],
+    [{ gst: registered, later: sixMonthly, taxed: '2026-10-01' }, 'tax_changes_kept', '2026-10-01'],
+    [{ gst: registered, later: sixMonthly, taxed: '2027-09-30' }, 'tax_changes_kept', '2027-09-30'],
+    [{ gst: registered, later: joinedThen, last: { ...registered, startsOn: '2027-01-01' } }, 'tax_later', undefined],
+    [{ gst: registered, later: joinedThen, last: { ...registered, startsOn: '2027-01-01' }, taxed: '2027-09-30' }, 'tax_changes_kept', '2027-09-30'],
+  ] as const) {
+    const made = books({ ...changed, ...state });
+    const refusal = await takeBackBalanceDate(made.database, 'tenant', '2026-04-01', who);
+    assert.deepEqual([refusal?.refused[0]!.code, code === 'tax_changes_kept' ? refusal?.refused[0]!.value : undefined], [code, value]);
+    assert.deepEqual(made.written, []);
   }
 });

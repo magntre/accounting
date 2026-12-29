@@ -17,7 +17,6 @@ export type Calculation = {
   frequency: string;
   from: string;
   payDate: string;
-  anniversaryDayInPeriod: boolean;
   replaces?: string;
   leaveOut?: readonly { readonly employment: string; readonly note: string; readonly paidElsewhere?: boolean }[];
 };
@@ -46,7 +45,6 @@ export const again = ({ id, frequency, from, payDate, ...run }: Summary): Calcul
   frequency,
   from,
   payDate,
-  anniversaryDayInPeriod: false,
   replaces: id,
   ...(run.leftOut.length && { leaveOut: carried(run).map(stillLeftOut) }),
 });

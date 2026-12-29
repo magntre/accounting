@@ -10,7 +10,7 @@ import type { GstSource } from '../../../../../libs/api/src/routes.ts';
 import { OpeningStore } from './opening-state.ts';
 import { OpeningTypedComponent } from './opening-typed.component.ts';
 import { OpeningColumnsComponent } from './opening-columns.component.ts';
-import { asked, split, unanswered, type Answer, type Answers } from './opening-gateway.ts';
+import { asked, split, unanswered, answeredFor, type AnswerChange, type Answers } from './opening-gateway.ts';
 import { OpeningGatewayComponent } from './opening-gateway.component.ts';
 import { readGateways } from './gateways-api.ts';
 import { firstChoice, isOurFile, ourFile, readBalances, theirProblem, unfinished, type Balance, type Choice, type Money } from './opening-file.ts';
@@ -381,8 +381,8 @@ export class OpeningComponent {
     return `${code} ${names.get(code) ?? ''}`;
   }
 
-  protected answer(code: string, answer: Answer): void {
-    this.answers.update((now) => ({ ...now, [code]: answer }));
+  protected answer(code: string, change: AnswerChange): void {
+    this.answers.update((now) => answeredFor(now, code, change));
     this.store.forget();
   }
 

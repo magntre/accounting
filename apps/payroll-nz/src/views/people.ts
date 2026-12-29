@@ -25,7 +25,7 @@ export function personPage(held: Held, code: string, today: string) {
   const missing: Missing[] = [
     ...(employments.length ? [] : ['employment' as const]),
     ...(person.declared ? [] : ['declaration' as const]),
-    ...(running.some(({ id }) => !held.withTerms.has(id)) ? ['terms' as const] : []),
+    ...(!employments.length || running.some(({ id }) => !held.withTerms.has(id)) ? ['terms' as const] : []),
   ];
   return {
     code: person.code,

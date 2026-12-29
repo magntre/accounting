@@ -263,13 +263,13 @@ test('an owner adds and puts right people on the page, and a clerk sees only who
   const job = { code: 'P1', role: 'Baker', start: '1999-03-01', end: null };
 
   assert.equal((await post('/api/people', starter, clerk)).status, 403);
-  assert.equal((await post('/api/people', starter)).status, 201);
+  assert.equal((await post('/api/people', starter)).status, 204);
   const twice = await post('/api/people', starter);
   assert.deepEqual(twice.body.error.details, [{ column: 'employee', code: 'is already used' }]);
   const unknown = await post('/api/people/changes', { ...starter, code: 'P2' });
   assert.deepEqual(unknown.body.error.details, [{ column: 'employee', code: 'is not on record' }]);
   assert.equal((await post('/api/people/changes', { ...starter, born: '1975-02-03' })).status, 204);
-  assert.equal((await post('/api/people/employments', job)).status, 201);
+  assert.equal((await post('/api/people/employments', job)).status, 204);
   const again = await post('/api/people/employments', job);
   assert.deepEqual(again.body.error.details, [{ column: 'start', code: 'is already on record for this role' }]);
   const injected = await post('/api/people', { ...starter, code: 'P3', name: `One\rP4,Two,1990-01-01,not-given,none,none,not-given,none,none` });

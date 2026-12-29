@@ -342,11 +342,11 @@ under way, for up to `PAYROLL_NZ_WEB_REQUEST_SECONDS`, 30 unless set.
 | `GET api/pay-run?id=` | the run, the employer’s name when it was calculated (`employerName`, or `null`), a payslip for each employment it pays and whom it leaves out (`leftOut`, each with a `reason` and `paidElsewhere`, true where they were paid for the period another way, and `recorded`, true while what they were paid is on record). Until it is approved, `unworked` lists each employment it covers where a day its terms say is worked has neither hours nor leave, other than a public holiday or a day answered as not one to be worked (`days`; `none` when the period has neither hours nor leave). Where the terms set no days, it lists one with no hours in the period (`none`, with the days of any leave in `leave`) |
 | `GET api/people` | each person's `code`, `name` and employments (`role`, `start`, `end`), and nothing else about them |
 | `GET api/people/person?code=` | born date, number details, employments and what is `missing` before they can be paid. Owners only, as are the calls below |
-| `POST api/people` with `{"code","name","born","ird","bank"}` | 201. `ird` and `bank` are `{"state"}`, with `lastDigits` and `reference` when given |
+| `POST api/people` with `{"code","name","born","ird","bank"}` | 204. `ird` and `bank` are `{"state"}`, with `lastDigits` and `reference` when given |
 | `POST api/people/changes` with the same | 204, and puts right a name, born date or number details |
-| `POST api/people/employments` with `{"code","role","start","end"}`, and `"endReason"` with an end | 201 |
+| `POST api/people/employments` with `{"code","role","start","end"}`, and `"endReason"` with an end | 204 |
 | `POST api/people/ends` with the same, `end` of null takes an end back | `{"paidAfter"}`: the approved pay periods that run past the end |
-| `POST api/pay-runs` with `{"frequency","from","payDate","anniversaryDayInPeriod"}`, and if wanted `"replaces"` and `"leaveOut"` | 201 `{"id"}` |
+| `POST api/pay-runs` with `{"frequency","from","payDate"}`, and if wanted `"replaces"` and `"leaveOut"` | 201 `{"id"}` |
 | `POST api/pay-runs/approvals` with `{"id"}`, for a correction that pays someone less `"overpaid"`, for a run that leaves someone out `"leftOut"`, for a correction that takes someone in `"notElsewhere"`, and for a run with people who have no hours, or none on a day their terms say they work, their ids as `"noHours"` | 204 |
 | `POST api/pay-runs/marks` with `{"id","kind","on"}`: `kind` is `paid` or `filed`, and `"on": null` takes the date back. Sending the date that already stands adds nothing, otherwise the last one sent stands. A run that is not approved is refused as `not_approved`, a later day than today as `future_date` | 204 |
 | `POST api/pay-runs/discards` with `{"id"}` of a correction not yet approved | 204: the correction is removed |
@@ -367,8 +367,8 @@ sent again adds nothing: it is refused as `already_entered`, or `not_current`
 for a correction. The hours and leave answers hold no pay. The pay run calls
 need an owner. Money is `{"currency","minor"}` with the cents as a string. The
 last day of a period follows from `frequency` and `from`.
-`anniversaryDayInPeriod` is `true` when the regional anniversary day of anyone
-paid falls in the period, which a run does not work out yet and so refuses.
+A run takes each person's regional anniversary day from `holiday_region` in
+their terms.
 `"replaces"` names the run a new one corrects. Naming an approved run makes a correction
 waiting beside it, and is refused as `not_current` while one is waiting already. To work a
 waiting correction out again, name the correction: the new one takes its place.
@@ -519,10 +519,9 @@ the run is worked out. An hourly employment with no hours in the period is not p
 the run lists it, so that whoever approves the run sees who is left out. The run
 is refused as a whole, saying why and, where it is one person’s case, who, while
 anything in it
-is waiting for approval or is not worked out yet: the regional
-anniversary day, pay other than by the hour and hours that are not whole minutes. It takes no other deductions, and
-whoever asks for it says whether the regional anniversary day of anyone paid
-falls in the period. The employer’s KiwiSaver contribution is worked out on top
+is waiting for approval or is not worked out yet: pay other than by
+the hour and hours that are not whole minutes. It takes no other deductions.
+The employer’s KiwiSaver contribution is worked out on top
 of the pay: terms cannot yet say that it is included.
 
 Whoever asks for the run may

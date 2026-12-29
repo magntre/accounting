@@ -66,3 +66,8 @@ test('GST Act s 15D: a change of periods is taken where an old period ends', () 
   assert.equal(refusal(checkSettings(to, { from: { ...sixMonthly, basis: 'invoice' }, startsOn: '2027-04-01' })), 'not-built');
   assert.equal(checkSettings(to, { from: { ...to, registered: false }, startsOn: '2027-06-17' }), undefined);
 });
+
+test('GST Act s 15B(4): a period the next settings start inside ends the day before, and is due from that end', () => {
+  assert.deepEqual(periodOf('2027-05-09', sixMonthly, '2026-04-01', '2027-07-01'), { start: '2027-04-01', end: '2027-06-30', due: '2027-07-28' });
+  assert.deepEqual(periodOf('2027-05-09', sixMonthly, '2026-04-01', '2027-10-01'), { start: '2027-04-01', end: '2027-09-30', due: '2027-10-28' });
+});

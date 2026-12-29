@@ -295,8 +295,12 @@ export type ShownPermission = (typeof shownPermissions)[number];
 export type BusinessName = { name: string };
 
 export type BalanceDateWords = { approved: string; ask: string; joined: string };
-export type BalanceDateChoice = { month: number; first: boolean; ends: string[]; lastEnd: string; usual: number; words: BalanceDateWords; last: { from: string; was: number } | null; unapproved: boolean };
-export type BalanceDatePlan = { from: string; year: { from: string; to: string } | null };
+export type BalanceDateChoice = { month: number; first: boolean; ends: string[]; lastEnd: string; usual: number; words: BalanceDateWords; last: { from: string; was: number; withPeriods: boolean } | null; unapproved: boolean };
+export type BalanceDatePlan = {
+  from: string;
+  year: { from: string; to: string } | null;
+  gst?: { last: { start: string; end: string; due: string } | null; periods: { start: string; end: string }[]; due: string } | undefined;
+};
 
 export type SessionView = {
   user: { name: string };
@@ -618,6 +622,18 @@ export type CodedEarlier = { account: string; tax?: string; reason?: string; dat
 
 export type CodedSplit = { date: string; text: string; parts: { account: string; tax?: string; reason?: string; amount: string }[] };
 
+export type EarlierPart =
+  | { account: string; name: string; amount: string; tax?: string; reason?: string; supplyInfo?: string }
+  | { document: string; kind: string; number: string; amount: string }
+  | { transfer: string; name: string; amount: string; other?: string };
+
+export type EarlierCoding = {
+  refused?: { at: string; refusal: string | null };
+  parts?: EarlierPart[];
+  payee: string | null;
+  note: string | null;
+};
+
 export type CodingChoices = {
   registered: boolean;
   taxCodes: {
@@ -635,6 +651,7 @@ export type CodingChoices = {
   alike?: CodedEarlier;
   split?: CodedSplit;
   transfers?: TransferSuggestions;
+  earlier?: EarlierCoding;
   last: { account?: string; tax?: string; reason?: string; contact: { id: string; name: string } | null } | null;
 };
 

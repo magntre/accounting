@@ -41,7 +41,7 @@ type Item = OpeningItemList['items'][number];
           <p class="muted">Nothing is saved yet.</p>
         } @else {
           @if (state.list.compared; as compared) {
-            <app-unpaid-sides [sides]="compared.sides" [decimals]="decimals()" caption="What is saved, beside the opening balances" heading="Saved" />
+            <app-unpaid-sides [sides]="compared.sides" [decimals]="decimals()" caption="What is saved, beside the opening balances" heading="Saved" [savable]="false" />
             @if (compared.gstDiffers) {
               <p>The GST on these differs from what the opening balances hold for unpaid GST.</p>
             }

@@ -7,6 +7,7 @@ import { foreignCurrencies } from '../money.ts';
 import type { Refused } from '../refusal.ts';
 import { accountsOf, paidFromBank, payableFromBank, storedLine, taxOn } from './coding.ts';
 import { asksSupplyInfo, nameable } from './parts.ts';
+import { earlierCoding } from './earlier-coding.ts';
 import { suggestionsFor } from './transfers.ts';
 import { usualTaxesFor } from './usual-taxes.ts';
 
@@ -331,6 +332,7 @@ export async function codingChoices(database: Database, tenant: string, id: stri
     const billed = await billedFor(client, tenant, id, offered, line.home);
     const before = await codedBefore(client, tenant, id);
     const transfers = await suggestionsFor(client, tenant, { id, ...line });
+    const earlier = await earlierCoding(client, tenant, id);
     return {
       registered: tax.settings !== undefined,
       taxCodes: tax.settings ? taxCodes(tax.country.tax, tax.settings) : [],
@@ -343,6 +345,7 @@ export async function codingChoices(database: Database, tenant: string, id: stri
       ...(foreignDocuments.length ? { foreignDocuments } : {}),
       ...(billed.length ? { billed } : {}),
       ...before,
+      ...(earlier && { earlier }),
       ...(transfers && { transfers }),
       last: await lastCoding(client, tenant, id),
     };

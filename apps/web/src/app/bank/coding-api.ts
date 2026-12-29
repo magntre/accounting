@@ -37,6 +37,12 @@ const isSuggestions = ({ accounts, waiting, coded }: Suggestions) =>
   all(waiting, (each) => texts(each, ['line', 'account', 'date'])) &&
   all(coded, (each) => texts(each, ['line', 'account', 'date']) && texts(each.coded, ['code', 'name']));
 
+const isEarlier = ({ refused, parts, payee, note }: NonNullable<CodingChoices['earlier']>) =>
+  textOrNull(payee) &&
+  textOrNull(note) &&
+  (refused === undefined || (texts(refused, ['at']) && textOrNull(refused.refusal))) &&
+  (parts === undefined || all(parts, (part) => texts(part, ['amount', ...('document' in part ? ['document', 'kind', 'number'] : ['transfer' in part ? 'transfer' : 'account', 'name'])])));
+
 export async function codingChoices(api: Api, line: string): Promise<CodingChoices> {
   const body = (await api.get(linePath(routes.codingChoices, line))) as CodingChoices | undefined;
   const whole =
@@ -48,7 +54,8 @@ export async function codingChoices(api: Api, line: string): Promise<CodingChoic
     all(body.documents, isDocument) &&
     (body.foreignDocuments === undefined || all(body.foreignDocuments, isDocument)) &&
     (body.billed === undefined || all(body.billed, isBilled)) &&
-    (body.transfers === undefined || isSuggestions(body.transfers));
+    (body.transfers === undefined || isSuggestions(body.transfers)) &&
+    (body.earlier === undefined || isEarlier(body.earlier));
   if (!whole) throw badAnswer();
   return body;
 }
