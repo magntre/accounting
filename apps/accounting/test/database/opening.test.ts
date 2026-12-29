@@ -4,6 +4,7 @@ import { after, before, test } from 'node:test';
 import { status } from '@grpc/grpc-js';
 import pg from 'pg';
 import type { Entry } from '../../../../libs/ledger/src/index.ts';
+import { saveCoding } from '../../src/bank/coding.ts';
 import { planReversal, saveReversal } from '../../src/books/reversal.ts';
 import { exit, run, type Host } from '../../src/commands.ts';
 import { Database } from '../../src/database/database.ts';
@@ -128,4 +129,43 @@ test('a booked opening is reversed once with its sides swapped, and a new one ge
   assert.deepEqual([code, out.at(-1)], [exit.done, 'acc:opening/2 2026-04-01 booked entry of acc:opening/2']);
   assert.equal((await command(again, 'code,debit,credit\n100,2,'))[1].at(-1), out.at(-1));
   assert.equal((await command('outbox verify'))[0], exit.done);
+});
+
+test('US dollars a gateway held on opening day leave with the April payout, and the difference is booked', async () => {
+  locked = false;
+  const [shop, bank, upload, line] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+  await command('setup --country NZ --currency NZD --time-zone Pacific/Auckland', '', shop);
+  await command('accounts import', 'code,name,type\n100,Bank,asset\n495,Exchange,expense\n610,Gateway,asset\n850,Clearing,liability', shop);
+  const server = new Database(new pg.Pool(at('accounting_server')));
+  const query = (text: string) => server.withTenant(shop, async (client) => (await client.query(text)).rows);
+  try {
+    for (const [code, role] of [['495', 'fx_result'], ['610', 'gateway_clearing'], ['850', 'fx_clearing']]) {
+      await query(`UPDATE accounts SET role = '${role}' WHERE code = '${code}'`);
+    }
+    const file = 'code,debit,credit,currency,home_value\n610,120.00,,,\n610,100.00,,USD,166.00';
+    const [, booked] = await command('opening-balances --date 2024-03-31 --book --difference=286.00', file, shop);
+    assert.equal(booked.at(-1), 'acc:opening/1 2024-03-31 booked entry of acc:opening/1');
+    await query(`INSERT INTO bank_accounts (tenant_id, id, account_id, label, currency, first_date, mapping)
+      SELECT tenant_id, '${bank}', id, 'x', 'NZD', '2024-04-01', '{}' FROM accounts WHERE code = '100'`);
+    await query(`INSERT INTO bank_uploads (tenant_id, id, bank_account_id, source, file_sha256) VALUES ('${shop}', '${upload}', '${bank}', 'file', sha256('x'))`);
+    await query(`INSERT INTO bank_lines (tenant_id, id, bank_account_id, upload_id) VALUES ('${shop}', '${line}', '${bank}', '${upload}')`);
+    await query(`INSERT INTO bank_line_versions (tenant_id, line_id, bank_account_id, number, line_date, amount, currency, description)
+      VALUES ('${shop}', '${line}', '${bank}', 1, '2024-04-02', 29000, 'NZD', 'x')`);
+    const parts = [
+      { account: '610', amount: '170.00', currency: 'USD', taken: '100.00' },
+      { account: '610', amount: '120.00' },
+    ];
+    const coded = await saveCoding(server, shop, line, parts, { by: { operator: 'tester' }, now: new Date(), maxAgeDays: 4 });
+    assert.ok('id' in coded, JSON.stringify(coded));
+    const sums = await query(`SELECT a.code, l.currency, sum(CASE l.side WHEN 'debit' THEN l.amount ELSE -l.amount END)::int AS amount
+      FROM posting_lines l JOIN accounts a ON a.tenant_id = l.tenant_id AND a.id = l.account_id
+      WHERE a.code IN ('495', '610') GROUP BY a.code, l.currency ORDER BY a.code, l.currency`);
+    assert.deepEqual(sums, [
+      { code: '495', currency: 'NZD', amount: -400 },
+      { code: '610', currency: 'NZD', amount: 0 },
+      { code: '610', currency: 'USD', amount: 0 },
+    ]);
+  } finally {
+    await server.close();
+  }
 });

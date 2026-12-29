@@ -23,15 +23,20 @@ export const sendable = (written: string, decimals: number) => {
 
 const quoted = (value: string) => `"${value.replaceAll('"', '""')}"`;
 
-export function typedFile(accounts: readonly Account[], typed: Typed, foreign: ReadonlyMap<string, string>) {
+export type Split = ReadonlyMap<string, readonly (readonly string[])[]>;
+
+export function typedFile(accounts: readonly Account[], typed: Typed, foreign: ReadonlyMap<string, string>, split: Split = new Map()) {
   const { held, earned } = typedAccounts(accounts);
   const filled = [...held, ...earned].flatMap(({ code }) => {
     const { debit, credit, home } = typed.get(code) ?? {};
     const boxes = [plain(debit), plain(credit), plain(home)];
     return boxes.some(Boolean) ? [{ code, boxes }] : [];
   });
-  const rows = filled.map(({ code, boxes: [debit, credit, home] }) => [code, debit, credit, foreign.get(code) ?? '', home].map(quoted).join());
-  return { codes: filled.map(({ code }) => code), text: ['code,debit,credit,currency,home_value', ...rows, ''].join('\n') };
+  const rows = filled.flatMap(({ code, boxes: [debit, credit, home] }) =>
+    (split.get(code) ?? [[debit, credit, foreign.get(code) ?? '', home]]).map((cells) => ({ code, cells })),
+  );
+  const lines = rows.map(({ code, cells }) => [code, ...cells].map(quoted).join());
+  return { codes: rows.map(({ code }) => code), text: ['code,debit,credit,currency,home_value', ...lines, ''].join('\n') };
 }
 
 export const anyTyped = (typed: Typed) => [...typed.values()].some((boxes) => Object.values(boxes).some((value) => value.trim()));
