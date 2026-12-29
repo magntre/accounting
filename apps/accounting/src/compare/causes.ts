@@ -2,6 +2,7 @@ import type { Seen, What } from './reasons.ts';
 
 export const cents = 5n;
 export const size = (amount: bigint) => (amount < 0n ? -amount : amount);
+const mostLookedAt = 100_000;
 
 export type Part = { line: string; amount: bigint; earlier?: true };
 export type Candidate = { what: What; key?: string; of: string; parts: Part[] };
@@ -25,41 +26,136 @@ export function candidatesOf(seen: Seen[], lineOf: (reason: Seen) => string | un
   return [...candidates.values()].map((candidate) => ({ ...candidate, parts: candidate.parts.filter(({ amount }) => amount !== 0n) }));
 }
 
-function gain({ what, parts }: Candidate, left: ReadonlyMap<string, bigint>, controls: ReadonlySet<string>): bigint {
+const rest = (left: ReadonlyMap<string, bigint>, { line, amount }: Part) => (left.get(line) ?? 0n) - amount;
+
+function gain(what: What, parts: Part[], left: ReadonlyMap<string, bigint>, controls: ReadonlySet<string>): bigint {
   let total = 0n;
-  for (const { line, amount } of parts) {
-    const before = left.get(line) ?? 0n;
-    const after = before - amount;
+  for (const part of parts) {
+    const before = left.get(part.line) ?? 0n;
+    const after = rest(left, part);
     const rounding = size(after) <= cents;
     if (size(after) >= size(before) || (after * before < 0n && !rounding)) return 0n;
-    if (what === 'missing' && controls.has(line) && !rounding) return 0n;
+    if (what === 'missing' && controls.has(part.line) && !rounding) return 0n;
     total += size(before) - size(after);
   }
   return total;
 }
 
-const sameParts = (one: Candidate, other: Candidate) =>
-  one.what === other.what &&
-  one.parts.length === other.parts.length &&
-  one.parts.every(({ line, amount }) => other.parts.some((part) => part.line === line && part.amount === amount));
+const settles = (parts: Part[], left: ReadonlyMap<string, bigint>) => parts.every((part) => size(rest(left, part)) <= cents);
 
-function takeOff(candidates: Candidate[], left: Map<string, bigint>, controls: ReadonlySet<string>): Cause[] {
-  const causes: Cause[] = [];
-  let unused = candidates;
-  for (;;) {
-    let best: Candidate | undefined;
-    let most = 0n;
-    for (const candidate of unused) {
-      const found = gain(candidate, left, controls);
-      if (found > most) [best, most] = [candidate, found];
-    }
-    if (!best) return causes;
-    const chosen = best;
-    for (const { line, amount } of chosen.parts) left.set(line, left.get(line)! - amount);
-    const alike = unused.filter((other) => other === chosen || (sameParts(chosen, other) && gain(other, left, controls) === 0n));
-    unused = unused.filter((candidate) => candidate !== chosen);
-    causes.push({ what: chosen.what, found: alike.map(({ key, of }) => ({ key, of })), parts: chosen.parts });
+const shapes = new WeakMap<Candidate, string>();
+
+function shape(candidate: Candidate): string {
+  const known = shapes.get(candidate);
+  if (known !== undefined) return known;
+  const parts = candidate.parts.map(({ line, amount, earlier }) => `${line}:${amount}:${earlier ?? ''}`);
+  const made = `${candidate.what} ${parts.toSorted().join(' ')}`;
+  shapes.set(candidate, made);
+  return made;
+}
+
+const holds = (line: string, amount: bigint) => `${line} ${amount}`;
+const near = Array.from({ length: Number(cents) * 2 + 1 }, (_, step) => BigInt(step) - cents);
+
+function mostGained(candidates: Candidate[], left: ReadonlyMap<string, bigint>, controls: ReadonlySet<string>): Candidate | undefined {
+  let best = 0n;
+  let chosen: Candidate | undefined;
+  for (const candidate of candidates) {
+    const found = gain(candidate.what, candidate.parts, left, controls);
+    if (found > best) [best, chosen] = [found, candidate];
   }
+  return chosen;
+}
+
+function together(one: Candidate, other: Candidate): Part[] {
+  const sums = new Map(one.parts.map((part) => [part.line, part.amount]));
+  for (const { line, amount } of other.parts) sums.set(line, (sums.get(line) ?? 0n) + amount);
+  return [...sums].map(([line, amount]) => ({ line, amount }));
+}
+
+function pairsThatSettle(candidates: Candidate[], left: ReadonlyMap<string, bigint>, controls: ReadonlySet<string>, budget: { looks: number }): Candidate[][] {
+  budget.looks -= candidates.length;
+  if (budget.looks < 0) return [];
+  const alike = Map.groupBy(candidates, shape);
+  const twoOfEach = [...alike.values()].flatMap((same) => same.slice(0, 2));
+  const holding = Map.groupBy(
+    twoOfEach.flatMap((candidate) => candidate.parts.map(({ line, amount }) => ({ at: holds(line, amount), candidate }))),
+    ({ at }) => at,
+  );
+  const pairs = new Map<string, Candidate[]>();
+  for (const [key, [one]] of alike) {
+    const off = one.what === 'missing' ? undefined : one.parts.find((part) => size(rest(left, part)) > cents);
+    if (!off) continue;
+    const wanted = rest(left, off);
+    const partners = near.flatMap((step) => holding.get(holds(off.line, wanted + step)) ?? []);
+    budget.looks -= partners.length;
+    if (budget.looks < 0) return [];
+    for (const { candidate: other } of partners) {
+      const parts = together(one, other);
+      const moving = parts.filter(({ amount }) => amount);
+      if (other !== one && settles(parts, left) && gain(other.what, moving, left, controls)) pairs.set([key, shape(other)].toSorted().join(' and '), [one, other]);
+    }
+  }
+  return [...pairs.values()];
+}
+
+function standingAlone(pairs: Candidate[][]): Candidate[] | undefined {
+  const reached = pairs.map((pair) => new Set(pair.flatMap(({ parts }) => parts.map(({ line }) => line))));
+  const times = Map.groupBy(reached.flatMap((lines) => [...lines]), (line) => line);
+  return pairs.find((_, index) => [...reached[index]!].every((line) => times.get(line)!.length === 1));
+}
+
+function takeOff(candidates: Candidate[], left: Map<string, bigint>, controls: ReadonlySet<string>): Candidate[] {
+  const known = new Set(candidates.filter(({ what }) => what !== 'missing'));
+  const missing = new Set(candidates.filter(({ what }) => what === 'missing'));
+  const byFirst = Map.groupBy(
+    [...missing].filter(({ parts }) => parts.length),
+    ({ parts: [{ line, amount }] }) => holds(line, amount),
+  );
+  const missingNear = () =>
+    [...left]
+      .flatMap(([line, owed]) => near.flatMap((step) => byFirst.get(holds(line, owed + step)) ?? []))
+      .filter((candidate) => missing.has(candidate) && settles(candidate.parts, left));
+  const taken: Candidate[] = [];
+  const budget = { looks: mostLookedAt };
+  const drop = (candidate: Candidate) => {
+    known.delete(candidate);
+    missing.delete(candidate);
+  };
+  const take = (candidate: Candidate) => {
+    drop(candidate);
+    taken.push(candidate);
+    for (const part of candidate.parts) left.set(part.line, rest(left, part));
+  };
+  for (;;) {
+    const open = [...known];
+    const settling = open.filter(({ parts }) => settles(parts, left));
+    const whole = mostGained(settling, left, controls) ?? mostGained(missingNear(), left, controls);
+    const pairs = whole || budget.looks < 0 ? [] : pairsThatSettle([...known, ...missing], left, controls, budget);
+    const pair = standingAlone(pairs);
+    if (!pair && pairs.length) {
+      const either = new Set(pairs.flat().map(shape));
+      for (const candidate of [...known, ...missing]) if (either.has(shape(candidate))) drop(candidate);
+      continue;
+    }
+    const single = whole ?? (pair ? undefined : (mostGained(open, left, controls) ?? mostGained([...missing], left, controls)));
+    const next = single ? [single] : pair;
+    if (!next) return taken;
+    next.forEach(take);
+  }
+}
+
+const descending = (one: bigint, other: bigint) => (one < other ? 1 : one > other ? -1 : 0);
+
+function named(candidates: Candidate[], taken: Candidate[]): Cause[] {
+  const used = new Set(taken);
+  const spare = Map.groupBy(candidates.filter((candidate) => !used.has(candidate)), shape);
+  const moves = ({ parts }: Candidate) => parts.reduce((sum, { amount }) => sum + size(amount), 0n);
+  const listed = taken.toSorted((one, other) => Number(one.what === 'missing') - Number(other.what === 'missing') || descending(moves(one), moves(other)));
+  return listed.map((chosen) => {
+    const also = spare.get(shape(chosen))?.splice(0) ?? [];
+    return { what: chosen.what, found: [chosen, ...also].map(({ key, of }) => ({ key, of })), parts: chosen.parts };
+  });
 }
 
 function likelyPlaces(causes: Cause[], left: Map<string, bigint>) {
@@ -75,8 +171,8 @@ function likelyPlaces(causes: Cause[], left: Map<string, bigint>) {
 }
 
 function perhapsMissing(candidates: Candidate[], causes: Cause[], left: Map<string, bigint>, controls: ReadonlySet<string>, earning: ReadonlySet<string>): Cause[] {
-  const named = new Set(causes.flatMap(({ found }) => found.map(({ key }) => key)));
-  const spare = candidates.filter(({ what, key }) => what === 'missing' && !named.has(key));
+  const already = new Set(causes.flatMap(({ found }) => found.map(({ key }) => key)));
+  const spare = candidates.filter(({ what, key }) => what === 'missing' && !already.has(key));
   const perhaps: Cause[] = [];
   for (const line of earning) {
     const rest = left.get(line) ?? 0n;
@@ -91,17 +187,7 @@ function perhapsMissing(candidates: Candidate[], causes: Cause[], left: Map<stri
 }
 
 export function explain(candidates: Candidate[], left: Map<string, bigint>, controls: ReadonlySet<string>, earning: ReadonlySet<string>): Cause[] {
-  const known = takeOff(
-    candidates.filter(({ what }) => what !== 'missing'),
-    left,
-    controls,
-  );
-  const missing = takeOff(
-    candidates.filter(({ what }) => what === 'missing'),
-    left,
-    controls,
-  );
-  const causes = [...known, ...missing];
+  const causes = named(candidates, takeOff(candidates, left, controls));
   likelyPlaces(causes, left);
   return [...causes, ...perhapsMissing(candidates, causes, left, controls, earning)];
 }
