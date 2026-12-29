@@ -19,10 +19,10 @@ export function cashMonthsView(report: CashMonths) {
   });
   const side = (name: string, totalName: string, { rows, total }: CashSide) =>
     rows.length ? [row('section', name), ...rows.map((entry) => row('account', entry.name, entry.months, entry.total, entry.code)), row('total', totalName, total.months, total.total)] : [];
-  const opening = report.opened.filter((amount) => amount.amount !== '0');
-  const opened = opening.length
-    ? [row('line', 'Opening balances entered', report.opened, { currency, amount: String(opening.reduce((sum, { amount }) => sum + BigInt(amount), 0n)) })]
-    : [];
+  const apart = (name: string, figures: Money[]) =>
+    figures.some(({ amount }) => amount !== '0')
+      ? [row('line', name, figures, { currency, amount: String(figures.reduce((sum, { amount }) => sum + BigInt(amount), 0n)) })]
+      : [];
   const { refused, waiting } = unsettledNotes(report.unsettled);
   const moved = report.moneyIn.rows.length + report.moneyOut.rows.length > 0;
   return {
@@ -39,7 +39,9 @@ export function cashMonthsView(report: CashMonths) {
     rows: report.accounts.length
       ? [
           row('result', 'At the start', report.start, report.start[0]),
-          ...opened,
+          ...apart('Opening balances entered', report.opened),
+          ...apart('On its way between your accounts', report.between),
+          ...apart('Moved to or from your accounts in other currencies', report.exchanged),
           ...side('Money in', 'Total money in', report.moneyIn),
           ...side('Money out', 'Total money out', report.moneyOut),
           row('result', 'At the end', report.end, report.end.at(-1)),

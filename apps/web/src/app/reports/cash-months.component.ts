@@ -55,15 +55,15 @@ import { StatementComponent } from './statement.component.ts';
             <p>{{ note }}</p>
           }
           <p>{{ view.accounts }}</p>
+          @if (view.unconverted) {
+            <p>{{ view.unconverted }}</p>
+          }
           @if (view.still) {
             <p>{{ view.still }}</p>
           }
           @if (view.rows.length) {
             <app-statement [rows]="view.rows" [caption]="view.caption" [compared]="false" [months]="view.months" [headings]="[view.heading, '']" [lines]="linesOf" />
-            <p class="muted">Money moved between these accounts is not listed. A paid invoice or bill is listed under money owed to you or by you, not under its sales or expense account. A name opens all the entries of that account, also those where no money moved, so their sum can differ from the figure here.</p>
-          }
-          @if (view.unconverted) {
-            <p>{{ view.unconverted }}</p>
+            <p class="muted">Money moved between these accounts is in neither total: it has a row of its own only where it is still on its way at a month’s end, or went to or came from an account in another currency. A paid invoice or bill is listed under money owed to you or by you, not under its sales or expense account. A name opens all the entries of that account, also those where no money moved, so their sum can differ from the figure here.</p>
           }
           <p class="actions no-print">
             <button type="button" (click)="print()">Print</button>

@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import type { AccountRole } from '../../../../libs/api/src/account-roles.ts';
 import type { Database } from '../database/database.ts';
 import { asTheLedger } from '../../test/ledger-refusals.ts';
 import { buildCashMonths, cashMonths, type CashLine } from './cash-months.ts';
 import { cashMonthsCsv } from './export.ts';
 import type { Reads } from './trial-balance.ts';
 
-const chart = ['bank', 'card', 'sales', 'gst', 'power', 'drawings'].map((id, at) =>
-  ({ id, code: String(100 + at), name: id, type: 'x', ledgerAccount: `l-${id}` }));
+const roles: Record<string, AccountRole> = { gst: 'tax', unpaid: 'tax_pending', transit: 'transfers', clearing: 'fx_clearing', difference: 'fx_result' };
+const chart = ['bank', 'card', 'sales', 'gst', 'power', 'drawings', 'receivable', 'payable', 'unpaid', 'transit', 'fees', 'clearing', 'difference'].map((id, at) =>
+  ({ id, code: String(100 + at), name: id, type: 'x', role: roles[id] ?? null, ledgerAccount: `l-${id}` }));
 const cash = new Set(['bank', 'card']);
 const months = [{ from: '2025-04-01', to: '2025-04-30' }, { from: '2025-05-01', to: '2025-05-31' }];
 
@@ -45,13 +47,15 @@ test('each month starts with the cash the last one ended with, and money moved b
   assert.deepEqual(amounts(built.opened), ['0', '1000']);
   assert.deepEqual(shown(built.moneyIn), [
     ['sales', '100000', '0', '100000'],
-    ['gst', '12000', '300', '12300'],
-    ['total', '112000', '300', '112300'],
+    ['gst', '15000', '300', '15300'],
+    ['power', '0', '2000', '2000'],
+    ['total', '115000', '2300', '117300'],
   ]);
   assert.deepEqual(shown(built.moneyOut), [
     ['drawings', '0', '50000', '50000'],
-    ['power', '20000', '-2000', '18000'],
-    ['total', '20000', '48000', '68000'],
+    ['power', '20000', '0', '20000'],
+    ['gst', '3000', '0', '3000'],
+    ['total', '23000', '50000', '73000'],
   ]);
   assert.deepEqual(amounts(built.end), ['138000', '91300']);
   assert.deepEqual(built.unconverted, ['USD']);
@@ -72,13 +76,24 @@ test('the file has a column for each month and a total', () => {
     'at the start,460.00,1380.00,',
     'opening balances,0.00,10.00,',
     'money in,1000.00,0.00,1000.00',
-    'money in,120.00,3.00,123.00',
-    'total: money in,1120.00,3.00,1123.00',
+    'money in,150.00,3.00,153.00',
+    'money in,0.00,20.00,20.00',
+    'total: money in,1150.00,23.00,1173.00',
     'money out,0.00,500.00,500.00',
-    'money out,200.00,-20.00,180.00',
-    'total: money out,200.00,480.00,680.00',
+    'money out,200.00,0.00,200.00',
+    'money out,30.00,0.00,30.00',
+    'total: money out,230.00,500.00,730.00',
     'at the end,1380.00,913.00,',
   ]);
+  const apart = cashMonthsCsv({
+    from: '2025-04-01', to: '2025-05-31', currency: 'NZD', decimals: 2, months, ...built,
+    between: [{ amount: '-10000', currency: 'NZD' }, { amount: '10000', currency: 'NZD' }], changedWhileReading: false,
+    exchanged: [{ amount: '0', currency: 'NZD' }, { amount: '-17000', currency: 'NZD' }],
+    unsettled: { count: 0, postings: [] }, final: true, closedThrough: null,
+  });
+  assert.match(apart, /\r\non its way between your accounts,,,NZD,-100\.00,100\.00,0\.00,/);
+  assert.match(apart, /\r\nmoved to or from accounts in other currencies,,,NZD,0\.00,-170\.00,-170\.00,/);
+  assert.doesNotMatch(file, /between your accounts|other currencies/);
 });
 
 function database({ imported = false, opening = [] as object[], loaded = [] as object[], booked = 1400, final = true, history = [{ startsOn: '2000-01-01', balanceMonth: 3 }] }) {
@@ -149,4 +164,50 @@ test('what cannot be followed is refused by name before the ledger is read', asy
     refusals.map(({ report, read }) => ['refused' in report && report.refused[0]!.code, read.length]),
     [['too_many_months', 0], ['imported_year', 0], ['before_opening', 0], ['no_balance_date', 0]],
   );
+});
+
+test('money in is what the accounts received and money out what they paid, on either basis of GST', () => {
+  const found = buildCashMonths([
+    ...entry('invoice-paid', '2025-04-02', { bank: 57_500, receivable: -57_500, unpaid: 7_500, gst: -7_500 }),
+    ...entry('part-paid', '2025-04-03', { bank: 11_500, receivable: -11_500, unpaid: 1_500, gst: -1_500 }),
+    ...entry('bill-paid', '2025-04-04', { bank: -23_000, payable: 23_000, unpaid: -3_000, gst: 3_000 }),
+    ...entry('credit-refunded', '2025-04-05', { bank: -4_600, receivable: 4_600, unpaid: -600, gst: 600 }),
+    ...entry('payout', '2025-04-06', { bank: 9_700, sales: -10_000, fees: 300 }),
+    ...entry('pay-run', '2025-04-07', { bank: -80_000, payable: 80_000 }),
+    ...entry('invoice-basis', '2025-04-08', { bank: 34_500, receivable: -34_500 }),
+    ...entry('left', '2025-04-30', { bank: -100_000, transit: 100_000 }),
+    ...entry('arrived', '2025-05-01', { card: 100_000, transit: -100_000 }),
+    ...entry('same-day', '2025-05-02', { bank: -5_000, transit: 5_000 }),
+    ...entry('same-day-in', '2025-05-02', { card: 5_000, transit: -5_000 }),
+    ...entry('converted', '2025-05-03', { bank: -17_000, clearing: 16_500, difference: 500 }),
+    ...entry('converted', '2025-05-03', { card: 10_000, clearing: -10_000 }, 'USD'),
+    ...entry('both', '2025-05-04', { bank: -15_000, power: 15_000 }),
+    ...entry('both', '2025-05-04', { card: -2_000, power: 2_000 }, 'USD'),
+  ], chart, cash, new Set(), { rows: [] }, 'NZD', months);
+  assert.deepEqual(shown(found.moneyIn), [
+    ['receivable', '103500', '0', '103500'],
+    ['sales', '10000', '0', '10000'],
+    ['fees', '-300', '0', '-300'],
+    ['total', '113200', '0', '113200'],
+  ]);
+  assert.deepEqual(shown(found.moneyOut), [
+    ['payable', '103000', '0', '103000'],
+    ['power', '0', '15000', '15000'],
+    ['receivable', '4600', '0', '4600'],
+    ['total', '107600', '15000', '122600'],
+  ]);
+  assert.deepEqual([amounts(found.between), amounts(found.exchanged)], [['-100000', '100000'], ['0', '-17000']]);
+  assert.deepEqual(amounts(found.end), ['-94400', '-26400']);
+});
+
+test('with no GST account to move it to, the GST that was waiting keeps its own row and the totals hold', () => {
+  const paid = entry('invoice-paid', '2025-04-02', { bank: 57_500, receivable: -57_500, unpaid: 7_500, gst: -7_500 });
+  const found = buildCashMonths(paid, chart.map((account) => ({ ...account, role: account.role === 'tax' ? null : account.role })), cash, new Set(), { rows: [] }, 'NZD', months);
+  assert.deepEqual(shown(found.moneyIn), [
+    ['receivable', '57500', '0', '57500'],
+    ['gst', '7500', '0', '7500'],
+    ['unpaid', '-7500', '0', '-7500'],
+    ['total', '57500', '0', '57500'],
+  ]);
+  assert.deepEqual(amounts(found.end), ['57500', '57500']);
 });

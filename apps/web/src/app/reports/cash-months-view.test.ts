@@ -18,6 +18,8 @@ const report: CashMonths = {
   accounts: [{ code: '1000', name: 'Cheque' }, { code: '1010', name: 'Card' }],
   start: nzd('10000', '60000'),
   opened: nzd('0', '0'),
+  between: nzd('0', '0'),
+  exchanged: nzd('0', '0'),
   moneyIn: { rows: [{ code: '4000', name: 'Sales', months: nzd('80000', '0'), total: one('80000') }], total: { months: nzd('80000', '0'), total: one('80000') } },
   moneyOut: { rows: [{ code: '6000', name: 'Rent', months: nzd('30000', '30000'), total: one('60000') }], total: { months: nzd('30000', '30000'), total: one('60000') } },
   end: nzd('60000', '30000'),
@@ -62,6 +64,14 @@ test('one month has one column, and opening balances have their own line', () =>
   assert.equal(view.still, 'No money came in or went out in these days.');
 });
 
+test('money between your own accounts has a row of its own, apart from both totals', () => {
+  const view = cashMonthsView({ ...report, between: nzd('-10000', '10000'), exchanged: nzd('0', '-5000') });
+  assert.deepEqual(view.rows.slice(1, 3).map((row) => [row.name, ...row.months, row.amount]), [
+    ['On its way between your accounts', '−100.00', '100.00', '0.00'],
+    ['Moved to or from your accounts in other currencies', '0.00', '−50.00', '−50.00'],
+  ]);
+});
+
 test('without a bank account there is no table, and a read that moved is said', () => {
   const view = cashMonthsView({ ...report, accounts: [], changedWhileReading: true });
   assert.deepEqual([view.rows, view.still], [[], '']);
@@ -92,5 +102,8 @@ test('the report is asked for by its dates, and an answer with a column short is
     await assert.rejects(cashMonths(api({ ...report, moneyOut }), { from: '', to: '' }), ApiError);
   }
   await assert.rejects(cashMonths(api({ ...report, moneyIn: undefined }), { from: '', to: '' }), ApiError);
+  for (const column of [{ between: nzd('0') }, { between: undefined }, { exchanged: nzd('0') }, { exchanged: undefined }]) {
+    await assert.rejects(cashMonths(api({ ...report, ...column }), { from: '', to: '' }), ApiError);
+  }
   assert.match(reportProblem(new ApiError(429, 'too_many_requests', '')), /busy with another report/);
 });

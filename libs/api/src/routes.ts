@@ -1040,6 +1040,8 @@ export type CashMonths = {
   accounts: { code: string; name: string }[];
   start: Money[];
   opened: Money[];
+  between: Money[];
+  exchanged: Money[];
   moneyIn: CashSide;
   moneyOut: CashSide;
   end: Money[];
