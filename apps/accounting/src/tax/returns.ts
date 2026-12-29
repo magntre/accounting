@@ -10,6 +10,7 @@ import { books } from '../reports/reports.ts';
 import { countsOn, filedReturns, periodToPreview, supplyJoins, unfiledPeriods } from './filed.ts';
 import { lessened, chosenPeriod, previewReturn, type Choice, type Preview, type TakeableDue } from './return-preview.ts';
 import { registration } from './settings.ts';
+import { stands } from './stands.ts';
 import { writeOffStands } from './written-off.ts';
 import { supplyInfoNow } from './supply.ts';
 
@@ -91,7 +92,7 @@ export async function duesOf(client: PoolClient, tenant: string, id: string): Pr
 async function duesBefore(client: PoolClient, tenant: string, day: Day): Promise<{ count: number; dues: StoredDue[] }> {
   const query = `${booked} AND ${countsOn} < $2 AND p.reverses_posting_id IS NULL
     AND NOT EXISTS (SELECT FROM tax_returns f
-      WHERE f.tenant_id = d.tenant_id AND ${countsOn} BETWEEN f.period_start AND f.period_end)
+      WHERE f.tenant_id = d.tenant_id AND ${countsOn} BETWEEN f.period_start AND f.period_end AND ${stands('f')})
     AND NOT EXISTS (SELECT FROM postings r
       WHERE r.tenant_id = p.tenant_id AND r.reverses_posting_id = p.id AND r.state = 'booked')
     ${inOrder} LIMIT ${listed}`;

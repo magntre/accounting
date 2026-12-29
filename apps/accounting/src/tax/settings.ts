@@ -11,6 +11,7 @@ import { dayAfter, isDate } from '../dates.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { monthOn, yearEnd, type BalanceMonth } from '../reports/years.ts';
 import { record, type Actor } from '../users/events.ts';
+import { stands } from './stands.ts';
 import { addSetting, storedSettings } from './stored-settings.ts';
 
 export type Dated = TaxSettings & { startsOn: Day };
@@ -35,7 +36,7 @@ export async function lastTaxed(client: PoolClient, tenant: string): Promise<str
         JOIN postings p ON p.tenant_id = d.tenant_id AND p.id = d.posting_id
         WHERE d.tenant_id = $1 AND p.state <> 'refused' AND p.reverses_posting_id IS NULL AND NOT EXISTS (
           SELECT FROM postings u WHERE u.tenant_id = p.tenant_id AND u.reverses_posting_id = p.id AND u.state = 'booked')),
-       (SELECT max(period_end) FROM tax_returns WHERE tenant_id = $1))::text AS date`,
+       (SELECT max(period_end) FROM tax_returns r WHERE tenant_id = $1 AND ${stands('r')}))::text AS date`,
     [tenant],
   );
   return rows[0].date;

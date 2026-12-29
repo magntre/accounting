@@ -2,6 +2,8 @@ import { Body, Controller, Get, HttpCode, Inject, Param, Post, Req, Res } from '
 import { routes, type CodingSupplyInfoHeld, type CodingSupplyInfoWithdrawn, type SupplyInfoHeld, type SupplyInfoWithdrawn, type TaxOutcomePlan, type TaxPeriodChoice, type TaxPeriodNext, type TaxPeriodRequest, type TaxRegistrationState, type TaxReturn, type TaxReturnPreview, type TaxElsewhere, type TaxReturns, type TaxReturnUntaken } from '../../../../libs/api/src/routes.ts';
 import { Database } from '../database/database.ts';
 import { isDate } from '../dates.ts';
+import { checkCode } from '../../../../libs/signin/src/authenticator.ts';
+import type { Keys } from '../../../../libs/signin/src/seal.ts';
 import { roundingMoved } from '../books/late.ts';
 import type { Send } from '../books/submit-opening.ts';
 import { recordCodingSupplyInfo, recordSupplyInfo, withdrawCodingSupplyInfo, withdrawSupplyInfo } from '../documents/supply-info.ts';
@@ -15,13 +17,15 @@ import { taxReturnPreview } from '../tax/returns.ts';
 import { declineTax, setTax, takeBackRegistration, taxAnswer } from '../tax/settings.ts';
 import { changeFilingPeriod, nextFilingPeriods, periodChoice, takeBackFilingPeriod } from '../tax/period-change.ts';
 import { takeBackElsewhere } from '../tax/take-back.ts';
+import { withdrawReturn } from '../tax/withdraw.ts';
+import { authenticatorKeys, because, required, turnedDown } from './authenticator.controller.ts';
 import { sendPending } from './books.controller.ts';
 import { requestedLate } from './late.ts';
 import { ledgerReads } from './reports.controller.ts';
 import { ApiError, rejected } from './errors.ts';
 import { Needs } from './needs.ts';
 import { allowed, declineTaxRegistration, exportTaxReturns, fileTaxReturns, readTaxRegistration, readTaxReturns, recordSupply, recordTaxRegistration } from './permissions.ts';
-import { asCodingSupplyInfo, asCodingKey, wantingSupply, asFiling, asHeldOn, asReturnAsked, asReturnId, asAmendment, asDecision } from './report-queries.ts';
+import { asCodingSupplyInfo, asCodingKey, wantingSupply, asFiling, asHeldOn, asReturnAsked, asReturnId, asAmendment, asDecision, asWithdrawal } from './report-queries.ts';
 import { download, type Response } from './response.ts';
 import type { SignedInRequest } from './session.controller.ts';
 
@@ -40,14 +44,18 @@ export class TaxController {
 
   #ledger: Reads | null;
 
+  #keys: Keys | null;
+
   constructor(
     @Inject(Database) database: Database,
     @Inject(sendPending) send: Send | null,
     @Inject(ledgerReads) ledger: Reads | null,
+    @Inject(authenticatorKeys) keys: Keys | null,
   ) {
     this.#database = database;
     this.#send = send;
     this.#ledger = ledger;
+    this.#keys = keys;
   }
 
   #late({ session }: SignedInRequest, bookOn?: unknown) {
@@ -246,6 +254,23 @@ export class TaxController {
     const { bookOn, ...decision } = asDecision(body);
     const late = await this.#late(request, bookOn);
     const done = await decideAmendment(this.#database, this.#send, tenant, id, decision, recorder, late);
+    if (!done) throw new ApiError('not_found');
+    if ('refused' in done) throw rejected(done);
+    return this.list(request);
+  }
+
+  @Post(routes.taxReturnWithdraw)
+  @HttpCode(200)
+  @Needs(fileTaxReturns)
+  async withdraw(@Req() request: SignedInRequest, @Param('id') id: string, @Body() body: unknown): Promise<TaxReturns> {
+    const { tenant, user } = request.session!;
+    const { bookOn, ...withdrawal } = asWithdrawal(body);
+    const late = await this.#late(request, bookOn);
+    const code = required(body);
+    if (!this.#keys) throw because('authenticator_not_set_up');
+    const proven = await checkCode(this.#database, this.#keys, request.session!, { code, act: 'withdraw' }, new Date());
+    if (proven !== 'accepted') throw turnedDown(proven);
+    const done = await withdrawReturn(this.#database, this.#send, tenant, id, withdrawal, { user, now: new Date() }, late);
     if (!done) throw new ApiError('not_found');
     if ('refused' in done) throw rejected(done);
     return this.list(request);

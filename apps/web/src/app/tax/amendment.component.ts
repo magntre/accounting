@@ -42,7 +42,7 @@ const most = 1000;
         }
         <button type="submit" [disabled]="store.sending()">{{ store.sending() ? 'Recording…' : accepting() && store.moved() ? 'Record as accepted, booked on ' + movedDay(store.moved()!.bookedOn) : 'Record the outcome' }}</button>
       </form>
-    } @else {
+    } @else if (record().state !== 'withdrawn') {
       <h2 id="amending">Amend this period</h2>
       <p class="muted">Ask Inland Revenue to amend the return first. Then record the request here with what it adds.</p>
       @if (found.kind !== 'ready') {

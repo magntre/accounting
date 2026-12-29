@@ -64,7 +64,7 @@ const isPeriod = (period: Partial<TaxReturnRecord['period']> | undefined) => [pe
 function hasState({ state, boxes, filedOn, requestedOn, decidedOn }: Partial<TaxReturnRecord>, currency: string): boolean {
   if (state === 'external') return boxes === null;
   if (!boxNumbers.every((box) => isMoney(boxes?.[box], currency))) return false;
-  if (state === 'filed') return isText(filedOn);
+  if (state === 'filed' || state === 'withdrawn') return isText(filedOn);
   if (state === 'requested') return isText(requestedOn);
   return (state === 'accepted' || state === 'declined') && isText(requestedOn) && isText(decidedOn);
 }
