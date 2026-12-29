@@ -8,6 +8,7 @@ import type { Away, Employed, Taken } from './assemble.ts';
 import { dayNotWorked, hasHoursWorked, hoursOfTheDay, longerThanADay, otherwiseWorking, overtimeRateAt, rateAt, timingOf, type Paying } from './day-pay.ts';
 import type { Holidays } from './holidays.ts';
 import { minutesOf } from './minutes.ts';
+import { takenWhileLeftOut } from './past.ts';
 
 const paidByTheDay = ['sick', 'bereavement', 'family-violence', 'alternative'] as const;
 
@@ -34,6 +35,8 @@ function sickAtTheSwitch(employed: Employed, switchesOn: CalendarDate | undefine
 function refusedAlternative(employed: Employed, dates: readonly CalendarDate[], earned: readonly CalendarDate[], paying: Paying) {
   const { switchesOn } = paying;
   if (!dates.length) return undefined;
+  const uncounted = takenWhileLeftOut(employed.past, 'alternative');
+  if (uncounted) return uncounted;
   if (switchesOn && employed.starts < switchesOn && !employed.openingLeave) {
     return 'has no leave balances from before the switch on record: ask whoever set up your payroll to add them';
   }

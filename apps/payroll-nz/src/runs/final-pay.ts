@@ -9,7 +9,7 @@ import { annualBalance, daysLeftAt, entitlementsBy, ordinaryWeekOf, overtimeLate
 import type { Employed } from './assemble.ts';
 import { dayNotWorked, hoursOfTheDay, otherwiseWorking, timingOf, type Paying, termsAt } from './day-pay.ts';
 import { holidayDates } from './holidays.ts';
-import { holidayPayHistory } from './past.ts';
+import { holidayPayHistory, takenWhileLeftOut } from './past.ts';
 
 export type InThisPay = {
   readonly lines: readonly Earning[];
@@ -30,8 +30,15 @@ function earlierPaysOf(employed: Employed, { request, switchesOn }: Paying): rea
     .filter(({ paidOn }) => paidOn < request.payDate)
     .map(({ paidOn, grossCents, extraCents, taxedOrdinaryCents }) => ({ paidOn, gross: nzd(taxedOrdinaryCents ?? grossCents - extraCents) }));
   const needed = switchesOn && employed.starts < switchesOn ? 2 : employed.starts < request.from ? 1 : 0;
-  return pays.length < needed
-    ? `has ${pays.length} earlier pays in approved runs and the tax on final pay is worked from ${needed}. This person cannot be paid here yet`
+  if (pays.length < needed) return `has ${pays.length} earlier pays in approved runs and the tax on final pay is worked from ${needed}. This person cannot be paid here yet`;
+  const [oldest] = employed.past.runs
+    .filter(({ paidOn }) => paidOn < request.payDate)
+    .sort((one, other) => other.paidOn.localeCompare(one.paidOn))
+    .slice(0, needed)
+    .reverse();
+  const between = oldest && employed.past.leftOut.find(({ to }) => to > oldest.periodTo);
+  return between
+    ? `was left out of the pay run for ${between.from} to ${between.to}, and the tax on final pay is worked from the ${needed === 1 ? 'last pay' : 'last two pays'}. This person cannot be paid here yet`
     : pays;
 }
 
@@ -164,6 +171,13 @@ export function finalPayOf(employed: Employed, ends: CalendarDate, now: InThisPa
   if (employed.continues) return 'was employed in this job before, under an earlier employment. This person cannot be paid here yet';
   if ([...employed.hours, ...employed.leave].some(({ date }) => date > ends)) return `has hours or leave after ${ends}, when the employment ends. If the end date is right, correct those days; if it is wrong, this person cannot be paid here yet`;
   if (employed.hasUnpaidLeave) return 'has unpaid leave on record, which can change annual holidays. This person cannot be paid here yet';
+  const uncounted = takenWhileLeftOut(employed.past, 'alternative');
+  if (uncounted) return uncounted;
+  const unseen = employed.past.leftOut.find((gap) => {
+    const holidays = holidayDates(employed, gap, paying.today);
+    return typeof holidays === 'string' || holidays.length > 0;
+  });
+  if (unseen) return `was left out of the pay run for ${unseen.from} to ${unseen.to}, which had a public holiday, so the alternative holidays still owing cannot be counted. This person cannot be paid here yet`;
   const earlierPays = earlierPaysOf(employed, paying);
   if (typeof earlierPays === 'string') return earlierPays;
   const annual = annualOf(employed, ends, now, paying);
