@@ -36,7 +36,7 @@ const stillLeftOut = ({ employmentId, note, paidElsewhere }: Summary['leftOut'][
 export const toPayElsewhere = (leftOut: Summary['leftOut']) => leftOut.some((one) => !one.paidElsewhere && !one.takenBack && !one.recorded);
 
 export function pastLastDaySaid({ name, role, lastDay }: Run['afterLastDay'][number], to: string, day: (date: string) => string): string {
-  return `${name} (${role}): the last day on record is now ${day(lastDay)}, and this run pays them as if they worked on to ${day(to)}. Check whether that day is wrong, or pay goes out after they left.`;
+  return `${name} (${role}): the last day on record is now ${day(lastDay)}, before this period ends on ${day(to)}, and this run was worked out before that was recorded. Check whether that day is wrong, or pay goes out after they left.`;
 }
 
 export type Elsewhere = Readonly<Record<string, boolean>>;

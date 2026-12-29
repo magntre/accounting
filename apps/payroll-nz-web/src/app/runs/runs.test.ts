@@ -172,6 +172,6 @@ test('pay past a last day is told by name with both days', () => {
   const person = { employmentId: 'm1', employee: 'E1', name: 'Aroha', role: 'Cook', lastDay: '2027-03-03' };
   assert.equal(
     pastLastDaySaid(person, '2027-03-07', (date) => `<${date}>`),
-    'Aroha (Cook): the last day on record is now <2027-03-03>, and this run pays them as if they worked on to <2027-03-07>. Check whether that day is wrong, or pay goes out after they left.',
+    'Aroha (Cook): the last day on record is now <2027-03-03>, before this period ends on <2027-03-07>, and this run was worked out before that was recorded. Check whether that day is wrong, or pay goes out after they left.',
   );
 });
