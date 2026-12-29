@@ -220,3 +220,35 @@ test('a balances file too large, or read after a later one was chosen, is not ta
   await expect(page.getByRole('combobox', { name: 'SLOW', exact: true })).toBeHidden();
   await expect(page.getByRole('combobox', { name: 'LATER', exact: true })).toBeVisible();
 });
+
+test('booked opening balances are typed over, checked, and corrected with a code', async ({ page }) => {
+  await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland', permissions: ['opening.book'] } }));
+  await standInBooks(page);
+  await page.route('**/api/bank/accounts', (route) => route.fulfill({ json: { accounts: [] } }));
+  const money = (amount: string) => ({ amount, currency: 'NZD' });
+  const change = (code: string, before: string, after: string) => ({ code, before: money(before), after: money(after), difference: money(String(Number(after) - Number(before))) });
+  let sent: Record<string, string> = {};
+  await page.route(/api\/opening\/correction/, (route) => {
+    if (route.request().method() === 'GET') {
+      const rows = [{ code: '1000', side: 'debit', amount: money('1250000') }, { code: '2200', side: 'credit', amount: money('184050') }];
+      return route.fulfill({ json: { date: openingEntry.date, replaces: 'first', rows } });
+    }
+    sent = route.request().postDataJSON() as Record<string, string>;
+    if (!route.request().url().includes('dryRun')) return route.fulfill({ json: { key: 'second' } });
+    return route.fulfill({ json: { date: openingEntry.date, replaces: 'first', changes: [change('1000', '1250000', '1180000'), change('2200', '-184050', '-190000')], reconciled: [{ code: '1000', date: '2026-04-30' }] } });
+  });
+  await page.goto('/settings/opening');
+  await page.getByRole('link', { name: 'Correct the opening balances' }).click();
+  await page.getByRole('group', { name: '1000' }).getByLabel('Debit').fill('11,800');
+  await page.getByRole('button', { name: 'Check changes' }).press('Enter');
+  await expect(page.getByText('will no longer agree with the books: 1000')).toBeVisible();
+  await page.getByLabel('Why are they being corrected?').fill('The old system’s final figures');
+  await page.getByLabel('Code from your authenticator app').fill('123456');
+  if (!process.env['CI']) await page.screenshot({ path: '/results/shots/correct-laptop.png', fullPage: true, animations: 'disabled' });
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+  if (!process.env['CI']) await page.screenshot({ path: '/results/shots/correct-phone.png', fullPage: true, animations: 'disabled' });
+  await page.getByRole('button', { name: 'Correct the opening balances' }).press('Enter');
+  await expect(page.getByText('Corrected. The old entry is cancelled')).toBeVisible();
+  expect(sent).toEqual({ date: openingEntry.date, csv: 'code,debit,credit,currency,home_value\n"1000","11800","","",""\n"2200","","1840.50","",""\n', replaces: 'first', reason: 'The old system’s final figures', code: '123456' });
+});

@@ -8,6 +8,7 @@ import type { InvoiceSettingsComponent } from './settings/invoice-settings.compo
 import type { InvoiceFormComponent } from './documents/invoice-form.component.ts';
 import type { ReceiptsComponent } from './documents/receipts.component.ts';
 import type { OpeningComponent } from './books/opening.component.ts';
+import type { OpeningCorrectionComponent } from './books/opening-correction.component.ts';
 import type { ReportLinesComponent } from './books/report-lines.component.ts';
 import type { UnpaidComponent } from './books/unpaid.component.ts';
 
@@ -109,6 +110,12 @@ export const pageRoutes: Routes = [
     path: 'purchases/pay-runs/:id',
     title: titled('Pay run'),
     loadComponent: () => import('./pay-runs/pay-run.component.ts').then((file) => file.PayRunComponent),
+  },
+  {
+    path: 'settings/opening/correct',
+    title: titled('Correct the opening balances'),
+    loadComponent: () => import('./books/opening-correction.component.ts').then((file) => file.OpeningCorrectionComponent),
+    canDeactivate: [(page: OpeningCorrectionComponent | null) => page?.mayLeave() ?? true],
   },
   {
     path: 'settings/journals/new',

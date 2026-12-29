@@ -74,6 +74,10 @@ test('only what changes is shown, with the side it is on', () => {
     sideWords({ side: 'receivable', file: usd('100'), opening: usd('300'), difference: usd('-200'), atHome: { file: money('170'), opening: money('510'), difference: money('-340') } }, 2),
     'The unpaid invoices carried in add up to 1.00 USD (1.70), and the new receivable figure is 3.00 USD (5.10). They differ by 2.00 USD (3.40).',
   );
+  assert.match(
+    sideWords({ side: 'receivable', file: usd('100'), opening: usd('100'), difference: usd('0'), atHome: { file: money('170'), opening: money('150'), difference: money('20') } }, 2),
+    /They differ by 0\.00 USD \(0\.20\)\.$/,
+  );
 });
 
 test('a refusal says what to do instead', () => {

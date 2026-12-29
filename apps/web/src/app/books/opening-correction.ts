@@ -62,7 +62,8 @@ export function sideWords({ side, file, opening, difference, atHome }: NonNullab
     home ? `${formatFigure(amount, foreignDecimals)} ${file.currency} (${formatFigure(home.amount, decimals)})` : formatFigure(amount, decimals);
   const [items, account] = side === 'receivable' ? ['invoices', 'receivable'] : ['bills', 'payable'];
   const size = (money: Figure) => ({ ...money, amount: money.amount.replace('-', '') });
-  const apart = difference.amount === '0' ? 'They agree.' : `They differ by ${figure(size(difference), atHome && size(atHome.difference))}.`;
+  const agree = difference.amount === '0' && (atHome?.difference.amount ?? '0') === '0';
+  const apart = agree ? 'They agree.' : `They differ by ${figure(size(difference), atHome && size(atHome.difference))}.`;
   return `The unpaid ${items} carried in add up to ${figure(file, atHome?.file)}, and the new ${account} figure is ${figure(opening, atHome?.opening)}. ${apart}`;
 }
 

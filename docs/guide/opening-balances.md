@@ -139,13 +139,44 @@ If debits and credits differ, the page says by how much and adds that amount to
 the **Opening balances** account, so that the two sides agree. A large difference
 usually means a row is missing or wrong, so look before you book.
 
-A booked entry cannot be changed. If it is wrong, the person who runs the server
-can reverse it, and you then enter the balances again.
+A booked entry cannot be changed. If it is wrong, or the figures from your old
+system change later, you correct it with a second entry: see below.
 
 Straight after you book, the page usually says **Not yet sent**: the entry is
 saved and is sent by itself, which may take up to ten minutes. Press **Look
 again** until it says **Booked**. If it says **Refused by the books** or **Differs from the books**, or that the entry
 will never be sent, tell the person who runs the server.
+
+## Correct the opening balances
+
+The owner of the books can do this. Under **Settings**, **Opening balances**,
+press **Correct the opening balances**. You need your authenticator app.
+
+1. The page shows each figure as booked. Type over what has changed, add a line
+   for an account that had no balance, or read a file. A file replaces every
+   line.
+2. Press **Check changes**. You see only the accounts that change, with what
+   they held, what they will hold and the difference. Nothing is booked yet.
+3. Say why, type the code from your app and press **Correct the opening
+   balances**.
+
+The old entry is cancelled by a second one, and the new one is booked, both as
+at the same day. Nothing is removed, and the page keeps who corrected them, when
+and why. The date can be changed only while nothing else is booked.
+
+The check also tells you about unpaid invoices and bills carried in, bank
+reconciliation records that will no longer agree, and a year marked as final.
+These do not stop you.
+
+Some things do, and the page says what to do first:
+
+- The books are locked through the opening date. Open them under **Settings**,
+  **Close the books**, or put the difference right with a journal instead.
+- An account in US dollars or euros has later entries, and your correction would
+  change what it held. Take the coding of those entries back, correct, then code
+  them again.
+- The GST on unpaid invoices and bills was moved because of the figures you are
+  changing. Take that move back first.
 
 ## Invoices and bills not paid at the start
 
