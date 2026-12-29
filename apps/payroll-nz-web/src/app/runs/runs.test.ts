@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { again, answeredSo, leaveOutOf, toggled, belowMinimum, calculationOf, changedSaid, money, paidWithoutOvertime, payProblem, reasonSaid, bringUpToDate, changeSaid, correctionNote, settlingSaid, keptSaid, keptOnSlip, standingOf, toPayElsewhere, worked, filedSaid, marksOn, paidSaid, type Summary } from './runs.ts';
+import { again, answeredSo, leaveOutOf, toggled, belowMinimum, calculationOf, changedSaid, money, paidWithoutOvertime, payProblem, reasonSaid, bringUpToDate, changeSaid, correctionNote, settlingSaid, keptSaid, keptOnSlip, standingOf, toPayElsewhere, worked, filedSaid, marksOn, paidSaid, type Summary, unworkedSaid, saidNotPaidApart } from './runs.ts';
 
 const asked = { frequency: 'weekly', from: '2027-03-01', payDate: '2027-03-10', anniversaryDayInPeriod: false };
 
@@ -149,4 +149,21 @@ test('the page says to pay someone another way only while nothing says they were
   assert.equal(toPayElsewhere([{ ...left, paidElsewhere: true }]), false);
   assert.equal(toPayElsewhere([{ ...left, takenBack: true }]), false);
   assert.equal(toPayElsewhere([{ ...left, recorded: true }]), false);
+});
+
+test('a person with no hours is asked about in words that fit someone who did not work', () => {
+  const run = { from: '2027-03-01', to: '2027-03-07' };
+  const sam = { employmentId: 's', name: 'Sam Sample', role: 'Cook', none: false, days: ['2027-03-02', '2027-03-04', '2027-03-05'], leave: [] as string[] };
+  const said = (over: Partial<typeof sam>, unpaid = false) => unworkedSaid({ ...sam, ...over }, run, (date) => date, unpaid ? [sam] : []);
+  assert.deepEqual(said({}), {
+    found: 'No hours or leave are entered for 2027-03-02, 2027-03-04 and 2027-03-05, though their terms say they work then.',
+    tick: 'Sam Sample (Cook) did not work on 2027-03-02, 2027-03-04 and 2027-03-05',
+  });
+  assert.match(said({}, true).found, /work then\. They are not paid in this run\.$/);
+  assert.equal(said({ none: true }).tick, 'Sam Sample (Cook) did not work at all from 2027-03-01 to 2027-03-07');
+  assert.equal(said({ none: true }).found, 'No hours are entered for them in this period.');
+  assert.equal(said({ none: true }, true).found, 'No hours are entered for them in this period, so they are not paid in this run.');
+  assert.equal(said({ none: true, leave: ['2027-03-02', '2027-03-03'] }).found, 'No hours are entered for them in this period, only leave on 2027-03-02 and 2027-03-03.');
+  const kit = { ...sam, employmentId: 'k' };
+  assert.deepEqual(saidNotPaidApart([sam, kit], [sam]), [kit]);
 });

@@ -9,7 +9,10 @@ import { notAllowed, type Actor } from '../access/actor.ts';
 import { changedSince, runsOver, type Change } from './changed.ts';
 import { marksOf, type Earlier, type Marks } from './marks.ts';
 import { overpaymentsOf, paysAsPaid, type Overpayment } from './overpaid.ts';
+import { runFacts } from './facts.ts';
+import { unworkedIn, type Unworked } from './unworked.ts';
 import { correctionOf, replacedRun, takenBackReason, yesTakenBack } from './standing.ts';
+import { parseDate } from '../../../../libs/payroll-nz/src/run/dates.ts';
 
 export type StoredRun = {
   readonly id: string;
@@ -34,6 +37,11 @@ export type StoredRun = {
 };
 
 export type StoredPay = { readonly employmentId: string; readonly pay: Paid; readonly alternativeDates: readonly string[] };
+
+async function unworkedNow(client: PoolClient, tenant: string, { id, from, to }: Pick<StoredRun, 'id' | 'from' | 'to'>, inRun: readonly string[]) {
+  const { rows } = await client.query<{ on: string }>('SELECT calculated_on::text AS "on" FROM pay_runs WHERE tenant_id = $1 AND id = $2', [tenant, id]);
+  return unworkedIn(await runFacts(client, tenant, from, to, parseDate(rows[0]!.on)), { from, to }, inRun);
+}
 
 const total = (field: 'gross' | 'net') =>
   `coalesce(sum((coalesce(o.paid, p.pay)->'${field}'->'minor'->>'$bigint')::numeric), 0)::text`;
@@ -106,6 +114,7 @@ export function readRun(
   | {
       readonly run: StoredRun;
       readonly pays: readonly StoredPay[];
+      readonly unworked: readonly Unworked[];
       readonly corrected: readonly StoredPay[];
       readonly overpayments: readonly Overpayment[];
       readonly employerName: string | null;
@@ -135,9 +144,12 @@ export function readRun(
       [actor.tenant, id],
     );
     const { employerName, state, reason } = sent.rows[0]!;
+    const pays = await paysAsPaid<Paid>(client, actor.tenant, id);
+    const inRun = [...pays.map(({ employmentId }) => employmentId), ...run.withoutHours];
     return {
       run: (await withChanges(client, actor.tenant, [run]))[0]!,
-      pays: await paysAsPaid<Paid>(client, actor.tenant, id),
+      pays,
+      unworked: run.approvedBy === null ? await unworkedNow(client, actor.tenant, run, inRun) : [],
       corrected: run.corrects === null ? [] : await paysAsPaid<Paid>(client, actor.tenant, run.corrects),
       overpayments: await overpaymentsOf(client, actor.tenant, id),
       employerName,
