@@ -9,7 +9,7 @@ import { notAllowed, type Actor } from '../access/actor.ts';
 import { changedSince, runsOver, type Change } from './changed.ts';
 import { marksOf, type Earlier, type Marks } from './marks.ts';
 import { overpaymentsOf, paysAsPaid, type Overpayment } from './overpaid.ts';
-import { correctionOf, replacedRun } from './standing.ts';
+import { correctionOf, replacedRun, takenBackReason, yesTakenBack } from './standing.ts';
 
 export type StoredRun = {
   readonly id: string;
@@ -61,7 +61,8 @@ const runs = (from: string) => `SELECT r.id, r.pay_cycle AS frequency, r.period_
     (SELECT w.run_id FROM pay_run_approvals w WHERE w.tenant_id = r.tenant_id AND w.run_id = r.replaces) AS corrects,
     ${correctionOf('r')} AS correction,
     r.calculated_by AS "calculatedBy", a.approved_by AS "approvedBy", r.without_hours::text[] AS "withoutHours",
-    (SELECT coalesce(json_agg(json_build_object('employmentId', l.employment_id, 'reason', l.reason, 'note', l.note)), '[]')
+    (SELECT coalesce(json_agg(json_build_object('employmentId', l.employment_id,
+        'reason', CASE WHEN ${yesTakenBack('l', 'r')} THEN '${takenBackReason}' ELSE l.reason END, 'note', l.note)), '[]')
       FROM pay_run_left_out l WHERE l.tenant_id = r.tenant_id AND l.run_id = r.id) AS "leftOut",
     ARRAY(SELECT l.employment_id::text FROM pay_run_left_out l
       JOIN pay_run_pays p ON p.tenant_id = l.tenant_id AND p.run_id = r.id AND p.employment_id = l.employment_id

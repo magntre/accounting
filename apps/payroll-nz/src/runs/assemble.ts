@@ -14,6 +14,7 @@ import { daysWithoutOvertime, hasHoursWorked, overtimeRateAt, rateAt, termsAt } 
 import { minutesOf } from './minutes.ts';
 import { paidLeaveOf, type PaidByTheDay } from './paid-leave.ts';
 import type { Past } from './past.ts';
+import { paidElsewhereReason } from './standing.ts';
 
 export type RunRequest = {
   readonly frequency: PayFrequency;
@@ -87,6 +88,8 @@ export type Employed = {
   readonly leave: readonly Away[];
   readonly answers: ReadonlyMap<CalendarDate, Confirmed>;
   readonly past: Past;
+  readonly paidElsewhere?: boolean;
+  readonly paidAcross?: { readonly from: CalendarDate; readonly to: CalendarDate };
   readonly continues?: boolean;
   readonly openingLeave?: {
     readonly sickSince: CalendarDate | null;
@@ -228,8 +231,6 @@ function payOf(employed: Employed, request: RunRequest, facts: RunFacts, paidBef
   return { pay: noted(pay), alternativeDates: holidays.alternative };
 }
 
-export const paidElsewhereReason = 'was paid for this period another way';
-
 const paidOn = ({ starts, ends }: Employed, { from, to }: RunRequest) => starts <= to && (!ends || ends >= from);
 
 export function assembleRun(
@@ -238,6 +239,7 @@ export function assembleRun(
   paidBefore: readonly string[] = [],
   leaveOut: readonly string[] = [],
   elsewhere: readonly string[] = [],
+  saidElsewhereBefore: readonly string[] = [],
 ): Assembled | { readonly refused: readonly string[]; readonly cannot: readonly { readonly employmentId: string; readonly message: string }[] } {
   const period = refusedPeriod(request, facts);
   if (period) return { refused: [period], cannot: [] };
@@ -248,7 +250,7 @@ export function assembleRun(
   const withoutHours: string[] = [];
   const noHours: string[] = [];
   for (const employed of facts.employments.filter((one) => paidOn(one, request))) {
-    if (elsewhere.includes(employed.id)) {
+    if (employed.paidElsewhere || elsewhere.includes(employed.id)) {
       leftOut.push({ employmentId: employed.id, reason: paidElsewhereReason });
       continue;
     }
@@ -258,6 +260,10 @@ export function assembleRun(
     const during = [...known.filter(({ dated }) => dated <= opening).slice(-1), ...changes];
     const name = `${employed.employee} as ${employed.role}`;
     const stop = (reason: string) => {
+      if (saidElsewhereBefore.includes(employed.id)) {
+        leftOut.push({ employmentId: employed.id, reason: paidElsewhereReason });
+        return;
+      }
       if (leaveOut.includes(employed.id)) {
         leftOut.push({ employmentId: employed.id, reason });
         return;
@@ -265,6 +271,11 @@ export function assembleRun(
       refused.push(`${name}: ${reason}`);
       cannot.push({ employmentId: employed.id, message: `${name}: ${reason}` });
     };
+    if (employed.paidAcross) {
+      const { from, to } = employed.paidAcross;
+      stop(`has pay recorded as paid another way for ${from} to ${to}, which overlaps this period without being it. This person cannot be paid here for this period`);
+      continue;
+    }
     if (!known.length) {
       stop('has no terms of employment on record: ask whoever set up your payroll to add them');
       continue;

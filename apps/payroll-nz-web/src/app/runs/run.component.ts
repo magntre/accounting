@@ -5,7 +5,7 @@ import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts
 import { API } from '../services.ts';
 import { LeaveOutComponent } from './leave-out.component.ts';
 import { RunStore } from './runs-state.ts';
-import { belowMinimum, bringUpToDate, changedSaid, changeSaid, money, settlingSaid, answersToGive, keptSaid, keptOnSlip, paidWithoutOvertime, standingOf, worked, reasonSaid, correctionNote, marksOn, paidSaid, filedSaid, type MarkKind, type Elsewhere, type OverpaymentAnswer, type Run, type Runs, type Ticked } from './runs.ts';
+import { belowMinimum, bringUpToDate, changedSaid, changeSaid, money, settlingSaid, answersToGive, keptSaid, keptOnSlip, paidWithoutOvertime, standingOf, worked, reasonSaid, correctionNote, marksOn, paidSaid, filedSaid, toPayElsewhere, type MarkKind, type Elsewhere, type OverpaymentAnswer, type Run, type Runs, type Ticked } from './runs.ts';
 
 @Component({
   selector: 'app-run',
@@ -74,8 +74,12 @@ import { belowMinimum, bringUpToDate, changedSaid, changeSaid, money, settlingSa
           @for (person of run.leftOut; track person.employmentId) {
             <div>
               <p><strong>{{ person.name }}</strong> ({{ person.role }}). {{ said(person.reason, now.view.people) }}
-                @if (!person.paidElsewhere) {
+                @if (person.takenBack) {
+                  <strong>{{ run.approvedBy ? 'To pay them here, correct this run.' : 'Calculate this again before approving it.' }}</strong>
+                } @else if (!person.paidElsewhere) {
                   <strong>Pay them another way.</strong>
+                } @else {
+                  If you have not yet, file their pay with Inland Revenue another way.
                 }
                 @if (person.note) {
                   <br><span class="muted">Note: {{ person.note }}</span>
@@ -89,7 +93,11 @@ import { belowMinimum, bringUpToDate, changedSaid, changeSaid, money, settlingSa
               }
             </div>
           }
-          <p>This run holds no pay for them. They are not in what it books or what it gives you to file with Inland Revenue for this pay date. File their pay with Inland Revenue another way.</p>
+          <p>This run holds no pay for them. They are not in what it books or what it gives you to file with Inland Revenue for this pay date.
+            @if (toPayElsewhere(run.leftOut)) {
+              File their pay with Inland Revenue another way.
+            }
+          </p>
         }
         @if (!run.approvedBy) {
           @for (person of now.view.takenIn; track person.employmentId) {
@@ -367,6 +375,7 @@ export class RunComponent {
   readonly id = input<string | undefined>(undefined);
   protected readonly store = new RunStore(inject(API));
   protected readonly money = money;
+  protected readonly toPayElsewhere = toPayElsewhere;
   protected readonly hours = worked;
   protected readonly standing = standingOf;
   protected readonly changed = changedSaid;

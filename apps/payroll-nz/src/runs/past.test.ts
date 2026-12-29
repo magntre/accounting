@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parseDate as day } from '../../../../libs/payroll-nz/src/run/dates.ts';
-import { averageOf, holidayPayHistory, takenWhileLeftOut, type Past } from './past.ts';
+import { averageOf, holidayPayHistory, recordedEarned, recordedTaken, takenWhileLeftOut, uncounted, type Past } from './past.ts';
 
 const of = { starts: day('2020-01-06'), switchesOn: day('2027-03-01'), from: day('2027-03-22') };
 
@@ -90,4 +90,42 @@ test('holiday pay history reaches back past the year when holidays came due befo
   assert.deepEqual(amounts(), [200n]);
   assert.deepEqual(amounts('2026-02-02'), [100n, 200n]);
   assert.match(String(amounts('2026-01-05')), /does not go back to 2026-01-05/);
+});
+
+test('a period with its pay on record is counted as any other, and its hours are no longer missing', () => {
+  const gap = { from: day('2027-03-08'), to: day('2027-03-14'), holidays: [] };
+  const elsewhere = {
+    paidOn: day('2027-03-16'),
+    lines: [{ kind: 'time-worked' as const, amountCents: 8_000n, contractual: true, regular: true }],
+    days: [{ date: day('2027-03-09'), day: 'worked' as const, hoursHundredths: 800 }],
+    leave: [],
+    publicHolidays: [],
+  };
+  const records = [{ id: 'h', date: day('2027-03-09') }];
+  assert.match(String(cents({ leftOut: [gap], records })), /what they were paid for it is not on record/);
+  assert.equal(cents({ leftOut: [{ ...gap, elsewhere }], records }), 400_000n);
+  const sick = { ...elsewhere, leave: [{ date: day('2027-03-10'), kind: 'sick' as const }] };
+  assert.equal(cents({ leftOut: [{ ...gap, elsewhere: sick }], records }), 355_556n);
+  const unlisted = [...records, { id: 'u', date: day('2027-03-10'), overtime: false }];
+  assert.match(String(cents({ leftOut: [{ ...gap, elsewhere }], records: unlisted })), /hours or leave of 2027-03-10 are in no approved pay run.*in the record of that pay/);
+});
+
+test('a record of pay elsewhere gives the leave taken and alternative holidays earned, and leaves annual and unapproved ones uncounted', () => {
+  const record = {
+    paidOn: day('2027-04-01'),
+    lines: [],
+    days: [],
+    leave: [{ date: day('2027-03-23'), kind: 'sick' as const }, { date: day('2027-03-24'), kind: 'annual' as const }],
+    publicHolidays: [
+      { date: day('2027-03-26'), worked: true, alternativeOwed: true },
+      { date: day('2027-03-29'), worked: false, alternativeOwed: false },
+    ],
+  };
+  const entered = [{ date: day('2027-03-23'), kind: 'sick' as const }];
+  const gaps = [{ employmentId: 'a', entered, elsewhere: record }, { employmentId: 'b', entered, elsewhere: undefined }];
+  assert.deepEqual(recordedTaken(gaps, 'a'), entered);
+  assert.deepEqual(recordedTaken(gaps, 'b'), []);
+  assert.deepEqual(recordedEarned(gaps, 'a'), ['2027-03-26']);
+  assert.deepEqual(uncounted(['alternative'], record, false), ['annual']);
+  assert.deepEqual(uncounted([], { ...record, leave: [] }, true), ['alternative']);
 });

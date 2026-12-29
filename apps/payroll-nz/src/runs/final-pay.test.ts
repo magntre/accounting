@@ -144,6 +144,22 @@ test('a period in which holidays came due counts towards the 8% only for its day
   assert.deepEqual(extras(dated).at(-1), ['Annual holiday pay at 8% of earnings', 222_208n]);
 });
 
+test('pay recorded for a week in which holidays came due counts for its days since, leave included', () => {
+  const past = history(june.from, 52);
+  const worked = (date: string) => ({ date: day(date), day: 'worked' as const, hoursHundredths: 800 });
+  const elsewhere = {
+    paidOn: day('2026-01-14'),
+    lines: [{ kind: 'time-worked' as const, amountCents: 100_000n, contractual: true, regular: true }],
+    days: ['2026-01-05', '2026-01-07', '2026-01-08', '2026-01-09'].map(worked),
+    leave: [{ date: day('2026-01-06'), kind: 'sick' as const }],
+    publicHolidays: [],
+    anniversaryDay: null,
+  };
+  const leftOut = [{ from: day('2026-01-05'), to: day('2026-01-11'), holidays: [], elsewhere }];
+  const runs = past.runs.filter((one) => one.periodFrom !== '2026-01-05');
+  assert.deepEqual(extras({ ...settled, past: { ...past, runs, leftOut } }).at(-1), ['Annual holiday pay at 8% of earnings', 222_208n]);
+});
+
 test('holidays that came due in the last week count only the pay from that day on', () => {
   const paidOut = new Map(extras(cook('2025-06-17', 52)));
   const eight = paidOut.get('Annual holiday pay at 8% of earnings')!;
@@ -244,8 +260,28 @@ test('pay a person was left out of between the pays the tax is worked from refus
   const leftOut = (from: string, to: string, runs = before.runs) => ({ past: { ...before, runs, leftOut: [{ from: day(from), to: day(to), holidays: [] }] } });
   assert.match(refusal(leftOut('2026-06-08', '2026-06-14', before.runs.slice(1))), /tax on final pay is worked from the last pay\./);
   assert.match(refusal(leftOut('2026-06-08', '2026-06-14', before.runs.slice(1)), older, day('2026-04-01')), /worked from the last two pays/);
-  assert.match(refusal(leftOut('2026-04-06', '2026-04-12')), /2026-04-06 to 2026-04-12, which had a public holiday, so the alternative holidays/);
-  assert.doesNotMatch(refusal(leftOut('2026-05-04', '2026-05-10')), /public holiday/);
+  assert.match(refusal(leftOut('2026-04-06', '2026-04-12')), /2026-04-06 to 2026-04-12, and which public holidays and regional anniversary day/);
+  assert.match(refusal(leftOut('2026-05-04', '2026-05-10')), /regional anniversary day they worked in it is not all on record/);
+  const elsewhere = {
+    paidOn: day('2026-06-17'),
+    lines: [{ kind: 'time-worked' as const, amountCents: 104_000n, contractual: true, regular: true }],
+    days: [],
+    leave: [],
+    publicHolidays: [{ date: day('2026-04-06'), worked: false, alternativeOwed: false }],
+    anniversaryDay: null,
+  };
+  const recorded = (from: string, to: string, runs = before.runs) => ({
+    past: { ...before, runs, leftOut: [{ from: day(from), to: day(to), holidays: [], elsewhere }] },
+  });
+  assert.equal(refusal(recorded('2026-06-08', '2026-06-14', before.runs.slice(1))), '');
+  assert.doesNotMatch(refusal(recorded('2026-04-06', '2026-04-12')), /public holiday/);
+  const unasked = { ...elsewhere, publicHolidays: [] };
+  const silent = { past: { ...before, leftOut: [{ from: day('2026-04-06'), to: day('2026-04-12'), holidays: [], elsewhere: unasked }] } };
+  assert.match(refusal(silent), /so the alternative holidays still owing cannot be counted/);
+  const { anniversaryDay, ...unsaid } = elsewhere;
+  assert.equal(anniversaryDay, null);
+  const half = { past: { ...before, leftOut: [{ from: day('2026-05-04'), to: day('2026-05-10'), holidays: [], elsewhere: unsaid }] } };
+  assert.match(refusal(half), /regional anniversary day they worked in it is not all on record/);
   const uncounted = { past: { ...before, leftOut: [{ from: day('2026-05-04'), to: day('2026-05-10'), holidays: ['annual' as const] }] } };
   assert.match(refusal(uncounted), /annual holidays entered for 2026-05-04 to 2026-05-10/);
   const untaken = { past: { ...before, leftOut: [{ from: day('2026-05-04'), to: day('2026-05-10'), holidays: ['alternative' as const] }] } };

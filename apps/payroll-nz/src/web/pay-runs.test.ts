@@ -67,6 +67,7 @@ test('every pay run route names a permission to do with pay', () => {
     'POST /api/pay-runs': 'pay.run',
     'POST /api/pay-runs/approvals': 'pay.approve',
     'POST /api/pay-runs/marks': 'pay.run',
+    'POST /api/pay-runs/paid-elsewhere': 'pay.run',
     'POST /api/pay-runs/discards': 'pay.run',
   });
 });

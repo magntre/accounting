@@ -1,4 +1,5 @@
 import { addDays, addYears, daysFromTo, type CalendarDate } from '../../../../libs/payroll-nz/src/run/dates.ts';
+import type { PaymentKind } from '../../../../libs/payroll-nz/src/nz/calc/earnings.ts';
 import { nzd } from '../../../../libs/payroll-nz/src/run/money.ts';
 import type { Payment } from '../../../../libs/payroll-nz/src/nz/calc/earnings.ts';
 import type { EarlierPay } from '../../../../libs/payroll-nz/src/nz/calc/extra-pay.ts';
@@ -8,8 +9,8 @@ import type { Earning } from '../../../../libs/payroll-nz/src/nz/calc/pay-run.ts
 import { annualBalance, daysLeftAt, entitlementsBy, ordinaryWeekOf, overtimeLately, previousPeriod } from './annual-leave.ts';
 import type { Employed } from './assemble.ts';
 import { dayNotWorked, hoursOfTheDay, otherwiseWorking, timingOf, type Paying, termsAt } from './day-pay.ts';
-import { holidayDates } from './holidays.ts';
-import { holidayPayHistory, takenWhileLeftOut } from './past.ts';
+import { holidayDates, unansweredHoliday } from './holidays.ts';
+import { holidayPayHistory, recordedElsewhere, takenWhileLeftOut } from './past.ts';
 
 export type InThisPay = {
   readonly lines: readonly Earning[];
@@ -25,21 +26,35 @@ const takenOfKind = (employed: Employed, lines: readonly Earning[], kind: 'annua
   (employed.taken ?? []).filter((one) => one.kind === kind).length +
   lines.filter((line) => line.kind === 'leave' && line.leave === kind).length;
 
+const taxedKinds: readonly PaymentKind[] = ['time-worked', 'paid-leave', 'acc-weekly-compensation'];
+
+function paysBefore({ past }: Employed, payDate: CalendarDate) {
+  const elsewhere = recordedElsewhere(past).map(({ periodEnd, paidOn, lines }) => ({
+    periodTo: periodEnd,
+    paidOn,
+    gross: nzd(
+      lines
+        .filter(({ kind, regular }) => taxedKinds.includes(kind) || (kind === 'other-pay' && regular))
+        .reduce((sum, { amountCents }) => sum + amountCents, 0n),
+    ),
+  }));
+  const runs = past.runs.map(({ periodTo, paidOn, grossCents, extraCents, taxedOrdinaryCents }) => ({
+    periodTo,
+    paidOn,
+    gross: nzd(taxedOrdinaryCents ?? grossCents - extraCents),
+  }));
+  return [...runs, ...elsewhere].filter((one) => one.paidOn < payDate).sort((one, other) => one.paidOn.localeCompare(other.paidOn));
+}
+
 function earlierPaysOf(employed: Employed, { request, switchesOn }: Paying): readonly EarlierPay[] | string {
-  const pays = employed.past.runs
-    .filter(({ paidOn }) => paidOn < request.payDate)
-    .map(({ paidOn, grossCents, extraCents, taxedOrdinaryCents }) => ({ paidOn, gross: nzd(taxedOrdinaryCents ?? grossCents - extraCents) }));
+  const before = paysBefore(employed, request.payDate);
   const needed = switchesOn && employed.starts < switchesOn ? 2 : employed.starts < request.from ? 1 : 0;
-  if (pays.length < needed) return `has ${pays.length} earlier pays in approved runs and the tax on final pay is worked from ${needed}. This person cannot be paid here yet`;
-  const [oldest] = employed.past.runs
-    .filter(({ paidOn }) => paidOn < request.payDate)
-    .sort((one, other) => other.paidOn.localeCompare(one.paidOn))
-    .slice(0, needed)
-    .reverse();
-  const between = oldest && employed.past.leftOut.find(({ to }) => to > oldest.periodTo);
+  if (before.length < needed) return `has ${before.length} earlier pays in approved runs and the tax on final pay is worked from ${needed}. This person cannot be paid here yet`;
+  const oldest = needed ? before.at(-needed) : undefined;
+  const between = oldest && employed.past.leftOut.find(({ to, elsewhere }) => !elsewhere && to > oldest.periodTo);
   return between
     ? `was left out of the pay run for ${between.from} to ${between.to}, and the tax on final pay is worked from the ${needed === 1 ? 'last pay' : 'last two pays'}. This person cannot be paid here yet`
-    : pays;
+    : before.map(({ paidOn, gross }) => ({ paidOn, gross }));
 }
 
 function lastWorkingDayPay(employed: Employed, ends: CalendarDate, paying: Paying) {
@@ -152,6 +167,13 @@ function earnedFrom(employed: Employed, since: CalendarDate, ends: CalendarDate,
         ...one,
         amountCents: partSince(one.amountCents, openingDays, one.periodStart, one.periodEnd, since),
       })),
+      leftOut: employed.past.leftOut.map((gap) => {
+        const { elsewhere } = gap;
+        if (!elsewhere) return gap;
+        const days = [...elsewhere.days, ...elsewhere.leave].map(({ date }) => date);
+        const lines = elsewhere.lines.map((line) => ({ ...line, amountCents: partSince(line.amountCents, days, gap.from, gap.to, since) }));
+        return { ...gap, elsewhere: { ...elsewhere, lines } };
+      }),
       runs: runs.map((run) => {
         const dated = [...run.recordIds.flatMap((id) => dateOf.get(id) ?? []), ...run.leaveDays];
         return { ...run, grossCents: partSince(run.grossCents, dated, run.periodFrom, run.periodTo, since) };
@@ -173,15 +195,12 @@ export function finalPayOf(employed: Employed, ends: CalendarDate, now: InThisPa
   if (employed.hasUnpaidLeave) return 'has unpaid leave on record, which can change annual holidays. This person cannot be paid here yet';
   const uncounted = takenWhileLeftOut(employed.past, 'alternative');
   if (uncounted) return uncounted;
-  const unseen = employed.past.leftOut.find((gap) => {
-    const holidays = holidayDates(employed, gap, paying.today);
-    return typeof holidays === 'string' || holidays.length > 0;
-  });
-  if (unseen) return `was left out of the pay run for ${unseen.from} to ${unseen.to}, which had a public holiday, so the alternative holidays still owing cannot be counted. This person cannot be paid here yet`;
   const earlierPays = earlierPaysOf(employed, paying);
   if (typeof earlierPays === 'string') return earlierPays;
   const annual = annualOf(employed, ends, now, paying);
   if (typeof annual === 'string') return annual;
+  const unseen = unansweredHoliday(employed, paying.today);
+  if (unseen) return `was left out of the pay run for ${unseen.from} to ${unseen.to}, and which public holidays and regional anniversary day they worked in it is not all on record, so the alternative holidays still owing cannot be counted. This person cannot be paid here yet`;
   const alternativeHolidays = alternativeOf(employed, ends, now, paying);
   if (typeof alternativeHolidays === 'string') return alternativeHolidays;
   const since = annual.lastEntitledOn === 'not-yet' ? employed.starts : annual.lastEntitledOn;
