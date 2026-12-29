@@ -75,7 +75,7 @@ test('money between your own accounts has a row of its own, apart from both tota
 test('without a bank account there is no table, and a read that moved is said', () => {
   const view = cashMonthsView({ ...report, accounts: [], changedWhileReading: true });
   assert.deepEqual([view.rows, view.still], [[], '']);
-  assert.match(view.accounts, /No bank account is set up yet/);
+  assert.match(view.accounts, /No bank account in NZD is set up/);
   assert.deepEqual(view.warnings, ['Something was booked while this was read. Press Show to read it again.']);
 });
 

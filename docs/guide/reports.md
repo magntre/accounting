@@ -211,7 +211,8 @@ Those include entries where no money moved, such as an invoice not yet paid, so 
 figure here. Money in is what your accounts received and money out is what they paid. Where one transaction has
 amounts both ways, such as a sale paid out less a fee, all of it is on the side the money went, and the fee is
 shown there with a minus. A paid invoice or bill is listed under money owed to you or by you, not under its
-sales or expense account.
+sales or expense account. A transaction you undo comes off
+where it was; undone in a later month, that month shows it there with a minus.
 
 Money moved between your own accounts is in neither total. It has a row of its own only when it left one
 account in one month and reached the other in a later one, or when it went to or came from an account in

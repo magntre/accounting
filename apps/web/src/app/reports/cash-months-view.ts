@@ -29,7 +29,7 @@ export function cashMonthsView(report: CashMonths) {
     title: `${formatDay(report.from, 0)} to ${formatDay(report.to, 0)}. ${standing(report, report.to, 'period')}`,
     accounts: report.accounts.length
       ? `The money in ${report.accounts.map(({ name }) => name).join(', ')}.`
-      : 'No bank account is set up yet, so there is no money to follow. Add one under Bank.',
+      : `No bank account in ${currency} is set up, so there is no money to follow. Add one under Bank.`,
     warnings: [report.changedWhileReading ? 'Something was booked while this was read. Press Show to read it again.' : '', refused].filter(Boolean),
     notes: [waiting, closedNote(report, report.to)].filter(Boolean),
     months: monthly ? report.months.map(monthHeading) : [],

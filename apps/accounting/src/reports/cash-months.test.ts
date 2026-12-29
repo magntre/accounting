@@ -8,7 +8,7 @@ import { buildCashMonths, cashMonths, type CashLine } from './cash-months.ts';
 import { cashMonthsCsv } from './export.ts';
 import type { Reads } from './trial-balance.ts';
 
-const roles: Record<string, AccountRole> = { gst: 'tax', unpaid: 'tax_pending', transit: 'transfers', clearing: 'fx_clearing', difference: 'fx_result' };
+const roles: Record<string, AccountRole> = { gst: 'tax', unpaid: 'tax_pending', transit: 'transfers', clearing: 'fx_clearing', difference: 'fx_result', receivable: 'receivable', payable: 'payable' };
 const chart = ['bank', 'card', 'sales', 'gst', 'power', 'drawings', 'receivable', 'payable', 'unpaid', 'transit', 'fees', 'clearing', 'difference'].map((id, at) =>
   ({ id, code: String(100 + at), name: id, type: 'x', role: roles[id] ?? null, ledgerAccount: `l-${id}` }));
 const cash = new Set(['bank', 'card']);
@@ -34,7 +34,7 @@ const balance = (account: string, debits: number, credits: number, currency = 'N
 
 const before = { rows: [balance('bank', 80_000, 30_000), balance('card', 0, 4_000), balance('sales', 0, 70_000)] };
 
-const built = buildCashMonths(lines, chart, cash, new Set(['loaded']), before, 'NZD', months);
+const built = buildCashMonths(lines, chart, cash, new Set(['loaded']), new Set(), before, 'NZD', months);
 
 const amounts = (found: { amount: string }[]) => found.map(({ amount }) => amount);
 const shown = ({ rows, total }: typeof built.moneyIn) => [
@@ -59,12 +59,11 @@ test('each month starts with the cash the last one ended with, and money moved b
   ]);
   assert.deepEqual(amounts(built.end), ['138000', '91300']);
   assert.deepEqual(built.unconverted, ['USD']);
-  assert.deepEqual(built.accounts.map(({ name }) => name), ['bank', 'card']);
 });
 
 test('the file has a column for each month and a total', () => {
   const file = cashMonthsCsv({
-    from: '2025-04-01', to: '2025-05-31', currency: 'NZD', decimals: 2, months, ...built, changedWhileReading: false,
+    from: '2025-04-01', to: '2025-05-31', currency: 'NZD', decimals: 2, months, accounts: [], ...built, changedWhileReading: false,
     unsettled: { count: 0, postings: [] }, final: true, closedThrough: null,
   });
   const rows = file.split('\r\n');
@@ -86,7 +85,7 @@ test('the file has a column for each month and a total', () => {
     'at the end,1380.00,913.00,',
   ]);
   const apart = cashMonthsCsv({
-    from: '2025-04-01', to: '2025-05-31', currency: 'NZD', decimals: 2, months, ...built,
+    from: '2025-04-01', to: '2025-05-31', currency: 'NZD', decimals: 2, months, accounts: [], ...built,
     between: [{ amount: '-10000', currency: 'NZD' }, { amount: '10000', currency: 'NZD' }], changedWhileReading: false,
     exchanged: [{ amount: '0', currency: 'NZD' }, { amount: '-17000', currency: 'NZD' }],
     unsettled: { count: 0, postings: [] }, final: true, closedThrough: null,
@@ -96,7 +95,7 @@ test('the file has a column for each month and a total', () => {
   assert.doesNotMatch(file, /between your accounts|other currencies/);
 });
 
-function database({ imported = false, opening = [] as object[], loaded = [] as object[], booked = 1400, final = true, history = [{ startsOn: '2000-01-01', balanceMonth: 3 }] }) {
+function database({ imported = false, opening = [] as object[], loaded = [] as object[], reversed = [] as object[], banks = [{ id: 'bank', currency: 'NZD' }], booked = 1400, final = true, history = [{ startsOn: '2000-01-01', balanceMonth: 3 }] }) {
   const answers: [RegExp, object[]][] = [
     [/^SELECT country/, [{ country: 'NZ' }]],
     [/^SELECT starts_on/, history],
@@ -104,8 +103,9 @@ function database({ imported = false, opening = [] as object[], loaded = [] as o
     [/^SELECT ledger_id/, [{ ledgerId: 'ledger', currency: 'NZD' }]],
     [/^SELECT a\.id, a\.code/, chart],
     [/^SELECT FROM history_imports/, imported ? [{}] : []],
-    [/^SELECT account_id/, [{ id: 'bank' }]],
+    [/^SELECT account_id/, banks],
     [/^SELECT p\.entry_id/, loaded],
+    [/^SELECT entry_id/, reversed],
     [/^SELECT p\.posting_date/, opening],
     [/^SELECT (r\.id|external_id)/, []],
   ];
@@ -152,6 +152,14 @@ test('opening balances come in apart from money in, and an end the ledger does n
   assert.deepEqual([report.changedWhileReading, report.final], [true, false]);
 });
 
+test('an entry the books say takes another back is money out with a minus, and only home accounts are named', async () => {
+  const { report } = await asked(null, { reversed: [{ id: 'e' }], banks: [{ id: 'bank', currency: 'NZD' }, { id: 'card', currency: 'USD' }] });
+  assert.ok(!('refused' in report), JSON.stringify(report));
+  assert.deepEqual(amounts(report.moneyOut.total.months), ['0', '-900', '0']);
+  assert.deepEqual(amounts(report.moneyIn.total.months), ['0', '0', '0']);
+  assert.deepEqual(report.accounts.map(({ name }) => name), ['bank']);
+});
+
 test('what cannot be followed is refused by name before the ledger is read', async () => {
   const year = { from: '2025-04-01', to: '2026-03-31' };
   const refusals = await Promise.all([
@@ -183,7 +191,7 @@ test('money in is what the accounts received and money out what they paid, on ei
     ...entry('converted', '2025-05-03', { card: 10_000, clearing: -10_000 }, 'USD'),
     ...entry('both', '2025-05-04', { bank: -15_000, power: 15_000 }),
     ...entry('both', '2025-05-04', { card: -2_000, power: 2_000 }, 'USD'),
-  ], chart, cash, new Set(), { rows: [] }, 'NZD', months);
+  ], chart, cash, new Set(), new Set(), { rows: [] }, 'NZD', months);
   assert.deepEqual(shown(found.moneyIn), [
     ['receivable', '103500', '0', '103500'],
     ['sales', '10000', '0', '10000'],
@@ -202,7 +210,7 @@ test('money in is what the accounts received and money out what they paid, on ei
 
 test('with no GST account to move it to, the GST that was waiting keeps its own row and the totals hold', () => {
   const paid = entry('invoice-paid', '2025-04-02', { bank: 57_500, receivable: -57_500, unpaid: 7_500, gst: -7_500 });
-  const found = buildCashMonths(paid, chart.map((account) => ({ ...account, role: account.role === 'tax' ? null : account.role })), cash, new Set(), { rows: [] }, 'NZD', months);
+  const found = buildCashMonths(paid, chart.map((account) => ({ ...account, role: account.role === 'tax' ? null : account.role })), cash, new Set(), new Set(), { rows: [] }, 'NZD', months);
   assert.deepEqual(shown(found.moneyIn), [
     ['receivable', '57500', '0', '57500'],
     ['gst', '7500', '0', '7500'],
@@ -210,4 +218,58 @@ test('with no GST account to move it to, the GST that was waiting keeps its own 
     ['total', '57500', '0', '57500'],
   ]);
   assert.deepEqual(amounts(found.end), ['57500', '57500']);
+});
+
+const across = (found: CashLine[], reversals: string[]) =>
+  buildCashMonths(found, chart, cash, new Set(), new Set(reversals), { rows: [] }, 'NZD', months);
+
+test('a booking taken back comes off the side it was on, in the month it is taken back', () => {
+  const coded = (id: string, date: string, sign: number) => entry(id, date, { bank: sign * 57_500, sales: -sign * 57_500 });
+  const once = across([...coded('wrong', '2025-04-02', 1), ...coded('undo', '2025-04-03', -1), ...coded('again', '2025-04-04', 1)], ['undo']);
+  assert.deepEqual(shown(once.moneyIn), [['sales', '57500', '0', '57500'], ['total', '57500', '0', '57500']]);
+  assert.deepEqual(shown(once.moneyOut), [['total', '0', '0', '0']]);
+
+  const later = across([...coded('wrong', '2025-04-02', 1), ...coded('undo', '2025-05-03', -1)], ['undo']);
+  assert.deepEqual(shown(later.moneyIn), [['sales', '57500', '-57500', '0'], ['total', '57500', '-57500', '0']]);
+  assert.deepEqual(shown(later.moneyOut), [['total', '0', '0', '0']]);
+
+  const older = across(coded('undo', '2025-05-03', 1), ['undo']);
+  assert.deepEqual(shown(older.moneyOut), [['sales', '0', '-57500', '-57500'], ['total', '0', '-57500', '-57500']]);
+  assert.deepEqual(shown(older.moneyIn), [['total', '0', '0', '0']]);
+  assert.deepEqual(amounts(older.end), ['0', '57500']);
+
+  const transfer = across([
+    ...entry('left', '2025-04-30', { bank: -10_000, transit: 10_000 }),
+    ...entry('undo', '2025-05-01', { bank: 10_000, transit: -10_000 }),
+  ], ['undo']);
+  assert.deepEqual(amounts(transfer.between), ['-10000', '10000']);
+  assert.deepEqual([shown(transfer.moneyIn), shown(transfer.moneyOut)], [[['total', '0', '0', '0']], [['total', '0', '0', '0']]]);
+});
+
+test('an invoice or bill in another currency paid through a home account is under money owed, at what moved', () => {
+  const found = across([
+    ...entry('invoice', '2025-04-02', { bank: 17_000, clearing: -16_500, difference: -500 }),
+    ...entry('invoice', '2025-04-02', { clearing: 10_000, receivable: -10_000 }, 'USD'),
+    ...entry('bill', '2025-04-03', { bank: -8_000, clearing: 8_200, difference: -200 }),
+    ...entry('bill', '2025-04-03', { clearing: -5_000, payable: 5_000 }, 'USD'),
+  ], []);
+  assert.deepEqual(shown(found.moneyIn), [['receivable', '17000', '0', '17000'], ['total', '17000', '0', '17000']]);
+  assert.deepEqual(shown(found.moneyOut), [['payable', '8000', '0', '8000'], ['total', '8000', '0', '8000']]);
+
+  const unsure = across([
+    ...entry('both', '2025-04-02', { bank: 1_000, clearing: -1_000 }),
+    ...entry('both', '2025-04-02', { receivable: -700, payable: 100, clearing: 600 }, 'USD'),
+    ...entry('sold', '2025-04-03', { bank: 2_000, clearing: -2_000 }),
+    ...entry('sold', '2025-04-03', { sales: -1_200, clearing: 1_200 }, 'USD'),
+  ], []);
+  assert.deepEqual(shown(unsure.moneyIn), [['clearing', '3000', '0', '3000'], ['total', '3000', '0', '3000']]);
+
+  const unpaid = across([
+    ...entry('paid', '2025-04-02', { bank: -8_000, clearing: 8_000 }),
+    ...entry('paid', '2025-04-02', { payable: 5_000, clearing: -5_000 }, 'USD'),
+    ...entry('back', '2025-05-02', { bank: 8_000, clearing: -8_000 }),
+    ...entry('back', '2025-05-02', { payable: -5_000, clearing: 5_000 }, 'USD'),
+  ], ['back']);
+  assert.deepEqual(shown(unpaid.moneyOut), [['payable', '8000', '-8000', '0'], ['total', '8000', '-8000', '0']]);
+  assert.deepEqual(shown(unpaid.moneyIn), [['total', '0', '0', '0']]);
 });
