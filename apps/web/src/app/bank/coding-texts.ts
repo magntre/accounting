@@ -149,6 +149,9 @@ export function codingProblems(error: ApiError, saving: boolean, words?: Words, 
   return ['The coding could not be checked. Try again.'];
 }
 
+export const stillWaiting = (problems: readonly string[], waiting: boolean | undefined, gaveUp: boolean): readonly string[] =>
+  waiting && gaveUp ? ['The booking before it is still on its way to the ledger. Ask the person who runs the server.'] : problems;
+
 export const onItsWay = ({ details }: ApiError): boolean => details.length > 0 && details.every(({ code }) => code === 'unsettled');
 
 export function heldProblems(error: ApiError): string[] {

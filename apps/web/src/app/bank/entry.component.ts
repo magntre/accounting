@@ -1,4 +1,4 @@
-import { afterNextRender, Component, computed, ElementRef, inject, Injector, input, output, runInInjectionContext, type OnInit } from '@angular/core';
+import { afterNextRender, Component, computed, ElementRef, inject, Injector, input, output, runInInjectionContext, type OnInit, type Signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { formatFigure } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
@@ -9,7 +9,7 @@ import { BookingComponent } from './booking.component.ts';
 import { ConversionComponent } from './conversion.component.ts';
 import type { AppliedRate } from '../../../../../libs/api/src/routes.ts';
 import type { CodingChoices, CodingPlan } from './coding-api.ts';
-import { claimedQuestion, currencyName, differenceText, exchangeText, againText, codedSideText, filledText, offerText, paidAbroadText, settledText, taxedText, transferPlanText, waitingSideText } from './coding-texts.ts';
+import { claimedQuestion, currencyName, differenceText, exchangeText, againText, codedSideText, filledText, offerText, paidAbroadText, settledText, taxedText, stillWaiting, transferPlanText, waitingSideText } from './coding-texts.ts';
 import { EntryStore, firstAsked, offered, payeeName, transferHints, type Line, type Typed, takesShare } from './entry-state.ts';
 import { billedNote, documentsOf, fitting, found, namesOf, options, payWords, transferOptions, type Option } from './find.ts';
 import { comesBack, foreignDecimals, homePayout, paidOutChange, typedAmount, type Entered, type FilledFrom } from './parts-draft.ts';
@@ -223,7 +223,7 @@ const firstFields = { pays: '.pays input', tax: '.tax', match: '.match', go: 'bu
           </div>
           @if (now.problems.length) {
             <app-notice wrong>
-              @for (problem of now.problems; track $index) {
+              @for (problem of said(now.problems, now.waiting); track $index) {
                 <span>{{ problem }}</span>
               }
               <app-chart-link [said]="now.problems" />
@@ -397,11 +397,16 @@ export class EntryComponent implements OnInit {
   readonly #api = inject(API);
   readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly #injector = inject(Injector);
+  #gaveUp?: Signal<boolean>;
 
   ngOnInit(): void {
     this.store = new EntryStore(this.#api, this.line(), this.typed());
-    runInInjectionContext(this.#injector, () => lookAgain(() => this.#waiting(), () => void this.#askAgain()));
+    this.#gaveUp = runInInjectionContext(this.#injector, () => lookAgain(() => this.#waiting(), () => void this.#askAgain()));
     this.load();
+  }
+
+  protected said(problems: readonly string[], waiting: boolean | undefined): readonly string[] {
+    return stillWaiting(problems, waiting, !!this.#gaveUp?.());
   }
 
   #waiting(): boolean | undefined {

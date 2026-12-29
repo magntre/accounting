@@ -1,4 +1,4 @@
-import { afterNextRender, Component, ElementRef, inject, Injector, input, output, runInInjectionContext, type OnInit } from '@angular/core';
+import { afterNextRender, Component, ElementRef, inject, Injector, input, output, runInInjectionContext, type OnInit, type Signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { AddExchangeComponent } from '../books/add-exchange.component.ts';
@@ -11,7 +11,7 @@ import { RateLinkComponent } from '../rates/rate-link.component.ts';
 import { API } from '../services.ts';
 import { BookingComponent } from './booking.component.ts';
 import type { ConversionPlan, ConversionSides } from './coding-api.ts';
-import { exchangeText } from './coding-texts.ts';
+import { exchangeText, stillWaiting } from './coding-texts.ts';
 import { ConversionStore } from './conversion-state.ts';
 import { apartText, madeRate, movedText, sideText } from './conversion-texts.ts';
 import type { Line } from './entry-state.ts';
@@ -50,7 +50,7 @@ import type { Line } from './entry-state.ts';
           A line that is coded already is not listed: take its coding back first.
         </p>
         @if (now.problems.length) {
-          <app-notice wrong>{{ now.problems.join(' ') }} <app-chart-link [said]="now.problems" /></app-notice>
+          <app-notice wrong>{{ said(now.problems, now.waiting).join(' ') }} <app-chart-link [said]="now.problems" /></app-notice>
           @if (needsExchange(now.problems)) {
             <app-add-exchange />
           }
@@ -139,11 +139,16 @@ export class ConversionComponent implements OnInit {
   readonly #api = inject(API);
   readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly #injector = inject(Injector);
+  #gaveUp?: Signal<boolean>;
 
   ngOnInit(): void {
     this.store = new ConversionStore(this.#api, this.line().id, this.account());
-    runInInjectionContext(this.#injector, () => lookAgain(() => this.#waiting(), () => this.#askAgain()));
+    this.#gaveUp = runInInjectionContext(this.#injector, () => lookAgain(() => this.#waiting(), () => this.#askAgain()));
     this.load();
+  }
+
+  protected said(problems: readonly string[], waiting: boolean | undefined): readonly string[] {
+    return stillWaiting(problems, waiting, !!this.#gaveUp?.());
   }
 
   #waiting(): boolean | undefined {
