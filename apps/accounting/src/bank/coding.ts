@@ -136,8 +136,8 @@ export async function openDocuments(client: PoolClient, tenant: string, parts: P
      LEFT JOIN tax_rows t ON t.tenant_id = l.tenant_id AND t.document_id = l.document_id AND t.position = l.position
      ${latestSupply('d', 'd.id')}
      LEFT JOIN LATERAL (
-       SELECT sum(x.gross) FILTER (WHERE x.kind = 'ordinary') AS gross, sum(${claimedTax('x', 'tax')}) AS tax,
-         sum(x.home_gross) FILTER (WHERE x.kind = 'ordinary') AS home_gross, sum(${claimedTax('x')}) AS home_tax
+       SELECT sum(x.gross) FILTER (WHERE x.kind <> 'adjustment') AS gross, sum(${claimedTax('x', 'tax')}) AS tax,
+         sum(x.home_gross) FILTER (WHERE x.kind <> 'adjustment') AS home_gross, sum(${claimedTax('x')}) AS home_tax
        FROM tax_dues x
        WHERE x.tenant_id = t.tenant_id AND x.tax_row_id = t.id
          AND CASE WHEN ${fromCredit('x')} THEN NOT EXISTS (SELECT FROM postings p
