@@ -1,14 +1,13 @@
-import { Component, computed, effect, inject, input, model, signal } from '@angular/core';
+import { Component, computed, input, model } from '@angular/core';
 import { ColumnChooserComponent } from '../bank/column-chooser.component.ts';
 import { headings, type FileRow } from '../bank/file-columns.ts';
 import { formatFigure } from '../../../../../libs/web/src/format.ts';
 import type { Account } from './books-api.ts';
 import { mostWords } from './chart-file.ts';
-import { chosenAt, farFrom, heldKey, impliedRate, knownRate, rateWords, type Entry, type Foreign, listed, matched, otherNames, readBalances, unknownCodes, type Choice, type Money } from './opening-file.ts';
+import { chosenAt, heldKey, type Entry, type Foreign, listed, matched, otherNames, readBalances, unknownCodes, type Choice, type Money } from './opening-file.ts';
 import { typedAccounts } from './opening-typed.ts';
-import { ratesPage, type RateView } from '../rates/rates-api.ts';
-import { API } from '../services.ts';
-import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
+import { OpeningRateComponent } from './opening-rate.component.ts';
+import { rateSaid, ratesAt, type RateSaid } from './opening-rates.ts';
 import { formatDay } from '../../../../../libs/web/src/format.ts';
 
 type Column = 'code' | 'name' | 'amount' | 'debit' | 'credit' | 'totalColumn';
@@ -17,7 +16,7 @@ const shown = 500;
 
 @Component({
   selector: 'app-opening-columns',
-  imports: [ColumnChooserComponent, NoticeComponent],
+  imports: [ColumnChooserComponent, OpeningRateComponent],
   template: `
     @let now = choice();
     @let view = read();
@@ -104,13 +103,7 @@ const shown = 500;
               <input inputmode="decimal" [value]="heldOf(entry)" (input)="hold(entry, value($event))" />
             </label>
             @if (rated(entry); as said) {
-              <p class="muted">{{ said.rate }}</p>
-              @if (said.far) {
-                <app-notice wrong>{{ said.far }}</app-notice>
-              }
-              @if (said.unchecked) {
-                <p class="muted">This rate was not compared: Exchange rates has none for that day, or they could not be read. Check the two amounts.</p>
-              }
+              <app-opening-rate [said]="said" />
             }
           }
         }
@@ -193,7 +186,10 @@ export class OpeningColumnsComponent {
   readonly choice = model.required<Choice>();
   readonly foreign = input<Foreign>(new Map());
   readonly date = input('');
-  readonly #rates = signal<ReadonlyMap<string, RateView>>(new Map());
+  readonly #rates = ratesAt(
+    () => this.date(),
+    () => [...new Set(this.foreign().values())],
+  );
   protected readonly day = computed(() => (this.date() ? formatDay(this.date(), 0) : 'the day of these balances'));
   protected readonly abroad = computed(() => this.read().entries.filter((entry) => entry.currency || this.foreign().has(entry.theirs)));
   protected readonly mostWords = mostWords;
@@ -258,25 +254,6 @@ export class OpeningColumnsComponent {
     this.choice.update((now) => ({ ...now, totalText }));
   }
 
-  constructor() {
-    const api = inject(API);
-    effect((cleanup) => {
-      const date = this.date();
-      const currencies = [...new Set(this.foreign().values())];
-      let stale = false;
-      cleanup(() => (stale = true));
-      this.#rates.set(new Map());
-      if (!date) return;
-      const after = new Date(Date.parse(date) + 86_400_000).toISOString().slice(0, 10);
-      void Promise.all(currencies.map((currency) => ratesPage(api, currency, after))).then(
-        (pages) => {
-          if (!stale) this.#rates.set(new Map(pages.flatMap(({ rates: [latest] }) => (latest ? [[latest.currency, latest] as const] : []))));
-        },
-        () => undefined,
-      );
-    });
-  }
-
   protected heldOf(entry: Entry): string {
     return this.choice().held[heldKey(entry)] ?? '';
   }
@@ -285,13 +262,9 @@ export class OpeningColumnsComponent {
     this.choice.update((now) => ({ ...now, held: { ...now.held, [heldKey(entry)]: amount } }));
   }
 
-  protected rated({ currency, amount, debit: home, credit }: Entry): { rate: string; far: string; unchecked: boolean } | null {
-    if (!currency || !amount || home <= 0n || credit) return null;
-    const rate = impliedRate(home, amount, this.money());
-    const known = this.#rates().get(currency);
-    const said = `1 ${currency} = ${rateWords(rate)} ${this.money().currency}, from ${this.figure(home)} ${this.money().currency} in your file.`;
-    if (!known || !farFrom(rate, knownRate(known))) return { rate: said, far: '', unchecked: !known };
-    return { rate: said, unchecked: false, far: `That is more than 10% from ${rateWords(knownRate(known))}, the rate of ${formatDay(known.date, 0)} in Exchange rates. Check the two amounts.` };
+  protected rated({ currency, amount, debit, credit }: Entry): RateSaid | null {
+    if (!currency || !amount || debit <= 0n || credit) return null;
+    return rateSaid(debit, amount, currency, this.#rates(), this.money(), 'in your file');
   }
 
   protected match(theirs: string, ours: string): void {
