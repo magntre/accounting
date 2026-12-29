@@ -24,7 +24,7 @@ const settings: Dated = {
   rounding: 'per_line',
 };
 const whole = { taxRow: 'row', gross: 115000n, tax: 15000n, dueGross: 0n, dueTax: 0n, supplyInfo: null };
-const invoice: OpenDocument = { id: 'inv', kind: 'invoice', number: '1', currency: 'NZD', paid: 0n, dueSinceIssue: false, lines: [whole] };
+const invoice: OpenDocument = { id: 'inv', kind: 'invoice', number: '1', date: '2025-04-01', currency: 'NZD', paid: 0n, dueSinceIssue: false, lines: [whole] };
 const bill: OpenDocument = { ...invoice, id: 'bill', kind: 'bill', lines: [{ ...whole, supplyInfo: 'unknown' }] };
 
 function judged(amount: bigint, parts: Part[], documents = [invoice, bill], known = accounts) {

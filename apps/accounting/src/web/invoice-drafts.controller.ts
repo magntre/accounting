@@ -11,6 +11,7 @@ import {
   listInvoiceDrafts,
   readInvoiceFields,
 } from '../documents/invoice-drafts.ts';
+import type { RateSettings } from '../fx/settings.ts';
 import type { Reads } from '../reports/trial-balance.ts';
 import { sendPending } from './books.controller.ts';
 import { context, saved } from './drafts.controller.ts';
@@ -18,6 +19,7 @@ import { ApiError, rejected } from './errors.ts';
 import { requestedLate } from './late.ts';
 import { Needs } from './needs.ts';
 import { invoiceSettings, readSettings, setInvoiceSettings } from '../documents/invoice-settings.ts';
+import { ratesConfigured } from './rates.controller.ts';
 import { approveSalesDrafts, changeInvoiceSettings, readInvoiceSettings, readSales, writeSalesDrafts } from './permissions.ts';
 import { ledgerReads } from './reports.controller.ts';
 import type { SignedInRequest } from './session.controller.ts';
@@ -53,10 +55,18 @@ export class InvoiceDraftsController {
 
   #ledger: Reads | null;
 
-  constructor(@Inject(Database) database: Database, @Inject(sendPending) send: Send | null, @Inject(ledgerReads) ledger: Reads | null) {
+  #maxAgeDays: number;
+
+  constructor(
+    @Inject(Database) database: Database,
+    @Inject(sendPending) send: Send | null,
+    @Inject(ledgerReads) ledger: Reads | null,
+    @Inject(ratesConfigured) { maxAgeDays }: RateSettings,
+  ) {
     this.#database = database;
     this.#send = send;
     this.#ledger = ledger;
+    this.#maxAgeDays = maxAgeDays;
   }
 
   @Get(routes.salesDrafts)
@@ -99,7 +109,7 @@ export class InvoiceDraftsController {
     const { tenant } = request.session!;
     const { bookOn: _ignored, ...asked } = approval(body);
     const { lockedThrough } = await requestedLate(this.#database, this.#ledger, tenant, undefined);
-    const planned = await planInvoice(this.#database, tenant, { id, ...asked }, { lockedThrough });
+    const planned = await planInvoice(this.#database, tenant, { id, ...asked }, { maxAgeDays: this.#maxAgeDays, lockedThrough });
     if ('stale' in planned) throw new ApiError(planned.stale === 'unknown' ? 'not_found' : 'conflict');
     if ('refused' in planned) throw rejected(planned);
     return planned;
@@ -112,7 +122,7 @@ export class InvoiceDraftsController {
     const { bookOn, ...asked } = approval(body);
     const { tenant } = request.session!;
     const late = await requestedLate(this.#database, this.#ledger, tenant, bookOn);
-    const approved = await approveInvoice(this.#database, this.#send, tenant, { id, ...asked, ...late }, context(request));
+    const approved = await approveInvoice(this.#database, this.#send, tenant, { id, ...asked, ...late }, { ...context(request), maxAgeDays: this.#maxAgeDays });
     if ('stale' in approved) throw new ApiError(approved.stale === 'unknown' ? 'not_found' : 'conflict');
     if ('refused' in approved) throw rejected(approved);
     return approved;

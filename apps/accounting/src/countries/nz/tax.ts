@@ -54,7 +54,7 @@ function size(minor: bigint): bigint {
   return minor < 0n ? -minor : minor;
 }
 
-export function split({ code, reason, gross, documentGross, date }: TaxLine, settings: TaxSettings): TaxAmounts | Refused<SplitRefusal> {
+export function split({ code, reason, gross, documentGross, atHome, date }: TaxLine, settings: TaxSettings): TaxAmounts | Refused<SplitRefusal> {
   if (!settings.registered) return no('not-registered', 'Not registered for GST on this date, so no tax code applies.');
   if (code === 'reverse_charge') return no('not-built', 'The reverse charge is not built yet.');
   const found = codeList.find((candidate) => candidate.code === code);
@@ -63,12 +63,13 @@ export function split({ code, reason, gross, documentGross, date }: TaxLine, set
     return no('tax-reason', `This tax code needs a reason: ${found.reasons.join(', ')}.`);
   }
   if (found.reasons.length === 0 && reason !== undefined) return no('tax-reason', 'This tax code takes no reason.');
-  if (gross.currency !== documentGross.currency || (found.direction === 'sale' && gross.currency !== 'NZD')) {
+  const valued = atHome ?? { gross, documentGross };
+  if (gross.currency !== documentGross.currency || (found.direction === 'sale' && valued.gross.currency !== 'NZD')) {
     return no('not-built', 'Tax on a sale in a foreign currency is not built yet.');
   }
   const rate = rates.findLast(({ from }) => from <= date);
   if (!rate) return no('not-built', 'GST before 1 October 2010 is not built.');
-  if (found.direction === 'sale' && [gross, documentGross].some((amount) => size(amount.minor) > invoiceBasisAbove)) {
+  if (found.direction === 'sale' && [valued.gross, valued.documentGross].some((amount) => size(amount.minor) > invoiceBasisAbove)) {
     return no(
       'not-built',
       'A sale on a document over $225,000 may have to be taxed on the invoice basis, which is not built yet.',

@@ -165,12 +165,15 @@ export function allocate(
   return { settled: entryPart(settled!.id, value, 'credit'), due: moved };
 }
 
-type Settling = { home: string; line: { amount: bigint; currency: string }; paid: bigint };
+type Settling = { home: string; line: Given['line']; paid: bigint };
 type Settled = { amount: bigint; currency: string; paid: bigint };
 
-function settledBy(part: DocumentPart, { currency, kind }: OpenDocument, { home, line, paid }: Settling): Settled | Refusal & { column: string } {
+function settledBy(part: DocumentPart, { currency, kind, date }: OpenDocument, { home, line, paid }: Settling): Settled | Refusal & { column: string } {
   const problem = (column: string, code: string, message: string) => ({ column, code, message });
   const abroad = currency !== line.currency;
+  if (kind === 'invoice' && currency !== home && line.date < date) {
+    return problem('document', 'not-built', 'money dated before its invoice in another currency is not built');
+  }
   if (abroad && line.currency !== home) return problem('document', 'not-built', `the ${kind} is in another currency than the line`);
   if (!abroad) {
     const unused = problem('settles', 'bad_parts', 'settles goes with a document in another currency than the line');

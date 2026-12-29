@@ -85,8 +85,14 @@ export function judgeTax(side: 'sale' | 'purchase', line: InvoiceDraftLine, gros
   }
   const currency = context.foreign?.currency ?? context.currency;
   const money = (minor: bigint) => ({ minor, currency });
+  const inHome = (minor: bigint) => {
+    const home = side === 'sale' ? context.foreign?.toHome(minor) : undefined;
+    return home === undefined ? undefined : { minor: home, currency: context.currency };
+  };
+  const [homeGross, homeDocument] = [inHome(gross), inHome(documentGross)];
+  const atHome = homeGross && homeDocument && { gross: homeGross, documentGross: homeDocument };
   const computed = context.country.tax.split(
-    { code: found.code, reason: side === 'purchase' ? found.reasons[0] : line.taxReason, gross: money(gross), documentGross: money(documentGross), date },
+    { code: found.code, reason: side === 'purchase' ? found.reasons[0] : line.taxReason, gross: money(gross), documentGross: money(documentGross), atHome, date },
     settings,
   );
   if ('refused' in computed) return void bad('taxCode', computed.refused[0].code, computed.refused[0].message);

@@ -22,7 +22,7 @@ export type TaxCode = {
 
 export type TaxAmounts = { currency: string; net: bigint; tax: bigint; gross: bigint };
 
-export type TaxLine = { code: string; reason?: string; gross: Money; documentGross: Money; date: Day };
+export type TaxLine = { code: string; reason?: string; gross: Money; documentGross: Money; atHome?: { gross: Money; documentGross: Money }; date: Day };
 
 export type PaidLine = { currency: string; gross: bigint; tax: bigint; dueGross: bigint; dueTax: bigint };
 

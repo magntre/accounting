@@ -1,5 +1,5 @@
 import type { Country } from '../countries/country.ts';
-import type { TaxAmounts } from '../countries/tax.ts';
+import type { Day, TaxAmounts } from '../countries/tax.ts';
 import type { Kind } from '../documents/items.ts';
 import { share } from '../fx/carried.ts';
 import { formatAmount } from '../money.ts';
@@ -12,6 +12,7 @@ export type OpenDocument = {
   kind: Kind;
   number: string;
   currency: string;
+  date: Day;
   paid: bigint;
   released?: bigint;
   unsettledGst?: boolean;
