@@ -26,6 +26,7 @@ The image is built with `docker build -f apps/accounting/Dockerfile .`; with
 | `reverse --tenant T --posting KEY` | Shows what would undo a booked posting, and with `--book` sends it to the ledger. |
 | `bank add --tenant T --account CODE --label L` | Makes an account of the chart a bank account, with its file mapping read from standard input; `--currency EUR` or `USD` makes it a [foreign currency account](bank-accounts-and-coding.md#foreign-currency-accounts). |
 | `bank mapping --tenant T --account CODE` | Replaces that mapping. |
+| `bank owing --tenant T --account CODE` | Marks an account in EUR or USD as one that can owe money, such as a credit card or an account with an overdraft. `--off` takes the mark off an account that never went below zero. `bank add --can-owe` sets it at once. |
 | `bank list --tenant T` | Lists the bank accounts. |
 | `bank feed --tenant T --account CODE --sub S` | Binds a bank feed to the account; `--unbind` instead of `--sub` removes it. |
 | `bank import --tenant T --account CODE` | Reads a bank's CSV file from standard input and shows its lines; with `--save` stores the new ones. |

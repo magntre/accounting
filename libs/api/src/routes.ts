@@ -55,6 +55,7 @@ export const routes = {
   bankAccounts: 'api/bank/accounts',
   bankBalances: 'api/bank/balances',
   bankMapping: 'api/bank/accounts/:id/mapping',
+  bankOwing: 'api/bank/accounts/:id/owing',
   bankLines: 'api/bank/accounts/:id/lines',
   waitingTransfers: 'api/bank/transfers/waiting',
   codingChoices: 'api/bank/lines/:line/choices',
@@ -488,11 +489,14 @@ export type NewBankAccountRequest = {
   firstDate?: string;
   kind?: 'call' | 'term';
   mapping: BankMapping;
+  canOwe?: boolean;
 };
 
 export type BankAccountAdded = { id: string; firstDate: string };
 
 export type BankMappingBody = { mapping: BankMapping };
+
+export type BankOwingBody = { canOwe: boolean };
 
 export type BankBalance = {
   id: string;

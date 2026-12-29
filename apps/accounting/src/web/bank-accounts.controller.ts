@@ -4,9 +4,10 @@ import {
   type BankAccountAdded,
   type BankBalances,
   type BankMappingBody,
+  type BankOwingBody,
   type NewBankAccountRequest,
 } from '../../../../libs/api/src/routes.ts';
-import { addBankAccount, bankAccounts, changeMapping, type BankAccount } from '../bank/accounts.ts';
+import { addBankAccount, bankAccounts, changeMapping, setCanOwe, type BankAccount } from '../bank/accounts.ts';
 import { bankBalances } from '../bank/balances.ts';
 import { judgeMapping, type Mapping } from '../bank/mapping.ts';
 import { Database } from '../database/database.ts';
@@ -63,11 +64,11 @@ export class BankAccountsController {
   @Needs(addBankAccounts)
   async add(@Req() request: SignedInRequest, @Body() body: unknown): Promise<BankAccountAdded> {
     const { tenant, user } = request.session!;
-    const { code, label, currency, firstDate, kind, mapping } = fields(body);
-    if (typeof code !== 'string' || typeof label !== 'string' || !optional(currency) || !optional(firstDate) || !optional(kind)) {
+    const { code, label, currency, firstDate, kind, mapping, canOwe } = fields(body);
+    if (typeof code !== 'string' || typeof label !== 'string' || !optional(currency) || !optional(firstDate) || !optional(kind) || !(canOwe === undefined || typeof canOwe === 'boolean')) {
       throw new ApiError('bad_request');
     }
-    const given = { code, label, currency, firstDate, kind, mapping: mappingOf(mapping) };
+    const given = { code, label, currency, firstDate, kind, mapping: mappingOf(mapping), canOwe };
     const added = await addBankAccount(this.#database, tenant, given, { user });
     if ('refused' in added) throw rejected(added);
     return added;
@@ -88,5 +89,18 @@ export class BankAccountsController {
     const account = await this.#found(tenant, id);
     await changeMapping(this.#database, tenant, account.id, mapping, { user });
     return { mapping };
+  }
+
+  @Post(routes.bankOwing)
+  @HttpCode(200)
+  @Needs(changeBankAccounts)
+  async owing(@Req() request: SignedInRequest, @Param('id') id: string, @Body() body: unknown): Promise<BankOwingBody> {
+    const { tenant, user } = request.session!;
+    const { canOwe } = fields(body) as Partial<Record<keyof BankOwingBody, unknown>>;
+    if (typeof canOwe !== 'boolean') throw new ApiError('bad_request');
+    const account = await this.#found(tenant, id);
+    const problem = await setCanOwe(this.#database, tenant, account.id, canOwe, { user });
+    if (problem) throw rejected(problem);
+    return { canOwe };
   }
 }
