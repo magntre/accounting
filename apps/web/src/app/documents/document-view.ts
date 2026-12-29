@@ -69,6 +69,10 @@ const happened: Record<DocumentDetail['history'][number]['what'], Said> = {
   },
   credited: (name, amount) => `Credit note ${name}: ${amount}`,
   credit_undone: (name, amount) => `Credit note ${name} undone: ${amount}`,
+  debt_written_off: (_, amount) => `Written off as a bad debt: ${amount}`,
+  debt_write_off_undone: (_, amount) => `Bad debt write-off taken back: ${amount}`,
+  debt_recovered: (_, amount) => `Recovered after the write-off: ${amount}`,
+  debt_recovery_undone: (_, amount) => `Recovery taken back: ${amount}`,
   supply_information: () => 'Tax invoice recorded',
   supply_information_withdrawn: () => 'Tax invoice marked as not held',
   tax_written_off: (reason, amount) => `GST of ${amount} not claimed: ${reason}`,
@@ -122,8 +126,9 @@ export function offersInvoice(actions: DocumentDetail['actions'], items: readonl
   return actions.includes('supply_information') && (!items.length || items.some(({ due }) => due));
 }
 
-function settledWords({ paid, credited, total }: DocumentDetail, full: (value: DocumentDetail['total']) => string): string {
+function settledWords({ paid, credited, total, credits }: DocumentDetail, full: (value: DocumentDetail['total']) => string): string {
   if (BigInt(credited.amount) === 0n) return `Paid in full, ${full(total)}.`;
+  if (credits.some(({ kind }) => kind === 'bad_debt')) return `Nothing left to pay: ${full(paid)} paid, ${full(credited)} written off or credited.`;
   if (BigInt(paid.amount) === 0n) return `Credited in full, ${full(total)}.`;
   return `Nothing left to pay: ${full(paid)} paid, ${full(credited)} credited.`;
 }
@@ -210,6 +215,8 @@ export function documentView(document: DocumentDetail, kind: Kind, books: Books 
       id: credit.id,
       day: day(credit.date),
       number: credit.number,
+      kind: credit.kind,
+      title: credit.kind === 'bad_debt' ? 'Written off as a bad debt' : credit.kind === 'recovery' ? 'Recovered after a write-off' : credit.number,
       reason: credit.reason,
       amount: figure(credit.amount),
       tax: taxItems(credit.writeOffs, books.currency, day),

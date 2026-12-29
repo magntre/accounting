@@ -569,6 +569,52 @@ test('a credit note is shown, asked about and booked by keyboard', async ({ page
   expect(booked).toMatchObject([{ number: note.number, reason: note.reason, date: note.date, lines: [{ line: 1, gross: '2300' }] }]);
 });
 
+test('a bad debt is written off and taken back only after being asked, by keyboard', async ({ page }) => {
+  const sent: string[] = [];
+  const debt = { id: 'd', number: 'bad debt', kind: 'bad_debt', date: '2026-08-10', reason: 'Customer closed down', amount: money('11500'), tax: money('1500'), booked: 'booked' };
+  const off = () => sent.includes('written') && !sent.includes('undone');
+  await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
+  await page.route('**/api/accounts', (route) => route.fulfill({ json: { accounts: [{ code: '5710', name: 'Money customers will never pay', type: 'expense' }] } }));
+  await page.route(`**/api/sales/invoices/${invoice.id}`, (route) => route.fulfill({ json: { ...detail, actions: off() ? ['undo_credit'] : ['write_off_debt'], credits: off() ? [debt] : [] } }));
+  await page.route(`**/api/sales/invoices/${invoice.id}/bad-debts/plan`, (route) =>
+    route.fulfill({ json: { most: money('11500'), entries: [{ account: { code: '5710', name: 'Money customers will never pay' }, side: 'debit', amount: money('11500') }], gross: money('11500'), tax: money('1500'), gstClaimed: money('0') } }),
+  );
+  await page.route(`**/api/sales/invoices/${invoice.id}/bad-debts`, (route) => {
+    sent.push('written');
+    return route.fulfill({ json: {} });
+  });
+  await page.route(`**/api/sales/invoices/${invoice.id}/credits/d/undo`, (route) => {
+    sent.push('undone');
+    return route.fulfill({ json: {} });
+  });
+  await page.clock.setFixedTime(new Date('2026-08-10T02:00:00Z'));
+  await page.goto(`/sales/invoices/${invoice.id}`);
+
+  await page.getByRole('link', { name: 'Write off as a bad debt' }).press('Enter');
+  await page.getByRole('combobox', { name: 'Expense account' }).selectOption('5710');
+  await page.getByRole('textbox', { name: 'Why will it not be paid?' }).fill(debt.reason);
+  await page.getByRole('textbox', { name: 'Why will it not be paid?' }).press('Enter');
+  const keep = page.getByRole('button', { name: 'Keep editing' });
+  await expect(keep).toBeFocused();
+  await expect(page.getByText('No GST comes back')).toBeVisible();
+  expect(await accessibilityFaults(page)).toEqual([]);
+  await keep.press('Enter');
+  await expect(page.getByRole('button', { name: 'Write off as a bad debt' })).toBeFocused();
+  expect(sent).toEqual([]);
+  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: 'Write it off' }).press('Enter');
+  await expect(page.getByRole('table', { name: 'Credit notes and write-offs' })).toContainText('Written off as a bad debt');
+  await page.getByRole('button', { name: 'Take back the write-off' }).press('Enter');
+  const kept = page.getByRole('button', { name: 'Keep it' });
+  await expect(kept).toBeFocused();
+  await kept.press('Enter');
+  expect(sent).toEqual(['written']);
+  await page.getByRole('button', { name: 'Take back the write-off' }).press('Enter');
+  await page.getByRole('button', { name: 'Take it back' }).press('Enter');
+  await expect(page.getByRole('link', { name: 'Write off as a bad debt' })).toBeVisible();
+  expect(sent).toEqual(['written', 'undone']);
+});
+
 test('a supplier’s credit note of money paid is booked on the bill', async ({ page }) => {
   const booked: unknown[] = [];
   const paid = { ...detail, paid: money('115000'), owing: money('0'), actions: ['credit'] };

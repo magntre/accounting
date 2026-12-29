@@ -33,6 +33,7 @@ If a word is new to you, see [Words used here](words.md).
 - [Coding bank lines](coding-bank-lines.md)
 - [Paying invoices and bills from a bank line](paying-invoices-and-bills.md)
 - [Credit notes](credit-notes.md)
+- [Bad debts](bad-debts.md)
 - [Undoing coding](undoing-coding.md)
 - [Held invoices](held-invoices.md)
 - [Payment gateways](payment-gateways.md)

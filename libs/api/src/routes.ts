@@ -1577,6 +1577,10 @@ export type DocumentEvent = {
   at: string;
   what:
     | 'entered'
+    | 'debt_written_off'
+    | 'debt_write_off_undone'
+    | 'debt_recovered'
+    | 'debt_recovery_undone'
     | 'received'
     | 'approved'
     | 'booked'

@@ -1,4 +1,4 @@
-import { documentShows, routes, type BillPaymentPlan, type CreditNoteFields, type CreditPlan, type CreditPlanFields, type DocumentCredit, type DocumentDetail, type DocumentList, type DocumentPayment, type DocumentRow, type DocumentShow, type Money, type SupplyInfoRequest } from '../../../../../libs/api/src/routes.ts';
+import { documentShows, routes, type BillPaymentPlan, type CreditNoteFields, type CreditPlan, type BadDebtFields, type BadDebtPlan, type BadDebtPlanFields, type CreditPlanFields, type DocumentCredit, type DocumentDetail, type DocumentList, type DocumentPayment, type DocumentRow, type DocumentShow, type Money, type SupplyInfoRequest } from '../../../../../libs/api/src/routes.ts';
 import { badAnswer } from '../../../../../libs/web/src/api.ts';
 import type { Api } from '../api.ts';
 import { isMoved, onDay } from '../moved-words.ts';
@@ -104,6 +104,7 @@ const eventKinds = {
   entered: false, received: false, approved: false, booked: false, file_added: false, file_removed: false,
   paid: true, payment_undone: true, credited: true, credit_undone: true, supply_information: false, supply_information_withdrawn: false, voided: false, numbered: false,
   tax_written_off: true, tax_write_off_undone: true,
+  debt_written_off: true, debt_write_off_undone: true, debt_recovered: true, debt_recovery_undone: true,
 } satisfies Record<DocumentDetail['history'][number]['what'], boolean>;
 
 const creditStates = { booked: true, pending: true, not_booked: true } satisfies Record<DocumentCredit['booked'], true>;
@@ -169,6 +170,18 @@ export async function planCredit(api: Api, kind: Kind, id: string, wanted: Credi
     text(each?.account?.code) && text(each.account.name) && ['debit', 'credit'].includes(each.side as string) && isMoney(each.amount);
   if (!Array.isArray(body?.entries) || !body.entries.every(entry) || ![body.gross, body.tax].every(isMoney) || !isMoved(body.moved) || !Array.isArray(body.warnings) || !body.warnings.every((each) => [each?.code, each?.value, each?.message].every(text))) throw badAnswer();
   return body as CreditPlan;
+}
+
+export async function planBadDebt(api: Api, id: string, wanted: BadDebtPlanFields): Promise<BadDebtPlan> {
+  const body = (await api.post(`/${routes.salesInvoiceBadDebtPlan.replace(':id', encodeURIComponent(id))}`, wanted)) as Partial<BadDebtPlan> | undefined;
+  const entry = (each: Partial<BadDebtPlan['entries'][number]> | null) =>
+    text(each?.account?.code) && text(each.account.name) && ['debit', 'credit'].includes(each.side as string) && isMoney(each.amount);
+  if (!Array.isArray(body?.entries) || !body.entries.every(entry) || ![body.most, body.gross, body.tax, body.gstClaimed].every(isMoney) || !isMoved(body.moved)) throw badAnswer();
+  return body as BadDebtPlan;
+}
+
+export async function bookBadDebt(api: Api, id: string, fields: BadDebtFields, bookOn?: string): Promise<void> {
+  await api.post(`/${routes.salesInvoiceBadDebts.replace(':id', encodeURIComponent(id))}${onDay(bookOn)}`, fields);
 }
 
 export async function bookCredit(api: Api, kind: Kind, id: string, note: CreditNoteFields, bookOn?: string): Promise<void> {
