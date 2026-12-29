@@ -86,6 +86,8 @@ export const readYearEnd = 'reports.year_end.read';
 export const exportYearEnd = 'reports.year_end.export';
 export const changeYearEnd = 'reports.year_end.update';
 export const finaliseYearEnd = 'reports.year_end.finalise';
+export const readAssets = 'assets.read';
+export const changeAssets = 'assets.update';
 export const readFxPosition = 'reports.fx_position.read';
 export const exportFxPosition = 'reports.fx_position.export';
 export const readHeld = 'invoices.held.read';
@@ -205,6 +207,8 @@ const owner = [
   exportYearEnd,
   changeYearEnd,
   finaliseYearEnd,
+  readAssets,
+  changeAssets,
   readFxPosition,
   exportFxPosition,
   readHeld,

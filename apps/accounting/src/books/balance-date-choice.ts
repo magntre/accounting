@@ -23,6 +23,7 @@ async function books(client: PoolClient, tenant: string, now: Date): Promise<Boo
     `SELECT time_zone AS zone,
        EXISTS (SELECT FROM postings p WHERE p.tenant_id = b.tenant_id)
          OR EXISTS (SELECT FROM year_end_lines l WHERE l.tenant_id = b.tenant_id)
+         OR EXISTS (SELECT FROM fixed_assets f WHERE f.tenant_id = b.tenant_id)
          OR EXISTS (SELECT FROM history_imports h WHERE h.tenant_id = b.tenant_id AND h.withdrawn_at IS NULL) AS booked
      FROM books b WHERE tenant_id = $1`,
     [tenant],

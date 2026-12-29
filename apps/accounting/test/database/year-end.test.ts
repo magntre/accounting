@@ -1,4 +1,4 @@
-import type { YearEnd } from '../../../../libs/api/src/routes.ts';
+import type { NewFixedAsset, YearEnd } from '../../../../libs/api/src/routes.ts';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
@@ -7,7 +7,9 @@ import { ir10 } from '../../src/countries/nz/ir10.ts';
 import { reportLines } from '../../src/countries/nz/report-lines.ts';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
+import { addAsset, fixedAssets, removeAsset } from '../../src/assets/register.ts';
 import { setInUse } from '../../src/books/account-use.ts';
+import { balanceDateChoice } from '../../src/books/balance-date-choice.ts';
 import { movementsOf, type Chart } from '../../src/reports/year-end-moved.ts';
 import { addTypedLine, mostLines, removeTypedLine, typedLines } from '../../src/reports/year-end-typed.ts';
 
@@ -150,4 +152,87 @@ test('a typed line is kept, removed once by another row, never changed, and seen
   assert.equal(await refusal(last), undefined);
   assert.equal(await refusal(last), undefined);
   assert.equal(await refusal(line('one too many')), 'too_many_lines');
+});
+
+test('the register keeps an asset once, holds its account in use and never changes it', async () => {
+  await run(`INSERT INTO accounts (tenant_id, id, code, name, type) VALUES ($1, $2, '160', 'Plant', 'asset')`, [randomUUID()]);
+  await run(`INSERT INTO balance_dates (tenant_id, starts_on, month) VALUES ($1, '1900-01-01', 3)`, []);
+  const id = randomUUID();
+  const asset: NewFixedAsset = { id, name: 'Saw', account: '160', building: false, bought: '2027-05-10', available: '2027-05-10', cost: '250000',
+    method: 'diminishing_value', rate: '13.5', start: { claimBoost: true } };
+  const asked = { by: { operator: 'test' }, now: new Date() };
+  const add = (sent = asset) => addAsset(server, tenant, sent, asked);
+  const [first, again] = [await add(), await add({ ...asset, cost: '0250000' })];
+  assert.ok('id' in first);
+  assert.deepEqual(first, again);
+  await run(`INSERT INTO accounts (tenant_id, id, code, name, type) VALUES ($1, $2, '161', 'Plant worn', 'asset'), ($1, $3, '101', 'Cheque', 'asset')`,
+    [randomUUID(), randomUUID()]);
+  await run(`INSERT INTO bank_accounts (tenant_id, id, account_id, label, currency, first_date, mapping)
+    VALUES ($1, gen_random_uuid(), (SELECT id FROM accounts WHERE tenant_id = $1 AND code = '101'), 'Cheque', 'NZD', '2026-04-01', '{}')`, []);
+  await run(`INSERT INTO accounts (tenant_id, id, code, name, type, role, stopped_at) VALUES ($1, gen_random_uuid(), '162', 'Plant gone', 'asset', NULL, now()),
+    ($1, gen_random_uuid(), '163', 'Clearing', 'asset', 'gateway_clearing', NULL)`, []);
+  for (const unfit of ['101', '162', '163', '600', '999']) {
+    const done = await add({ ...asset, id: randomUUID(), account: unfit });
+    assert.equal('refused' in done && done.refused[0]!.code, 'account_unfit', unfit);
+  }
+  const badWorn = await add({ ...asset, id: randomUUID(), accumulated: '101' });
+  assert.equal('refused' in badWorn && badWorn.refused[0]!.code, 'account_unfit');
+  const start = { at: '2028-03-31', taxValue: '100000', boostToDate: '50000' };
+  const brought = { ...asset, id: randomUUID(), accumulated: '161', start };
+  const carried = await add(brought);
+  assert.ok('id' in carried);
+  assert.deepEqual(carried.start, { at: start.at, taxValue: { amount: '100000', currency: 'NZD' }, boostToDate: { amount: '50000', currency: 'NZD' } });
+  assert.deepEqual(await add(brought), carried);
+  const midYear = await add({ ...brought, id: randomUUID(), start: { ...start, at: '2028-03-30' } });
+  assert.equal('refused' in midYear && midYear.refused[0]!.code, 'not_a_year_end');
+  for (const [change, code, column] of [
+    [{ cost: '0' }, 'invalid_amount', 'cost'],
+    [{ start: { ...start, taxValue: '200001' } }, 'invalid_amount', 'start.taxValue'],
+  ] as const) {
+    const done = await add({ ...brought, id: randomUUID(), ...change });
+    assert.deepEqual('refused' in done && [done.refused[0]!.code, done.refused[0]!.column], [code, column]);
+  }
+  const worn = await setInUse(server, tenant, { code: '161', inUse: false, dryRun: true, ...asked });
+  assert.equal('refused' in worn && worn.refused[0]!.code, 'held_asset');
+  assert.deepEqual(await removeAsset(server, tenant, brought.id, asked), { changed: true });
+  assert.deepEqual(await removeAsset(server, tenant, brought.id, asked), { changed: false });
+  const freed = await setInUse(server, tenant, { code: '161', inUse: false, dryRun: true, ...asked });
+  assert.ok(!('refused' in freed));
+  const other = await add({ ...asset, name: 'Drill' });
+  assert.equal('refused' in other && other.refused[0]!.code, 'id_used');
+  assert.deepEqual((await fixedAssets(server, randomUUID())).assets, []);
+  assert.ok('refused' in (await removeAsset(server, randomUUID(), id, asked)));
+  assert.deepEqual((await fixedAssets(server, tenant)).assets, [first]);
+  const stop = async () => {
+    const done = await setInUse(server, tenant, { code: '160', inUse: false, dryRun: true, ...asked });
+    return 'refused' in done ? done.refused[0]!.code : 'free';
+  };
+  assert.equal(await stop(), 'held_asset');
+  await assert.rejects(run('UPDATE fixed_assets SET cost = 1 WHERE tenant_id = $1', []), /permission denied/);
+  assert.deepEqual(await removeAsset(server, tenant, id, asked), { changed: true });
+  assert.deepEqual([(await fixedAssets(server, tenant)).assets, await stop()], [[], 'free']);
+  const sentAfter = await add();
+  assert.equal('refused' in sentAfter && sentAfter.refused[0]!.code, 'id_used');
+  await run(`INSERT INTO fixed_assets (tenant_id, id, name, account_id, building, bought, available, cost, currency, method, rate, claim_boost, added_at)
+    SELECT tenant_id, gen_random_uuid(), name, account_id, building, bought, available, cost, currency, method, rate, claim_boost, added_at
+    FROM fixed_assets, generate_series(1, 1998) WHERE tenant_id = $1 AND id = '${id}'`, []);
+  const tooMany = await add({ ...asset, id: randomUUID() });
+  assert.equal('refused' in tooMany && tooMany.refused[0]!.code, 'too_many_assets');
+});
+
+test('an asset in the register is something booked, so the first balance date is no longer chosen freely', async () => {
+  const fresh = randomUUID();
+  const within = (text: string) => server.withTenant(fresh, (client) => client.query(text, [fresh]));
+  await within(`INSERT INTO books VALUES ($1, 'ledger', 'NZ', 'NZD', 'UTC')`);
+  await within(`INSERT INTO accounts (tenant_id, id, code, name, type) VALUES ($1, gen_random_uuid(), '160', 'Plant', 'asset')`);
+  await within(`INSERT INTO balance_dates (tenant_id, starts_on, month) VALUES ($1, '1900-01-01', 3)`);
+  const isFirst = async () => {
+    const found = await balanceDateChoice(server, fresh, new Date());
+    return 'refused' in found ? found.refused[0]!.code : found.first;
+  };
+  assert.equal(await isFirst(), true);
+  const added = await addAsset(server, fresh, { id: randomUUID(), name: 'Saw', account: '160', building: false, bought: '2027-05-10',
+    available: '2027-05-10', cost: '250000', method: 'diminishing_value', rate: '13.5', start: { claimBoost: false } }, { by: { operator: 'test' }, now: new Date() });
+  assert.ok('id' in added);
+  assert.equal(await isFirst(), false);
 });
