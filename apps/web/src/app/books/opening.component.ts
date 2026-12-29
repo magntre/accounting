@@ -7,6 +7,12 @@ import { OpeningLinesComponent } from './opening-lines.component.ts';
 import type { GstSource } from '../../../../../libs/api/src/routes.ts';
 import { OpeningStore } from './opening-state.ts';
 import { OpeningTypedComponent } from './opening-typed.component.ts';
+import { OpeningColumnsComponent } from './opening-columns.component.ts';
+import { firstChoice, isOurFile, ourFile, readBalances, theirProblem, unfinished, type Balance, type Choice, type Money } from './opening-file.ts';
+import { fileRows, type FileRow } from '../bank/file-columns.ts';
+import { unread } from './chart-file.ts';
+import { largestFile } from './books-api.ts';
+import type { ErrorDetail } from '../../../../../libs/api/src/errors.ts';
 import { typedProblem, typedWords } from './opening-typed.ts';
 import { difference, entryWords, gstMove, gstMoved, gstProblem, gstShut, mayEnter, neverSent, problem, rowProblem, stateWords } from './opening-texts.ts';
 import { refusalWords } from '../journals/journals-texts.ts';
@@ -20,7 +26,7 @@ import { lookAgain } from '../look-again.ts';
 @Component({
   selector: 'app-opening',
   host: { '(window:beforeunload)': 'unload($event)' },
-  imports: [FinalYearComponent, NoticeComponent, OpeningLinesComponent, OpeningTypedComponent, PageComponent, ChartLinkComponent],
+  imports: [FinalYearComponent, NoticeComponent, OpeningColumnsComponent, OpeningLinesComponent, OpeningTypedComponent, PageComponent, ChartLinkComponent],
   template: `
     @let now = store.entry();
     @let step = store.booking();
@@ -68,16 +74,23 @@ import { lookAgain } from '../look-again.ts';
             <app-final-year [date]="asAt()" />
             <label>
               Balances file (CSV)
-              <input #chosen type="file" accept=".csv,text/csv" [disabled]="busy" (change)="missing.set(''); store.forget()" />
+              <input #chosen type="file" accept=".csv,text/csv" [disabled]="busy" (change)="choose(chosen)" />
             </label>
             <p class="muted">
-              The first row is <code>code,debit,credit</code>, or <code>code,debit,credit,currency,home_value</code> with money in US dollars or euros.
-              Checking changes nothing.
+              A file whose first row is <code>code,debit,credit</code>, or <code>code,debit,credit,currency,home_value</code> with money in US dollars or
+              euros, is read as it is. With other headings, such as a trial balance from the old system, you say which columns to read. Checking changes
+              nothing.
             </p>
+            @if (theirs(); as rows) {
+              <app-opening-columns [rows]="rows" [accounts]="now.accounts" [money]="money()" [choice]="choice()!" (choiceChange)="change($event)" />
+            }
+            @if (amiss(); as said) {
+              <app-notice wrong>{{ said }}</app-notice>
+            }
             @if (missing()) {
               <app-notice wrong>{{ missing() }}</app-notice>
             }
-            <button type="submit" [disabled]="busy">Check file</button>
+            <button type="submit" [disabled]="busy || reading()">Check file</button>
           </form>
           <app-opening-typed [accounts]="now.accounts" [busy]="busy" (changed)="missing.set(''); store.forget()" (checked)="checkTyped($event, date)" />
         }
@@ -158,7 +171,7 @@ import { lookAgain } from '../look-again.ts';
               </app-notice>
               <ul>
                 @for (detail of step.error.details.slice(0, 20); track $index) {
-                  @let said = typed() ? typedProblem(detail, typed()!, now.names) : rowProblem(detail);
+                  @let said = typed() ? typedProblem(detail, typed()!, now.names) : reason(detail);
                   <li>{{ said }} <app-chart-link [said]="said" /></li>
                 }
               </ul>
@@ -258,6 +271,22 @@ export class OpeningComponent {
   readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly #injector = inject(Injector);
 
+  protected readonly theirs = signal<readonly FileRow[] | null>(null);
+  protected readonly choice = signal<Choice | undefined>(undefined);
+  protected readonly reading = signal(false);
+  protected readonly refused = signal<string | null>(null);
+  protected readonly money = computed((): Money => {
+    const now = this.#session.state();
+    return { currency: now.kind === 'signed-in' ? now.session.currency : '', decimals: this.decimals() };
+  });
+  protected readonly amiss = computed(() => {
+    const rows = this.theirs();
+    const now = this.store.entry();
+    return rows && now.kind === 'ready' ? unfinished(rows, this.choice()!, now.accounts, this.money()) : this.refused();
+  });
+  #sent: readonly Balance[] | null = null;
+  #picked = 0;
+
   private readonly typing = viewChild(OpeningTypedComponent);
 
   mayLeave(): boolean {
@@ -289,15 +318,51 @@ export class OpeningComponent {
     this.missing.set(!date.value ? 'Give the day the balances are at first.' : file ? '' : 'Choose a file first.');
     if (!date.value) return date.focus();
     if (!file) return chosen.focus();
+    if (this.reading() || this.amiss()) return;
     this.typed.set(null);
-    await this.store.check(file, date.value);
+    const rows = this.theirs();
+    const now = this.store.entry();
+    this.#sent = rows && now.kind === 'ready' ? readBalances(rows, this.choice()!, now.accounts, this.money()).balances : null;
+    await this.store.check(this.#sent ? ourFile(this.#sent, this.money()) : file, date.value);
     this.#showOutcome('.outcome');
+  }
+
+  protected async choose(chosen: HTMLInputElement): Promise<void> {
+    const picked = ++this.#picked;
+    this.missing.set('');
+    this.store.forget();
+    this.theirs.set(null);
+    this.refused.set(null);
+    this.reading.set(false);
+    const file = chosen.files?.[0];
+    if (!file) return;
+    if (file.size > largestFile) return this.refused.set('The file is over 256 KB, the most a balances file can be. Nothing was sent.');
+    this.reading.set(true);
+    const bytes = await file.arrayBuffer().catch(() => null);
+    if (picked !== this.#picked) return;
+    this.reading.set(false);
+    const rows = bytes && fileRows(new Uint8Array(bytes));
+    this.refused.set(unread(rows));
+    if (this.refused() || !rows || isOurFile(rows)) return;
+    const before = this.choice();
+    this.choice.set(firstChoice(rows, before && { ...before, accounts: {} }));
+    this.theirs.set(rows);
+  }
+
+  protected change(choice: Choice): void {
+    this.choice.set(choice);
+    this.store.forget();
+  }
+
+  protected reason(detail: ErrorDetail): string {
+    return this.#sent ? theirProblem(detail, this.#sent) : rowProblem(detail);
   }
 
   protected async checkTyped({ file, codes }: { file: Blob; codes: readonly string[] }, date: HTMLInputElement): Promise<void> {
     this.missing.set(date.value ? '' : 'Give the day the balances are at first.');
     if (!date.value) return date.focus();
     this.typed.set(codes);
+    this.#sent = null;
     await this.store.check(file, date.value);
     this.#showOutcome('.outcome');
   }
