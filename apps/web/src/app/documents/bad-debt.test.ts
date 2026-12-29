@@ -112,6 +112,13 @@ test('GST is claimed back only where it was counted', () => {
   assert.match(gstWords({ tax: money('1500'), gstClaimed: money('1500') }, figure, '10 Aug'), /If money comes later, its GST belongs to the period it comes in, and that cannot be recorded on this page yet: do not take the write-off back for it\.$/);
 });
 
+test('on an invoice in another currency each GST figure says its currency', () => {
+  const figure = (amount: string) => `<${amount}>`;
+  const usd = (amount: string) => ({ amount, currency: 'USD' });
+  assert.match(gstWords({ tax: usd('4500'), gstClaimed: money('7200') }, figure, '10 Aug'), /^GST of NZD <7200> is claimed back/);
+  assert.match(gstWords({ tax: usd('4500'), gstClaimed: money('0') }, figure, '10 Aug'), /^No GST comes back: the USD <4500> of GST/);
+});
+
 test('a refusal is said in words', () => {
   const refused = (code: string, value = '') => new ApiError(400, 'refused', '', [{ code, value }]);
   const said = (error: ApiError) => badDebtStopped(error, 2, 'unsure', 'done');

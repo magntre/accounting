@@ -9,11 +9,12 @@ import { bookBadDebt, planBadDebt } from './documents-api.ts';
 export type BadDebtPreview = { readonly kind: 'none' | 'asking' } | { readonly kind: 'ready'; readonly asked: string; readonly plan: BadDebtPlan };
 
 export function gstWords({ tax, gstClaimed }: Pick<BadDebtPlan, 'tax' | 'gstClaimed'>, figure: (amount: string) => string, day: string): string {
+  const said = ({ amount, currency }: BadDebtPlan['tax']) => (tax.currency === gstClaimed.currency ? figure(amount) : `${currency} ${figure(amount)}`);
   if (BigInt(gstClaimed.amount) > 0n) {
-    return `GST of ${figure(gstClaimed.amount)} is claimed back in the GST return that covers ${day}. The law allows it once the return with this sale has been filed and its GST accounted for. ${laterClaimed}`;
+    return `GST of ${said(gstClaimed)} is claimed back in the GST return that covers ${day}. The law allows it once the return with this sale has been filed and its GST accounted for. ${laterClaimed}`;
   }
   const none = BigInt(tax.amount) > 0n
-    ? `No GST comes back: the ${figure(tax.amount)} of GST in this amount was never counted in a return, so it is only taken off the GST not yet due. On the payments basis GST is counted when you are paid.`
+    ? `No GST comes back: the ${said(tax)} of GST in this amount was never counted in a return, so it is only taken off the GST not yet due. On the payments basis GST is counted when you are paid.`
     : 'There is no GST in this amount.';
   return `${none} ${laterUnclaimed}`;
 }
