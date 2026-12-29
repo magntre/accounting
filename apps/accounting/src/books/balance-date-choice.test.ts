@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Database } from '../database/database.ts';
-import { balanceDateChoice, chooseBalanceDate, planBalanceDate } from './balance-date-choice.ts';
+import { approveBalanceDate, balanceDateChoice, chooseBalanceDate, planBalanceDate, takeBackBalanceDate } from './balance-date-choice.ts';
 
 type State = {
   history?: [string, number][];
@@ -11,18 +11,20 @@ type State = {
   taxed?: string;
   lines?: boolean;
   imported?: boolean;
-  said?: string;
+  said?: string[];
   gst?: object;
+  gone?: boolean;
 };
 
 const now = new Date('2027-01-15T00:00:00Z');
 const change = { month: 6, lastEnd: '2026-03-31' };
 
-function books({ history = [['1900-01-01', 3]], booked = true, closed, final, taxed, lines, imported, said, gst }: State = {}) {
+function books({ history = [['1900-01-01', 3]], booked = true, closed, final, taxed, lines, imported, said, gst, gone }: State = {}) {
   const written: string[] = [];
   const answers: [string, object[]][] = [
     ['AS booked', [{ zone: 'UTC', booked }]],
     ['SELECT country FROM books', [{ country: 'NZ' }]],
+    ['SELECT 1 FROM balance_dates', gone ? [{}] : []],
     ['SELECT starts_on', history.map(([startsOn, balanceMonth]) => ({ startsOn, balanceMonth }))],
     ['FROM tax_registrations', gst ? [{ id: 'r', startsOn: '2025-04-01', registered: true, basis: 'payments', rounding: 'per_line', ...gst }] : []],
     ['FROM book_closes', closed ? [{ through: closed }] : []],
@@ -30,11 +32,11 @@ function books({ history = [['1900-01-01', 3]], booked = true, closed, final, ta
     ['FROM bank_matches', [{ date: taxed ?? null }]],
     ['FROM year_end_lines', lines ? [{}] : []],
     ['FROM history_imports', imported ? [{}] : []],
-    ['FROM events', said ? [{ action: said }] : []],
+    ['FROM events', (said ?? []).map((action) => ({ action }))],
   ];
   const client = {
-    query: async (sql: string) => {
-      if (sql.trimStart().startsWith('INSERT')) written.push(sql);
+    query: async (sql: string, given?: unknown[]) => {
+      if (sql.trimStart().startsWith('INSERT')) written.push(`${sql} ${JSON.stringify(given)}`);
       const rows = answers.find(([asked]) => sql.includes(asked))?.[1] ?? [];
       return { rows, rowCount: rows.length };
     },
@@ -95,9 +97,59 @@ test('a change needs approval, and one already made answers the same and writes 
 
 test('an approval that follows an unapproved first choice is recorded once, and no second date is added', async () => {
   for (const [said, written] of [['balance_date_unapproved', 1], ['balance_date_set', 0]] as const) {
-    const made = books({ history: [['1900-01-01', 6]], booked: false, said });
+    const made = books({ history: [['1900-01-01', 6]], booked: false, said: [said] });
     await chooseBalanceDate(made.database, 'tenant', { month: 6, approved: true }, { by: { user: 'u' }, now });
     assert.equal(made.written.length, written, said);
     assert.ok(made.written.every((sql) => !sql.includes('balance_dates')));
+  }
+});
+
+const changed: State = { history: [['1900-01-01', 3], ['2026-04-01', 6]] };
+const who = { by: { user: 'u' }, now };
+
+test('the last change is taken back with a new date and an event, and a repeat writes nothing', async () => {
+  const made = books(changed);
+  assert.equal(await takeBackBalanceDate(made.database, 'tenant', '2026-04-01', who), undefined);
+  assert.match(made.written[0]!, /balance_dates[^]*\["tenant","2026-04-01",3\]$/);
+  assert.match(made.written[1]!, /events[^]*"balance_date_taken_back"/);
+  assert.equal(made.written.length, 2);
+  const gone = books({ gone: true });
+  assert.equal(await takeBackBalanceDate(gone.database, 'tenant', '2026-04-01', who), undefined);
+  assert.deepEqual(gone.written, []);
+  for (const from of ['2026-04-01', 'banana']) {
+    const unknown = books();
+    assert.equal((await takeBackBalanceDate(unknown.database, 'tenant', from, who))?.refused[0]!.code, 'balance_last');
+    assert.deepEqual(unknown.written, []);
+  }
+});
+
+test('a change something depends on stays, as does one that is no longer the last', async () => {
+  for (const [state, from, code] of [
+    [{ ...changed, final: '2026-06-30' }, '2026-04-01', 'year_final'],
+    [{ ...changed, closed: '2026-05-31' }, '2026-04-01', 'books_closed'],
+    [{ ...changed, lines: true }, '2026-04-01', 'year_lines'],
+    [{ ...changed, imported: true }, '2026-04-01', 'history_imported'],
+    [{ ...changed, gst: { filingMonths: 6, cycleEndMonth: 6 } }, '2026-04-01', 'tax_periods'],
+    [{ history: [...changed.history!, ['2027-07-01', 9]] as [string, number][] }, '2026-04-01', 'balance_last'],
+  ] as const) {
+    const made = books(state as State);
+    const refusal = await takeBackBalanceDate(made.database, 'tenant', from, who);
+    assert.equal(refusal?.refused[0]!.code, code);
+    assert.deepEqual(made.written, []);
+  }
+});
+
+test('the approval stays asked for until recorded, also after the change that followed is taken back', async () => {
+  for (const [said, unapproved] of [
+    [['balance_date_unapproved'], true],
+    [['balance_date_unapproved', 'balance_date_set'], false],
+    [['balance_date_unapproved', 'balance_date_set', 'balance_date_taken_back'], true],
+  ] as const) {
+    const made = books({ said: [...said] });
+    const found = await balanceDateChoice(made.database, 'tenant', now);
+    assert.equal(!('refused' in found) && found.unapproved, unapproved);
+    await approveBalanceDate(made.database, 'tenant', who);
+    assert.equal(made.written.length, unapproved ? 1 : 0);
+    assert.ok(made.written.every((insert) => insert.includes('"balance_date_set"')));
   }
 });

@@ -183,7 +183,7 @@ export function assistantAccess(settings: Settings) {
       id: string,
       account: string,
       ticked: string[],
-      admit: () => Promise<boolean> = async () => true,
+      admit: (connection: string) => Promise<boolean> = async () => true,
     ) {
       const details = await pending(request, response, id);
       if (!details) return undefined;
@@ -196,7 +196,7 @@ export function assistantAccess(settings: Settings) {
       if (refused.length) grant.rejectResourceScope(resource, refused.join(' '));
       if (asked.includes('offline_access')) grant.addOIDCScope('offline_access');
       const grantId = await grant.save();
-      const admitted = await admit().catch(async (error: unknown) => {
+      const admitted = await admit(digestOf(grantId).toString('hex')).catch(async (error: unknown) => {
         await grant.destroy();
         throw error;
       });

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Api } from '../api.ts';
-import { WaitingStore } from './waiting-state.ts';
+import { WaitingStore, whyWaiting } from './waiting-state.ts';
 
 const waiting = { id: 'one', plan: 'a' } as Parameters<WaitingStore['confirm']>[0];
 
@@ -95,4 +95,13 @@ test('a decision that may or may not have been taken offers no rate to add', asy
   await answer();
   await decided;
   assert.equal(waits.state().unrated, undefined);
+});
+
+test('a problem with a conversion does not name one of its two lines', () => {
+  const problems = [{ code: 'coded', message: '' }];
+  const one = whyWaiting({ problems } as unknown as Parameters<typeof whyWaiting>[0]);
+  const two = whyWaiting({ problems, conversion: {} } as unknown as Parameters<typeof whyWaiting>[0]);
+
+  assert.match(one[0]!, /^This line/);
+  assert.match(two[0]!, /^One of these two lines/);
 });

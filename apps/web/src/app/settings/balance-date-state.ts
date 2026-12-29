@@ -13,6 +13,24 @@ export const dayOfMonth = (month: number) => balanceDays[month - 1]!;
 
 const spoken = (month: number) => (month === 2 ? 'the end of February' : dayOfMonth(month));
 
+const takingBack: Record<string, (day: string) => string> = {
+  year_final: (day) => `The year to ${day} is marked final. Take the mark back first.`,
+  books_closed: (day) => `The books are closed up to ${day}. Reopen them first.`,
+  year_lines: (day) => `Typed year-end lines sit in a year ending on or after ${day}. Remove them first.`,
+  history_imported: (day) => `Imported history covers days on or after ${day}. Withdraw it first.`,
+  tax_periods: () => 'Your GST periods do not end on the old balance date. There is no page yet for changing GST periods.',
+  balance_last: () => 'The balance date has changed since. Reload the page.',
+};
+
+export function takeBackRefusal(error: ApiError): string {
+  const { code, value = '' } = error.details[0] ?? { code: '' };
+  return takingBack[code]?.(value && formatDay(value.slice(0, 10), 0)) ?? balanceRefusal(error);
+}
+
+export function lastChangeWords({ from, was }: { from: string; was: number }): string {
+  return `The last change applies from ${formatDay(from, 0)}. Before it, your year ended on ${spoken(was)}.`;
+}
+
 export function balanceRefusal(error: ApiError): string {
   const { code, value = '' } = error.details[0] ?? { code: '' };
   if (code === 'year_final') return `The year to ${formatDay(value, 0)} is marked final. Choose a later year end, or take the mark back.`;
@@ -29,7 +47,7 @@ export function balanceRefusal(error: ApiError): string {
 }
 
 export function nextYearWords({ year }: BalanceDatePlan, month: number): string {
-  return year ? `Your next year is short: ${formatDay(year.from, 0)} to ${formatDay(year.to, 0)}. Years after that end on ${spoken(month)}.` : '';
+  return year ? `The year after that is short: ${formatDay(year.from, 0)} to ${formatDay(year.to, 0)}. Years after it end on ${spoken(month)}.` : '';
 }
 
 export type Preview =
@@ -47,6 +65,7 @@ export class BalanceDateStore {
   readonly #preview = signal<Preview>({ kind: 'none' });
   readonly #saved = signal(false);
   readonly #saving = signal(false);
+  readonly #refused = signal('');
   #asked = 0;
   readonly choice = this.#choice.asReadonly();
   readonly failed = this.#failed.asReadonly();
@@ -56,6 +75,7 @@ export class BalanceDateStore {
   readonly preview = this.#preview.asReadonly();
   readonly saved = this.#saved.asReadonly();
   readonly saving = this.#saving.asReadonly();
+  readonly refused = this.#refused.asReadonly();
 
   constructor(api: Api) {
     this.#api = api;
@@ -77,7 +97,7 @@ export class BalanceDateStore {
 
   asksApproval(): boolean {
     const choice = this.#choice();
-    return !!choice && (choice.first ? this.#month() !== choice.usual : this.#month() !== choice.month);
+    return !!choice && this.#month() !== choice.month && (!choice.first || this.#month() !== choice.usual);
   }
 
   ready(): boolean {
@@ -95,6 +115,7 @@ export class BalanceDateStore {
     this.#lastEnd.set(lastEnd);
     this.#approved.set(false);
     this.#saved.set(false);
+    this.#refused.set('');
     const choice = this.#choice()!;
     const asked = ++this.#asked;
     if (month === choice.month) return this.#preview.set({ kind: 'none' });
@@ -116,6 +137,31 @@ export class BalanceDateStore {
       this.#saved.set(true);
     } catch (error) {
       this.#preview.set({ kind: 'refused', words: balanceRefusal(failure(error)) });
+    } finally {
+      this.#saving.set(false);
+    }
+  }
+
+  async recordApproval(): Promise<void> {
+    await this.#send(routes.balanceDateApproval, {}, balanceRefusal);
+  }
+
+  async takeBack(): Promise<void> {
+    const last = this.#choice()?.last;
+    if (last) await this.#send(routes.balanceDateTakeBack, { from: last.from }, takeBackRefusal);
+  }
+
+  async #send(route: string, body: object, words: (error: ApiError) => string): Promise<void> {
+    if (this.#saving()) return;
+    this.#saving.set(true);
+    this.#saved.set(false);
+    this.#refused.set('');
+    try {
+      await this.#api.post(`/${route}`, body);
+      await this.load();
+      this.#saved.set(true);
+    } catch (error) {
+      this.#refused.set(words(failure(error)));
     } finally {
       this.#saving.set(false);
     }

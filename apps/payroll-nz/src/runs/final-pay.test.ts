@@ -18,6 +18,7 @@ const history = (from: CalendarDate, weeks: number) => ({
   opening: [],
   openingDays: [],
   records: [],
+  leftOut: [],
   runs: Array.from({ length: weeks }, (_, index) => ({
     periodFrom: addDays(from, -7 * (index + 1)),
     periodTo: addDays(from, -7 * index - 1),
@@ -236,4 +237,17 @@ test('a final pay that cannot be worked out is refused with the reason', () => {
     unpaidWeeksOther: 0,
   };
   assert.match(refusal({ openingLeave: hoarded }, older, day('2026-01-01')), /more annual holidays left than fit in a year/);
+});
+
+test('pay a person was left out of between the pays the tax is worked from refuses the final pay', () => {
+  const before = history(june.from, 52);
+  const leftOut = (from: string, to: string, runs = before.runs) => ({ past: { ...before, runs, leftOut: [{ from: day(from), to: day(to), holidays: [] }] } });
+  assert.match(refusal(leftOut('2026-06-08', '2026-06-14', before.runs.slice(1))), /tax on final pay is worked from the last pay\./);
+  assert.match(refusal(leftOut('2026-06-08', '2026-06-14', before.runs.slice(1)), older, day('2026-04-01')), /worked from the last two pays/);
+  assert.match(refusal(leftOut('2026-04-06', '2026-04-12')), /2026-04-06 to 2026-04-12, which had a public holiday, so the alternative holidays/);
+  assert.doesNotMatch(refusal(leftOut('2026-05-04', '2026-05-10')), /public holiday/);
+  const uncounted = { past: { ...before, leftOut: [{ from: day('2026-05-04'), to: day('2026-05-10'), holidays: ['annual' as const] }] } };
+  assert.match(refusal(uncounted), /annual holidays entered for 2026-05-04 to 2026-05-10/);
+  const untaken = { past: { ...before, leftOut: [{ from: day('2026-05-04'), to: day('2026-05-10'), holidays: ['alternative' as const] }] } };
+  assert.match(refusal(untaken), /alternative holidays entered for 2026-05-04 to 2026-05-10/);
 });

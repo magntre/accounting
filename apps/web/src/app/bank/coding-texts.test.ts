@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ApiError } from '../api.ts';
-import { codingProblems, filledText, notTakenBack, unfinishedText, codedSideText, transferPlanText, waitingSideText, partWords } from './coding-texts.ts';
+import { gaveUp } from '../look-again.ts';
+import { codingProblems, stillWaiting, filledText, notTakenBack, unfinishedText, codedSideText, transferPlanText, waitingSideText, partWords } from './coding-texts.ts';
 
 test('a line that could not be taken back says so, unless the ledger already has the opposite entry', () => {
   assert.equal(notTakenBack('PERIOD_LOCKED through 2026-01-31'), 'It could not be taken back: the period is closed, up to 31 Jan 2026. The line is still coded.');
@@ -57,4 +58,13 @@ test('what is refused about a transfer is said about the accounts, and not about
     'The two accounts have different currencies. Record this as a conversion instead.',
     'That line is no longer waiting as the other side. Choose again.',
   ]);
+});
+
+test('only a booking still waiting after the last retry is for the person who runs the server', () => {
+  const problems = ['The server was busy. Try again in a moment.'];
+  assert.equal(stillWaiting(problems, true, false), problems);
+  assert.equal(stillWaiting(problems, false, true), problems);
+  assert.equal(stillWaiting(problems, undefined, true), problems);
+  assert.deepEqual([4, 5].map(gaveUp), [false, true]);
+  assert.deepEqual(stillWaiting(problems, true, true), ['The booking before it is still on its way to the ledger. Ask the person who runs the server.']);
 });

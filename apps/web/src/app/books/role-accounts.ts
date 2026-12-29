@@ -16,6 +16,12 @@ function freeCode(accounts: readonly Account[], firstCode: number): string {
   return String(code);
 }
 
+export async function addAccountFor(api: Api, wanted: Wanted, accounts: readonly Account[]): Promise<string> {
+  const code = freeCode(accounts, wanted.firstCode);
+  await importChart(api, new Blob([`code,name,type\n${code},${wanted.name},${wanted.type}\n`]), false);
+  return code;
+}
+
 export async function addRoleAccounts(api: Api, wanted: readonly Wanted[]): Promise<Account[]> {
   const { roles, used } = await readRoles(api);
   const missing = wanted.filter(({ role }) => !roles.some((chosen) => chosen.role === role && chosen.code !== null));
@@ -27,12 +33,7 @@ export async function addRoleAccounts(api: Api, wanted: readonly Wanted[]): Prom
       held.push(found);
       continue;
     }
-    let code = found?.code;
-    if (code === undefined) {
-      code = freeCode(accounts, each.firstCode);
-      await importChart(api, new Blob([`code,name,type\n${code},${each.name},${each.type}\n`]), false);
-    }
-    await saveRole(api, each.role, code);
+    await saveRole(api, each.role, found?.code ?? (await addAccountFor(api, each, accounts)));
   }
   return held;
 }

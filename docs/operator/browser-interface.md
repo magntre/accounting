@@ -76,13 +76,18 @@ its token. It takes no cookie, and no other route takes the token. It books noth
 |---|---|
 | `books.reports` | `list_accounts`, `trial_balance`, `account_lines`, `profit_and_loss`, `balance_sheet`, `year_marked_final`, `list_refused_bookings` |
 | `books.bank` | `list_bank_accounts`, `list_bank_lines` |
-| `books.bank` and `books.prepare` | `coding_choices`, `prepare_coding` |
+| `books.bank` and `books.prepare` | `coding_choices`, `prepare_coding`, `prepare_conversion` |
 
 `prepare_coding` checks a coding as saving would and keeps it as a proposal for seven days: one for
 a line, a newer one replacing it whoever prepared it, and at most 100 for a user. It writes no posting, and `events` gets
 `proposal_prepared` with the user, the line and the assistant. The same proposal sent again over the same connection
 writes nothing and one connection may prepare 30 times a minute. A proposal is dropped when its connection is withdrawn
-or ended; one whose connection only runs out stays for the rest of its seven days. A books export leaves open proposals out. A connection allowed without `books.prepare` never gains it.
+or ended; one whose connection only runs out stays for the rest of its seven days. A books export leaves open proposals out. A connection allowed without `books.prepare` never gains it. What a later version adds to a tick is kept from a connection
+until its own user allows it on the Assistants page, recorded as `assistant_allowed`;
+**Cancel** there records `assistant_cancelled` and leaves the connection as it was.
+
+`prepare_conversion` keeps one proposal for the two lines of money moved between own accounts in two currencies. It
+replaces what waits for either line, a later proposal for either line replaces it, and it is confirmed by the same rules.
 
 The user a proposal was prepared for lists, confirms and rejects it in the browser (**Bank**, **Waiting for you**);
 no token reaches those routes. An assistant that can also drive that user's browser could press **Confirm and book**

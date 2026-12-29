@@ -41,6 +41,22 @@ test('a refused plan says why and names the currency without a rate, and there i
   assert.equal(await store.book(), false);
 });
 
+test('a booking still on its way is waited for, another refusal is not', async () => {
+  const waiting = await opened({ plan: 'unsettled' });
+  await waiting.store.choose('two');
+  assert.equal(waiting.ready().waiting, true);
+  const refused = await opened({ plan: 'no_rate' });
+  await refused.store.choose('two');
+  assert.equal(refused.ready().waiting, false);
+});
+
+test('a conversion refused as still on its way drops the plan and is waited for', async () => {
+  const { store, ready } = await opened({ save: 'unsettled' });
+  await store.choose('two');
+  assert.equal(await store.book(), false);
+  assert.deepEqual([ready().waiting, ready().plan, ready().chosen], [true, undefined, 'two']);
+});
+
 test('a plan that changed under the person is dropped, so it is chosen and seen again', async () => {
   const { store, ready } = await opened({ save: 'plan_changed' });
   await store.choose('two');

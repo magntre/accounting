@@ -441,3 +441,32 @@ test('accounts held as one are named for each of them', () => {
   const found = compared(ours({ '820': -30000n }), {}, { together: [['820', '821']] });
   assert.equal(found.differences[0]!.name, 'GST + GST pending');
 });
+
+test('a held sale does not hide draft bills whose GST is on the same account', () => {
+  const given = (what: Candidate['what'], key: string, parts: [string, bigint][]): Candidate =>
+    ({ what, key, of: key, parts: parts.map(([line, amount]) => ({ line, amount })) });
+  const held = given('held', '', [['1100', -23000n], ['4000', 21000n], ['2210', 2000n]]);
+  const draft = (key: string, on: string, net: bigint) => given('draft', key, [[on, -net], ['2210', -net * 15n / 100n], ['2100', net * 115n / 100n]]);
+  const found = (candidates: Candidate[], theirs: [string, bigint][]) => {
+    const left = new Map(theirs.map(([line, amount]) => [line, -amount]));
+    const causes = explain(candidates, left, new Set(['1100', '2100']), new Set(['4000', '5230']));
+    return [causes.map(({ what, found, parts }) => `${what}${found[0]!.of} ${parts.map(({ line }) => line)}`).toSorted(), [...left].filter(([, amount]) => amount)];
+  };
+  const one: [string, bigint][] = [['1100', 23000n], ['4000', -21000n], ['2210', -1250n], ['5230', 5000n], ['2100', -5750n]];
+  const named = [['draftd 5230,2210,2100', 'held 1100,4000,2210'], []];
+  assert.deepEqual(found([held, draft('d', '5230', 5000n)], one), named);
+  assert.deepEqual(found([draft('d', '5230', 5000n), held], one), named);
+  assert.deepEqual(found([held], [['1100', 23000n], ['4000', -21000n], ['2210', -2000n]]), [['held 1100,4000,2210'], []]);
+  const two: [string, bigint][] = [['1100', 23000n], ['4000', -21000n], ['2210', 2500n], ['5230', 30000n], ['2100', -34500n]];
+  const both = [['drafta 5230,2210,2100', 'draftb 5230,2210,2100', 'held 1100,4000,2210'], []];
+  assert.deepEqual(found([held, draft('a', '5230', 5000n), draft('b', '5230', 25000n)], two), both);
+  const elsewhere: [string, bigint][] = [['1100', 23000n], ['4100', -21000n], ['4000', 0n], ['2210', -2000n]];
+  assert.deepEqual(found([held], elsewhere), [['held 1100,2210'], [['4100', 21000n]]]);
+  assert.deepEqual(found([held], [['1100', 0n], ['4000', -21000n]]), [[], [['4000', 21000n]]]);
+});
+
+test('a held sale is not taken first where that leaves more unexplained', () => {
+  const only = (what: Candidate['what'], amount: bigint, key: string): Candidate => ({ what, key, of: key, parts: [{ line: '1100', amount }] });
+  const causes = explain([only('held', -23000n, ''), only('later', -30000n, 'a')], new Map([['1100', -30000n]]), new Set(['1100']), new Set());
+  assert.deepEqual(causes.map(({ what }) => what), ['later']);
+});

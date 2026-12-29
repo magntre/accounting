@@ -13,6 +13,7 @@ import { payOther } from '../../src/documents/paid-other.ts';
 import { createDraft, readFields } from '../../src/documents/drafts.ts';
 import { addCredit, planCredit } from '../../src/documents/credits.ts';
 import { writeOffDebt } from '../../src/documents/bad-debt.ts';
+import { documentDetail } from '../../src/documents/pages.ts';
 import { undoCredit } from '../../src/documents/credit-undo.ts';
 import { createInvoiceDraft, readInvoiceFields } from '../../src/documents/invoice-drafts.ts';
 import { servedMethods } from '../../../../libs/platform-target/src/method-table.ts';
@@ -418,6 +419,8 @@ test('a bad debt written off is claimed in box 13 and leaves the sales alone, an
       JOIN credit_notes c ON c.posting_id = l.posting_id WHERE c.id = '${asked.id}' ORDER BY l.position`),
     [{ code: '400', side: 'debit', amount: 10000 }, { code: '820', side: 'debit', amount: 1500 }, { code: '610', side: 'credit', amount: 11500 }],
   );
+  const { history } = (await documentDetail(server, tenant, 'invoice', id, () => true))!;
+  assert.deepEqual(history.filter(({ what }) => what === 'credited').map(({ by }) => by), ['Olive']);
   const [{ posting }] = await rows(`UPDATE postings SET state = 'refused', refusal = 'NO_ACCOUNT'
     WHERE id = (SELECT posting_id FROM credit_notes WHERE id = '${asked.id}') RETURNING id AS posting`);
   const user = randomUUID();

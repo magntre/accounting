@@ -95,6 +95,11 @@ export const pageRoutes: Routes = [
     loadComponent: () => import('./assistants/consent.component.ts').then((file) => file.ConsentComponent),
   },
   {
+    path: 'assistants/more/:id',
+    title: titled('Allow more'),
+    loadComponent: () => import('./assistants/more.component.ts').then((file) => file.AllowMoreComponent),
+  },
+  {
     path: 'overview/refused',
     title: titled('Refused bookings'),
     loadComponent: () => import('./overview/refused.component.ts').then((file) => file.RefusedBookingsComponent),
@@ -188,6 +193,11 @@ export const pageRoutes: Routes = [
     path: 'reports/account-lines',
     title: titled('Account lines'),
     loadComponent: () => import('./reports/account-lines.component.ts').then((file) => file.AccountLinesComponent),
+  },
+  {
+    path: 'reports/customer-statement',
+    title: titled('Statement'),
+    loadComponent: () => import('./reports/customer-statement.component.ts').then((file) => file.CustomerStatementComponent),
   },
   {
     path: 'tax/return/:id',

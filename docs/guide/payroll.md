@@ -175,9 +175,13 @@ pay with Inland Revenue another way too**: they are in neither what the run book
 nor what it gives you to file. The run, the list of pay runs and the export keep
 saying who was left out. Whoever approves the run ticks each of them by name.
 
-Because the app does not know what they were paid, it later refuses to work out
-their leave, average daily pay or final pay where these look back over that
-period.
+The app does not know what they were paid. Later runs pay them their hours, and
+leave at the pay of the day, as usual. They refuse annual holidays, average daily
+pay and final pay while these look back over that period, and a final pay whose
+tax is worked from a pay older than it. If an annual or alternative holiday was
+entered in that period, they also refuse to pay holidays of that kind. If the
+period had a public holiday, they refuse a final pay, because an alternative
+holiday may have been earned in it.
 
 A correction of the run works the person out once their records allow it. It
 then asks, for each of them, whether they were paid for that period another way,

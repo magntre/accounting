@@ -13,7 +13,7 @@ export function candidatesOf(seen: Seen[], lineOf: (reason: Seen) => string | un
   for (const reason of seen) {
     const line = lineOf(reason);
     if (line === undefined) continue;
-    const id = `${reason.what} ${reason.key ?? reason.code}`;
+    const id = `${reason.what} ${reason.key ?? (reason.what === 'held' ? '' : reason.code)}`;
     const candidate = candidates.get(id) ?? { what: reason.what, key: reason.key, of: reason.of ?? '', parts: [] };
     candidates.set(id, candidate);
     const part = candidate.parts.find((found) => found.line === line);
@@ -186,8 +186,29 @@ function perhapsMissing(candidates: Candidate[], causes: Cause[], left: Map<stri
   return perhaps;
 }
 
-export function explain(candidates: Candidate[], left: Map<string, bigint>, controls: ReadonlySet<string>, earning: ReadonlySet<string>): Cause[] {
-  const causes = named(candidates, takeOff(candidates, left, controls));
+function attempt(candidates: Candidate[], start: ReadonlyMap<string, bigint>, controls: ReadonlySet<string>, earning: ReadonlySet<string>, first?: Candidate) {
+  const left = new Map(start);
+  for (const part of first?.parts ?? []) left.set(part.line, rest(left, part));
+  const others = first ? candidates.filter(({ what }) => what !== 'held') : candidates;
+  const taken = takeOff(others, left, controls);
+  const causes = first ? named([first, ...others], [first, ...taken]) : named(others, taken);
   likelyPlaces(causes, left);
-  return [...causes, ...perhapsMissing(candidates, causes, left, controls, earning)];
+  causes.push(...perhapsMissing(others, causes, left, controls, earning));
+  return { causes, left, over: [...left.values()].reduce((sum, amount) => sum + size(amount), 0n) };
+}
+
+export function explain(candidates: Candidate[], left: Map<string, bigint>, controls: ReadonlySet<string>, earning: ReadonlySet<string>): Cause[] {
+  const held = candidates.find(({ what }) => what === 'held');
+  const owed = held?.parts.filter(({ line }) => controls.has(line)) ?? [];
+  const booked = held?.parts.filter(({ line }) => !controls.has(line)) ?? [];
+  let best = attempt(candidates.map((one) => (one === held ? { ...one, parts: owed } : one)), left, controls, earning);
+  if (held && gain(held.what, owed, left, controls)) {
+    const some = booked.reduce<Part[][]>((made, part) => [...made, ...made.map((parts) => [...parts, part])], [[]]);
+    for (const parts of some.toSorted((one, other) => one.length - other.length)) {
+      const found = attempt(candidates, left, controls, earning, { ...held, parts: [...owed, ...parts] });
+      if (found.over < best.over - cents) best = found;
+    }
+  }
+  for (const [line, amount] of best.left) left.set(line, amount);
+  return best.causes;
 }

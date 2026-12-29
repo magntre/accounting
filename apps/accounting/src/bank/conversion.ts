@@ -136,15 +136,19 @@ export function conversionDigest({ out, in: into }: Pair, { date, booked, lines,
   return hash('sha256', JSON.stringify(digested), 'base64url');
 }
 
+export const proposedConversion: typeof conversionDigest = (pair, planned) => conversionDigest(pair, { ...planned, booked: planned.date });
+
 export async function saveConversion(
   database: Database,
   tenant: string,
   pair: Pair,
-  { by, now, seen, ...terms }: Pick<By, 'by' | 'now' | 'seen'> & Terms,
+  { by, now, seen, within, digest = conversionDigest, ...terms }: Pick<By, 'by' | 'now' | 'seen' | 'within'> & Terms & { digest?: typeof conversionDigest },
 ): Promise<Saved | Refused> {
   if (!bothIds(pair)) return unknown;
   return database.withTenant(tenant, async (client) => {
     await lockPostings(client, tenant);
+    const booked = await within?.(client);
+    if (booked && 'refused' in booked) return booked;
     const { rows } = await client.query<{ account: string }>(
       `SELECT DISTINCT bank_account_id AS account FROM bank_lines WHERE tenant_id = $1 AND id = ANY($2::uuid[])
        ORDER BY account`,
@@ -153,7 +157,7 @@ export async function saveConversion(
     for (const { account } of rows) await lockBankAccount(client, tenant, account);
     const planned = await plan(client, tenant, pair, terms);
     if ('refused' in planned) return planned;
-    if (seen !== undefined && seen !== conversionDigest(pair, planned)) {
+    if (seen !== undefined && seen !== digest(pair, planned)) {
       return refused({ code: 'plan_changed', message: 'the conversion would no longer book what was shown: plan it again' });
     }
     const saved = await savePosting(client, tenant, pair.out, planned);
@@ -167,6 +171,7 @@ export async function saveConversion(
       );
       await record(client, { tenant, at: now, by, action: 'coded', subject: line });
     }
+    await booked?.(saved.id);
     return saved;
   });
 }

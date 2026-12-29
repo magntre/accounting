@@ -1,9 +1,11 @@
 import { Component, computed, input } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { pagedList } from '../paged-list.ts';
 import { ages, owedVisible, type OwedTable } from './owed-view.ts';
 
 @Component({
   selector: 'app-owed-table',
+  imports: [RouterLink],
   host: { '(window:beforeprint)': 'list.print(true)', '(window:afterprint)': 'list.print(false)' },
   template: `
     @if (table().totals; as totals) {
@@ -21,7 +23,12 @@ import { ages, owedVisible, type OwedTable } from './owed-view.ts';
         @for (contact of visible().contacts; track contact.name) {
           <tbody>
             <tr role="row" class="contact">
-              <th scope="rowgroup" role="rowheader" class="details">{{ contact.name }}</th>
+              <th scope="rowgroup" role="rowheader" class="details">
+                {{ contact.name }}
+                @if (statementAt(); as date) {
+                  <a class="no-print" routerLink="/reports/customer-statement" [queryParams]="{ date }" [fragment]="contact.name">Statement</a>
+                }
+              </th>
               @for (amount of contact.ages; track $index) {
                 <td role="cell" class="amount age">{{ amount }}</td>
               }
@@ -75,6 +82,7 @@ import { ages, owedVisible, type OwedTable } from './owed-view.ts';
 export class OwedTableComponent {
   protected readonly list = pagedList();
   readonly table = input.required<OwedTable>();
+  readonly statementAt = input('');
   protected readonly ages = ages;
   protected readonly visible = computed(() => owedVisible(this.table().contacts, this.list.shown(), this.list.printing()));
 }

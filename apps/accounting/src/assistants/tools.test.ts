@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import 'reflect-metadata';
 import { Body, Param, Query, Req } from '@nestjs/common';
+import type { Levels } from '../../../../libs/api/src/assistant-ticks.ts';
 import { ApiError } from '../../../../libs/signin/src/web/errors.ts';
 import { aChoice, aString, input, someTexts, type OfferedTool } from '../web/offered.ts';
 import { prepareCodings, readAccountLines, readAccounts, readBank, readCoding } from '../web/permissions.ts';
@@ -37,7 +38,7 @@ const tools = toolbox(
 );
 const failures: string[] = [];
 const served = (scopes: string[], role = 'owner') =>
-  tools({ tenant: 't', user: 'u', role, client: 'c', connection: 'n', scopes }, (code) => failures.push(code));
+  tools({ tenant: 't', user: 'u', role, client: 'c', connection: 'n', scopes, levels: {} }, (code) => failures.push(code));
 const everything = ['books.reports', 'books.bank'];
 const names = (scopes: string[], role?: string) => served(scopes, role).tools.map(({ name }) => name);
 
@@ -92,7 +93,7 @@ test('preparing needs both its ticks, and its route takes the whole body', async
     ],
     () => new Proposes(),
   );
-  const served = (scopes: string[]) => preparing({ tenant: 't', user: 'u', role: 'owner', client: 'c', connection: 'n', scopes }, () => {});
+  const served = (scopes: string[]) => preparing({ tenant: 't', user: 'u', role: 'owner', client: 'c', connection: 'n', scopes, levels: {} }, () => {});
   assert.deepEqual(served(everything).tools, []);
   assert.deepEqual(served(['books.reports', 'books.prepare']).tools, []);
   const both = served(['books.bank', 'books.prepare']);
@@ -148,7 +149,7 @@ test('text others wrote is marked, or left out without access to bank lines', as
 
 test('what a coding is chosen from and prepared with is marked as written by others', async () => {
   const coding = toolbox([offered('coding_choices', readCoding), offered('prepare_coding', prepareCodings)], () => new Made());
-  const { call } = coding({ tenant: 't', user: 'u', role: 'owner', client: 'c', connection: 'n', scopes: ['books.bank', 'books.prepare'] }, () => {});
+  const { call } = coding({ tenant: 't', user: 'u', role: 'owner', client: 'c', connection: 'n', scopes: ['books.bank', 'books.prepare'], levels: {} }, () => {});
   answer = {};
   for (const [name, field] of [['coding_choices', 'documents[].party'], ['prepare_coding', 'contact.name']] as const) {
     const { outsideText } = (await call(name, { id: 'a' }))!.content as { outsideText: { fields: string[] } };
@@ -165,11 +166,11 @@ function filled(held: unknown): unknown {
 test('without access to bank lines no tool gives any bank or invoice text', async () => {
   const reachable = Object.keys(marks) as ToolName[];
   for (const tool of reachable) {
-    const needsBank = ['list_bank_accounts', 'list_bank_lines', 'coding_choices', 'prepare_coding'].includes(tool);
+    const needsBank = ['list_bank_accounts', 'list_bank_lines', 'coding_choices', 'prepare_coding', 'prepare_conversion'].includes(tool);
     if (needsBank) continue;
     const only = toolbox([offered(tool, readAccountLines)], () => new Made());
     answer = filled(marks[tool]);
-    const found = await only({ tenant: 't', user: 'u', role: 'owner', client: 'c', connection: 'n', scopes: ['books.reports'] }, () => {}).call(tool, { id: 'a' });
+    const found = await only({ tenant: 't', user: 'u', role: 'owner', client: 'c', connection: 'n', scopes: ['books.reports'], levels: {} }, () => {}).call(tool, { id: 'a' });
     assert.equal(found!.ok, true, tool);
     assert.ok(!JSON.stringify(found!.content).includes('sentinel'), tool);
   }
@@ -197,6 +198,7 @@ test('every text of another’s is named to the assistant', () => {
       'last.contact.name',
     ],
     prepare_coding: ['paid[].number', 'contact.name', 'note', 'warnings[]'],
+    prepare_conversion: [],
     year_marked_final: [],
     list_refused_bookings: [],
   });
@@ -211,6 +213,7 @@ test('every text of another’s is named to the assistant', () => {
     balance_sheet: ['bookedLater[].name', ...statement, 'converted[].name'],
     coding_choices: ['accounts[].name', 'transfers.accounts[].name', 'transfers.coded[].coded.name'],
     prepare_coding: ['rate.source', 'entry[].name', 'transfer.name'],
+    prepare_conversion: ['rate.source', 'entry[].name'],
     year_marked_final: [],
     list_refused_bookings: [],
   });
@@ -219,7 +222,7 @@ test('every text of another’s is named to the assistant', () => {
 test('a connection prepares less often than it reads', async () => {
   const coding = toolbox([offered('prepare_coding', prepareCodings)], () => new Made(), () => 0);
   const by = (connection: string) =>
-    coding({ tenant: 't', user: 'u', role: 'owner', client: 'c', connection, scopes: ['books.bank', 'books.prepare'] }, () => {});
+    coding({ tenant: 't', user: 'u', role: 'owner', client: 'c', connection, scopes: ['books.bank', 'books.prepare'], levels: {} }, () => {});
   answer = {};
   const call = async (connection: string) => (await by(connection).call('prepare_coding', { id: 'a' }))!.ok;
   for (let time = 0; time < 30; time++) assert.equal(await call('slow'), true);
@@ -233,4 +236,31 @@ test('text is cut to length, only the page’s own cursor is not', () => {
     next: long,
     of: [`${'x'.repeat(499)}\ufffd`, { next: 'x'.repeat(500) }],
   });
+});
+
+test('a connection gets a tool or field added to its tick only once its level reaches it', async () => {
+  answer = { lines: [{ id: 'a', description: 'x', excluded: 'y', coding: { state: 'open', late: false } }], next: null };
+  const added = toolbox(
+    [offered('list_accounts', readAccounts), offered('list_bank_lines', readBank)],
+    () => new Made(),
+    Date.now,
+    [
+      { tick: 'books.reports', words: 'accounts', tools: ['list_accounts'] },
+      { tick: 'books.bank', words: 'why left out', fields: { list_bank_lines: ['lines[].excluded', 'lines[].coding.late'] } },
+    ],
+  );
+  const at = (levels: Levels) =>
+    added({ tenant: 't', user: 'u', role: 'owner', client: 'c', connection: 'n', scopes: everything, levels }, () => {});
+  const given = async (levels: Levels) => (await at(levels).call('list_bank_lines', { id: 'a' }))!.content as { outsideText: { fields: string[] }; lines: object[] };
+
+  const before = await given({});
+  assert.deepEqual(at({}).tools.map(({ name }) => name), ['list_bank_lines']);
+  assert.equal(((await at({}).call('list_accounts', { id: 'a' }))!.content as { code: string }).code, 'forbidden');
+  assert.deepEqual(before.lines, [{ id: 'a', description: 'x', coding: { state: 'open' } }]);
+  assert.deepEqual(before.outsideText.fields, ['lines[].description']);
+
+  const after = await given({ 'books.bank': 2 });
+  assert.deepEqual(after.lines, [{ id: 'a', description: 'x', excluded: 'y', coding: { state: 'open', late: false } }]);
+  assert.deepEqual(after.outsideText.fields, ['lines[].description', 'lines[].excluded']);
+  assert.deepEqual(at({ 'books.reports': 2 }).tools.map(({ name }) => name), ['list_accounts', 'list_bank_lines']);
 });

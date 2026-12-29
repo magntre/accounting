@@ -190,7 +190,7 @@ books open-items import --tenant <tenant> \
 | Key | Meaning |
 |---|---|
 | `number`, `party`, `account`, `gross` | The columns, all needed. |
-| `date` | `column`, and `format`: `YYYY-MM-DD` (when left out) or `DD/MM/YYYY`. `due_date` is read in the same format. A date such as `29 Dec 2026` is read with either. |
+| `date` | `column`, and `format`: `YYYY-MM-DD` (when left out) or `DD/MM/YYYY`. Under either, the parts may be separated by `/`, `-` or `.`. `due_date` is read in the same format. A date such as `29 Dec 2026` is read with either. |
 | `kind` or `all` | `kind` is the column that tells invoices from bills. For a file of one sort, `all` is `invoice` or `bill`. |
 | `due_date`, `tax`, `code`, `supply_info` | Columns, each optional. |
 | `kinds`, `accounts`, `codes`, `supplies` | What your file says, mapped to `invoice` or `bill`, to a code of the chart, to a tax code from `tax show`, and to `held` or `not_held`. A value the map does not name is read as written. A map needs the column it maps. |

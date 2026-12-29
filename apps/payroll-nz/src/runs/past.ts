@@ -4,6 +4,8 @@ import { averageDailyPay } from '../../../../libs/payroll-nz/src/nz/calc/daily-p
 import type { Payment } from '../../../../libs/payroll-nz/src/nz/calc/earnings.ts';
 import { leaveRulesFor } from '../../../../libs/payroll-nz/src/nz/calc/leave-timing.ts';
 
+type HolidayKind = 'annual' | 'alternative';
+
 export type Past = {
   readonly opening: readonly (Omit<Payment, 'amount'> & {
     readonly periodStart: CalendarDate;
@@ -22,11 +24,19 @@ export type Past = {
     readonly leaveDays: readonly CalendarDate[];
   }[];
   readonly records: readonly { readonly id: string; readonly date: CalendarDate; readonly overtime?: boolean }[];
+  readonly leftOut: readonly { readonly from: CalendarDate; readonly to: CalendarDate; readonly holidays: readonly HolidayKind[] }[];
 };
 
 export type PastOf = { readonly starts: CalendarDate; readonly switchesOn: CalendarDate | undefined; readonly from: CalendarDate };
 
-function gap({ opening, openingDays, runs, records }: Past, { starts, switchesOn }: PastOf, since: CalendarDate) {
+export const takenWhileLeftOut = ({ leftOut }: Past, kind: HolidayKind) => {
+  const found = leftOut.find(({ holidays }) => holidays.includes(kind));
+  return found && `has ${kind} holidays entered for ${found.from} to ${found.to}, when they were left out of the pay run, so the holidays left cannot be counted. This person cannot be paid here yet`;
+};
+
+function gap({ opening, openingDays, runs, records, leftOut }: Past, { starts, switchesOn }: PastOf, since: CalendarDate) {
+  const unknown = leftOut.find(({ to }) => to >= since);
+  if (unknown) return `they were left out of the pay run for ${unknown.from} to ${unknown.to} and what they were paid for it is not on record. They cannot be paid here yet where that pay counts`;
   if (switchesOn && starts < switchesOn && since < switchesOn) {
     if (!opening.length) return 'there is no pay from before the switch on record: ask whoever set up your payroll to add it';
     const bare = opening.find(

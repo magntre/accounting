@@ -47,7 +47,8 @@ with the amount it accounts for on every account it touches:
   is named as the likely place;
 - invoices held here, in the home currency, dated by that day and after the
   opening date, with no payment, credit or refund sent with them: their total, on
-  the account owed to you only. One held because its number is taken, or because
+  the account owed to you, and the sale and any GST too where its lines add up,
+  its GST has an account and your old system is out on those. One held because its number is taken, or because
   it matches no opening item, is not counted.
 
 Income or expense of an earlier financial year counts on the account for

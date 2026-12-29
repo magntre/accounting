@@ -162,19 +162,37 @@ export function judgeNote(note: string): Refused | undefined {
 export function unpaidTotal(body: string, date: string, currency: string, openedOn: string | undefined): bigint {
   const { invoice, payments, credit_notes, applied_credits, refunds } = JSON.parse(body) as DeliveryRequest;
   const settled = [payments, credit_notes, applied_credits, refunds].some((given) => given.length);
-  if (!invoice || settled || invoice.billing_date > date || (openedOn && invoice.billing_date <= openedOn)) return 0n;
+  if (!invoice || settled || !isDate(invoice.billing_date) || invoice.billing_date > date || (openedOn && invoice.billing_date <= openedOn)) return 0n;
   const total = invoice.total?.currency === currency ? readableTotal(invoice.total) : null;
   return total ? BigInt(total) : 0n;
 }
 
-export async function heldOwing(client: PoolClient, tenant: string, date: string, currency: string, openedOn: string | undefined): Promise<bigint> {
+export type HeldSale = { date: string; total: bigint; tax: bigint | null };
+
+export function heldSale(body: string, date: string, currency: string, openedOn: string | undefined): HeldSale | undefined {
+  const total = unpaidTotal(body, date, currency, openedOn);
+  if (!total) return undefined;
+  const { billing_date: billed, tax_total: taxed, lines } = (JSON.parse(body) as DeliveryRequest).invoice!;
+  const minor = (money: { amount: string; currency: string } | null | undefined) => {
+    const read = money?.currency === currency ? readableTotal(money) : null;
+    return read === null ? null : BigInt(read);
+  };
+  const amounts = Array.isArray(lines) ? lines.map((line) => ({ net: minor(line?.net), tax: minor(line?.tax) })) : null;
+  const said = minor(taxed);
+  const adds = amounts !== null && said !== null && amounts.every(({ net, tax }) => net !== null && tax !== null)
+    && amounts.reduce((sum, { tax }) => sum + tax!, 0n) === said
+    && amounts.reduce((sum, { net }) => sum + net!, said) === total;
+  return { date: billed, total, tax: adds ? said : null };
+}
+
+export async function heldSales(client: PoolClient, tenant: string, date: string, currency: string, openedOn: string | undefined): Promise<HeldSale[]> {
   const { rows } = await client.query<{ body: string }>(
     `SELECT DISTINCT ON (s.source_id) d.body ${heldDeliveries}
        AND s.held_reason NOT IN ('NUMBER_IN_USE', 'BEFORE_OPENING_UNMATCHED')
        AND NOT EXISTS (SELECT FROM documents x WHERE x.tenant_id = s.tenant_id AND x.source_id = s.source_id)`,
     [tenant],
   );
-  return rows.reduce((sum, { body }) => sum + unpaidTotal(body, date, currency, openedOn), 0n);
+  return rows.flatMap(({ body }) => heldSale(body, date, currency, openedOn) ?? []);
 }
 
 export async function countHeld(client: PoolClient, tenant: string): Promise<number> {

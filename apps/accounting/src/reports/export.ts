@@ -154,11 +154,17 @@ export function cashMonthsCsv(report: CashMonths): string {
     ...rows.map(({ code, name, months: figures, total: all }) => line(side, code, name, figures, all)),
     line(`total: ${side}`, '', '', total.months, total.total),
   ]);
+  const apart = ([['on its way between your accounts', report.between], ['moved to or from accounts in other currencies', report.exchanged]] as const)
+    .flatMap(([row, figures]) => {
+      const total = figures.reduce((sum, { amount }) => sum + BigInt(amount), 0n);
+      return figures.some(({ amount }) => amount !== '0') ? [line(row, '', '', figures, { amount: String(total), currency })] : [];
+    });
   return writeCsv(
     ['row', 'code', 'name', 'currency', ...months.map(({ from, to }) => `${from} to ${to}`), 'total', 'note'],
     [
       line('at the start', '', '', report.start, null),
       line('opening balances', '', '', report.opened, null),
+      ...apart,
       ...sides,
       line('at the end', '', '', report.end, null),
     ],

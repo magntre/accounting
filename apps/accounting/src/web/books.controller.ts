@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, Inject, Post, Query, Req } from '@nestjs/common';
 import { accountRoles, isAccountRole } from '../../../../libs/api/src/account-roles.ts';
 import { isGstSource, routes, type AccountAdded, type AccountChanged, type AccountOffer, type AccountRoleChosen, type AccountRoles, type Accounts, type AccountUsed, type BusinessName, type BalanceDateChoice, type BalanceDatePlan, type Imported, type Opening, type OpeningPlan, type StarterAdded, type WaitingPostings } from '../../../../libs/api/src/routes.ts';
-import { balanceDateChoice, chooseBalanceDate, planBalanceDate } from '../books/balance-date-choice.ts';
+import { approveBalanceDate, balanceDateChoice, chooseBalanceDate, planBalanceDate, takeBackBalanceDate } from '../books/balance-date-choice.ts';
 import { importAccounts } from '../books/import-accounts.ts';
 import { addStarterChart, isStarterKind } from '../books/starter-chart.ts';
 import { setBooksName } from '../books/name.ts';
@@ -107,6 +107,25 @@ export class BooksController {
     const done = await chooseBalanceDate(this.#database, tenant, askedBalanceDate(body), { by: { user }, now: new Date() });
     if ('refused' in done) throw rejected(done);
     return done;
+  }
+
+  @Post(routes.balanceDateApproval)
+  @HttpCode(200)
+  @Needs(changeBalanceDate)
+  async approveBalanceDate(@Req() request: SignedInRequest): Promise<Record<string, never>> {
+    const { tenant, user } = request.session!;
+    await approveBalanceDate(this.#database, tenant, { by: { user }, now: new Date() });
+    return {};
+  }
+
+  @Post(routes.balanceDateTakeBack)
+  @HttpCode(200)
+  @Needs(changeBalanceDate)
+  async takeBackBalanceDate(@Req() request: SignedInRequest, @Body() body: unknown): Promise<Record<string, never>> {
+    const { tenant, user } = request.session!;
+    const refusal = await takeBackBalanceDate(this.#database, tenant, texts(body, 'from').from, { by: { user }, now: new Date() });
+    if (refusal) throw rejected(refusal);
+    return {};
   }
 
   @Get(routes.accounts)

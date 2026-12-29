@@ -41,6 +41,21 @@ under the report, and the downloaded file in the note of its row.
 more and a line saying how many are shown. A name's figures and the total count
 all of them, shown or not, and printing includes them all.
 
+## A statement for a customer
+
+On **Owed by age**, press **Statement** beside a customer's name to see the
+invoices they still owe on at that day, with what has been paid on each, what is
+owing and what of it is overdue. **Print** it, or save it as a PDF from the print
+window, and send it yourself. The books send nothing.
+
+No statement is made while one of their invoices, or a payment on it, is not in
+the books, or while the books have refused any booking: the page says which, so
+that you can sort it out first. Money received
+that is not yet matched to an invoice is not taken off, so look at your bank
+lines before you send it. The page also says when what all customers owe does not
+match the books: see why on **Owed by age** first. Two customers with exactly the same name
+are one customer on this page, as on **Owed by age**.
+
 ## Year-end figures
 
 **Year-end figures** fills the boxes of the IR10 for one financial year, as far
@@ -208,9 +223,16 @@ Under Reports, Cash in and out shows the money in your bank accounts, credit car
 at the start of each month, where money came from, where it went, and what was left at the end. Each line is
 the account on the other side of a bank transaction; press its name to see all the entries of that account.
 Those include entries where no money moved, such as an invoice not yet paid, so their sum can differ from the
-figure here. Money moved between your own accounts is not listed. A paid invoice or bill is listed under money owed to you or by you, not
-under its sales or expense account. Money held in another currency is not in the figures, and the page names
-the currency. An imported year has no entries, so it cannot be shown.
+figure here. Money in is what your accounts received and money out is what they paid. Where one transaction has
+amounts both ways, such as a sale paid out less a fee, all of it is on the side the money went, and the fee is
+shown there with a minus. A paid invoice or bill is listed under money owed to you or by you, not under its
+sales or expense account. A transaction you undo comes off
+where it was; undone in a later month, that month shows it there with a minus.
+
+Money moved between your own accounts is in neither total. It has a row of its own only when it left one
+account in one month and reached the other in a later one, or when it went to or came from an account in
+another currency. Money held in another currency is not in the figures, and the page names the currency. An
+imported year has no entries, so it cannot be shown.
 
 ## Sales and spending by name
 

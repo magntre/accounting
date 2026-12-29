@@ -17,6 +17,13 @@ const nothingSaid = { notice: '', problems: [], unrated: undefined };
 
 const unknown = 'It is not known whether that was done. Look at the list: a line is never booked twice.';
 
+export const bookedOn = ({ coding, conversion }: WaitingProposal): string | undefined => (coding ?? conversion?.plan)?.moved?.bookedOn;
+
+export function whyWaiting({ problems, conversion }: WaitingProposal): string[] {
+  const said = problems.length ? codingProblems(new ApiError(409, 'conflict', '', problems), false) : [];
+  return conversion ? said.map((words) => words.replace(/^This line/, 'One of these two lines')) : said;
+}
+
 export class WaitingStore {
   readonly #api: Api;
   readonly #state = signal<WaitingState>({ proposals: undefined, unread: false, busy: false, ...nothingSaid });
@@ -35,8 +42,9 @@ export class WaitingStore {
     }
   }
 
-  confirm({ id, plan, coding }: WaitingProposal): Promise<boolean> {
-    return this.#decide(() => confirmProposal(this.#api, id, plan, coding?.moved?.bookedOn), 'Confirmed. The booking is on its way to the ledger.');
+  confirm(proposal: WaitingProposal): Promise<boolean> {
+    const { id, plan } = proposal;
+    return this.#decide(() => confirmProposal(this.#api, id, plan, bookedOn(proposal)), 'Confirmed. The booking is on its way to the ledger.');
   }
 
   reject({ id }: WaitingProposal): Promise<boolean> {
