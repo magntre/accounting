@@ -1833,6 +1833,7 @@ export type CompareLink =
 export type CompareFound = { of: string | null; link: CompareLink | null };
 export type CompareAmount = { code: string; amount: string };
 export type CompareCause = { what: CompareCauseKind; found: CompareFound[]; on: (CompareAmount & { earlier?: true })[]; likely: CompareAmount | null; perhaps?: true };
+export const unrealisedLine = 'Unrealised exchange difference';
 export type CompareLine = { code: string | null; name: string; theirs: string; ours: string; explained: string; foreign: boolean; open: { of: string; link: CompareLink; paidOn?: string }[] };
 export type Comparison = {
   date: string;

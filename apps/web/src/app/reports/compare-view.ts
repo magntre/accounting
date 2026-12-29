@@ -1,5 +1,5 @@
 import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
-import type { CompareCause, CompareEntries, CompareFound, CompareLine, CompareLink } from '../../../../../libs/api/src/routes.ts';
+import { unrealisedLine, type CompareCause, type CompareEntries, type CompareFound, type CompareLine, type CompareLink } from '../../../../../libs/api/src/routes.ts';
 import type { Comparison } from './compare-api.ts';
 
 export type Target = { readonly label: string; readonly path: string; readonly query?: Record<string, string>; readonly after?: string };
@@ -84,6 +84,9 @@ export function gstApart({ differences, small }: Comparison, gst: readonly strin
   const theirs = lines.filter((line) => line.theirs !== '0');
   return gst.length === 2 && lines.length === 2 && theirs.length === 1 ? gst : undefined;
 }
+
+export const unrealisedApart = ({ differences, small }: Comparison): boolean =>
+  [...differences, ...small].some(({ code, name }) => code === null && name === unrealisedLine);
 
 export function comparisonView(answer: Comparison, accounts: readonly { code: string; name: string }[]) {
   const { decimals } = answer;

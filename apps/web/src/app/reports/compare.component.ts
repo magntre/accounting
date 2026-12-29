@@ -13,7 +13,7 @@ import { changedSince, draftFor, matchingOf, ready, theirAccounts, unmatched, ty
 import { CompareStore } from './compare-state.ts';
 import { compareProblem } from './compare-texts.ts';
 import { ChartLinkComponent } from '../chart-link.component.ts';
-import { comparisonView, gstApart, monthGuess } from './compare-view.ts';
+import { comparisonView, gstApart, monthGuess, unrealisedApart } from './compare-view.ts';
 import { lastMonthEnd, reportProblem, today } from './report-texts.ts';
 import { unrated } from '../rates/rates-texts.ts';
 import { RateLinkComponent } from '../rates/rate-link.component.ts';
@@ -129,6 +129,12 @@ import { RateLinkComponent } from '../rates/rate-link.component.ts';
                   <app-notice>
                     GST is held here in two accounts, {{ two[0]!.name }} and {{ two[1]!.name }}, and their file has it in one.
                     <button type="button" (click)="holdAsOne(two)">Hold accounts as one</button>
+                  </app-notice>
+                }
+                @if (revalued()) {
+                  <app-notice>
+                    Unrealised exchange difference is what your foreign money gained or lost at the closing rate. It stands on a line of its own because no account is chosen for it. If your old system has a row for it, choose an account under ‘Our account for unrealised exchange’ and match their row to the same account.
+                    <button type="button" (click)="unfold()">Change the matching</button>
                   </app-notice>
                 }
                 @for (part of [{ heading: view.causes.length ? 'Left over' : 'Differences', lines: view.differences, note: '' }, { heading: 'Small differences', lines: view.small, note: 'Five cents or less each' + (view.smallSum && ', ' + view.smallSum + ' together') + '.' }]; track part.heading) {
@@ -259,6 +265,10 @@ export class CompareComponent {
     if (step.kind !== 'compared' || now.kind !== 'ready') return undefined;
     const names = new Map(now.setup.accounts.map(({ code, name }) => [code, `${code} ${name}`]));
     return gstApart(step.answer, now.setup.gst)?.map((code) => ({ code, name: names.get(code)! }));
+  });
+  protected readonly revalued = computed(() => {
+    const step = this.store.run();
+    return step.kind === 'compared' && unrealisedApart(step.answer);
   });
   protected readonly guessed = computed(() => {
     const step = this.store.run();

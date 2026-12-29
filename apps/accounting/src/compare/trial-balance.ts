@@ -1,4 +1,4 @@
-import type { CompareLine } from '../../../../libs/api/src/routes.ts';
+import { unrealisedLine, type CompareLine } from '../../../../libs/api/src/routes.ts';
 import type { Database } from '../database/database.ts';
 import { readHistory, type Row } from '../history/read.ts';
 import { rateOn } from '../fx/rates.ts';
@@ -82,7 +82,7 @@ export function compareBalances(
   if (ours.unrealised) {
     const account = mapping.unrealised && byCode.get(mapping.unrealised);
     if (account) add(account, -ours.unrealised);
-    else lineOf(null, 'Unrealised exchange difference').ours -= ours.unrealised;
+    else lineOf(null, unrealisedLine).ours -= ours.unrealised;
   }
 
   const unmatched: Comparison['unmatched'] = [];
