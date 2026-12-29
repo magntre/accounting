@@ -10,7 +10,7 @@ import { returnPreview } from './return-api.ts';
 import { offeredDay } from '../books/close-api.ts';
 import { FiledElsewhereComponent } from './elsewhere.component.ts';
 import { LateReasonsComponent, type Reasoned } from './late-reasons.component.ts';
-import { lateChoices, oldGroups, withReason, type Chosen } from './late-reasons.ts';
+import { lateChoices, oldGroups, withReason, withoutPeriod, type Chosen } from './late-reasons.ts';
 import { FilingFormComponent } from './filing-form.component.ts';
 import { FilingStore } from './filing-state.ts';
 import { problemWords, standingOf } from './filing-view.ts';
@@ -99,7 +99,7 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
                   <app-notice>{{ warning }}</app-notice>
                 }
                 @if (old().length) {
-                  <app-late-reasons [groups]="old()" [chosen]="chosen()" [decimals]="decimals()" (reasoned)="reason($event)" />
+                  <app-late-reasons [groups]="old()" [chosen]="chosen()" [decimals]="decimals()" (reasoned)="reason($event)" (cleared)="unreason($event)" />
                 }
                 <p class="result">{{ view.result }}</p>
                 @if (view.empty) {
@@ -250,6 +250,11 @@ export class ReturnComponent implements OnChanges {
 
   protected reason({ end, ids, reason }: Reasoned): void {
     this.chosen.update((was) => withReason(was, end, ids, reason));
+    void this.store.refresh(this.asked);
+  }
+
+  protected unreason(end: string): void {
+    this.chosen.update((was) => withoutPeriod(was, end));
     void this.store.refresh(this.asked);
   }
 

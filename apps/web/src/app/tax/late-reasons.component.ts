@@ -1,6 +1,6 @@
 import { Component, computed, input, output, signal } from '@angular/core';
 import { SayDirective } from '../../../../../libs/web/src/say.directive.ts';
-import { leftOutWords, none, reasonWords, shared, type Chosen, type OldGroup } from './late-reasons.ts';
+import { differ, itemByItem, leftOutWords, none, reasonWords, shared, type Chosen, type OldGroup } from './late-reasons.ts';
 
 export type Reasoned = { readonly end: string; readonly ids: readonly string[]; readonly reason: string };
 
@@ -12,7 +12,7 @@ export type Reasoned = { readonly end: string; readonly ids: readonly string[]; 
     <p class="no-print">These are more than two years old. The law allows them only for one of these reasons. Accounting keeps your answer with the return.</p>
     @for (group of groups(); track group.end) {
       <div class="no-print">
-        @if (apart().has(group.end)) {
+        @if (isApart(group)) {
           @for (item of group.items; track item.id) {
             <fieldset>
               <legend>{{ item.words }}</legend>
@@ -41,7 +41,7 @@ export type Reasoned = { readonly end: string; readonly ids: readonly string[]; 
           </fieldset>
         }
         @if (group.items.length > 1) {
-          <button type="button" class="quiet" (click)="turn(group.end)">{{ apart().has(group.end) ? 'Choose one for all of these' : 'Choose for each item' }}</button>
+          <button type="button" class="quiet" (click)="turn(group)">{{ isApart(group) ? 'Choose one for all of these' : 'Choose for each item' }}</button>
         }
       </div>
     }
@@ -89,6 +89,7 @@ export class LateReasonsComponent {
   readonly chosen = input.required<Chosen>();
   readonly decimals = input.required<number>();
   readonly reasoned = output<Reasoned>();
+  readonly cleared = output<string>();
   protected readonly choices = Object.entries({ ...reasonWords, [none]: 'None of these' }).map(([value, words]) => ({ value, words }));
   protected readonly apart = signal<ReadonlySet<string>>(new Set());
   protected readonly leftOut = computed(() => leftOutWords(this.groups(), this.chosen(), this.decimals()));
@@ -105,7 +106,13 @@ export class LateReasonsComponent {
     this.choose(end, items.map(({ id }) => id), reason);
   }
 
-  protected turn(end: string): void {
-    this.apart.update((was) => new Set(was.has(end) ? [...was].filter((each) => each !== end) : [...was, end]));
+  protected isApart(group: OldGroup): boolean {
+    return itemByItem(this.apart(), this.chosen(), group);
+  }
+
+  protected turn(group: OldGroup): void {
+    const together = this.isApart(group);
+    if (differ(this.chosen(), group)) this.cleared.emit(group.end);
+    this.apart.update((was) => new Set(together ? [...was].filter((end) => end !== group.end) : [...was, group.end]));
   }
 }

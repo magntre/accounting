@@ -92,4 +92,12 @@ test('an item more than two years old is counted only once a reason is chosen, b
   await expect(page.getByText('Left out of this return: 15.00 of GST from 1 item.')).toBeVisible();
   await expect.poll(() => asked.at(-1)).toEqual([{ periodEnd: '2023-10-31', reasons: { x: 'price_dispute' } }]);
   expect(await accessibilityFaults(page)).toEqual([]);
+  await page.getByRole('button', { name: 'Choose one for all of these' }).press('Enter');
+  await expect(page.locator('input[type=radio][name^=reason]:checked')).toHaveCount(0);
+  await expect.poll(() => asked.at(-1)).toEqual([]);
+  await page.getByRole('radio', { name: 'We forgot it, or made a clear mistake' }).press('Space');
+  await page.getByRole('button', { name: 'Choose for each item' }).press('Enter');
+  await page.getByRole('button', { name: 'Choose one for all of these' }).press('Enter');
+  await expect(page.getByRole('radio', { name: 'We forgot it, or made a clear mistake' })).toBeChecked();
+  await expect.poll(() => asked.at(-1)).toEqual([{ periodEnd: '2023-10-31', reasons: { x: 'mistake', y: 'mistake' } }]);
 });

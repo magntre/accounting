@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { lateChoices, leftOutWords, none, oldGroups, shared, withReason } from './late-reasons.ts';
+import { differ, itemByItem, lateChoices, leftOutWords, none, oldGroups, shared, withReason, withoutPeriod } from './late-reasons.ts';
 import type { TaxLateItem } from '../../../../../libs/api/src/routes.ts';
 
 const money = (amount: string) => ({ amount, currency: 'NZD' });
@@ -31,6 +31,19 @@ test('one choice covers all of a period until the items differ, and none of thes
   assert.equal(shared({}, groups[0]!), undefined);
   assert.deepEqual(lateChoices(apart), [{ periodEnd: '2025-09-30', reasons: { a: 'mistake' } }]);
   assert.deepEqual(lateChoices(withReason({}, '2025-09-30', ['a'], none)), []);
+});
+
+test('answers that differ, or cover only some items, are cleared with their period, and equal ones are not differences', () => {
+  const same = withReason({}, '2025-09-30', ['a', 'b'], 'mistake');
+  assert.equal(differ(same, groups[0]!), false);
+  assert.equal(differ({}, groups[0]!), false);
+  assert.equal(differ(withReason(same, '2025-09-30', ['b'], 'price_dispute'), groups[0]!), true);
+  assert.equal(differ(withReason({}, '2025-09-30', ['a'], 'mistake'), groups[0]!), true);
+  assert.equal(itemByItem(new Set(), withReason(same, '2025-09-30', ['b'], 'price_dispute'), groups[0]!), true);
+  assert.equal(itemByItem(new Set(), same, groups[0]!), false);
+  assert.equal(itemByItem(new Set(['2025-09-30']), same, groups[0]!), true);
+  const other = withReason(same, '2026-03-31', ['d'], 'mistake');
+  assert.deepEqual(lateChoices(withoutPeriod(other, '2025-09-30')), [{ periodEnd: '2026-03-31', reasons: { d: 'mistake' } }]);
 });
 
 test('what none of these leaves out is said with its GST', () => {

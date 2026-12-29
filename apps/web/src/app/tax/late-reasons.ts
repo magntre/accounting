@@ -38,6 +38,18 @@ export function shared(chosen: Chosen, { end, items }: OldGroup): string | undef
   return rest.every((each) => each === first) ? first : undefined;
 }
 
+export function differ(chosen: Chosen, group: OldGroup): boolean {
+  return shared(chosen, group) === undefined && group.items.some(({ id }) => chosen[group.end]?.[id] !== undefined);
+}
+
+export function itemByItem(asked: ReadonlySet<string>, chosen: Chosen, group: OldGroup): boolean {
+  return asked.has(group.end) || differ(chosen, group);
+}
+
+export function withoutPeriod(chosen: Chosen, end: string): Chosen {
+  return Object.fromEntries(Object.entries(chosen).filter(([each]) => each !== end));
+}
+
 export function lateChoices(chosen: Chosen): TaxLateChoice[] {
   return Object.entries(chosen).flatMap(([periodEnd, each]) => {
     const reasons = Object.fromEntries(Object.entries(each).filter(([, reason]) => reason !== none));
