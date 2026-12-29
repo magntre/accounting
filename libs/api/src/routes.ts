@@ -95,6 +95,8 @@ export const routes = {
   salesInvoices: 'api/sales/invoices',
   salesInvoice: 'api/sales/invoices/:id',
   salesInvoiceVoid: 'api/sales/invoices/:id/void',
+  salesInvoiceBadDebts: 'api/sales/invoices/:id/bad-debts',
+  salesInvoiceBadDebtPlan: 'api/sales/invoices/:id/bad-debts/plan',
   salesInvoiceFiles: 'api/sales/invoices/:id/files',
   salesInvoiceFileRemove: 'api/sales/invoices/:id/files/:file/remove',
   purchaseBills: 'api/purchases/bills',
@@ -1505,10 +1507,22 @@ export type DocumentCredit = {
   tax: Money;
   booked: 'booked' | 'pending' | 'not_booked';
   undoing?: true;
+  kind?: 'bad_debt' | 'recovery';
 };
 
 export type CreditNoteFields = { id: string; number: string; date: string; received?: string; reason: string; lines: { line: number; gross: string }[] };
 export type CreditPlanFields = Pick<CreditNoteFields, 'date' | 'received' | 'lines'>;
+export type BadDebtFields = { id: string; date: string; amount: string; account: string; reason: string };
+export type BadDebtPlanFields = { date: string; account: string; amount?: string };
+export type BadDebtPlan = {
+  most: Money;
+  entries: CreditPlan['entries'];
+  gross: Money;
+  tax: Money;
+  gstClaimed: Money;
+  moved?: Moved;
+};
+
 export type CreditPlan = {
   entries: { account: { code: string; name: string }; side: 'debit' | 'credit'; amount: Money }[];
   gross: Money;
@@ -1592,7 +1606,7 @@ export type DocumentDetail = DocumentRow & {
   paymentsLeftOut?: { payment: string; amount: Money; date: string; by: string; at: string; note: string }[];
   voided: { at: string; reason: string; booking: DocumentDetail['booking'] } | null;
   history: DocumentEvent[];
-  actions: ('add_number' | 'void' | 'credit' | 'refund' | 'undo_payment' | 'undo_credit' | 'write_off_tax' | 'undo_write_off' | 'supply_information' | 'withdraw_supply_information' | 'add_file' | 'remove_file' | 'book_left_out')[];
+  actions: ('add_number' | 'void' | 'credit' | 'write_off_debt' | 'refund' | 'undo_payment' | 'undo_credit' | 'write_off_tax' | 'undo_write_off' | 'supply_information' | 'withdraw_supply_information' | 'add_file' | 'remove_file' | 'book_left_out')[];
 };
 
 export type MenuFigures = {

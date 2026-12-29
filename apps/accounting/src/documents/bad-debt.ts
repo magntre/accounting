@@ -1,9 +1,11 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { PoolClient } from 'pg';
-import { bookingDay, type Late } from '../books/first-open-day.ts';
+import type { BadDebtFields, BadDebtPlan, BadDebtPlanFields } from '../../../../libs/api/src/routes.ts';
+import { bookingDay, onFirstOpenDay, type Late } from '../books/first-open-day.ts';
+import { movedPlan } from '../books/late.ts';
 import { lockPostings, openingDate } from '../books/opening-balances.ts';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
-import { today } from '../dates.ts';
+import { isDate, today } from '../dates.ts';
 import { notListed, replace } from '../menu/dealt.ts';
 import { isOffered } from '../menu/refused.ts';
 import { formatAmount } from '../money.ts';
@@ -11,11 +13,21 @@ import { refused, type Refused } from '../refusal.ts';
 import { record, type Actor } from '../users/events.ts';
 import { share } from '../tax/adjustment.ts';
 import { creditsHeld, creditUndone } from './credited.ts';
-import { adjust, entriesOf, post, standing, takenBack, type Creditable, type CreditedLine, type Saved } from './credits.ts';
+import { adjust, entriesOf, post, shown, standing, takenBack, type Creditable, type CreditedLine, type Saved } from './credits.ts';
 
 export type BadDebt = { id: string; date: string; amount: bigint; account: string; reason: string };
 
 type Given = { today: string; openedOn?: string };
+
+export function writable({ paid, lines, dueSinceIssue }: Pick<Creditable, 'paid' | 'lines' | 'dueSinceIssue'>) {
+  const bases = lines.map((line) => ({
+    gross: line.gross - line.creditedGross - (dueSinceIssue ? 0n : line.dueGross),
+    tax: line.tax - line.creditedTax - (dueSinceIssue ? 0n : line.dueTax),
+  }));
+  const owed = lines.reduce((sum, line) => sum + line.gross - line.creditedGross, -paid);
+  const whole = bases.reduce((sum, base) => ({ gross: sum.gross + base.gross, tax: sum.tax + base.tax }), { gross: 0n, tax: 0n });
+  return { bases, whole, most: owed < whole.gross ? owed : whole.gross };
+}
 
 export function judgeBadDebt(
   { date: writeOffDate, amount, account }: Pick<BadDebt, 'date' | 'amount' | 'account'>,
@@ -32,13 +44,7 @@ export function judgeBadDebt(
   if (lines.some((line) => line.pending)) {
     return no('not_booked', 'the books have not booked a payment of this invoice: try again shortly');
   }
-  const bases = lines.map((line) => ({
-    gross: line.gross - line.creditedGross - (dueSinceIssue ? 0n : line.dueGross),
-    tax: line.tax - line.creditedTax - (dueSinceIssue ? 0n : line.dueTax),
-  }));
-  const owed = lines.reduce((sum, line) => sum + line.gross - line.creditedGross, -paid);
-  const whole = bases.reduce((sum, base) => ({ gross: sum.gross + base.gross, tax: sum.tax + base.tax }), { gross: 0n, tax: 0n });
-  const most = owed < whole.gross ? owed : whole.gross;
+  const { bases, whole, most } = writable({ paid, lines, dueSinceIssue });
   if (most <= 0n) return no('write_off_amount', 'nothing is owed on this invoice', 0n);
   if (amount <= 0n || amount > most) {
     return no('write_off_amount', `at most ${formatAmount(most, currency)} can be written off`, most);
@@ -67,6 +73,87 @@ async function storedWriteOff(client: PoolClient, tenant: string, id: string) {
   return rows[0]?.content;
 }
 
+type Asked = Pick<BadDebt, 'date' | 'account'> & { amount?: bigint };
+
+async function judged(client: PoolClient, tenant: string, invoice: string, { date, amount, account }: Asked, now: Date) {
+  const held = await standing(client, tenant, invoice, 'invoice');
+  if (!held || 'refused' in held) return held;
+  const expense = await client.query(
+    `SELECT FROM accounts WHERE tenant_id = $1 AND id = $2 AND type = 'expense' AND stopped_at IS NULL`,
+    [tenant, account],
+  );
+  if (!expense.rowCount) {
+    return refused({ code: 'write_off_account', message: 'a bad debt is written off to an expense account in use' });
+  }
+  const { rows } = await client.query<{ zone: string }>('SELECT time_zone AS zone FROM books WHERE tenant_id = $1', [tenant]);
+  const given = { today: today(rows[0]!.zone, now), openedOn: await openingDate(client, tenant) };
+  const { most } = writable(held);
+  const credited = judgeBadDebt({ date, amount: amount ?? most, account }, held, given);
+  if ('refused' in credited) return credited;
+  const moved = held.dueSinceIssue ? credited.map((line) => takenBack(line, held.currency)) : [];
+  return { held, most, credited, moved };
+}
+
+export async function planBadDebt(
+  database: Database,
+  tenant: string,
+  invoice: string,
+  { date, amount, account }: BadDebtPlanFields,
+  { now, ...late }: { now: Date } & Late,
+): Promise<BadDebtPlan | Refused | undefined> {
+  if (!isUuid(invoice)) return undefined;
+  const asked = { date, account, ...(amount !== undefined && { amount: BigInt(amount) }) };
+  const planned = (late: Late) => database.withTenant(tenant, async (client) => {
+    const found = await judged(client, tenant, invoice, asked, now);
+    if (!found) return { plan: undefined };
+    if ('refused' in found) return found;
+    const { held, most, credited, moved } = found;
+    const booking = bookingDay(date, late);
+    if ('refused' in booking) return booking;
+    const entries = await entriesOf(client, tenant, held, { credited, given: [], moved });
+    if ('refused' in entries) return entries;
+    const { rows } = await client.query<{ id: string; code: string; name: string }>(
+      'SELECT id, code, name FROM accounts WHERE tenant_id = $1 AND id = ANY($2)',
+      [tenant, entries.map(([id]) => id)],
+    );
+    const money = (value: bigint, currency = held.currency) => ({ amount: String(value), currency });
+    const sum = (of: 'gross' | 'tax') => credited.reduce((total, line) => total + line[of], 0n);
+    const tax = sum('tax');
+    const plan: BadDebtPlan = {
+      most: money(most),
+      entries: entries.map(([id, side, value, currency]) => {
+        const { code, name } = rows.find((row) => row.id === id)!;
+        return { account: { code, name }, side, amount: money(value, currency) };
+      }),
+      gross: money(sum('gross')),
+      tax: money(tax),
+      gstClaimed: money(held.dueSinceIssue ? tax : 0n),
+    };
+    return { plan, booking };
+  });
+  const done = await onFirstOpenDay(late, planned);
+  if ('refused' in done) return done;
+  if (!done.plan) return undefined;
+  const { plan, booking } = done;
+  if (!booking.trueDate) return plan;
+  const gstDue = plan.gstClaimed.amount !== '0' ? booking.trueDate : undefined;
+  return { ...plan, moved: await movedPlan(database, tenant, booking, true, gstDue) };
+}
+
+export function readBadDebtPlan(given: unknown): BadDebtPlanFields | undefined {
+  const { date, amount, account } = (given ?? {}) as Partial<Record<keyof BadDebtPlanFields, unknown>>;
+  if (typeof date !== 'string' || !isDate(date) || typeof account !== 'string' || !isUuid(account)) return undefined;
+  if (amount !== undefined && (typeof amount !== 'string' || !/^[1-9][0-9]{0,14}$/.test(amount))) return undefined;
+  return { date, account, ...(amount !== undefined && { amount }) };
+}
+
+export function readBadDebt(given: unknown): BadDebt | undefined {
+  const { id, reason } = (given ?? {}) as Partial<Record<keyof BadDebtFields, unknown>>;
+  const planned = readBadDebtPlan(given);
+  if (typeof id !== 'string' || !isUuid(id) || !shown(reason, 500) || planned?.amount === undefined) return undefined;
+  return { id, date: planned.date, account: planned.account, reason, amount: BigInt(planned.amount) };
+}
+
 export async function writeOffDebt(
   database: Database,
   tenant: string,
@@ -76,6 +163,7 @@ export async function writeOffDebt(
 ): Promise<Saved | Refused | undefined> {
   if (!isUuid(invoice) || !isUuid(id)) return undefined;
   return database.withTenant(tenant, async (client) => {
+    await client.query("SET LOCAL lock_timeout = '8s'");
     await lockPostings(client, tenant);
     const stored = await storedWriteOff(client, tenant, id);
     if (stored !== undefined) {
@@ -83,22 +171,11 @@ export async function writeOffDebt(
       return refused({ code: 'write_off_exists', message: 'a write-off with this id is stored with other content' });
     }
     if (replaces && !(await isOffered(client, tenant, replaces.posting))) return notListed();
-    const held = await standing(client, tenant, invoice, 'invoice');
-    if (!held || 'refused' in held) return held;
-    const expense = await client.query(
-      `SELECT FROM accounts WHERE tenant_id = $1 AND id = $2 AND type = 'expense' AND stopped_at IS NULL`,
-      [tenant, account],
-    );
-    if (!expense.rowCount) {
-      return refused({ code: 'write_off_account', message: 'a bad debt is written off to an expense account in use' });
-    }
-    const { rows } = await client.query<{ zone: string }>('SELECT time_zone AS zone FROM books WHERE tenant_id = $1', [tenant]);
-    const given = { today: today(rows[0]!.zone, now), openedOn: await openingDate(client, tenant) };
-    const credited = judgeBadDebt({ date, amount, account }, held, given);
-    if ('refused' in credited) return credited;
+    const found = await judged(client, tenant, invoice, { date, amount, account }, now);
+    if (!found || 'refused' in found) return found;
+    const { held, credited, moved } = found;
     const booking = bookingDay(date, late);
     if ('refused' in booking) return booking;
-    const moved = held.dueSinceIssue ? credited.map((line) => takenBack(line, held.currency)) : [];
     const entries = await entriesOf(client, tenant, held, { credited, given: [], moved });
     if ('refused' in entries) return entries;
     const posting = await post(client, tenant, { id, ...booking }, entries);

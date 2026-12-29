@@ -8,6 +8,7 @@ import { decimalsOf } from '../money.ts';
 import { tidyName } from '../invoices/contacts.ts';
 import { openPage, type Stored } from '../reports/owed.ts';
 import { creditedOn, creditsHeld, creditUndone } from './credited.ts';
+import { writable } from './bad-debt.ts';
 import { creditable, owedBack, standing } from './credits.ts';
 import { historyOf } from './history.ts';
 import { billsToSetOff } from './set-off.ts';
@@ -187,6 +188,7 @@ const paymentRows = `SELECT ${setOffAgainst} AS "setOff", x.date::text AS date, 
 
 const creditRows = `SELECT c.id, c.number, c.credit_date::text AS date,
     coalesce(p.true_date, p.posting_date)::text AS received, c.reason, sum(x.gross)::text AS amount, sum(x.tax)::text AS tax,
+    NULLIF(c.kind, 'credit') AS kind,
     CASE WHEN p.state IN ('refused', 'conflicted') THEN 'not_booked' ELSE p.state END AS booked,
     EXISTS (SELECT FROM postings r WHERE r.tenant_id = p.tenant_id AND r.reverses_posting_id = p.id AND r.state = 'pending') AS undoing,
     c.posting_id AS posting
@@ -250,7 +252,7 @@ export async function documentDetail(
     const lines = (await client.query<Line>(lineRows, [tenant, id])).rows;
     const payments = (await client.query<Payment>(paymentRows, [tenant, id])).rows;
     const leftOut = sourceId === null ? [] : await paymentsLeftOut(client, tenant, sourceId);
-    const credits = (await client.query<Record<'id' | 'number' | 'date' | 'received' | 'reason' | 'amount' | 'tax', string> & Pick<DocumentCredit, 'booked'> & { undoing: boolean; posting: string }>(
+    const credits = (await client.query<Record<'id' | 'number' | 'date' | 'received' | 'reason' | 'amount' | 'tax', string> & Pick<DocumentCredit, 'booked'> & { kind: NonNullable<DocumentCredit['kind']> | null; undoing: boolean; posting: string }>(
       creditRows,
       [tenant, id],
     )).rows;
@@ -283,6 +285,8 @@ export async function documentDetail(
     const credited = credits.length > 0 && (await client.query(creditsOfBill, [tenant, id])).rowCount! > 0;
     const paidIn = (states: DocumentPayment['booked'][]) =>
       String(sum(payments.filter((payment) => states.includes(payment.booked)).map(({ amount }) => amount)));
+    const writeOff = kind === 'invoice' && may(writeCredits) && !!standingNow && standingNow.currency === standingNow.home &&
+      !standingNow.lines.some(({ pending }) => pending) && writable(standingNow).most > 0n;
     const writeOffs = kind === 'bill' ? await writeOffsOf(client, tenant, id, may(writeOffBillTax)) : new Map<string, TaxWriteOffs>();
     const writeOffsOn = (posting: string) => writeOffs.has(posting) ? { writeOffs: writeOffs.get(posting)! } : {};
     const offsettable = kind === 'bill' && may(payBills) ? await billsToSetOff(client, tenant, id.toLowerCase(), now) : [];
@@ -325,8 +329,8 @@ export async function documentDetail(
         ...(undoing && { undoing: true as const }),
         ...writeOffsOn(posting),
       })),
-      credits: credits.map(({ amount, tax, posting, received, undoing, ...credit }) =>
-        ({ ...credit, ...(undoing && { undoing: true as const }), ...(received !== credit.date && { received }), amount: money(amount), tax: money(tax), ...writeOffsOn(posting) })),
+      credits: credits.map(({ amount, tax, posting, received, undoing, kind: of, ...credit }) =>
+        ({ ...credit, ...(of && { kind: of }), ...(undoing && { undoing: true as const }), ...(received !== credit.date && { received }), amount: money(amount), tax: money(tax), ...writeOffsOn(posting) })),
       booking,
       ...(again && { bookAgain: postingId }),
       voided,
@@ -340,6 +344,7 @@ export async function documentDetail(
         : [
           ...actionsOf(may, payments.filter((payment) => !payment.taxHeld && !payment.adjustedBy), { wanted: supplyWanted, withdrawable: supplyWithdrawable }, filed, approved && booking.state !== 'pending' && !paidNow && !credited ? mayVoid : undefined, credit, !!standingNow && owedBack(standingNow)),
           ...writeOffActions(writeOffs.values()),
+          ...(writeOff ? ['write_off_debt' as const] : []),
           ...(kind === 'bill' && held.number === '' && may(approveDrafts) ? ['add_number' as const] : []),
           ...(leftOut.length && may(releaseHeldInvoice) ? ['book_left_out' as const] : []),
           ...(may(crediting) && credits.some(({ booked }) => booked === 'booked') ? ['undo_credit' as const] : []),

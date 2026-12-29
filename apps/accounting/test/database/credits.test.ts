@@ -12,7 +12,7 @@ import { taxReturnPreview } from '../../src/tax/returns.ts';
 import { markExternal } from '../../src/tax/filing.ts';
 import { addCredit, planCredit } from '../../src/documents/credits.ts';
 import { undoCredit } from '../../src/documents/credit-undo.ts';
-import { recoverDebt, writeOffDebt } from '../../src/documents/bad-debt.ts';
+import { planBadDebt, recoverDebt, writeOffDebt } from '../../src/documents/bad-debt.ts';
 import { refundThroughGateway, undoOtherPayment, undoRefund } from '../../src/documents/paid-other.ts';
 import { setOff } from '../../src/documents/set-off.ts';
 import { listItems, openList, removeItem } from '../../src/documents/open-items.ts';
@@ -815,11 +815,19 @@ test('on the payments basis a bad debt takes its GST off tax pending and claims 
     SELECT tenant_id, '${randomUUID()}', '${bad}', id, 1, 'sale', 'standard_sale', 'unknown', 'NZD',
       10000, 1500, 11500, 10000, 1500, 11500 FROM tax_registrations`);
   const asked = { id: randomUUID(), date: '2026-07-15', amount: 11500n, account, reason: 'gave up hope of payment' };
+  const plan = await planBadDebt(server, tenant, bad, { date: asked.date, account }, context);
+  assert.ok(plan && !('refused' in plan));
+  assert.deepEqual([plan.most.amount, plan.gross.amount, plan.tax.amount, plan.gstClaimed.amount], ['11500', '11500', '1500', '0']);
+  const shown = async () => (await documentDetail(server, tenant, 'invoice', bad, () => true))!;
+  assert.ok((await shown()).actions.includes('write_off_debt'));
   assert.equal(await writeOffDebt(server, tenant, bad, asked, context), 'saved');
   const written = await inTenant(`SELECT a.code, l.side, l.amount::int, (SELECT count(*)::int FROM tax_dues d WHERE d.posting_id = c.posting_id) AS dues
     FROM credit_notes c JOIN posting_lines l ON l.posting_id = c.posting_id JOIN accounts a ON a.id = l.account_id
     WHERE c.id = '${asked.id}' ORDER BY l.position`);
   assert.deepEqual(written.map(({ code, side, amount, dues }) => `${side} ${code} ${amount} ${dues}`), ['debit 470 10000 0', 'debit 830 1500 0', 'credit 610 11500 0']);
+  assert.deepEqual(plan.entries.map(({ account, side, amount }) => `${side} ${account.code} ${amount.amount} 0`), written.map(({ code, side, amount, dues }) => `${side} ${code} ${amount} ${dues}`));
+  const after = await shown();
+  assert.deepEqual([after.credits.map(({ kind }) => kind), after.actions.includes('write_off_debt')], [['bad_debt'], false]);
   await inTenant(`UPDATE postings SET state = 'booked', entry_id = id::text WHERE state = 'pending'`);
   const back = { id: randomUUID(), writeOff: asked.id, date: '2026-07-20', amount: 2300n };
   assert.equal(await recoverDebt(server, tenant, bad, back, context), 'saved');

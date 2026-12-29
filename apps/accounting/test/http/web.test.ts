@@ -348,6 +348,8 @@ test('every route is listed with its permission', () => {
     ['GET /api/sales/invoices', 'sales.read'],
     ['GET /api/sales/invoices/:id', 'sales.read'],
     ['POST /api/sales/invoices/:id/credits', 'sales.credits.write'],
+    ['POST /api/sales/invoices/:id/bad-debts', 'sales.credits.write'],
+    ['POST /api/sales/invoices/:id/bad-debts/plan', 'sales.credits.write'],
     ['POST /api/purchases/bills/:id/credits', 'purchases.credits.write'],
     ['POST /api/purchases/bills/:id/credits/plan', 'purchases.credits.write'],
     ['POST /api/sales/invoices/:id/credits/:credit/undo', 'sales.credits.write'],

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { judgeBadDebt, judgeRecovery, type WrittenOff } from './bad-debt.ts';
+import { judgeBadDebt, judgeRecovery, readBadDebt, readBadDebtPlan, writable, type WrittenOff } from './bad-debt.ts';
 import type { Creditable, CreditableLine } from './credits.ts';
 
 const line = (gross: bigint, tax: bigint, rest: Partial<CreditableLine> = {}): CreditableLine => ({
@@ -100,4 +100,25 @@ test('no more than is left of the write-off is recovered, from its date to today
   assert.equal(refusal(recovered(1n, held, '2027-03-09'))[0], 'recovery_date');
   assert.equal(refusal(recovered(1n, held, '2027-07-02'))[0], 'recovery_date');
   assert.deepEqual(figures(recovered(10000n, held, '2027-03-10')), [[1, 'bad', -8696n, -1304n, -10000n]]);
+});
+
+test('what can be written off is what is owed, less nothing on the invoice basis and the paid part on the payments basis', () => {
+  const lines = [line(23000n, 3000n, { dueGross: 11500n, dueTax: 1500n })];
+  assert.equal(writable({ paid: 11500n, lines, dueSinceIssue: false }).most, 11500n);
+  assert.equal(writable({ paid: 20000n, lines, dueSinceIssue: true }).most, 3000n);
+});
+
+test('a preview may leave the amount out to take all that is owed, and saving may not', () => {
+  const account = '00000000-0000-4000-8000-000000000001';
+  const id = '00000000-0000-4000-8000-000000000002';
+  const asked = { date: '2026-12-01', account };
+  assert.deepEqual(readBadDebtPlan(asked), asked);
+  assert.deepEqual(readBadDebt({ ...asked, id, amount: '500', reason: 'gone' }), { ...asked, id, amount: 500n, reason: 'gone' });
+  for (const wrong of [{ ...asked, amount: '0' }, { ...asked, amount: 500 }, { ...asked, date: '1 Dec' }, { ...asked, account: '470' }]) {
+    assert.equal(readBadDebtPlan(wrong), undefined);
+  }
+  assert.equal(readBadDebt({ ...asked, id, reason: 'gone' }), undefined);
+  for (const wrong of [{ reason: '' }, { reason: 'x'.repeat(501) }, { id: '1' }, { amount: '0500' }, { amount: '1'.repeat(16) }]) {
+    assert.equal(readBadDebt({ ...asked, id, amount: '500', reason: 'gone', ...wrong }), undefined);
+  }
 });

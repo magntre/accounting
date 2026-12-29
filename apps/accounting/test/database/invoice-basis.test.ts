@@ -12,7 +12,7 @@ import { approveDraft, planApproval } from '../../src/documents/approve.ts';
 import { payOther, refundThroughGateway } from '../../src/documents/paid-other.ts';
 import { createDraft, readFields } from '../../src/documents/drafts.ts';
 import { addCredit, planCredit } from '../../src/documents/credits.ts';
-import { recoverDebt, writeOffDebt } from '../../src/documents/bad-debt.ts';
+import { planBadDebt, recoverDebt, writeOffDebt } from '../../src/documents/bad-debt.ts';
 import { documentDetail } from '../../src/documents/pages.ts';
 import { undoCredit } from '../../src/documents/credit-undo.ts';
 import { createInvoiceDraft, readInvoiceFields } from '../../src/documents/invoice-drafts.ts';
@@ -413,6 +413,15 @@ test('a bad debt written off is claimed in box 13 and leaves the sales alone, an
   assert.equal(await unwritten({}), 'write_off_account');
   await rows(`UPDATE accounts SET stopped_at = NULL WHERE code = '400'`);
   assert.equal(await unwritten({}, { lockedThrough: '2026-11-30' }), 'period_locked');
+  const preview = async (when = {}) => {
+    const plan = await planBadDebt(server, tenant, id, { date: asked.date, account }, { ...context, ...when });
+    assert.ok(plan && !('refused' in plan));
+    return [plan.gstClaimed.amount, plan.moved?.bookedOn];
+  };
+  assert.deepEqual(await preview(), ['1500', undefined]);
+  assert.deepEqual(await preview({ lockedThrough: '2026-11-30' }), ['1500', '2026-12-01']);
+  assert.equal((await documentDetail(server, tenant, 'invoice', id, () => false))!.actions.includes('write_off_debt'), false);
+  assert.equal((await documentDetail(server, tenant, 'invoice', id, () => true))!.actions.includes('write_off_debt'), true);
   assert.equal(await writeOffDebt(server, tenant, id, asked, context), 'saved');
   assert.equal(await writeOffDebt(server, tenant, id, asked, context), 'unchanged');
   const refusal = async (fields: Partial<typeof asked>, when = {}, of = tenant) => {

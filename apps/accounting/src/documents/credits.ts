@@ -256,7 +256,7 @@ export const owedBack = ({ of, currency, home, paid, lines }: Creditable) =>
 
 export type Saved = 'saved' | 'unchanged';
 
-const shown = (value: unknown, longest: number): value is string =>
+export const shown = (value: unknown, longest: number): value is string =>
   typeof value === 'string' && new RegExp(`^\\P{Cc}{1,${longest}}$`, 'u').test(value);
 
 export function readCreditPlan(given: unknown): CreditPlanFields | undefined {
