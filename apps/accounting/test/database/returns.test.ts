@@ -1257,6 +1257,7 @@ test('a return recorded by mistake is withdrawn: kept, its rounding reversed, it
   const listed = await taxReturns(server, mine);
   assert.ok('returns' in listed);
   assert.deepEqual(listed.returns.map(({ state, period }) => `${state} ${period.end}`), ['withdrawn 2025-09-30', 'filed 2025-03-31', 'filed 2024-09-30']);
+  assert.deepEqual(listed.returns.map(({ was }) => was), ['never_sent', undefined, undefined]);
   assert.equal(listed.next?.end, '2025-09-30');
   assert.equal((await taxReturn(server, mine, second))?.lines.length, 3);
   assert.equal(code(await planned()), 'done');
@@ -1346,6 +1347,9 @@ test('a period recorded as filed elsewhere after a withdrawal is still taken bac
   assert.ok('id' in filed, JSON.stringify(filed));
   const asked = { was: 'sent_differently', reason: 'filed on paper' } as const;
   assert.equal(code((await withdrawReturn(server, null, mine, filed.id, asked, { user, now: who.now }, {}))!), 'done');
+  const listed = await taxReturns(server, mine);
+  assert.ok('returns' in listed);
+  assert.equal(listed.returns[0].was, 'sent_differently');
   const external = await markExternal(server, mine, '2024-09-30', recorder);
   assert.ok('taken' in external, JSON.stringify(external));
   assert.equal(external.taken, 1);

@@ -63,7 +63,9 @@ If later entries need an amendment of a return you have recorded:
 ## Withdraw a return recorded by mistake
 
 Withdraw a return that was never sent, or was sent with other figures or on
-another day than recorded. It stays listed as withdrawn, and its entries can go
+another day than recorded. If you sent exactly the recorded figures and they were
+wrong, do not withdraw it: [ask for an amendment](#ask-for-an-amendment)
+instead. A withdrawn return stays listed as withdrawn, and its entries can go
 in a return again. Payments coded to GST stay as they are.
 
 1. Open it from **Recorded returns** and choose **Open this return**.
@@ -75,11 +77,14 @@ If the books are closed for the period and a difference was booked with the
 return, the page names the day it is undone on. Type a new code and press the
 button again.
 
-Then record the period again. The figures come from your books. If what you sent
-is right and the books are wrong, put the books right first and record it then.
-If the books are right and what you sent is not, ask Inland Revenue to amend your
-return to these figures, and record it here once you have. Write in the note what
-you sent first.
+Then record the period again. For a return that was never sent, record it once
+you have sent it.
+
+For one sent with other figures or on another day: the figures come from your
+books. If what you sent is right and the books are wrong, put the books right
+first and record it then. If the books are right and what you sent is not, ask
+Inland Revenue to amend your return to these figures, and record it here once you
+have. Write in the note what you sent first.
 
 You cannot withdraw a return once an amendment of it was asked for. While a
 return is recorded for a later period, withdraw that one first.

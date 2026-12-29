@@ -1288,6 +1288,7 @@ export type TaxReturnRecord = {
   decidedOn: string | null;
   reference: string | null;
   note: string | null;
+  was?: TaxReturnWithdrawn['was'];
 };
 
 export type TaxReturn = TaxReturnRecord & {

@@ -10,8 +10,8 @@ import { periodHolding } from './return-preview.ts';
 import { registration, type Registration } from './settings.ts';
 import { dueCode, onReturn } from './adjustment.ts';
 
-export type RecordRow = Omit<TaxReturnRecord, 'period' | 'boxes'> &
-  { start: Day; end: Day; boxes: Record<string, string> | null };
+export type RecordRow = Omit<TaxReturnRecord, 'period' | 'boxes' | 'was'> &
+  { start: Day; end: Day; boxes: Record<string, string> | null; was?: TaxReturnRecord['was'] | null };
 
 export type EntryRow = Row & { lateStart: Day | null; lateEnd: Day | null; reason: string | null; reasonBy?: string | null };
 
@@ -23,15 +23,15 @@ const elsewhere = (r: string) => `EXISTS (SELECT FROM tax_returns x WHERE x.tena
 export const recordColumns = `r.id, r.period_start::text AS start, r.period_end::text AS "end", r.version,
   CASE WHEN w.return_id IS NOT NULL THEN 'withdrawn' ELSE coalesce(x.outcome, r.state) END AS state, r.boxes, r.filed_on::text AS "filedOn",
   r.requested_on::text AS "requestedOn",
-  r.state = 'requested' AND ${elsewhere('r')} AS "changeOnly", x.decided_on::text AS "decidedOn", r.reference, r.note`;
+  r.state = 'requested' AND ${elsewhere('r')} AS "changeOnly", x.decided_on::text AS "decidedOn", r.reference, r.note, w.was`;
 
 export const recordedReturns = `tax_returns r
   LEFT JOIN return_decisions x ON x.tenant_id = r.tenant_id AND x.return_id = r.id
   LEFT JOIN return_withdrawals w ON w.tenant_id = r.tenant_id AND w.return_id = r.id`;
 
-export function asRecord({ start, end, boxes, ...row }: RecordRow): TaxReturnRecord {
+export function asRecord({ start, end, boxes, was, ...row }: RecordRow): TaxReturnRecord {
   const money = ([box, amount]: [string, string]): [string, Money] => [box, { amount, currency: 'NZD' }];
-  return { ...row, period: { start, end }, boxes: boxes && Object.fromEntries(Object.entries(boxes).map(money)) };
+  return { ...row, ...(was && { was }), period: { start, end }, boxes: boxes && Object.fromEntries(Object.entries(boxes).map(money)) };
 }
 
 export function underTheirPeriods(found: Registration | Refused | undefined, rows: readonly ReadRow[]): EntryRow[] {

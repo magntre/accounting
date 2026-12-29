@@ -31,6 +31,7 @@ a `note` of up to 500. It records exactly what that preview listed and answers
 what `GET /api/tax/returns` does: each record with its `state`, `filed`,
 `external`, `withdrawn` or, after an amendment, `requested`, `accepted` or
 `declined`, and unless it is `external` its `boxes`, `filedOn`, `reference` and `note`.
+Only a `withdrawn` record also has `was`, `never_sent` or `sent_differently`.
 A period is recorded once, after it has ended, earliest first,
 and if it starts after the opening balances, with every posting up to its end
 booked. When box 15 differs from the tax of the items, the difference is posted

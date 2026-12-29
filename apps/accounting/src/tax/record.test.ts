@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { newZealand } from '../countries/nz/index.ts';
 import { taxReturnCsv } from './record-csv.ts';
-import { asReturn, underTheirPeriods, type EntryRow, type RecordRow } from './record.ts';
+import { asRecord, asReturn, underTheirPeriods, type EntryRow, type RecordRow } from './record.ts';
 
 const header: RecordRow = {
   id: 'r', start: '2024-10-01', end: '2025-03-31', state: 'filed', boxes: { '15': '-2250' },
@@ -24,6 +24,11 @@ test('a recorded return lists its entries, late ones under the period they belon
   assert.deepEqual(found.lines.map(({ id, gross }) => [id, gross.amount]), [['b', '11500']]);
   assert.deepEqual(found.late.map(({ period, items }) => [period.end, items.map(({ id, reason }) => [id, reason])]),
     [['2024-09-30', [['a', 'dispute']]]]);
+});
+
+test('only a withdrawn return says how it was withdrawn', () => {
+  assert.equal(asRecord({ ...header, state: 'withdrawn', was: 'never_sent' }).was, 'never_sent');
+  assert.ok(!('was' in asRecord({ ...header, was: null })));
 });
 
 test('a recorded return lists its late periods oldest first', () => {
