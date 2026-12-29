@@ -13,7 +13,7 @@ import { registration, settingsOn } from '../tax/settings.ts';
 import { record, type Actor } from '../users/events.ts';
 import { creditedOn, creditsOf } from './credited.ts';
 import { atTheStart } from './opening-gst.ts';
-import { typedInvoice } from './unheld.ts';
+import { typedInvoice, suppliedOn } from './unheld.ts';
 import { judgeItems, openingTotals, openItemsFile, totalsOf, type Account, type Item, type Summed, type Totals } from './items.ts';
 import { invoiceBasisAtTheStart } from './tax-day.ts';
 import { inCurrency, itemRows, type ItemsMapping } from './own-items.ts';
@@ -250,7 +250,8 @@ export async function insertDocument(
 export async function dueAtIssue(client: PoolClient, tenant: string, id: string, posting: string): Promise<void> {
   await client.query(
     `INSERT INTO tax_dues (tenant_id, id, tax_row_id, posting_id, due_date, net, tax, gross, home_net, home_tax, home_gross)
-     SELECT t.tenant_id, gen_random_uuid(), t.id, $3, d.document_date, t.net, t.tax, t.gross, t.home_net, t.home_tax, t.home_gross
+     SELECT t.tenant_id, gen_random_uuid(), t.id, $3,
+       ${suppliedOn('d')}, t.net, t.tax, t.gross, t.home_net, t.home_tax, t.home_gross
      FROM tax_rows t JOIN documents d ON d.tenant_id = t.tenant_id AND d.id = t.document_id
      WHERE t.tenant_id = $1 AND t.document_id = $2`,
     [tenant, id, posting],

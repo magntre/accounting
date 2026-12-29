@@ -17,7 +17,7 @@ import { registration, settingsOn } from '../tax/settings.ts';
 import { record, type Actor } from '../users/events.ts';
 import type { Due, OpenDocument } from './allocation.ts';
 import { unsettledItems } from '../documents/opening-gst.ts';
-import { notHeld, ownKey, unheldAmong } from '../documents/unheld.ts';
+import { notHeld, ownKey, unheldAmong, suppliedOn } from '../documents/unheld.ts';
 import type { Annotation } from './annotation.ts';
 import { lockBankAccount } from './lines.ts';
 import { transferOf, type Transfer } from './transfers.ts';
@@ -118,7 +118,7 @@ export async function openDocuments(client: PoolClient, tenant: string, parts: P
   const ids = named.filter(isUuid);
   if (!ids.length) return [];
   const { rows } = await client.query<DocumentRow>(
-    `SELECT d.id, d.kind, d.number, d.currency, d.document_date::text AS date, t.id AS "taxRow", ${dueSinceIssue('d')} AS "dueSinceIssue",
+    `SELECT d.id, d.kind, d.number, d.currency, ${suppliedOn('d')}::text AS supplied, t.id AS "taxRow", ${dueSinceIssue('d')} AS "dueSinceIssue",
        ${supplyInfoNow} AS "supplyInfo",
        (l.gross - ${creditedLine('gross', 'l')})::text AS gross, (l.tax - ${creditedLine('tax', 'l')})::text AS tax,
        coalesce(u.gross, 0)::text AS "dueGross",
@@ -150,9 +150,9 @@ export async function openDocuments(client: PoolClient, tenant: string, parts: P
   );
   const found = new Map<string, OpenDocument>();
   for (const row of rows) {
-    const { id, kind, number, currency, date, taxRow, supplyInfo, dueSinceIssue } = row;
+    const { id, kind, number, currency, supplied, taxRow, supplyInfo, dueSinceIssue } = row;
     const paid = BigInt(row.paid);
-    const document = found.get(id) ?? { id, kind, number, currency, date, paid, released: BigInt(row.released), dueSinceIssue, lines: [] };
+    const document = found.get(id) ?? { id, kind, number, currency, supplied, paid, released: BigInt(row.released), dueSinceIssue, lines: [] };
     found.set(id, document);
     const amounts = { gross: BigInt(row.gross), tax: BigInt(row.tax), dueGross: BigInt(row.dueGross), dueTax: BigInt(row.dueTax) };
     const home =

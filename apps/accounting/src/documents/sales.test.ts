@@ -121,6 +121,15 @@ test('what the header lacks is named', () => {
   assert.deepEqual(problems(sale({ lines: [line({ amount: '-100', account: '100', taxCode: 'outside' })] })), [['account', 1, 'account'], ['total', 0, 'lines']]);
 });
 
+test('the day money was first received goes with an invoice in another currency, before its date', () => {
+  const code = (given: Partial<InvoiceDraftFields>) => problems(sale({ moneyFrom: '2026-05-20', ...given }), inDollars);
+  assert.equal(booked(sale({ currency: 'USD', moneyFrom: '2026-05-20', lines: [line({ amount: '11500' })] }), {}, inDollars).total, 11500n);
+  assert.deepEqual(code({}), [['money_from', 0, 'moneyFrom']]);
+  assert.deepEqual(code({ currency: 'USD', moneyFrom: '2026-06-01' }), [['money_from', 0, 'moneyFrom']]);
+  assert.deepEqual(code({ currency: 'USD', moneyFrom: '2026-03-31' }), [['money_from', 0, 'moneyFrom']]);
+  assert.deepEqual(problems(sale({ currency: 'EUR', moneyFrom: '2026-05-20' })), [['no_rate', 0, 'currency']]);
+});
+
 test('an invoice naming an account not in use is refused with that reason', () => {
   const accounts = context.accounts.map((account) => ({ ...account, stopped: account.code === '260' }));
   assert.deepEqual(problems(sale({ lines: [line({ account: '260' })] }), { ...context, accounts }), [['account_stopped', 1, 'account']]);

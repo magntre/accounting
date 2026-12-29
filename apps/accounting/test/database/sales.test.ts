@@ -2133,9 +2133,17 @@ test('a typed invoice paid from the bank and credited moves its GST, and a refun
     return saveCoding(server, tenant, moved, [{ document: dollars, amount: '200.00', settles: '115.00' }], { ...context, maxAgeDays: 40 });
   };
   const tooSoon = await received('2026-07-18');
-  assert.ok('refused' in tooSoon && tooSoon.refused[0]!.message.startsWith('money dated before'), JSON.stringify(tooSoon));
+  assert.ok('refused' in tooSoon && tooSoon.refused[0]!.message.includes('enter it again with 2026-07-18'), JSON.stringify(tooSoon));
   const half = await received('2026-07-19');
   assert.ok('id' in half, JSON.stringify(half));
   await booked(half.id);
   assert.deepEqual(await change(), [18400n, 0n, 2400n]);
+
+  const paidFirst = randomUUID();
+  const fields = readInvoiceFields({ customer: 'Example Ltd', date: '2026-07-25', moneyFrom: '2026-07-19', currency: 'USD', lines })!;
+  const kept = await createInvoiceDraft(server, tenant, paidFirst, fields, context);
+  assert.ok(kept && 'draft' in kept && kept.draft.moneyFrom === '2026-07-19', JSON.stringify(kept));
+  const early19 = await planInvoice(server, tenant, { id: paidFirst, revision: 1 }, context);
+  assert.ok('number' in early19 && early19.rate?.date === '2026-07-19', JSON.stringify(early19));
+  assert.ok('number' in (await approveInvoice(server, null, tenant, { id: paidFirst, revision: 1 }, context)));
 });
