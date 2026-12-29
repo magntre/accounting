@@ -29,7 +29,10 @@ export type Step =
   | { kind: 'payout'; currency: Foreign; amount: Amount; received: string; fee: number }
   | { kind: 'credit'; of: number; day: number; line: number; amount: Amount; refused?: true }
   | { kind: 'journal'; day: number; amount: string; refused?: true }
-  | { kind: 'again'; of: number; dealt?: true; twice?: true; refused?: true };
+  | { kind: 'again'; of: number; dealt?: true; twice?: true; refused?: true }
+  | { kind: 'money'; account: number; day: number; amount: string }
+  | { kind: 'move'; from: number; day: number; gap: number; amount: string; half?: true }
+  | { kind: 'undo'; of: number; again?: true };
 
 function numbers(seed: number) {
   let state = seed >>> 0;
@@ -89,4 +92,18 @@ export function madeUp(seed: number, count: number): Step[] {
     return { kind: 'credit', of, day: next(1000), line: next(1000), amount: amount(), ...refused(3) };
   };
   return Array.from({ length: count }, step);
+}
+
+export function withBankSteps(seed: number, steps: Step[]): Step[] {
+  const next = numbers(seed ^ 0x5eed);
+  const amount = () => String(1 + next(300_000));
+  const bankStep = (): Step => {
+    const chosen = next(10);
+    if (chosen < 3) return { kind: 'money', account: next(2), day: next(1000), amount: `${next(2) ? '' : '-'}${amount()}` };
+    if (chosen < 6) {
+      return { kind: 'move', from: next(2), day: next(1000), gap: next(4), amount: amount(), ...(next(5) ? {} : { half: true as const }) };
+    }
+    return { kind: 'undo', of: next(1000), ...(next(2) ? {} : { again: true as const }) };
+  };
+  return steps.flatMap((step) => (next(4) ? [step] : [step, bankStep()]));
 }
