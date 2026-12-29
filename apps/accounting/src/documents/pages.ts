@@ -21,6 +21,7 @@ import { supplyClaimed, supplyHeld, supplyWanted, taxGivenBack } from '../tax/su
 import { paymentsLeftOut } from '../invoices/set-aside.ts';
 import { bookedAnew } from '../menu/dealt.ts';
 import { isOffered } from '../menu/refused.ts';
+import { keptBy } from './open-items.ts';
 
 const documentsAPage = 100;
 const documentsARequest = 1000;
@@ -264,6 +265,9 @@ export async function documentDetail(
     const approved = settled && ours;
     const mayVoid = kind === 'bill' ? voidBills : voidInvoices;
     const raisedHere = kind === 'invoice' && ours;
+    const carriedIn = sourceId === null && !ours
+      ? (await client.query<NonNullable<DocumentDetail['carriedIn']>>(`SELECT ${keptBy} AS kept FROM documents d WHERE d.tenant_id = $1 AND d.id = $2`, [tenant, id])).rows[0]
+      : undefined;
     const paidNow = approved && (await client.query(paidAlready, [tenant, id])).rowCount! > 0;
     const undone = voidedAt === null ? undefined
       : (await client.query<DocumentDetail['booking']>(reversal, [tenant, reversalKey(bookingKey(kind, id))])).rows.at(0);
@@ -305,6 +309,7 @@ export async function documentDetail(
       })),
       ...(bookedOn && booking.state !== 'refused' && voidedAt === null && { bookedOn }),
       ...(raisedHere && { raisedHere }),
+      ...(carriedIn && { carriedIn }),
       linesKept: { descriptions: lines.some(({ description }) => description !== null), quantities: false },
       payments: payments.map(({ date, amount, from, booked, refusal, lineId, account, lineDate, other, setOff, adjustedBy: credit, undoing, posting, note }) => ({
         date,

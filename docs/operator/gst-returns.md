@@ -16,8 +16,8 @@ none has. A `periodEnd` that ends no period answers `refused` with the code
 
 `late` lists, by the recorded period they belong to, items no return has taken.
 Each has the `advice` `include`, `amend` or `reason_needed`, and `included`. To
-change what is taken, send `late` with `periodEnd`, `include` and, where asked,
-a `reason` out of `lateReasons`.
+change what is taken, send `late` with `periodEnd` and `include`, or the reasons
+asked for, out of `lateReasons`.
 
 Once a [supplier's credit note](../guide/credit-notes.md#a-suppliers-credit-note)
 has given back GST already claimed, do not go back to a version from before
@@ -141,7 +141,9 @@ recorded period is not previewed: asking for it answers `refused` with the code
 
 `GET /api/tax/returns/<id>` (`tax.returns.read`) answers one recorded return
 with what it was made of: `lines`, and `late`, the items of earlier periods it
-took, under their `period`, each with the `reason` given or `null`. An item
+took, under their `period`, each with the `reason` given or `null` and, with a
+reason, `reasonBy`, the name of who recorded that return (the operator's
+name when a command did), for reading and not as an identifier. An item
 keeps the `date` it was counted on when the return was recorded. For an
 amended version they include the items of the versions that count before it.
 `GET /api/tax/returns/<id>/export` (`tax.returns.export`) answers the same as
@@ -158,10 +160,13 @@ preview, under its period, and no longer counts in `unfiled`. Each has an
 `advice`: `include`, `amend` or `reason_needed`, a `ground` saying why, and
 `included`. A period filed elsewhere has no figures here, so tax it raises is
 advised `amend` with the ground `no_figures`. To change what is taken, send
-`late`, a list of up to 100 choices, one for a period, with `periodEnd`,
-`include` and, where asked, a `reason` out of `lateReasons`; another reason
-answers `refused` with `late-reason`. An item asking for a reason stays out
-without one, and a choice for a period with no late items does nothing.
+`late`, a list of up to 100 choices, one for a period, with `periodEnd` and, as
+wanted, `include`, `reason` for every item of the period that asks for one, or
+`reasons`, up to 1000 of them by item id, which win over `reason`; an id that is no
+such item is ignored. Reasons are out of `lateReasons`;
+another answers `refused` with `late-reason`. Without `include`, what is taken
+follows the advice. An item asking for a reason stays out without one, and a
+choice for a period with no late items does nothing.
 
 `boxes` is keyed by the box numbers of the GST return, `5` to `15`, and `toPay`
 is box 15: below zero is a refund. `rounding` is box 15 less the tax of the

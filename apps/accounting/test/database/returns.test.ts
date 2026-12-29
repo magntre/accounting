@@ -23,7 +23,7 @@ import { chosenRoles, setRole, usedCodes } from '../../src/tax/roles.ts';
 import { taxReturn } from '../../src/tax/record.ts';
 import { compareGstReturn } from '../../src/compare/gst-return.ts';
 import { duesWithin, taxReturnPreview } from '../../src/tax/returns.ts';
-import { changeFilingPeriod, periodChoice, takeBackFilingPeriod } from '../../src/tax/period-change.ts';
+import { changeFilingPeriod, nextFilingPeriods, periodChoice, takeBackFilingPeriod } from '../../src/tax/period-change.ts';
 import { periodHolding } from '../../src/tax/return-preview.ts';
 import { lastTaxed, registration, setTax, takeBackRegistration } from '../../src/tax/settings.ts';
 import { takeBackElsewhere } from '../../src/tax/take-back.ts';
@@ -764,19 +764,49 @@ test('a typed box 9 adjustment is a due of the return, in box 9', async () => {
       { account: code as string, side: 'credit' as const, amount: '60.00', tax: 'input_adjustment' },
     ],
   };
+  const reached = () => server.withTenant(mine, (client) => lastTaxed(client, mine));
+  const earlier = await reached();
+  assert.ok(earlier! < date);
   const done = await bookJournal(server, { tenant: mine, by: recorder.by, journal, now: new Date('2027-07-01'), save: true });
   assert.ok('posting' in done);
   await book(done.posting!);
+  assert.equal(await reached(), date);
   const dues = async () =>
     (await server.withTenant(mine, (client) => duesWithin(client, mine, date, date))).map(({ code, tax, description }) => [code, tax, description]);
   assert.deepEqual(await dues(), [['input_adjustment', 6000n, journal.reason]]);
   const original = await planReversal(server, mine, journalKey(journal.id));
   assert.ok(!('refused' in original));
   await book((await saveReversal(server, mine, original)) as string);
+  assert.equal(await reached(), earlier);
   assert.deepEqual(await dues(), [
     ['input_adjustment', 6000n, journal.reason],
     ['input_adjustment', -6000n, journal.reason],
   ]);
+});
+
+test('a reason for an item over two years old is kept with who gave it, and one left out can be claimed later', async () => {
+  mine = randomUUID();
+  await opened();
+  const user = randomUUID();
+  await inTenant(`INSERT INTO users (tenant_id, id, name) VALUES ('${mine}', '${user}', 'Sam')`);
+  const later = { ...recorder, now: new Date('2027-10-10T00:00:00Z') };
+  for (const end of ['2024-09-30', '2025-03-31', '2025-09-30', '2026-03-31', '2026-09-30']) {
+    assert.equal(code(await markExternal(server, mine, end, later)), 'done', end);
+  }
+  await book(await coded('2024-05-01', ['115.00']));
+  await book(await coded('2024-05-02', ['230.00']));
+  const asked = async (periodEnd: string, late?: { periodEnd: string; reasons: Record<string, string> }[]) => {
+    const preview = await taxReturnPreview(server, mine, { periodEnd, late }, later.now);
+    assert.ok('id' in preview, JSON.stringify(preview));
+    return preview;
+  };
+  const [first, second] = (await asked('2027-03-31')).late[0].items.map(({ id }) => id);
+  const chosen = await asked('2027-03-31', [{ periodEnd: '2024-09-30', reasons: { [first]: 'mistake' } }]);
+  const filed = await fileReturn(server, null, mine, { previewId: chosen.id, filedOn: '2027-04-20' }, { ...later, by: { user } }, {});
+  assert.ok('id' in filed, JSON.stringify(filed));
+  const kept = (await taxReturn(server, mine, filed.id))!.late.flatMap(({ items }) => items);
+  assert.deepEqual(kept.map(({ id, reason, reasonBy }) => [id, reason, reasonBy]), [[first, 'mistake', 'Sam']]);
+  assert.deepEqual((await asked('2027-09-30')).late.flatMap(({ items }) => items.map(({ id, advice }) => [id, advice])), [[second, 'reason_needed']]);
 });
 
 test('periods filed elsewhere are recorded through a day in one step, all or none', async () => {
@@ -861,7 +891,12 @@ test('periods changed from the day of registration keep every booked entry in on
 
   await inTenant(`INSERT INTO book_closes (tenant_id, seq, to_date, user_id) VALUES ('${mine}', 1, '2024-04-30', '${user}')`);
   assert.equal(await change(), 'tax_from');
+  assert.equal(code(await nextFilingPeriods(server, mine, asked)), 'tax_from');
   await inTenant(`INSERT INTO book_closes (tenant_id, seq, from_date, user_id) VALUES ('${mine}', 2, '2024-04-30', '${user}')`);
+  assert.deepEqual(await nextFilingPeriods(server, mine, asked), {
+    periods: [{ start: '2024-04-01', end: '2024-05-31' }, { start: '2024-06-01', end: '2024-07-31' }],
+    due: '2024-06-28',
+  });
   assert.equal(await change(), 'done');
   assert.equal(await change(), 'done');
   assert.deepEqual(await totals(), { ...before, periods: 9 });
@@ -884,6 +919,11 @@ test('periods changed from the day of registration keep every booked entry in on
   await closes(3, 'to_date');
   assert.equal(await refusedLater({}), 'books_closed');
   await closes(4, 'from_date');
+  assert.deepEqual(await nextFilingPeriods(server, mine, later), {
+    periods: [{ start: '2025-04-01', end: '2025-04-30' }, { start: '2025-05-01', end: '2025-05-31' }],
+    due: '2025-05-28',
+  });
+  assert.equal((await offered()).last, null);
   assert.equal(await changeFilingPeriod(server, mine, later, by), undefined);
   assert.equal((await offered()).last, '2025-04-01');
   await closes(5, 'to_date');

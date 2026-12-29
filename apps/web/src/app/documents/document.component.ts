@@ -232,7 +232,12 @@ import { lookAgain } from '../look-again.ts';
             <dl class="about">
               @for (fact of shown.about; track fact.label) {
                 <dt class="muted">{{ fact.label }}</dt>
-                <dd>{{ fact.value }}</dd>
+                <dd>
+                  {{ fact.value }}
+                  @if (shown.removal && fact.label === 'Came from') {
+                    <a routerLink="/settings/unpaid">Unpaid invoices and bills</a>.
+                  }
+                </dd>
               }
               @if (shown.taxInvoice; as held) {
                 <dt class="muted">Tax invoice</dt>

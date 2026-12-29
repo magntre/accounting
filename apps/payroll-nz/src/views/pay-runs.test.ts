@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { parseDate } from '../../../../libs/payroll-nz/src/run/dates.ts';
 import { nzd } from '../../../../libs/payroll-nz/src/run/money.ts';
 import type { StoredRun } from '../runs/read.ts';
-import { runPage, runsPage } from './pay-runs.ts';
+import { elsewherePage, runPage, runsPage } from './pay-runs.ts';
 import type { Viewing } from './shared.ts';
 
 const day = parseDate;
@@ -78,11 +78,11 @@ test('a run names whom it pays and whom it leaves out', () => {
 });
 
 test('a run names who is not in it, on the list and on its page, and who a later one took in', () => {
-  const leftOut = [{ employmentId: 'e2', reason: 'E1 as Baker: is not paid by the hour', note: null }];
+  const leftOut = [{ employmentId: 'e2', reason: 'E1 as Baker: is not paid by the hour', note: null, recorded: false }];
   const [listed] = runsPage(viewing, { runs: [{ ...run, leftOut }], next: null }).runs;
   assert.deepEqual(listed!.leftOut.map(({ name, role, note }) => [name, role, note]), [['Mere', 'Baker', null]]);
   assert.equal(listed!.leftOut[0]!.paidElsewhere, false);
-  const elsewhere = [{ employmentId: 'e2', reason: 'was paid for this period another way', note: null }];
+  const elsewhere = [{ employmentId: 'e2', reason: 'was paid for this period another way', note: null, recorded: false }];
   assert.equal(runsPage(viewing, { runs: [{ ...run, leftOut: elsewhere }], next: null }).runs[0]!.leftOut[0]!.paidElsewhere, true);
   const shown = runPage(viewing, { run: { ...run, replaces: 'a', takenIn: ['e3'] }, pays: [], corrected: [], overpayments: [], employerName: null, idInUse: false, notYetBooked: false, ...unmarked });
   assert.deepEqual(shown.takenIn.map(({ name }) => name), ['Tama']);
@@ -115,4 +115,16 @@ test('a run whose records changed names whom and what', () => {
   ];
   const [shown] = runsPage(viewing, { runs: [{ ...run, changed }], next: null }).runs;
   assert.deepEqual(shown!.changed.map(({ name, what }) => [name, what]), [['Mere', ['hours', 'leave']], ['Tama', ['pay rate']]]);
+});
+
+test('what is on record for a left-out period is shown with the name, and only someone who may run pay is offered it', () => {
+  const lines = [{ kind: 'time-worked' as const, amountCents: 24_000n, contractual: true, regular: true }];
+  const shown = elsewherePage(viewing, {
+    employmentId: 'e2', from: day('2027-03-01'), to: day('2027-03-07'), today: viewing.today, holidays: [], onRecord: [],
+    current: { id: 'c', record: { paidOn: day('2027-03-10'), lines, days: [], leave: [], publicHolidays: [] } },
+  });
+  assert.deepEqual([shown.name, shown.role, shown.current?.record?.lines[0]?.amount], ['Mere', 'Baker', nzd(24_000n)]);
+  const read = { run, pays: [], corrected: [], overpayments: [], employerName: null, idInUse: false, notYetBooked: false, ...unmarked };
+  assert.equal(runPage(viewing, read).mayRecord, true);
+  assert.equal(runPage({ ...viewing, viewer: { user: 'c', role: 'clerk' } }, read).mayRecord, false);
 });

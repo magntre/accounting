@@ -55,7 +55,7 @@ test('a change that would leave booked tax under a setting it does not fit is re
       ['FROM books', [{ country: 'NZ' }]],
       ['FROM balance_dates', [{ startsOn: '2000-01-01', balanceMonth: 3 }]],
       ['FROM tax_registrations', [{ ...sixMonthly, id: 'registration' }]],
-      ['FROM bank_matches', [{ date: booked }]],
+      ['FROM tax_dues', [{ date: booked }]],
     ];
     const client = {
       query: async (sql: string) => {

@@ -59,6 +59,7 @@ test('a line is coded by keyboard, and what was started is marked', async ({ pag
   await page.keyboard.press('Enter');
   expect((await booked).postDataJSON()).toEqual({ plan: 'seen', parts: [{ account: '4000', amount: '2415.00', tax: 'standard_sale' }], contact: { name: 'Kowhai Cafe' } });
   await expect(page.getByText('1 line to code, 1 held line waits for a decision')).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'line' })).toContainText('1 line to code');
   await expect(rows).toHaveCount(2);
   await expect(pays).toBeFocused();
   await page.keyboard.press('Escape');
@@ -82,6 +83,7 @@ test('all lines are walked, decided on and older ones asked for, by keyboard', a
   await page.getByRole('checkbox', { name: 'Only lines still to code' }).press('Space');
   await expect(page).toHaveURL(/\/bank\/lines\?show=all$/);
   await expect(rows).toHaveCount(5);
+  await expect(page.getByRole('status').filter({ hasText: 'lines' })).toContainText('The first 5 lines');
   await expect(rows.first()).toContainText('13 Mar');
   await expect(rows.first()).toContainText('−184.30');
   await expect(rows.nth(2)).toContainText('Held as a possible duplicate, not counted');

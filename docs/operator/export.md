@@ -126,7 +126,7 @@ entry dated after that day is in the journal only.
 | `plain/3-unpaid-invoices-and-bills.csv` | `kind,number,contact,date,due date,currency,total,paid,still owed,payments not in the books` |
 | `plain/4-bank-transactions.csv` | `account code,account name,date,description,currency,amount,left out because` |
 | `plain/5-gst-returns.csv` | `period start,period end,version,status,filed on,requested on,decided on,reference,note` |
-| `plain/6-gst-return-<period end>.csv` | `row,box,value,period start,period end,late reason,date,code,net,tax,gross,currency,document kind,number,party,description,entry id,document id,bank line id` |
+| `plain/6-gst-return-<period end>.csv` | `row,box,value,period start,period end,late reason,date,code,net,tax,gross,currency,document kind,number,party,description,entry id,document id,bank line id,late reason given by` |
 | `plain/7-journal.csv` | `date,entry,account code,account name,description,contact,document,currency,debit,credit` |
 | `plain/8-trial-balances.csv` | `date,account code,account name,currency,debit,credit` |
 

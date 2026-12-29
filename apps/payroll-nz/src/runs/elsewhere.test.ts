@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parseDate as day } from '../../../../libs/payroll-nz/src/run/dates.ts';
 import { recordingAsked } from '../web/pay-runs.ts';
-import { problemWith, sameRecord } from './elsewhere.ts';
+import { holidaysIn, problemWith, sameRecord } from './elsewhere.ts';
 import type { PaidElsewhere } from './past.ts';
 
 const record: PaidElsewhere = {
@@ -25,6 +25,9 @@ test('a record of pay paid elsewhere holds only what its period can hold', () =>
   assert.match(problem({ leave: [{ date: day('2027-03-29'), kind: 'sick' }] })!, /from 2027-03-22 to 2027-03-28/);
   assert.match(problem({ days: [...record.days, ...record.days] })!, /day of work is given twice/);
   assert.match(problem({ leave: [...record.leave, ...record.leave] })!, /day of leave is given twice/);
+  const rest = (hoursHundredths: number) => [...record.days, { date: day('2027-03-22'), day: 'paid-leave' as const, hoursHundredths }];
+  assert.equal(problem({ days: rest(1600) }), undefined);
+  assert.match(problem({ days: rest(1601) })!, /more than 24 hours/);
   assert.match(problem({ publicHolidays: [{ date: day('2027-03-24'), worked: true, alternativeOwed: false }] })!, /not a public holiday/);
   assert.match(problem({ publicHolidays: [{ date: day('2027-03-26'), worked: false, alternativeOwed: true }] })!, /only for a public holiday that was worked/);
   assert.match(problem({ days: [] })!, /days worked or on paid leave/);
@@ -73,4 +76,9 @@ test('a record is read from the wire with money as a string, and anything else i
   }
   assert.throws(() => recordingAsked({ ...body, leave: [{ date: '2027-03-23', kind: 'holiday' }] }), { code: 'bad_request' });
   assert.throws(() => recordingAsked({ ...body, days: [{ date: '2027-03-22', day: 'worked', hoursHundredths: 2401 }] }), { code: 'bad_request' });
+});
+
+test('a period over the new year asks about the holidays of both years, each on the day it falls and the day it moves to', () => {
+  assert.deepEqual(holidaysIn(day('2027-12-25'), day('2028-01-03')), ['2027-12-25', '2027-12-26', '2027-12-27', '2027-12-28', '2028-01-01', '2028-01-02', '2028-01-03']);
+  assert.deepEqual(holidaysIn(day('2027-03-01'), day('2027-03-07')), []);
 });

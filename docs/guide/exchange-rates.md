@@ -27,5 +27,26 @@ confirming a bank line, and on the currency position and compare pages, with the
 currency filled in and the day where it is known. A held invoice links here too:
 the books cannot say which currency it lacks.
 
-To load many days at once, ask the person who runs the server ([operator
+## Loading many rates from a file
+
+Open **Load rates from a file** and choose a CSV file with a date, a currency and
+a rate on each row, under a row of headings. If the headings differ, say which
+columns to read and how the dates are written. The file may hold both
+currencies.
+
+**Say which way round the rates are read.** The page shows the first row both
+ways, for example `1 USD = 1.6234 NZD` and `1 NZD = 1.6234 USD`, and you choose
+the true one. The choice holds for the whole file, as does where the rates are
+from.
+
+The first 100 rows are shown as read. **Check file** changes nothing: it says how many
+rates are new, names each day that already has a rate with both figures, and
+lists what is refused by the row in your file. Nothing is loaded until you press
+the **Load** button that follows, which counts the rates. One refused row stops the whole file. Rates that are a big step from
+the one before are all listed first, and you say they are right. One load holds up
+to 2,000 rates in a file of 256 KB.
+
+A file with the headings `date,currency,quote,rate,source` is read as it is,
+with its own `quote` and `source` on each row. The person who runs the server
+can also load such a file ([operator
 guide](../operator/bank-accounts-and-coding.md#exchange-rates)).

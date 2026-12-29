@@ -35,6 +35,7 @@ export const routes = {
   taxNotRegistered: 'api/tax/not-registered',
   taxRegistrationTakeBack: 'api/tax/registration/take-back',
   taxFilingPeriod: 'api/tax/filing-period',
+  taxFilingPeriodNext: 'api/tax/filing-period/next',
   taxFilingPeriodTakeBack: 'api/tax/filing-period/take-back',
   waitingPostings: 'api/postings/waiting',
   refusedPostings: 'api/postings/refused',
@@ -152,6 +153,8 @@ export const routes = {
   yearEndLineRemovals: 'api/reports/year-end/lines/remove',
   yearEndVersions: 'api/reports/year-end/versions',
   yearEndTakeBacks: 'api/reports/year-end/versions/take-back',
+  assets: 'api/assets',
+  assetRemovals: 'api/assets/remove',
   fxPosition: 'api/fx/position',
   fxPositionExport: 'api/fx/position/export',
   heldInvoices: 'api/invoices/held',
@@ -241,6 +244,8 @@ export const shownPermissions = [
   'reports.year_end.export',
   'reports.year_end.update',
   'reports.year_end.finalise',
+  'assets.read',
+  'assets.update',
   'reports.balance_sheet.export',
   'reports.fx_position.read',
   'reports.fx_position.export',
@@ -1153,7 +1158,9 @@ export type RateView = {
 
 export type Rates = { rates: RateView[]; next: string | null };
 
-export type RatesImported = { added: number; corrected: number; unchanged: number };
+export type RateReplaced = RateView & { was: Pick<RateView, 'quote' | 'rate' | 'source'> };
+
+export type RatesImported = { added: number; corrected: number; replaces: RateReplaced[]; unchanged: number };
 
 export type HeldInvoice = {
   invoiceId: string;
@@ -1206,7 +1213,7 @@ export type TaxReturnItem = {
   supplyWanted?: true;
 };
 
-export type TaxLateChoice = { periodEnd: string; include: boolean; reason?: string };
+export type TaxLateChoice = { periodEnd: string; include?: boolean; reason?: string; reasons?: Record<string, string> };
 
 export type TaxReturnAsked = { periodEnd?: string; late?: TaxLateChoice[] };
 
@@ -1234,7 +1241,7 @@ export type TaxReturnRecord = {
 
 export type TaxReturn = TaxReturnRecord & {
   lines: TaxReturnItem[];
-  late: { period: TaxReturnRecord['period']; items: (TaxReturnItem & { reason: string | null })[] }[];
+  late: { period: TaxReturnRecord['period']; items: (TaxReturnItem & { reason: string | null; reasonBy?: string })[] }[];
 };
 export type TaxReturnUntaken = { items: TaxReturnItem[] };
 
@@ -1584,6 +1591,7 @@ export type DocumentDetail = DocumentRow & {
   voidOn?: string;
   bookAgain?: string;
   raisedHere?: true;
+  carriedIn?: { kept: 'paid' | 'credited' | null };
   leftOutBy?: { at: string; name: string; note: string };
   taxInvoice?: { heldOn: string | null };
   paymentsLeftOut?: { payment: string; amount: Money; date: string; by: string; at: string; note: string }[];
@@ -1665,6 +1673,8 @@ export type TaxRegistrationState = {
 };
 
 export type TaxPeriodRequest = { filingMonths: string; cycleEndMonth: string; after: string; confirmed: boolean };
+
+export type TaxPeriodNext = { periods: { start: string; end: string }[]; due: string };
 
 export type TaxPeriodChoice = {
   ends: string[];
@@ -1776,3 +1786,25 @@ export type Comparison = {
   unmatched: { code: string; name: string; theirs: string }[];
   pairs: [string, string][];
 };
+
+export type AssetMethod = 'diminishing_value' | 'straight_line';
+export type NewFixedAsset = {
+  id: string;
+  name: string;
+  account: string;
+  accumulated?: string;
+  building: boolean;
+  bought: string;
+  available: string;
+  cost: string;
+  method: AssetMethod;
+  rate: string;
+  start: { claimBoost: boolean } | { at: string; taxValue: string; boostToDate: string };
+};
+export type FixedAsset = Omit<NewFixedAsset, 'account' | 'accumulated' | 'cost' | 'start'> & {
+  account: { code: string; name: string };
+  accumulated?: { code: string; name: string };
+  cost: Money;
+  start: { claimBoost: boolean } | { at: string; taxValue: Money; boostToDate: Money };
+};
+export type FixedAssets = { assets: FixedAsset[] };

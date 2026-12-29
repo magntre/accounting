@@ -70,7 +70,7 @@ async function storedContent(client: PoolClient, tenant: string, { kind, number,
   return { id: rows[0].id, content: contentOf(rows[0].date, rows.map(({ fields }) => fields)), dueDate: rows[0].dueDate };
 }
 
-const keptBy = `CASE
+export const keptBy = `CASE
   WHEN d.source_id IS NOT NULL THEN 'sent'
   WHEN EXISTS (SELECT FROM allocations a
     JOIN bank_matches m ON m.tenant_id = a.tenant_id AND m.id = a.match_id AND m.released_at IS NULL

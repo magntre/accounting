@@ -7,10 +7,11 @@ import { AuthenticatorStore } from './authenticator-state.ts';
 import { codeProblem, grouped } from './authenticator-texts.ts';
 import { QrComponent } from './qr.component.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
+import { SayDirective } from '../../../../../libs/web/src/say.directive.ts';
 
 @Component({
   selector: 'app-authenticator',
-  imports: [NoticeComponent, QrComponent, PageComponent, RouterLink],
+  imports: [NoticeComponent, QrComponent, PageComponent, RouterLink, SayDirective],
   template: `
     @let now = store.view();
     @let step = store.step();
@@ -64,10 +65,10 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
               </form>
             } @else {
               @if (now.state.unlockedUntil) {
-                <p role="status">Journals are <strong>unlocked</strong> until {{ time(now.state.unlockedUntil) }}.</p>
+                <p appSay>Journals are <strong>unlocked</strong> until {{ time(now.state.unlockedUntil) }}.</p>
                 <p><button type="button" [disabled]="busy" (click)="store.lock()">Lock now</button></p>
               } @else {
-                <p role="status">Journals are <strong>locked</strong>.</p>
+                <p appSay>Journals are <strong>locked</strong>.</p>
                 @if (now.state.waitUntil) {
                   <p>Codes are not taken until {{ time(now.state.waitUntil) }}.</p>
                 }

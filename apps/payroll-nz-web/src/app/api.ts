@@ -1,6 +1,7 @@
 import type { Entry, Week } from './hours/hours.ts';
 import type { Entry as Leave, Period } from './leave/leave.ts';
 import type { Answer, Asked, Found } from './working-day/working-day.ts';
+import type { Recording, TakingBack, ToRecord } from './runs/paid.ts';
 import type { Calculation, MarkKind, OverpaymentAnswer, Run, Runs } from './runs/runs.ts';
 import type { SessionView } from '../../../payroll-nz/src/views/session.ts';
 import { badAnswer, Api as BrowserApi } from '../../../../libs/web/src/api.ts';
@@ -83,6 +84,16 @@ export class Api extends BrowserApi {
 
   async markRun(id: string, kind: MarkKind, on: string | null): Promise<void> {
     await this.post('/api/pay-runs/marks', { id, kind, on });
+  }
+
+  async paidElsewhere(run: string, employment: string): Promise<ToRecord> {
+    const body = (await this.call('GET', `/api/pay-runs/paid-elsewhere?${new URLSearchParams({ id: run, employment })}`)) as Partial<ToRecord> | undefined;
+    if (typeof body?.from !== 'string' || typeof body.to !== 'string' || !Array.isArray(body.holidays) || !Array.isArray(body.onRecord)) throw badAnswer();
+    return body as ToRecord;
+  }
+
+  async recordElsewhere(recording: Recording | TakingBack): Promise<void> {
+    await this.post('/api/pay-runs/paid-elsewhere', recording);
   }
 
   async throwAwayRun(id: string): Promise<void> {

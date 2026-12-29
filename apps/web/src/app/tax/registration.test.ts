@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Api, ApiError } from '../api.ts';
 import { RegistrationStore } from './registration-state.ts';
-import { askedOf, changeOf, historyWords, movedWords, newStart, periodWords, registrationProblem, unpaidWords } from './registration-texts.ts';
+import { askedOf, changeOf, historyWords, movedWords, newStart, nextWords, periodWords, registrationProblem, unpaidWords } from './registration-texts.ts';
 
 const none = { history: [], declined: false, unpaidAccount: null, takeBack: false };
 const change = { ends: ['2026-05-31'], usual: '2026-05-31', fromRegistration: { booked: 2 }, last: null };
@@ -148,6 +148,7 @@ test('a lost take back is settled once the registration is gone', async () => {
 });
 
 const changed = { ...registered, history: [...registered.history, { from: '2026-06-01', basis: 'payments', filingMonths: 1, cycleEndMonth: 1 }] };
+const next = { periods: [{ start: '2026-06-01', end: '2026-06-30' }, { start: '2026-07-01', end: '2026-07-31' }], due: '2026-07-28' };
 const monthly = { filingMonths: '1', cycleEndMonth: '1', after: '2026-05-31', confirmed: true };
 
 test('a change of filing period needs a start and the tick before it can be confirmed', () => {
@@ -170,17 +171,45 @@ test('what moves is said only when GST is booked', () => {
 });
 
 test('a confirmed change is sent once, and a refusal returns to the form', async () => {
-  const { store, sent } = await loaded([200, registered], [200, changed]);
-  store.checkChange(monthly);
-  await store.recordChange();
-  assert.deepEqual(sent[1], ['/api/tax/filing-period', monthly]);
+  const { store, sent } = await loaded([200, registered], [200, next], [200, changed]);
+  await store.checkChange(monthly);
+  assert.deepEqual(await Promise.all([store.recordChange(), store.recordChange()]), [true, false]);
+  assert.equal(sent.length, 3);
+  assert.deepEqual(sent[1], ['/api/tax/filing-period/next', monthly]);
+  assert.deepEqual(sent[2], ['/api/tax/filing-period', monthly]);
   assert.equal(store.step().kind, 'choosing');
 
-  const refused = await loaded([200, registered], [409, refusal('books_closed')], [200, registered]);
-  refused.store.checkChange(monthly);
-  await refused.store.recordChange();
+  const refused = await loaded([200, registered], [200, next], [409, refusal('books_closed')], [200, registered]);
+  await refused.store.checkChange(monthly);
+  assert.equal(await refused.store.recordChange(), false);
   assert.deepEqual(refused.store.step(), { kind: 'changing', asked: monthly });
   assert.match(refused.store.problem(), /closed/);
+});
+
+test('the periods and the first due date are the ones the server gives, and a refusal stays on the form', async () => {
+  assert.deepEqual(nextWords(next, monthly), {
+    periods: 'Your next GST periods: 1 Jun 2026 to 30 Jun 2026, then 1 Jul 2026 to 31 Jul 2026, and so on every month.',
+    due: 'The first return is due 28 Jul 2026.',
+  });
+  assert.match(nextWords(next, { ...monthly, after: 'registration' }).periods, /^Your GST periods:/);
+
+  const { store } = await loaded([200, registered], [409, refusal('tax_same')], [500, { error: { code: 'internal' } }]);
+  store.change();
+  assert.equal(await store.checkChange(monthly), false);
+  assert.match(store.problem(), /already file/);
+  assert.equal(store.step().kind, 'changing');
+  assert.equal(await store.checkChange(monthly), false);
+  assert.match(store.problem(), /nothing was recorded/);
+});
+
+test('a second press sends one preview, and an answer to a form that was left is dropped', async () => {
+  const { store, sent } = await loaded([200, registered], [200, next]);
+  store.change();
+  const asking = Promise.all([store.checkChange(monthly), store.checkChange(monthly)]);
+  store.forget();
+  assert.deepEqual(await asking, [false, false]);
+  assert.equal(sent.length, 2);
+  assert.equal(store.step().kind, 'choosing');
 });
 
 test('the choices for a change are read only once registered, and a failed read keeps what was saved', async () => {
@@ -196,6 +225,6 @@ test('the choices for a change are read only once registered, and a failed read 
 test('the last change is taken back by the day it started', async () => {
   const { store, sent } = await loaded([200, changed], [200, registered]);
   store.askTakeBackChange('2026-06-01');
-  await store.takeBackChange();
+  assert.equal(await store.takeBackChange(), true);
   assert.deepEqual(sent[1], ['/api/tax/filing-period/take-back', { from: '2026-06-01' }]);
 });

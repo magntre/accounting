@@ -5,7 +5,8 @@ import type { RateRow } from './rate-file.ts';
 export type Range = { low: bigint; high: bigint; shown: string };
 export type Limits = { ranges: ReadonlyMap<string, Range>; maxChangePercent: bigint };
 export type Stored = Rate & { source: string };
-export type Judged = { added: RateRow[]; corrected: number; unchanged: number };
+export type Replaced = Rate & { source: string; was: Pick<Stored, 'quoted' | 'quote' | 'source'> };
+export type Judged = { added: RateRow[]; corrected: number; replaces: Replaced[]; unchanged: number };
 
 export function parseRange(text: string): Range | undefined {
   const parts = text.split('-');
@@ -39,7 +40,12 @@ export function judgeRates(
     const stored = byDay.get(dayOf(row));
     return !stored || !sameAs(row, stored);
   });
-  const corrected = added.filter((row) => byDay.has(dayOf(row))).length;
+  const replaces = added.flatMap((row) => {
+    const was = byDay.get(dayOf(row));
+    if (!was) return [];
+    const { currency, date, quoted, quote, source } = row;
+    return [{ currency, date, quoted, quote, source, was: { quoted: was.quoted, quote: was.quote, source: was.source } }];
+  });
   for (const row of added) byDay.set(dayOf(row), row);
   const problems: Refusal[] = [];
   for (const row of added) {
@@ -60,5 +66,6 @@ export function judgeRates(
       }
     }
   }
-  return problems.length ? refused(...problems) : { added, corrected, unchanged: rows.length - added.length };
+  if (problems.length && problems.every(({ code }) => code === 'rate_change')) return { refused: problems, more: 0 };
+  return problems.length ? refused(...problems) : { added, corrected: replaces.length, replaces, unchanged: rows.length - added.length };
 }

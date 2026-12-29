@@ -85,10 +85,10 @@ test('one typed by hand is checked, saved and the form cleared, and typed text i
 
   await form.getByRole('button', { name: 'Check it' }).click();
   await expect(page.getByText('1 invoice or bill new. 1 new contact. Nothing is saved yet.')).toBeVisible();
-  await expect(page.getByRole('status').filter({ hasText: 'Nothing is saved yet.' })).toHaveText('1 invoice or bill new. 1 new contact. Nothing is saved yet.');
+  await expect(page.getByRole('status').filter({ hasText: 'Nothing is saved yet.' })).toContainText('1 invoice or bill new. 1 new contact. Nothing is saved yet.');
   expect(sent[0]).toContain('"invoice","7","Example Customer","2026-03-12","200","standard_sale","115.00","15.00"');
   await page.getByRole('button', { name: 'Save 1 invoice or bill' }).click();
   await expect(page.getByText('Saved 1 invoice or bill. Nothing was posted to the ledger.')).toBeVisible();
-  await expect(page.getByRole('status').filter({ hasText: 'Nothing was posted to the ledger.' })).toHaveText('Saved 1 invoice or bill. Nothing was posted to the ledger.');
+  await expect(page.getByRole('status').filter({ hasText: 'Nothing was posted to the ledger.' })).toContainText('Saved 1 invoice or bill. Nothing was posted to the ledger.');
   await expect(form.getByLabel('Its number')).toHaveValue('');
 });

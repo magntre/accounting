@@ -61,6 +61,9 @@ export class RatesController {
       dryRun: flag(dryRun),
     });
     if ('refused' in done) throw rejected(done);
-    return { added: done.added.length, corrected: done.corrected, unchanged: done.unchanged };
+    const replaces = done.replaces.map(({ currency, date, quote, quoted, source, was }) => {
+      return { currency, date, quote, rate: quoted, source, was: { quote: was.quote, rate: was.quoted, source: was.source } };
+    });
+    return { added: done.added.length, corrected: done.corrected, replaces, unchanged: done.unchanged };
   }
 }

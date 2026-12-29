@@ -22,7 +22,7 @@ import { openOn } from '../../src/reports/owed.ts';
 import { recordSupplyInfo, withdrawSupplyInfo } from '../../src/documents/supply-info.ts';
 import { writeOffTax } from '../../src/tax/write-off.ts';
 import { taxAccountCheck, unpaidTax, type UnpaidTax } from '../../src/tax/account-check.ts';
-import { setTax } from '../../src/tax/settings.ts';
+import { lastTaxed, setTax } from '../../src/tax/settings.ts';
 import type { Refused } from '../../src/refusal.ts';
 
 const summed = (documents: UnpaidTax[]) => documents.reduce((sum, { tax }) => sum + tax, 0n);
@@ -599,8 +599,12 @@ test('a credit on a paid foreign bill books the GST given back at the rate of th
   INSERT INTO tax_dues (tenant_id, id, tax_row_id, posting_id, due_date, net, tax, gross, home_net, home_tax, home_gross)
     VALUES ('${tenant}', '${randomUUID()}', '${row}', '${paid}', '2026-07-05', 10000, 1500, 11500, 16667, 2500, 19167)`);
   await inTenant(`UPDATE postings SET state = 'booked', entry_id = id::text WHERE id IN ('${billed}', '${paid}')`);
-  const credit = { ...note, id: randomUUID(), number: 'CN-P', lines: [{ line: 1, gross: '2300' }] };
+  const credit = { ...note, id: randomUUID(), number: 'CN-P', date: '2026-07-19', lines: [{ line: 1, gross: '2300' }] };
+  const reached = () => server.withTenant(tenant, (client) => lastTaxed(client, tenant));
+  const earlier = await reached();
+  assert.ok(earlier! < credit.date);
   assert.equal(await addCredit(server, tenant, 'bill', bill, credit, context), 'saved');
+  assert.equal(await reached(), credit.date);
   const booked = await inTenant(`SELECT a.code, l.side, l.amount::int, l.currency FROM credit_notes c
     JOIN posting_lines l ON l.tenant_id = c.tenant_id AND l.posting_id = c.posting_id
     JOIN accounts a ON a.tenant_id = l.tenant_id AND a.id = l.account_id
@@ -611,6 +615,13 @@ test('a credit on a paid foreign bill books the GST given back at the rate of th
   ]);
   assert.deepEqual(await inTenant(`SELECT tax::int, gross::int, home_tax::int, home_gross::int FROM tax_dues
     WHERE tax_row_id = '${row}' AND kind = 'adjustment'`), [{ tax: 300, gross: 300, home_tax: 500, home_gross: 500 }]);
+  const book = () => inTenant(`UPDATE postings SET state = 'booked', entry_id = id::text WHERE state = 'pending'`);
+  await book();
+  assert.deepEqual(await undoCredit(server, null, tenant, 'bill', { document: bill, credit: credit.id }, context), { id: credit.id });
+  assert.equal(await reached(), credit.date);
+  await book();
+  assert.equal(await reached(), earlier);
+  assert.equal(await addCredit(server, tenant, 'bill', bill, { ...credit, id: randomUUID(), number: 'CN-P2', date: note.date }, context), 'saved');
 });
 
 test('a refund of a foreign invoice is saved with the home value it gives back, which only the database can refuse', async () => {

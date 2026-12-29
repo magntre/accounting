@@ -35,7 +35,7 @@ import type { Moved, TaxReturnFiling } from '../../../../../libs/api/src/routes.
           }
         </app-notice>
       }
-      <button type="submit" [disabled]="sending()">{{ sending() ? 'Recording…' : moved() ? 'Record as filed, booked on ' + movedDay(moved()!.bookedOn) : 'Record as filed' }}</button>
+      <button type="submit" [disabled]="sending() || waiting()">{{ sending() ? 'Recording…' : moved() ? 'Record as filed, booked on ' + movedDay(moved()!.bookedOn) : 'Record as filed' }}</button>
     </form>
   `,
   styles: `
@@ -69,6 +69,7 @@ export class FilingFormComponent {
   readonly end = input.required<string>();
   readonly today = input.required<string>();
   readonly sending = input(false);
+  readonly waiting = input(false);
   readonly moved = input<Moved>();
   readonly rounded = input(false);
   readonly filing = output<TaxReturnFiling>();
