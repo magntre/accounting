@@ -56,7 +56,19 @@ Open a coded line to read what was booked, with its name and note.
 
 With a bank feed, the list marks a line the bank has withdrawn as **Gone at the
 bank**, and a coded line whose amount or date the bank has changed since as
-**Changed at the bank**. What was booked stays as it is.
+**Changed at the bank**. What was booked stays as it is. Open such a line to
+read what you can do:
+
+- Changed: it says what the amount and date were when it was coded. If the books
+  should follow, take the coding back and code the line again. The new coding
+  takes the bank's amount and date as they are now.
+- Gone and coded: if the money did not move, take the coding back. It cannot
+  then be coded again, so leave the coding if the money did move.
+- Gone and never coded: there is nothing to do.
+
+In closed books both work the same, except that what is taken back and what is
+coded again are booked on an open day, as the screen says before you agree. The
+closed period stays as it is.
 
 When the books are closed for the date of the line, **Show what will be booked**
 says so, and the button reads **Book on** with the first day that is open. The
