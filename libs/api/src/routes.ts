@@ -425,6 +425,7 @@ export type OpeningCorrectionPlan = {
   date: string;
   replaces: string;
   changes: (BeforeAfter & { code: string; home?: BeforeAfter })[];
+  unbalanced?: true;
   sides?: ItemSide[];
   reconciled: { code: string; date: string }[];
   final?: string;

@@ -377,7 +377,7 @@ test('a correction keeps the date of carried-in items and moved GST, the moved f
   const { fresh } = await booksWithOpening();
   const items = 'kind,number,party,date,account,code,gross,tax,supply_info\ninvoice,9,Someone,2025-03-01,200,standard_sale,115.00,15.00,';
   assert.ok(!('refused' in (await saveItems(server, fresh, Buffer.from(items), who))));
-  const book = () => connected('postgres', (client) => client.query(`UPDATE postings SET state = 'booked', entry_id = external_id WHERE tenant_id = '${fresh}' AND state = 'pending'`), name);
+  const book = (tenant = fresh) => connected('postgres', (client) => client.query(`UPDATE postings SET state = 'booked', entry_id = external_id WHERE tenant_id = '${tenant}' AND state = 'pending'`), name);
   await book();
   const asked = (date: string, rows: string) => ({ date, bytes: Buffer.from(`code,debit,credit\n${rows}`), now: new Date(), late: {} });
   const same = '610,115.00,\n820,,15.00\n200,,100.00';
@@ -393,6 +393,13 @@ test('a correction keeps the date of carried-in items and moved GST, the moved f
   await connected('postgres', (client) => client.query(`UPDATE accounts SET stopped_at = now() WHERE tenant_id = '${fresh}' AND code = '200'`), name);
   assert.deepEqual(await codes('2025-03-31', '610,115.00,\n820,,25.00\n200,,90.00'), ['account_stopped']);
   const elsewhere = await booksWithOpening();
+  await book(elsewhere.fresh);
+  const uneven = await planCorrection(server, elsewhere.fresh, asked('2025-03-31', '610,115.00,\n820,,25.00\n200,,80.00'));
+  assert.ok(!('refused' in uneven), JSON.stringify(uneven));
+  assert.equal(uneven.unbalanced, true);
+  const even = await planCorrection(server, elsewhere.fresh, asked('2025-03-31', '610,115.00,\n820,,25.00\n200,,90.00'));
+  assert.ok(!('refused' in even), JSON.stringify(even));
+  assert.equal(even.unbalanced, undefined);
   const other = await saveCorrection(server, fresh, {
     ...asked('2025-03-31', '610,115.00,\n820,,25.00\n200,,100.00'), replaces: elsewhere.opening, reason: 'late bills', user: randomUUID(),
   });
