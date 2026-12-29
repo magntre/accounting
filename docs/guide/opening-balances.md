@@ -154,7 +154,7 @@ with other details, **Show the saved one** takes you to it.
 | `code` | The GST code, such as `standard_sale` or `standard_purchase`. Empty if you were not registered on that date. |
 | `gross` | The amount still unpaid, with GST. |
 | `tax` | The GST in that amount. Empty where there is none. |
-| `supply_info` | On a bill line with GST, `held` if you have its tax invoice, `not_held` if not. Otherwise empty. |
+| `supply_info` | On a bill line with GST, `held` if you have its tax invoice, `not_held` if not. Otherwise empty. On the invoice basis, which cannot be chosen yet, only `held` is taken. |
 | `due_date` | Optional: the day it is to be paid by. |
 | `currency` | Optional: `USD` or `EUR`. Empty for New Zealand dollars. |
 | `home_value` | With `currency`: what the line's `gross` was worth in New Zealand dollars in your old books. |

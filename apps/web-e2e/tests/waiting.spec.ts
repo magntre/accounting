@@ -71,6 +71,7 @@ test('one proposal is confirmed as shown, and one that no longer holds is only r
   await conversion.getByRole('button', { name: 'Confirm and book on 1 Aug 2026' }).press('Enter');
   expect((await booked).url()).toContain('bookOn=2026-08-01');
   const stale = page.getByRole('region', { name: /HARDWARE 9/ });
+  await expect(stale.getByRole('heading')).toBeFocused();
   await expect(stale.getByText('This line is coded already. To change it, take the coding back first.')).toBeVisible();
   await expect(stale.getByRole('button', { name: 'Confirm and book' })).toHaveCount(0);
 

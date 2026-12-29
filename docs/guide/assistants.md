@@ -40,6 +40,10 @@ assistant.
 To change what an assistant may do, end that connection and connect again. One
 you allowed before the third tick existed does not have it.
 
+Before the first release, a tick that gains something, such as money moved
+between currencies under the third tick, gives it to connections already allowed
+without asking again.
+
 Think before you tick the second one. Other people wrote much of that text. It
 can name people and bank accounts, and it can hold instructions written to
 steer an assistant.

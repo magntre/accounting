@@ -645,3 +645,32 @@ test('money paid out that is neither a sale nor a purchase reads without a minus
   assert.equal(taxedText('Purchase with GST', row('standard_purchase', '1500', '10000'), true, 2), 'Purchase with GST: 15.00 tax on 100.00');
   assert.equal(taxedText('Sale with GST', row('standard_sale', '-300', '-2000'), true, 2), 'Sale with GST: −3.00 tax on −20.00');
 });
+
+test('a booking still on its way is waited for, and asking again never books', async () => {
+  let waiting = true;
+  const { entry, sent, ready } = await opened((path) => (waiting && path.endsWith('plan') ? refusal(409, { code: 'unsettled' }) : undefined));
+  entry.change(0, { pays: { account: '4000' } });
+  await entry.go();
+  assert.deepEqual([ready().waiting, ready().problems], [true, ['The booking before it is still on its way to the ledger. Try again in a moment.']]);
+  waiting = false;
+  assert.equal(await entry.go(), 'stays');
+  assert.deepEqual([ready().waiting, ready().plan?.plan], [false, 'seen']);
+  assert.equal(sent.filter(([path]) => path.endsWith('/coding')).length, 0);
+});
+
+test('a booking refused as still on its way drops the plan, so asking again only previews', async () => {
+  const { entry, sent, ready } = await opened((path) => (path.endsWith('/coding') ? refusal(409, { code: 'unsettled' }) : undefined));
+  entry.change(0, { pays: { account: '4000' } });
+  await entry.go();
+  assert.equal(await entry.go(), 'stays');
+  assert.deepEqual([ready().waiting, ready().plan], [true, undefined]);
+  await entry.go();
+  assert.equal(sent.filter(([path]) => path.endsWith('/coding')).length, 1);
+});
+
+test('a refusal with anything else in it is not waited for', async () => {
+  const { entry, ready } = await opened((path) => (path.endsWith('plan') ? refusal(409, { code: 'unsettled' }, { code: 'no_rate' }) : undefined));
+  entry.change(0, { pays: { account: '4000' } });
+  await entry.go();
+  assert.equal(ready().waiting, false);
+});
