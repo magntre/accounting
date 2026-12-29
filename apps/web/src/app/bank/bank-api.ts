@@ -20,10 +20,12 @@ const codingStates: readonly string[] = ['pending', 'booked', 'conflicted'] sati
 
 const isCoding = (value: BankLine['coding'] | undefined) => value === null || (codingStates.includes(value?.state ?? '') && (value?.late === undefined || value.late === true));
 
+const isMark = (value: unknown) => value === undefined || value === true;
+
 const isOpen = (value: number | null | undefined) => value === null || (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0);
 
 const isLine = (value: Partial<BankLine>, currency: string) =>
-  typeof value?.id === 'string' && isDay(value.date) && typeof value.amount?.amount === 'string' && /^-?\d{1,30}$/.test(value.amount.amount) && value.amount.currency === currency && typeof value.description === 'string' && (value.excluded === null || typeof value.excluded === 'string') && typeof value.held === 'boolean' && isCoding(value.coding);
+  typeof value?.id === 'string' && isDay(value.date) && typeof value.amount?.amount === 'string' && /^-?\d{1,30}$/.test(value.amount.amount) && value.amount.currency === currency && typeof value.description === 'string' && (value.excluded === null || typeof value.excluded === 'string') && typeof value.held === 'boolean' && isMark(value.gone) && isMark(value.changed) && isCoding(value.coding);
 
 export async function bankAccounts(api: Api): Promise<readonly BankAccount[]> {
   const body = (await api.get(`/${routes.bankAccounts}`)) as { accounts?: BankAccount[] } | undefined;
