@@ -7,6 +7,7 @@ const choices = {
   accounts: [
     { code: '6100', name: 'Rent', type: 'expense' as const, role: null },
     { code: '2200', name: 'GST', type: 'liability' as const, role: 'tax' as const },
+    { code: '1200', name: 'Gateway', type: 'asset' as const, role: 'gateway_clearing' as const },
   ],
   taxCodes: [
     { code: 'standard_purchase', label: 'Standard', direction: 'purchase' as const, reasons: [], supplyInfo: true },
@@ -40,8 +41,10 @@ test('a later empty line is offered the missing amount, the first and a filled o
 });
 
 test('the tax account takes only the code outside', () => {
-  assert.deepEqual(codesFor(choices, '2200').map(({ code }) => code), ['outside']);
+  assert.deepEqual(codesFor(choices, '2200').map(({ code }) => code), ['outside', 'input_adjustment']);
   assert.equal(codesFor(choices, '6100').length, 2);
+  assert.deepEqual(codesFor(choices, '1200').map(({ code }) => code), ['outside']);
+  assert.deepEqual(codesFor({ ...choices, taxCodes: [] }, '2200'), []);
 });
 
 test('the request leaves out the empty lines at the end, keeps the line numbers and, when not registered, the codes', () => {

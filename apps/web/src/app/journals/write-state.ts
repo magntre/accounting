@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { ApiError, type Api } from '../api.ts';
-import { askedAgain, difference, emptyLine, copied, codesFor, proposed, request, totals, typedSide, type DraftLine, type Side } from './journal-draft.ts';
+import { askedAgain, boxNine, difference, emptyLine, copied, codesFor, proposed, request, totals, typedSide, type DraftLine, type Side } from './journal-draft.ts';
 import { checkJournal, choices, journal, writeJournal, type Journal, type JournalChoices, type JournalPlan } from './journals-api.ts';
 import { chooseDate, giveReason, problems, readAgain, writeAmounts } from './journals-texts.ts';
 
@@ -24,6 +24,7 @@ export function taxWords(rows: JournalPlan['tax'], codes: JournalChoices['taxCod
   return rows.flatMap(({ row, code, tax }) => {
     const amount = BigInt(tax.amount);
     if (!amount) return [];
+    if (code === boxNine) return [`Line ${row}: box 9 of the GST return for the period of this journal goes up by ${figure(tax.amount)}, so that much more GST is to pay. No other GST line is booked.`];
     const purchase = codes.some((each) => each.code === code && each.direction === 'purchase');
     const side = amount < 0n === purchase ? 'credit' : 'debit';
     return [`Line ${row}: GST of ${figure(String(amount < 0n ? -amount : amount))} is booked on its own line, as a ${side}.`];
@@ -31,8 +32,8 @@ export function taxWords(rows: JournalPlan['tax'], codes: JournalChoices['taxCod
 }
 
 function keptCode(allowed: JournalChoices['taxCodes'], chosen: string): string {
-  const [only, ...others] = allowed;
-  if (only && !others.length) return only.code;
+  const [usual, ...others] = allowed;
+  if (usual && others.every(({ code }) => code === boxNine)) return others.some(({ code }) => code === chosen) ? chosen : usual.code;
   return allowed.some(({ code }) => code === chosen) ? chosen : '';
 }
 

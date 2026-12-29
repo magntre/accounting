@@ -48,6 +48,28 @@ no GST return.
 **Check journal** says for each line with GST how much is booked on the GST
 account, and whether as a debit or a credit.
 
+### GST to give back (box 9)
+
+Some GST is to be given back that no invoice, bill or bank line says. On a
+journal line of the GST account, choose **GST to give back (box 9)**. The amount
+is the GST itself, in **Credit**, and the other line says what it is charged to.
+Say what it is for in the **Reason**, which the GST return shows beside it.
+
+Usual cases:
+
+- entertainment: the GST on the part that income tax does not let you deduct.
+  Write the journal when your income tax return for that year is filed or is
+  due, whichever is first, and date it that day;
+- private use: the GST on the private part of something you claimed it on, as
+  the GST adjustment rules work it out;
+- a debt you wrote off outside these books, where you claimed the GST back, and
+  part or all of it was paid later: the GST in what you received, dated the day
+  you received it.
+
+**Check journal** says how much box 9 goes up by, in the return for the date of
+the journal. These are the usual cases, not advice on your own: ask your
+accountant if you are not sure.
+
 How GST on a journal is treated is still to be confirmed by Inland Revenue.
 
 ## Undo one

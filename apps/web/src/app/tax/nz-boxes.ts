@@ -20,6 +20,17 @@ export const boxes: readonly Box[] = [
   { number: '15', label: 'GST to pay, or refund when below zero', working: 'Box 10 less box 14.' },
 ];
 
+export const boxNineJournal = {
+  code: 'input_adjustment',
+  label: 'GST to give back (box 9)',
+  how: "Type the GST itself in Credit, not a price with GST. The return shows this journal's reason beside it. Usual cases:",
+  cases: [
+    "Entertainment: the GST on the part income tax does not let you deduct. Date it the day you file that year's income tax return, or the day it is due if that is earlier.",
+    'Private use: the GST on the private part of something you claimed it on.',
+    'A debt you wrote off outside these books, claiming its GST back, and were paid later: the GST in what you received, on the day you received it.',
+  ],
+};
+
 export const nilCodes: readonly string[] = ['zero_sale', 'zero_purchase', 'exempt', 'outside'];
 
 export const codeLabels: Record<string, string> = {

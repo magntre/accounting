@@ -113,6 +113,9 @@ test('an account with one GST code gets it, and a code the next account does not
   assert.deepEqual(chosen(), ['standard_purchase', 'why', 'held']);
   store.account(0, '2200');
   assert.deepEqual(chosen(), ['outside', '', '']);
+  store.change(0, { tax: 'input_adjustment' });
+  store.account(0, '2200');
+  assert.deepEqual(chosen(), ['input_adjustment', '', '']);
 });
 
 test('an answer about a tax invoice does not outlive a change of side', async () => {
@@ -212,6 +215,9 @@ test('the tax of a line is told with the side it books on, a purchase signed the
     'Line 3: GST of 300 is booked on its own line, as a credit.',
     'Line 4: GST of 300 is booked on its own line, as a debit.',
     'Line 5: GST of 200 is booked on its own line, as a credit.',
+  ]);
+  assert.deepEqual(taxWords([row(2, 'input_adjustment', '1500')], codes, (amount) => amount), [
+    'Line 2: box 9 of the GST return for the period of this journal goes up by 1500, so that much more GST is to pay. No other GST line is booked.',
   ]);
 });
 

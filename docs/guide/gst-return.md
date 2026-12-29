@@ -51,9 +51,8 @@ choose what it says to see that line.
 
 Box 9, adjustments, holds GST you give back because a
 [supplier's credit note](credit-notes.md#a-suppliers-credit-note) left less on a
-bill than you had claimed. It also holds an adjustment you type yourself, such as
-for entertainment, with the reason you give: ask the person who runs the server to
-[record it as a journal](../operator/journals.md).
+bill than you had claimed. It also holds an adjustment you type yourself, with the
+reason you give: write a [journal](journals.md#gst-to-give-back-box-9).
 
 If such a credit moved money you had paid from one line of a bill to another, the
 purchases total counts that money twice and box 9 puts the GST right, so another

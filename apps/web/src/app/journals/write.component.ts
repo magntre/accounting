@@ -5,7 +5,8 @@ import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { API } from '../services.ts';
 import { claimedQuestion } from '../bank/coding-texts.ts';
-import { codesFor, comesBack } from './journal-draft.ts';
+import { boxNineJournal } from '../tax/nz-boxes.ts';
+import { boxNine, codesFor, comesBack } from './journal-draft.ts';
 import { movedWords } from '../moved-words.ts';
 import type { JournalChoices } from './journals-api.ts';
 import { journalSession } from './session.ts';
@@ -65,6 +66,16 @@ import { FinalYearComponent } from '../final-year.ts';
                         }
                       </select>
                     </label>
+                    @if (line.tax === boxNine) {
+                      <div class="muted whole">
+                        <p>{{ boxNineWords.how }}</p>
+                        <ul>
+                          @for (usual of boxNineWords.cases; track usual) {
+                            <li>{{ usual }}</li>
+                          }
+                        </ul>
+                      </div>
+                    }
                     @for (code of now.choices.taxCodes; track code.code) {
                       @if (code.code === line.tax && code.reasons.length) {
                         <label>
@@ -195,6 +206,12 @@ import { FinalYearComponent } from '../final-year.ts';
     .whole {
       flex: 1 0 100%;
     }
+    .whole ul,
+    .whole li {
+      margin: 0;
+      padding-block: 0;
+      border: 0;
+    }
     .account {
       flex: 1 1 14rem;
       min-width: 0;
@@ -239,6 +256,8 @@ export class WriteJournalComponent implements OnInit {
   protected readonly session = journalSession();
   protected readonly store = new WriteStore(this.#api, () => this.session.decimals());
   protected readonly codes = codesFor;
+  protected readonly boxNine = boxNine;
+  protected readonly boxNineWords = boxNineJournal;
   protected readonly claimedQuestion = claimedQuestion;
   protected readonly comesBack = comesBack;
   protected readonly movedWords = movedWords;

@@ -45,6 +45,7 @@ const faults: Record<string, string> = {
   bad_amount: `enter an amount above zero, at most ${largestAmount}, with no more decimals than the currency has`,
   'not-registered': 'no GST code applies on this date',
   'unknown-tax-code': 'choose a GST code',
+  tax_code: 'GST to give back is typed in Credit',
   'tax-reason': 'choose the reason that goes with this GST code',
   'not-built': 'this cannot be worked out here yet',
   supply_info: 'for a purchase with GST, say whether the tax invoice is held, or on a credit whether you claimed its GST',

@@ -6,6 +6,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { ApiError } from '../api.ts';
 import { API } from '../services.ts';
 import { today } from '../reports/report-texts.ts';
+import { giveBack } from './journal-draft.ts';
 import { checkUndo, choices, journal, undoJournal, type Moved } from './journals-api.ts';
 import { problems, stateWords, undoRefused, writeAgain } from './journals-texts.ts';
 import { movedWords } from '../moved-words.ts';
@@ -167,7 +168,7 @@ export class JournalComponent {
       const name = names.get(account);
       return {
         account: name ? `${account} ${name}` : account,
-        code: tax ? (named.taxCodes.find(({ code }) => code === tax)?.label ?? tax) : '',
+        code: tax ? ([...named.taxCodes, giveBack].find(({ code }) => code === tax)?.label ?? tax) : '',
         debit: side === 'debit' ? this.figure(amount.amount) : '',
         credit: side === 'credit' ? this.figure(amount.amount) : '',
       };
