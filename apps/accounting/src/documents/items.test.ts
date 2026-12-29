@@ -142,6 +142,12 @@ test('what does not fit is refused', () => {
   assert.deepEqual(bill('999', 'exempt', '1.00', ''), ['account']);
   assert.deepEqual(bill('400', 'standard_sale', '1.00', ''), ['tax_code']);
   assert.deepEqual(bill('400', '', '1.00', ''), ['tax_code']);
+  const unfit = judged('bill,1,Someone,2026-03-01,400,standard_sale,1.00,');
+  assert.ok('refused' in unfit);
+  assert.equal(unfit.refused[0]!.value, 'standard_purchase zero_purchase exempt outside import_tax');
+  const sale = judged('invoice,1,Someone,2026-03-01,200,standard_purchase,1.00,');
+  assert.ok('refused' in sale);
+  assert.equal(sale.refused.find(({ code }) => code === 'tax_code')?.value, 'standard_sale zero_sale exempt outside');
   assert.deepEqual(bill('400', 'exempt', '1.00', '0.13'), ['tax_amount']);
   assert.deepEqual(bill('400', 'standard_purchase', '1.00', '-0.13'), ['tax_amount']);
   assert.deepEqual(bill('400', 'standard_purchase', '115.00', ''), ['tax_amount']);
