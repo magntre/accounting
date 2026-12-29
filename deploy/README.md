@@ -17,7 +17,7 @@ saved and never sent. [`check`](#checking-an-installation) names such a tenant.
 
 ## What you need
 
-A Linux server with Docker and its Buildx and Compose plugins, git to get this
+A Linux server with Docker Engine 25 or later and its Buildx and Compose plugins, git to get this
 repository, and access to the internet while the images are built. In a trial on
 8 processors with 8 GB of memory the first `setup` took 9 minutes, and its images
 and build cache took 9 GB of disk.

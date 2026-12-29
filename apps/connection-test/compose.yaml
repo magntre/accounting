@@ -31,8 +31,10 @@ services:
       - ./database.sql:/docker-entrypoint-initdb.d/database.sql:ro
     healthcheck:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
-      interval: 1s
-      retries: 30
+      interval: 30s
+      retries: 4
+      start_period: 60s
+      start_interval: 1s
 
   migrate:
     build: ${LEDGER_SOURCE:?run ./run.sh}
