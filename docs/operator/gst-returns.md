@@ -212,7 +212,11 @@ period ended by the date: `toPay` is box 15, or for an amendment of a filed
 return the change of box 15, `settled` gives the date and entry of the first
 movement after the period with a bank line and exactly `toPay`, or is `null`
 (always for nil), and `difference` is `toPay` less the tax of its items and its
-booked rounding, zero unless the rounding is not booked. `pending` sets the
+booked rounding, zero unless the rounding is not booked. `closingRounding`,
+absent when there is none, lists the credit notes up to the date that moved only
+rounding of GST when they [closed a document](../guide/credit-notes.md#when-the-credit-leaves-nothing-owed):
+the document's `id`, `kind` and `number`, the `credit` number, the `date` it was booked on and
+`amount`, positive when it adds to the tax to pay. `pending` sets the
 account with the role `tax_pending` against the tax of unpaid invoices and
 bills, or is `null` without that role. Its `by` lists the
 invoices and bills behind `documents`, each with `id`, `kind`, `number`, `party`,

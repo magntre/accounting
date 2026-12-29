@@ -129,6 +129,12 @@ export function accountCheckView(check: TaxAccountCheck) {
       note: zero(pending.difference) ? 'They match.' : `They differ by ${size(pending.difference)}. A foreign invoice or bill paid at another rate can leave a difference.`,
       ...unpaid(pending),
     },
+    closed: (check.closingRounding ?? []).map((row, index) => ({
+      key: index,
+      link: [kinds[row.kind].page, row.id],
+      name: numbered(kinds[row.kind].said, row.number),
+      said: `${day(row.date)}: ${said(row.amount)}, from credit note ${row.credit}`,
+    })),
     later: bookedLater && {
       totals: bookedLater.totals.map(signed).join(', '),
       entries: bookedLater.entries.map((row, index) => ({ key: index, date: day(row.date), bookedOn: day(row.bookedOn), amount: said(row.amount) })),

@@ -127,6 +127,14 @@ function settledWords({ paid, credited, total }: DocumentDetail, full: (value: D
   return `Nothing left to pay: ${full(paid)} paid, ${full(credited)} credited.`;
 }
 
+function closedWith({ tax, box }: NonNullable<DocumentDetail['credits'][number]['closing']>, foreign: boolean, home: string): string {
+  const amount = BigInt(tax.amount);
+  const named = money({ ...tax, amount: String(amount < 0n ? -amount : amount) }, 2, foreign ? '' : home);
+  if (!box) return `${named} of GST moved to the GST account as rounding.`;
+  if (!amount) return 'With it, an amount on your GST return changed by rounding.';
+  return `With it, GST of ${named} ${amount > 0n ? 'more' : 'less'} was counted on your GST return.`;
+}
+
 export function documentView(document: DocumentDetail, kind: Kind, books: Books & { readonly timeZone: string }) {
   const side = sides[kind];
   const row = documentLine(document, kind, books);
@@ -196,6 +204,7 @@ export function documentView(document: DocumentDetail, kind: Kind, books: Books 
       reason: credit.reason,
       amount: figure(credit.amount),
       tax: taxItems(credit.writeOffs, books.currency, day),
+      closing: credit.closing ? closedWith(credit.closing, document.currency !== books.currency, books.currency) : '',
       undo: credit.booked === 'booked' && !credit.undoing ? credit.id : undefined,
       undoOn: credit.received ?? credit.date,
       ...(credit.undoing ? { state: reversals.pending.state, wrong: false } : credits[credit.booked]),

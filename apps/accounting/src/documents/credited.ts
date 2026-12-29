@@ -18,3 +18,10 @@ export const creditedLine = (column: 'net' | 'tax' | 'gross' | 'home_net' | 'hom
   WHERE c.tenant_id = ${line}.tenant_id AND c.document_id = ${line}.document_id AND c.position = ${line}.position)`;
 
 export type CreditKind = 'credit' | 'bad_debt';
+
+export const closingOn = (posting: string) => `(SELECT json_build_object('tax', sum(g.tax)::text, 'box', bool_or(g.gross <> 0),
+    'currency', (SELECT home_currency FROM books k WHERE k.tenant_id = ${posting}.tenant_id))
+  FROM (SELECT sum(d.home_tax) AS tax, sum(d.home_gross) AS gross FROM tax_dues d
+    JOIN tax_rows t ON t.tenant_id = d.tenant_id AND t.id = d.tax_row_id
+    WHERE d.tenant_id = ${posting}.tenant_id AND d.posting_id = ${posting}.id AND d.closing GROUP BY t.code) g
+  HAVING count(*) > 0)`;

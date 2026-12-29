@@ -111,9 +111,9 @@ export async function insertReversal(
   );
   await client.query(
     `INSERT INTO tax_dues (tenant_id, id, tax_row_id, posting_id, due_date, kind, net, tax, gross, home_net, home_tax,
-       home_gross, reduces_id)
+       home_gross, reduces_id, closing)
      SELECT tenant_id, gen_random_uuid(), tax_row_id, $2, due_date, kind, -net, -tax, -gross, -home_net, -home_tax,
-       -home_gross, reduces_id
+       -home_gross, reduces_id, closing
      FROM tax_dues WHERE tenant_id = $1 AND posting_id = $3`,
     [tenant, id, original.id],
   );

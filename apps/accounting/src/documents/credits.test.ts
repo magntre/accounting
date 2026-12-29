@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { paidInPart } from '../countries/nz/tax.ts';
-import { adjustedAtHome, creditable, freed, owedBack, judgeCredit, readCredit, readCreditPlan, type Creditable, type CreditableLine } from './credits.ts';
+import { adjustedAtHome, closingGst, creditable, entriesOf, freed, owedBack, judgeCredit, readCredit, readCreditPlan, type Creditable, type CreditableLine } from './credits.ts';
 
 const line = (rest: Partial<CreditableLine> = {}): CreditableLine => ({
   account: 'sales',
@@ -30,6 +30,16 @@ const invoice = (rest: Partial<Creditable> = {}): Creditable => ({
 const when = { date: '2026-07-10', openedOn: '2026-03-31', today: '2026-08-10', spread: paidInPart };
 const credit = (gross: bigint, held = invoice(), given: Parameters<typeof judgeCredit>[2] = when) => judgeCredit([{ line: 1, gross }], held, given);
 const refusedAs = (result: ReturnType<typeof judgeCredit>) => ('refused' in result ? result.refused[0].code : undefined);
+
+function closed(held: Creditable, wanted: { line: number; gross: bigint }[]) {
+  const judged = judgeCredit(wanted, held, when);
+  assert.ok(!('refused' in judged), 'refused' in judged ? judged.refused[0].message : '');
+  const spread = freed(held, judged, paidInPart);
+  assert.ok(!('refused' in spread));
+  return { judged, ...adjustedAtHome(held, judged, spread) };
+}
+const closingRows = (held: Creditable, wanted: { line: number; gross: bigint }[]) =>
+  closed(held, wanted).closing.map(({ line, tax, gross }) => [line, tax, gross]);
 
 test('a credit takes its share of the tax of the line', () => {
   assert.deepEqual(credit(23000n), [{ line: 1, account: 'sales', net: 20000n, tax: 3000n, gross: 23000n, excess: 0n }]);
@@ -208,27 +218,29 @@ test('a second credit that passes what is unpaid ends with the tax of the whole 
   assert.deepEqual(second, [{ line: 1, account: 'sales', net: 60000n, tax: 9000n, gross: 69000n, excess: 0n }]);
 });
 
-test('a whole line is credited on a part paid invoice unless tax would stay due once it is paid', () => {
+test('a whole line is credited on a part paid invoice, the books left to count what is kept', () => {
   const half = { dueGross: 57500n, dueTax: 7500n };
   const zero = { tax: 0n, dueTax: 0n };
   const paid = (second: Partial<CreditableLine>) =>
     invoice({ paid: 115000n, lines: [line(half), line({ ...half, ...second })] });
   const whole = (held: Creditable) => judgeCredit([{ line: 2, gross: 115000n }], held, when);
   assert.ok(!('refused' in whole(paid({}))));
-  const mixed = invoice({ paid: 115000n, lines: [line({ ...half, ...zero }), line(half)] });
-  assert.equal(refusedAs(whole(mixed)), 'not-built');
+  const mixed = invoice({ paid: 115000n, lines: [line({ ...half, ...zero, code: 'zero_sale' }), line(half)] });
+  assert.deepEqual(closingRows(mixed, [{ line: 2, gross: 115000n }]), [[1, 0n, 57500n], [2, -7500n, -57500n]]);
   const rounded = line({ gross: 100n, tax: 13n, dueGross: 50n, dueTax: 6n });
   const cent = invoice({ paid: 100n, lines: [rounded, rounded] });
-  assert.equal(refusedAs(judgeCredit([{ line: 2, gross: 100n }], cent, when)), 'not-built');
-  const discounted = [line(), line({ gross: 30000n, tax: 0n }), line({ gross: -11500n, tax: -1500n })];
+  assert.deepEqual(closingRows(cent, [{ line: 2, gross: 100n }]), [[1, 7n, 50n], [2, -6n, -50n]]);
+  const discounted = [line(), line({ code: 'zero_sale', gross: 30000n, tax: 0n }), line({ gross: -11500n, tax: -1500n })];
   const sent = invoice({ lines: discounted });
-  const cancel = [{ line: 1, gross: 115000n }, { line: 2, gross: 18500n }];
-  assert.equal(refusedAs(judgeCredit(cancel, sent, when)), 'not-built');
   const matched = [{ line: 1, gross: 103500n }, { line: 2, gross: 30000n }];
-  assert.ok(!('refused' in judgeCredit(matched, sent, when)));
+  assert.deepEqual(closingRows(sent, matched), [[1, 1500n, 11500n], [3, -1500n, -11500n]]);
+  const oneCode = invoice({ lines: [line(), line({ gross: 23000n, tax: 3000n }), discounted[2]!] });
+  const cancelled = countedPerCode(oneCode, [{ line: 1, gross: 115000n }, { line: 2, gross: 11500n }]);
+  assert.ok(Object.keys(cancelled).length);
+  for (const { counted, kept } of Object.values(cancelled)) assert.deepEqual(counted, kept);
   const untaxed = (code: string) => line({ code, tax: 0n, gross: 100000n, dueGross: 50000n });
   const untaxedPair = invoice({ paid: 100000n, lines: [untaxed('zero_sale'), untaxed('exempt')] });
-  assert.equal(refusedAs(judgeCredit([{ line: 2, gross: 100000n }], untaxedPair, when)), 'not-built');
+  assert.deepEqual(closingRows(untaxedPair, [{ line: 2, gross: 100000n }]), [[1, 0n, 50000n], [2, 0n, -50000n]]);
 });
 
 test('the credits under one tax code never pass what the document holds under it, discounts included', () => {
@@ -321,7 +333,7 @@ test('GST a foreign bill credit gives back is valued at the rate of the bill', (
   const bill = abroad({ of: 'bill', paid: 11500n, released: 19167n, lines: [held] });
   const made = credit(2300n, bill);
   assert.ok(!('refused' in made));
-  assert.deepEqual(adjustedAtHome(bill, made, []), { given: [{ line: 1, excess: 300n, inHome: 500n }], moved: [] });
+  assert.deepEqual(adjustedAtHome(bill, made, []), { given: [{ line: 1, excess: 300n, inHome: 500n }], moved: [], closing: [] });
   assert.deepEqual(adjustedAtHome({ ...bill, lines: [{ ...held, unheld: true }] }, made, []).given, [
     { line: 1, excess: 300n, inHome: 500n, unclaimed: { gross: 2300n, inHome: 3833n } },
   ]);
@@ -394,7 +406,7 @@ test('a credit note on a bill whose GST was claimed at issue hands the tax back 
   const issued = invoice({ of: 'bill', dueSinceIssue: true, lines: [line({ dueGross: 115000n, dueTax: 15000n })] });
   const judged = credit(23000n, issued);
   assert.ok(!('refused' in judged));
-  assert.deepEqual(adjustedAtHome(issued, judged, []), { given: [{ line: 1, excess: 3000n, inHome: 3000n }], moved: [] });
+  assert.deepEqual(adjustedAtHome(issued, judged, []), { given: [{ line: 1, excess: 3000n, inHome: 3000n }], moved: [], closing: [] });
 });
 
 test('a credit that closes an invoice due at issue takes back each line under its own code, in part or whole', () => {
@@ -408,8 +420,7 @@ test('a credit that closes an invoice due at issue takes back each line under it
   assert.deepEqual(taken([{ line: 1, gross: 115000n }, { line: 2, gross: 10000n }]), [[1, -15000n, -115000n], [2, 0n, -10000n]]);
   assert.deepEqual(taken([{ line: 1, gross: 23000n }]), [[1, -3000n, -23000n]]);
   const whole = [{ line: 1, gross: 115000n }, { line: 2, gross: 10000n }];
-  const whenPaid = judgeCredit(whole, { ...issued, dueSinceIssue: false }, when);
-  assert.equal(refusedAs(whenPaid), 'not-built');
+  assert.deepEqual(closingRows({ ...issued, dueSinceIssue: false }, whole), [[1, -15000n, -115000n], [2, 0n, -10000n]]);
 });
 
 test('a credit note on a foreign invoice due at issue takes the GST back at the value the invoice carries', () => {
@@ -420,4 +431,99 @@ test('a credit note on a foreign invoice due at issue takes the GST back at the 
   assert.deepEqual(adjustedAtHome(issued, judged, []).moved, [
     { line: 1, currency: 'USD', net: -20000n, tax: -3000n, gross: -23000n, inHome: { net: -32000n, tax: -4800n, gross: -36800n } },
   ]);
+});
+
+function countedPerCode(held: Creditable, wanted: { line: number; gross: bigint }[]) {
+  const { judged, closing, moved } = closed(held, wanted);
+  const sums: Record<string, { counted: bigint[]; kept: bigint[] }> = {};
+  held.lines.forEach((each, index) => {
+    const taken = judged.filter((credited) => credited.line === index + 1);
+    const rows = [...moved, ...closing].filter((row) => row.line === index + 1);
+    const sum = (sums[each.code] ??= { counted: [0n, 0n], kept: [0n, 0n] });
+    const home = each.home;
+    sum.counted[0]! += (home?.dueGross ?? each.dueGross) + rows.reduce((total, row) => total + row.inHome.gross, 0n);
+    sum.counted[1]! += (home?.dueTax ?? each.dueTax) + rows.reduce((total, row) => total + row.inHome.tax, 0n);
+    sum.kept[0]! += (home?.gross ?? each.gross) - (home?.creditedGross ?? each.creditedGross) - taken.reduce((total, row) => total + (row.home?.gross ?? row.gross), 0n);
+    sum.kept[1]! += (home?.tax ?? each.tax) - (home?.creditedTax ?? each.creditedTax) - taken.reduce((total, row) => total + (row.home?.tax ?? row.tax), 0n);
+  });
+  return sums;
+}
+
+test('after the credit that closes an invoice, what was counted as paid is what the invoice keeps, under each code', () => {
+  const lines = [
+    line({ dueGross: 34500n, dueTax: 4500n }),
+    line({ code: 'zero_sale', account: 'exports', gross: 20000n, tax: 0n, dueGross: 6000n }),
+    line({ gross: -13500n, tax: -1761n, dueGross: -4050n, dueTax: -528n }),
+  ];
+  const held = invoice({ paid: 36450n, events: 2, lines });
+  const sums = countedPerCode(held, [{ line: 1, gross: 78550n }, { line: 2, gross: 6500n }]);
+  for (const { counted, kept } of Object.values(sums)) assert.deepEqual(counted, kept);
+  assert.equal(Object.keys(sums).length, 2);
+});
+
+test('a cent of rounding left after two part payments moves to the GST account and no box changes', () => {
+  const rounded = line({ gross: 100n, tax: 13n, dueGross: 50n, dueTax: 6n });
+  const held = invoice({ paid: 100n, events: 2, lines: [rounded, rounded] });
+  assert.deepEqual(closingGst(closed(held, [{ line: 2, gross: 100n }]), held.lines), { tax: 1n, box: false });
+});
+
+test('a difference in tax alone that is more than rounding is not booked away', () => {
+  const half = line({ dueGross: 57500n, dueTax: 7000n });
+  const held = invoice({ number: 'INV-9', paid: 115000n, lines: [half, half] });
+  const judged = judgeCredit([{ line: 2, gross: 115000n }], held, when);
+  assert.equal(refusedAs(judged), 'gst_differs');
+  assert.match('refused' in judged ? judged.refused[0].message : '', /invoice INV-9/);
+});
+
+test('a cent for each line, payment and credit is still rounding, and one more is not', () => {
+  const judged = (first: bigint, second: bigint) => {
+    const lines = [first, second].map((dueTax) => line({ dueGross: 57500n, dueTax }));
+    return refusedAs(judgeCredit([{ line: 2, gross: 115000n }], invoice({ paid: 115000n, events: 1, lines }), when));
+  };
+  assert.deepEqual([judged(7498n, 7498n), judged(7498n, 7497n)], [undefined, 'gst_differs']);
+});
+
+test('tax that the difference in price does not carry is not booked away', () => {
+  const untaxed = line({ code: 'zero_sale', tax: 0n, dueTax: 0n, dueGross: 57500n });
+  const held = invoice({ paid: 115000n, lines: [untaxed, line({ dueGross: 57500n, dueTax: 9000n })] });
+  assert.equal(refusedAs(judgeCredit([{ line: 2, gross: 115000n }], held, when)), 'gst_differs');
+});
+
+test('tax apart by more than rounding in the books’ currency alone is not booked away', () => {
+  const home = { tax: 12000n, gross: 92000n, creditedTax: 0n, creditedGross: 0n, dueGross: 0n, dueTax: 0n };
+  const half = { gross: 57500n, tax: 7500n };
+  const settled = line({ ...half, dueGross: 57500n, dueTax: 7500n, home: { ...home, dueGross: 92000n, dueTax: 11000n } });
+  const held = invoice({ currency: 'USD', paid: 57500n, released: 92000n, lines: [settled, line({ ...half, home })] });
+  assert.equal(refusedAs(judgeCredit([{ line: 2, gross: 57500n }], held, when)), 'gst_differs');
+});
+
+test('a bill whose GST counted from its issue is not closed by a credit that would need a difference booked', () => {
+  const held = invoice({ of: 'bill', dueSinceIssue: true, paid: 92000n, lines: [line({ dueGross: 115000n, dueTax: 11999n })] });
+  assert.equal(refusedAs(judgeCredit([{ line: 1, gross: 23000n }], held, when)), 'not-built');
+});
+
+test('the credit that closes a half paid bill books its cent from tax pending to tax', async () => {
+  const half = line({ gross: 100n, tax: 13n, dueGross: 50n, dueTax: 6n });
+  const held = invoice({ of: 'bill', paid: 100n, lines: [half, half] });
+  const rows = ['payable', 'tax_pending', 'tax'].map((role) => ({ role, id: role }));
+  const client = { query: async () => ({ rows }) } as unknown as Parameters<typeof entriesOf>[0];
+  const { judged, ...adjusted } = closed(held, [{ line: 2, gross: 100n }]);
+  const booked = await entriesOf(client, 'tenant', held, { credited: judged, ...adjusted });
+  assert.ok(Array.isArray(booked), 'refused');
+  assert.deepEqual(booked.map(([account, side, amount]) => `${side} ${account} ${amount}`),
+    ['debit payable 100', 'credit sales 87', 'credit tax_pending 13', 'credit tax_pending 1', 'debit tax 1']);
+});
+
+test('GST a bill cannot claim is left as it stands by the credit that closes it', () => {
+  const bill = (rest: Partial<CreditableLine>) =>
+    invoice({ of: 'bill', paid: 115000n, lines: [line({ dueGross: 115000n, ...rest }), line()] });
+  assert.equal(refusedAs(judgeCredit([{ line: 2, gross: 115000n }], bill({}), when)), 'gst_differs');
+  assert.deepEqual(closed(bill({ unheld: true }), [{ line: 2, gross: 115000n }]).closing, []);
+});
+
+test('a foreign invoice closed by a credit counts the home value it keeps, to the cent', () => {
+  const home = { tax: 25n, gross: 190n, creditedTax: 0n, creditedGross: 0n, dueGross: 95n, dueTax: 13n };
+  const held = invoice({ currency: 'USD', paid: 57n, released: 95n, events: 1, lines: [line({ gross: 115n, tax: 15n, dueGross: 57n, dueTax: 7n, home })] });
+  const sums = countedPerCode(held, [{ line: 1, gross: 58n }]);
+  for (const { counted, kept } of Object.values(sums)) assert.deepEqual(counted, kept);
 });

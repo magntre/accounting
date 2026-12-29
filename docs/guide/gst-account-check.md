@@ -17,6 +17,10 @@ The balance is made up of:
 
 - **Opening balance**: what the account held when your books started.
 - **GST of what was coded, invoiced and billed.**
+- **Rounding from credit notes**, when there is any: cents moved to the account
+  by [a credit note that left nothing owed](credit-notes.md#when-the-credit-leaves-nothing-owed).
+  They are part of the line above and are listed one by one. No return changes
+  for them.
 - **Rounding of recorded returns.**
 - **Payments, refunds and other differences**: what else moved the account. Each
   one is listed further down.

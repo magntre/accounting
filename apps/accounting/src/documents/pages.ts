@@ -7,7 +7,7 @@ import { bookingKey, disputedBooking, paidAlready } from './void.ts';
 import { decimalsOf } from '../money.ts';
 import { tidyName } from '../invoices/contacts.ts';
 import { openPage, type Stored } from '../reports/owed.ts';
-import { creditedOn, creditsHeld, creditUndone } from './credited.ts';
+import { closingOn, creditedOn, creditsHeld, creditUndone } from './credited.ts';
 import { creditable, owedBack, standing } from './credits.ts';
 import { historyOf } from './history.ts';
 import { billsToSetOff } from './set-off.ts';
@@ -188,7 +188,7 @@ const creditRows = `SELECT c.id, c.number, c.credit_date::text AS date,
     coalesce(p.true_date, p.posting_date)::text AS received, c.reason, sum(x.gross)::text AS amount, sum(x.tax)::text AS tax,
     CASE WHEN p.state IN ('refused', 'conflicted') THEN 'not_booked' ELSE p.state END AS booked,
     EXISTS (SELECT FROM postings r WHERE r.tenant_id = p.tenant_id AND r.reverses_posting_id = p.id AND r.state = 'pending') AS undoing,
-    c.posting_id AS posting
+    c.posting_id AS posting, ${closingOn('p')} AS closing
   FROM credit_notes c
   JOIN credit_lines x ON x.tenant_id = c.tenant_id AND x.credit_id = c.id
   JOIN postings p ON p.tenant_id = c.tenant_id AND p.id = c.posting_id
@@ -249,7 +249,7 @@ export async function documentDetail(
     const lines = (await client.query<Line>(lineRows, [tenant, id])).rows;
     const payments = (await client.query<Payment>(paymentRows, [tenant, id])).rows;
     const leftOut = sourceId === null ? [] : await paymentsLeftOut(client, tenant, sourceId);
-    const credits = (await client.query<Record<'id' | 'number' | 'date' | 'received' | 'reason' | 'amount' | 'tax', string> & Pick<DocumentCredit, 'booked'> & { undoing: boolean; posting: string }>(
+    const credits = (await client.query<Record<'id' | 'number' | 'date' | 'received' | 'reason' | 'amount' | 'tax', string> & Pick<DocumentCredit, 'booked'> & { undoing: boolean; posting: string; closing: { tax: string; box: boolean; currency: string } | null }>(
       creditRows,
       [tenant, id],
     )).rows;
@@ -320,8 +320,8 @@ export async function documentDetail(
         ...(undoing && { undoing: true as const }),
         ...writeOffsOn(posting),
       })),
-      credits: credits.map(({ amount, tax, posting, received, undoing, ...credit }) =>
-        ({ ...credit, ...(undoing && { undoing: true as const }), ...(received !== credit.date && { received }), amount: money(amount), tax: money(tax), ...writeOffsOn(posting) })),
+      credits: credits.map(({ amount, tax, posting, received, undoing, closing, ...credit }) =>
+        ({ ...credit, ...(closing && (closing.box || closing.tax !== '0') && { closing: { tax: { amount: closing.tax, currency: closing.currency }, box: closing.box } }), ...(undoing && { undoing: true as const }), ...(received !== credit.date && { received }), amount: money(amount), tax: money(tax), ...writeOffsOn(posting) })),
       booking,
       ...(again && { bookAgain: postingId }),
       voided,
