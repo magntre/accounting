@@ -2,7 +2,7 @@ import { Component, inject } from '@angular/core';
 import { formatDay } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { API } from '../services.ts';
-import { BalanceDateStore, balanceDays } from './balance-date-state.ts';
+import { BalanceDateStore, balanceDays, lastChangeWords } from './balance-date-state.ts';
 
 @Component({
   selector: 'app-balance-date',
@@ -15,6 +15,10 @@ import { BalanceDateStore, balanceDays } from './balance-date-state.ts';
     }
     @if (store.choice(); as choice) {
       @let preview = store.preview();
+      @if (choice.unapproved) {
+        <p>This balance date was saved before Inland Revenue approved it.</p>
+        <p><button type="button" [disabled]="store.saving()" (click)="store.recordApproval()">{{ choice.words.approved }}</button></p>
+      }
       <form aria-label="Balance date" novalidate (submit)="$event.preventDefault(); save()">
         <label>Year ends on
           <select #month name="month" [disabled]="store.saving()" (change)="store.pick(+month.value)">
@@ -45,11 +49,18 @@ import { BalanceDateStore, balanceDays } from './balance-date-state.ts';
             <p class="muted">{{ choice.words.ask }}</p>
           }
         }
-        @if (store.saved()) {
-          <p class="muted" role="status">Saved.</p>
-        }
         <p><button class="go" type="submit" [disabled]="!store.ready()">Change the balance date</button></p>
       </form>
+      @if (choice.last) {
+        <p class="muted">{{ changed(choice.last) }}</p>
+        <p><button type="button" [disabled]="store.saving()" (click)="store.takeBack()">Take back the last change</button></p>
+      }
+      @if (store.refused()) {
+        <app-notice wrong>{{ store.refused() }}</app-notice>
+      }
+      @if (store.saved()) {
+        <p class="muted" role="status">Saved.</p>
+      }
     }
   `,
   styles: `
@@ -78,6 +89,7 @@ export class BalanceDateComponent {
   protected readonly days = balanceDays;
   protected readonly store = new BalanceDateStore(inject(API));
   protected readonly shown = (day: string) => formatDay(day, 0);
+  protected readonly changed = lastChangeWords;
 
   constructor() {
     void this.store.load();

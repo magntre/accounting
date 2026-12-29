@@ -176,6 +176,8 @@ export const routes = {
   businessName: 'api/business-name',
   balanceDate: 'api/balance-date',
   balanceDatePlan: 'api/balance-date/plan',
+  balanceDateApproval: 'api/balance-date/approval',
+  balanceDateTakeBack: 'api/balance-date/take-back',
   payrollAccounts: 'api/payroll/accounts',
   payrollUnbooked: 'api/payroll/runs/unbooked',
   payrollRuns: 'api/payroll/runs',
@@ -276,7 +278,7 @@ export type ShownPermission = (typeof shownPermissions)[number];
 export type BusinessName = { name: string };
 
 export type BalanceDateWords = { approved: string; ask: string; joined: string };
-export type BalanceDateChoice = { month: number; first: boolean; ends: string[]; lastEnd: string; usual: number; words: BalanceDateWords };
+export type BalanceDateChoice = { month: number; first: boolean; ends: string[]; lastEnd: string; usual: number; words: BalanceDateWords; last: { from: string; was: number } | null; unapproved: boolean };
 export type BalanceDatePlan = { from: string; year: { from: string; to: string } | null };
 
 export type SessionView = {
