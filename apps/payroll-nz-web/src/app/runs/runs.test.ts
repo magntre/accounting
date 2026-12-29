@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { again, answeredSo, leaveOutOf, toggled, belowMinimum, calculationOf, changedSaid, money, paidWithoutOvertime, payProblem, reasonSaid, bringUpToDate, changeSaid, correctionNote, settlingSaid, keptSaid, keptOnSlip, standingOf, toPayElsewhere, worked, filedSaid, marksOn, paidSaid, type Summary, unworkedSaid, saidNotPaidApart } from './runs.ts';
 
-const asked = { frequency: 'weekly', from: '2027-03-01', payDate: '2027-03-10', anniversaryDayInPeriod: false };
+const asked = { frequency: 'weekly', from: '2027-03-01', payDate: '2027-03-10' };
 
 test('a run is asked for with its first day and pay date', () => {
   assert.equal(calculationOf(asked), asked);

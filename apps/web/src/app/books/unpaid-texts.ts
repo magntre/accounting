@@ -3,6 +3,7 @@ import { formatFigure } from '../../../../../libs/web/src/format.ts';
 import type { ApiError } from '../api.ts';
 import { shownNote } from '../list-page.ts';
 import { booksNeedSentence } from '../missing-role-texts.ts';
+import { codeLabels } from '../tax/nz-boxes.ts';
 import type { OpeningItems } from './books-api.ts';
 import { describe, fileProblem, type Words } from './file-texts.ts';
 
@@ -28,6 +29,7 @@ const words: Words = {
   'unknown-tax-code': 'This is not a tax code for this kind of document on that day.',
   'not-registered': 'You were not registered for GST on this date, so leave code and tax empty.',
   tax_amount: "The tax does not fit the code. Write the document's own tax, or none for a code without tax.",
+  tax_above: 'The GST is more than this amount can hold. Give the GST inside what is still unpaid, not the GST on the whole invoice or bill. If it is partly paid, change the GST in the file to that part, or type this one by hand.',
   supply_info: 'For a bill line with tax write held or not_held: do you hold its tax invoice? Leave it empty on other rows.',
   two_dates: 'The rows of one document have the same date and due date.',
   two_currencies: 'The rows of one document have the same currency.',
@@ -40,10 +42,15 @@ const dates: Words = {
   due_date: 'Write the due date as YYYY-MM-DD, not before the date, or leave it empty.',
 };
 
-export const rowProblem = (detail: ErrorDetail) =>
-  detail.code === 'no_role'
-    ? booksNeedSentence(detail.value)
-    : describe(detail, detail.code === 'bad_date' ? { ...words, bad_date: dates[detail.column ?? 'date'] ?? dates['date']! } : words);
+const codesToWrite = (codes: string) => `Write one of these: ${codes.split(' ').map((code) => `${code} (${codeLabels[code] ?? code})`).join(', ')}.`;
+
+export function rowProblem(detail: ErrorDetail): string {
+  const { code, column, value } = detail;
+  if (code === 'no_role') return booksNeedSentence(value);
+  if (code === 'bad_date') return describe(detail, { ...words, bad_date: dates[column ?? 'date'] ?? dates['date']! });
+  const said = describe(detail, words);
+  return code === 'tax_code' && value ? `${said} ${codesToWrite(value)}` : said;
+}
 
 export const problem = (step: 'check' | 'save', error: ApiError) =>
   fileProblem(error, step === 'save', { done: 'saved', unsure: 'We could not tell whether they were saved. Check the file again: what is saved shows as saved already.' });
@@ -93,4 +100,18 @@ export const removalProblem = (error: ApiError) =>
 export function savedVisible<Item>(items: readonly Item[], totalled: boolean, shown: number, printing: boolean) {
   const note = totalled ? shownNote(shown, items.length, 'The figures above count them all.') : `${shown} of ${items.length} shown.`;
   return { items: printing ? items : items.slice(0, shown), more: items.length > shown ? note : '' };
+}
+
+export function sideWords({ sides, savable }: Pick<OpeningItems, 'sides'> & { savable: boolean }, decimals: number): readonly string[] {
+  return sides.map(({ side, file, difference, atHome }) => {
+    const owed = side === 'receivable' ? 'what you are owed' : 'what you owe';
+    const inCurrency = BigInt(difference.amount);
+    const gap = inCurrency || !atHome ? inCurrency : BigInt(atHome.difference.amount);
+    const about = `For ${owed}${atHome ? ` in ${file.currency}` : ''}`;
+    if (!gap) return `${about}, this agrees with the opening balances.`;
+    const size = formatFigure(String(gap < 0n ? -gap : gap), inCurrency && atHome ? 2 : decimals);
+    const figure = atHome && !inCurrency ? `${size} ${atHome.difference.currency}` : size;
+    const said = atHome && !inCurrency ? 'the amounts agree, but their value is' : 'this is';
+    return `${about}, ${said} ${figure} ${gap > 0n ? 'more' : 'less'} than the opening balances have.${savable ? ' You can still save.' : ''}`;
+  });
 }

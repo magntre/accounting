@@ -1,4 +1,5 @@
 import { bookRoundingAgain } from '../../src/menu/again.ts';
+import { balanceDateChoice, chooseBalanceDate, planBalanceDate, takeBackBalanceDate } from '../../src/books/balance-date-choice.ts';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
@@ -807,6 +808,22 @@ test('a reason for an item over two years old is kept with who gave it, and one 
   const kept = (await taxReturn(server, mine, filed.id))!.late.flatMap(({ items }) => items);
   assert.deepEqual(kept.map(({ id, reason, reasonBy }) => [id, reason, reasonBy]), [[first, 'mistake', 'Sam']]);
   assert.deepEqual((await asked('2027-09-30')).late.flatMap(({ items }) => items.map(({ id, advice }) => [id, advice])), [[second, 'reason_needed']]);
+  const coding = await coded('2024-10-01', ['46.00'], 'standard_purchase', 'not_held');
+  await book(coding);
+  const [{ line }] = await inTenant(`SELECT line_id AS line FROM bank_matches WHERE posting_id = '${coding}'`);
+  const { key } = (await lineCoding(server, mine, line, () => true))!.coding!;
+  const held = await recordCodingSupplyInfo(server, mine, { line, key, heldOn: '2027-09-01', by: recorder.by, now: later.now });
+  assert.equal(code(held!), 'done');
+  const cameLate = (await asked('2027-09-30')).late.find(({ period }) => period.end === '2025-03-31')!;
+  assert.deepEqual(cameLate.items.map(({ date, advice }) => [date, advice]), [['2027-09-01', 'reason_needed']]);
+  const [{ id }] = cameLate.items;
+  const claimed = await asked('2027-09-30', [{ periodEnd: '2025-03-31', reasons: { [id]: 'no_information' } }]);
+  const next = await fileReturn(server, null, mine, { previewId: claimed.id, filedOn: '2027-10-09' }, { ...later, by: { user } }, {});
+  assert.ok('id' in next, JSON.stringify(next));
+  const record = (await taxReturn(server, mine, next.id))!;
+  assert.deepEqual(record.late.map(({ period, items }) => [period.end, items.map((item) => [item.id, item.reason, item.reasonBy])]),
+    [['2025-03-31', [[id, 'no_information', 'Sam']]]]);
+  assert.ok(!record.lines.some((line) => line.id === id));
 });
 
 test('periods filed elsewhere are recorded through a day in one step, all or none', async () => {
@@ -933,6 +950,57 @@ test('periods changed from the day of registration keep every booked entry in on
   assert.equal(await takeBackFilingPeriod(server, mine, '2025-04-01', by), undefined);
   assert.equal((await offered()).last, null);
   assert.equal((await inTenant("SELECT FROM events WHERE action = 'tax_period_taken_back'")).length, 1);
+});
+
+test('a balance date and the filing periods it needs are saved together, and taken back together', async () => {
+  mine = randomUUID();
+  await opened();
+  await book(await coded('2025-01-15', ['115.00'], 'standard_sale'));
+  const user = randomUUID();
+  await inTenant(`INSERT INTO users (tenant_id, id, name) VALUES ('${mine}', '${user}', 'Sam')`);
+  const by = { by: { user }, now: who.now };
+  const periods = async (...days: string[]) =>
+    server.withTenant(mine, async (client) => {
+      const found = await registration(client, mine);
+      assert.ok(!('refused' in found));
+      return days.map((day) => periodHolding(found, day));
+    });
+  const days = ['2025-05-15', '2025-06-30', '2025-07-01'];
+  const before = await periods(...days);
+  const asked = { month: 6, lastEnd: '2025-03-31', gst: { filingMonths: 2, confirmed: true }, approved: true };
+  assert.equal(code(await planBalanceDate(server, mine, { month: 6, lastEnd: asked.lastEnd }, who.now)), 'tax_periods');
+  assert.equal(code(await chooseBalanceDate(server, mine, asked, by)), 'done');
+  assert.equal(code(await chooseBalanceDate(server, mine, asked, by)), 'done');
+  assert.equal((await inTenant("SELECT FROM events WHERE action = 'tax_set'")).length, 2);
+  const offered = await balanceDateChoice(server, mine, who.now);
+  assert.ok(!('refused' in offered));
+  assert.equal(offered.last?.withPeriods, true);
+  assert.deepEqual(await periods(...days), [
+    { start: '2025-04-01', end: '2025-06-30', due: '2025-07-28' },
+    { start: '2025-04-01', end: '2025-06-30', due: '2025-07-28' },
+    { start: '2025-07-01', end: '2025-08-31', due: '2025-09-28' },
+  ]);
+  assert.equal(((await periodChoice(server, mine, who.now)) as { last: unknown }).last, null);
+  assert.equal(code((await takeBackFilingPeriod(server, mine, '2025-07-01', { by: user, now: who.now }))!), 'tax_joined');
+  const later = { filingMonths: '1', cycleEndMonth: '6', after: '2025-08-31', confirmed: true };
+  assert.equal(await changeFilingPeriod(server, mine, later, { by: user, now: who.now }), undefined);
+  assert.equal(code((await takeBackBalanceDate(server, mine, '2025-04-01', by))!), 'tax_later');
+  assert.equal(await takeBackFilingPeriod(server, mine, '2025-09-01', { by: user, now: who.now }), undefined);
+  assert.equal(await takeBackBalanceDate(server, mine, '2025-04-01', by), undefined);
+  assert.deepEqual(await periods(...days), before);
+});
+
+test('a first choice of balance date stores the periods from the day of registration', async () => {
+  mine = randomUUID();
+  await opened();
+  const by = { by: { user: randomUUID() }, now: who.now };
+  await inTenant(`INSERT INTO users (tenant_id, id, name) VALUES ('${mine}', '${by.by.user}', 'Sam')`);
+  const gst = { filingMonths: 2, confirmed: true };
+  assert.equal(code(await chooseBalanceDate(server, mine, { month: 6, gst, approved: false }, by)), 'done');
+  assert.equal((await inTenant("SELECT FROM events WHERE action = 'tax_set'")).length, 2);
+  const stored = await server.withTenant(mine, (client) => registration(client, mine));
+  assert.ok(!('refused' in stored));
+  assert.deepEqual(periodHolding(stored, '2024-05-15'), { start: '2024-05-01', end: '2024-06-30', due: '2024-07-28' });
 });
 
 test('money held is kept with its contact, and the account check counts a deposit its GST until it is undone', async () => {

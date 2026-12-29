@@ -7,6 +7,7 @@ import { permissionsOf } from '../access/permissions.ts';
 import type { SessionView } from '../views/session.ts';
 import { dayRoutes } from './days.ts';
 import { payRunRoutes } from './pay-runs.ts';
+import { peopleRoutes } from './people.ts';
 import { anyone, json, signedIn, type Route } from './routes.ts';
 
 export type Api = {
@@ -68,5 +69,6 @@ export function api({ signIn, database, probe }: Api): Record<string, Route> {
     },
     ...dayRoutes(database),
     ...payRunRoutes(database),
+    ...peopleRoutes(database),
   };
 }

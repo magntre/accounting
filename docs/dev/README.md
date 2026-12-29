@@ -1,6 +1,6 @@
 # Development
 
-You need Git and Docker with the Compose plugin. Nothing else runs on the host.
+You need Git and Docker Engine 25 or later with the Compose plugin. Nothing else runs on the host.
 
 ```sh
 ./dev npm ci

@@ -27,7 +27,7 @@ export type Preview<T> = {
 
 export function periodHolding(found: Registration, day: Day): Period | Refused {
   const dated = settingsOn(found, day);
-  return 'refused' in dated ? dated : found.country.tax.periodOf(day, dated.settings, dated.since);
+  return 'refused' in dated ? dated : found.country.tax.periodOf(day, dated.settings, dated.since, dated.until);
 }
 
 function dayBefore(day: Day): Day {
@@ -66,27 +66,41 @@ export function previewReturn<T extends TakeableDue>(
   const held = standing(dues);
   const current: T[] = [];
   const unclaimed: T[] = [];
-  const earlier = new Map<Day, { period: Period; filed: FiledPeriod; dues: T[] }>();
+  const earlier = new Map<Day, { period: Period; filed?: FiledPeriod; dues: T[] }>();
+  const under = (original: Period, return_: FiledPeriod | undefined, due: T) => {
+    const group = earlier.get(original.end) ?? { period: original, filed: return_, dues: [] };
+    group.dues.push(due);
+    earlier.set(original.end, group);
+  };
+  const tooOld = (due: T) => {
+    const advised = found.country.tax.lateAdvice([due], undefined, period);
+    return !('refused' in advised) && advised[0].ground === 'over_two_years';
+  };
   for (const due of held) {
     if (due.date > period.end) continue;
     if (bought.has(due.code) && due.tax !== 0n && due.supplyInfo !== 'held') {
       unclaimed.push(due);
     } else if (due.date >= period.start) {
-      current.push(due);
+      if (!due.belongs || due.belongs >= period.start || !tooOld(due)) {
+        current.push(due);
+        continue;
+      }
+      const registered = found.history[0].startsOn;
+      const original = periodHolding(found, due.belongs > registered ? due.belongs : registered);
+      if ('refused' in original) return original;
+      under(original, filed.find(({ end }) => end === original.end), due);
     } else {
       const original = periodHolding(found, due.date);
       if ('refused' in original) return original;
       const return_ = filed.find(({ end }) => end === original.end);
       if (!return_) continue;
-      const group = earlier.get(original.end) ?? { period: original, filed: return_, dues: [] };
-      group.dues.push(due);
-      earlier.set(original.end, group);
+      under(original, return_, due);
     }
   }
   const late: LatePeriod<T>[] = [];
-  for (const [end, group] of earlier) {
+  for (const [end, group] of [...earlier].sort(([a], [b]) => a.localeCompare(b))) {
     const choice = choices.find(({ periodEnd }) => periodEnd === end);
-    const advised = found.country.tax.lateAdvice(group.dues, group.filed.figures, period, ({ id }) => choice?.reasons?.[id] ?? choice?.reason);
+    const advised = found.country.tax.lateAdvice(group.dues, group.filed?.figures, period, ({ id }) => choice?.reasons?.[id] ?? choice?.reason);
     if ('refused' in advised) return advised;
     const items = advised.map((each) => ({
       ...each,

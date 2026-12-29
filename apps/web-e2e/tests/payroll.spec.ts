@@ -49,4 +49,9 @@ test('hours are entered and approved, and a pay run of them is calculated', asyn
   await expect(page.getByRole('button', { name: 'Calculate a correction' })).toBeVisible();
   await page.getByRole('link', { name: 'All pay runs' }).click();
   await expect(page.getByRole('cell', { name: 'Approved' })).toBeVisible();
+
+  await page.getByRole('link', { name: 'People' }).click();
+  await page.getByRole('link', { name: 'Aroha Example' }).click();
+  await expect(page.getByRole('heading', { name: 'Aroha Example' })).toBeVisible();
+  expect(await accessibilityFaults(page)).toEqual([]);
 });

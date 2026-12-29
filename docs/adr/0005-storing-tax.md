@@ -37,6 +37,14 @@ it was booked, and the general part of accounting knows no country.
   figures here, a version's boxes and entries are the change only.
 - Supply information held later is a dated record beside the bill or the coding
   of a bank line, not a change to what was booked. Its tax counts from the later of the due and that day.
+- A purchase claimed in a later return than the one its payment falls in (its
+  invoice, on the invoice basis) needs one of the reasons in GSTA 1985 s 20(3)
+  when that return's period begins more than two years after the earlier of the
+  payment and the invoice date, also when only the tax invoice came late: the
+  day it was held does not start the two years again. A bill first paid in the
+  period is not late, however old it is. This is our own reading, not confirmed
+  by Inland Revenue. The day of that payment or invoice is kept with the return
+  item, so a payment undone later does not move it in a filed return.
 - Tax that will not be claimed is written off by a posting of its own, from the
   tax account back to the line's account, one for each due. Its due stays as
   booked and no return takes it while the write-off stands. Only an undo of the

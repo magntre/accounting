@@ -42,8 +42,10 @@ services:
     networks: [database]
     healthcheck:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
-      interval: 1s
-      retries: 60
+      interval: 30s
+      retries: 4
+      start_period: 60s
+      start_interval: 1s
 
   node-db:
     extends:

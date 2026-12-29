@@ -19,9 +19,12 @@ import { SESSION } from './services.ts';
           @if (now.session.permissions.includes('pay.read')) {
             <a routerLink="/pay-runs" routerLinkActive="current" ariaCurrentWhenActive="page">Pay runs</a>
           }
+          <a routerLink="/people" routerLinkActive="current" ariaCurrentWhenActive="page">People</a>
         </nav>
-        <span class="who">{{ now.session.user.name }}</span>
-        <button class="quiet" type="button" (click)="signOut()">Sign out</button>
+        <span class="account">
+          <span class="who">{{ now.session.user.name }}</span>
+          <button class="quiet" type="button" (click)="signOut()">Sign out</button>
+        </span>
       </header>
       <main #main id="main" class="page" tabindex="-1">
         @if (signOutFailure(); as failure) {
@@ -45,6 +48,7 @@ import { SESSION } from './services.ts';
     }
     header.page {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       gap: var(--s4);
       min-height: var(--control);
@@ -54,11 +58,21 @@ import { SESSION } from './services.ts';
       display: flex;
       gap: var(--s4);
     }
+    nav a,
+    .who,
+    header button {
+      white-space: nowrap;
+    }
     nav .current {
       font-weight: var(--strong);
     }
-    .who {
+    .account {
+      display: flex;
+      align-items: center;
+      gap: var(--s4);
       margin-left: auto;
+    }
+    .who {
       color: var(--ink-2);
     }
     main.page {

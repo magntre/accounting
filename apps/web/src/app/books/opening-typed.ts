@@ -1,7 +1,8 @@
 import { formatFigure } from '../../../../../libs/web/src/format.ts';
-import type { ErrorDetail } from '../../../../../libs/api/src/errors.ts';
+import { largestAmount, type ErrorDetail } from '../../../../../libs/api/src/errors.ts';
 import type { Account } from './books-api.ts';
 import { foreignDecimals, typedAmount } from '../bank/parts-draft.ts';
+import { quoted } from './chart-file.ts';
 import { rowProblem } from './opening-texts.ts';
 
 export type Box = 'debit' | 'credit' | 'home';
@@ -14,14 +15,15 @@ export function typedAccounts(accounts: readonly Account[]) {
 }
 
 const grouped = /^\d{1,3}(,\d{3})+(\.\d+)?$/;
-const plain = (value = '') => (grouped.test(value.trim()) ? value.trim().replaceAll(',', '') : value.trim());
+export const plain = (value = '') => (grouped.test(value.trim()) ? value.trim().replaceAll(',', '') : value.trim());
 
 export const sendable = (written: string, decimals: number) => {
   const sent = plain(written);
   return /^\d+(\.\d+)?$/.test(sent) ? typedAmount(sent, decimals) : undefined;
 };
 
-const quoted = (value: string) => `"${value.replaceAll('"', '""')}"`;
+export const openingCsv = (rows: readonly (readonly string[])[]) =>
+  ['code,debit,credit,currency,home_value', ...rows.map((cells) => cells.map(quoted).join()), ''].join('\n');
 
 export type Split = ReadonlyMap<string, readonly (readonly string[])[]>;
 
@@ -35,8 +37,7 @@ export function typedFile(accounts: readonly Account[], typed: Typed, foreign: R
   const rows = filled.flatMap(({ code, boxes: [debit, credit, home] }) =>
     (split.get(code) ?? [[debit, credit, foreign.get(code) ?? '', home]]).map((cells) => ({ code, cells })),
   );
-  const lines = rows.map(({ code, cells }) => [code, ...cells].map(quoted).join());
-  return { codes: rows.map(({ code }) => code), text: ['code,debit,credit,currency,home_value', ...lines, ''].join('\n') };
+  return { codes: rows.map(({ code }) => code), text: openingCsv(rows.map(({ code, cells }) => [code, ...cells])) };
 }
 
 export const anyTyped = (typed: Typed) => [...typed.values()].some((boxes) => Object.values(boxes).some((value) => value.trim()));
@@ -72,6 +73,7 @@ export function typedProblem(detail: ErrorDetail, codes: readonly string[], name
   const code = row === undefined ? undefined : codes[row - 2];
   if (code === undefined) return rowProblem(detail);
   const box = column !== undefined && Object.hasOwn(boxNames, column) ? `, ${boxNames[column]}` : '';
-  const words = rowProblem(column === 'home_value' ? { ...rest, column } : rest);
+  const unread = column !== 'home_value' && rest.code === 'bad_amount';
+  const words = unread ? `Enter an amount such as 18,450.00, at most ${largestAmount}, without a minus sign.` : rowProblem(column === 'home_value' ? { ...rest, column } : rest);
   return `${code} ${names.get(code) ?? ''}${box}: ${words.replace(/^home_value: /, '')}`;
 }

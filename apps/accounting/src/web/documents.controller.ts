@@ -1,9 +1,10 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query, Req } from '@nestjs/common';
-import { documentShows, routes, type BillPaymentPlan, type CreditPlan, type DocumentDetail, type DocumentList, type DocumentShow } from '../../../../libs/api/src/routes.ts';
+import { documentShows, routes, type BadDebtPlan, type BillPaymentPlan, type CreditPlan, type DocumentDetail, type DocumentList, type DocumentShow } from '../../../../libs/api/src/routes.ts';
 import { readNote } from '../bank/annotation.ts';
 import { placeOf } from '../bank/pages.ts';
 import type { Send } from '../books/submit-opening.ts';
 import { Database } from '../database/database.ts';
+import { planBadDebt, readBadDebt, readBadDebtPlan, writeOffDebt } from '../documents/bad-debt.ts';
 import { undoCredit } from '../documents/credit-undo.ts';
 import { addCredit, planCredit, readCredit, readCreditPlan } from '../documents/credits.ts';
 import type { Kind } from '../documents/items.ts';
@@ -84,6 +85,43 @@ export class DocumentsController {
     if (result === undefined) throw new ApiError('not_found');
     if (typeof result !== 'string') throw rejected(result);
     return this.#one(request, 'invoice', id);
+  }
+
+  @Post(routes.salesInvoiceBadDebts)
+  @HttpCode(200)
+  @Needs(writeCredits)
+  async badDebt(
+    @Req() request: SignedInRequest,
+    @Param('id') id: string,
+    @Query() query: Record<string, unknown>,
+    @Body() body: unknown,
+  ): Promise<DocumentDetail> {
+    if (Buffer.isBuffer(body)) throw new ApiError('unsupported_media_type');
+    const fields = readBadDebt(body);
+    if (!fields) throw new ApiError('bad_request');
+    const { tenant, user } = request.session!;
+    const late = await requestedLate(this.#database, this.#ledger, tenant, query.bookOn);
+    const result = await writeOffDebt(this.#database, tenant, id, fields, { by: { user }, now: new Date(), ...late });
+    if (result === undefined) throw new ApiError('not_found');
+    if (typeof result !== 'string') throw rejected(result);
+    return this.#one(request, 'invoice', id);
+  }
+
+  @Post(routes.salesInvoiceBadDebtPlan)
+  @HttpCode(200)
+  @Needs(writeCredits)
+  async badDebtPlan(
+    @Req() request: SignedInRequest,
+    @Param('id') id: string,
+    @Query() query: Record<string, unknown>,
+    @Body() body: unknown,
+  ): Promise<BadDebtPlan> {
+    if (Buffer.isBuffer(body)) throw new ApiError('unsupported_media_type');
+    const fields = readBadDebtPlan(body);
+    if (!fields) throw new ApiError('bad_request');
+    const { tenant } = request.session!;
+    const late = await requestedLate(this.#database, this.#ledger, tenant, query.bookOn);
+    return answered(await planBadDebt(this.#database, tenant, id, fields, { now: new Date(), ...late }));
   }
 
   @Post(`${routes.purchaseBill}/credits`)

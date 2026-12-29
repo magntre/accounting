@@ -1,6 +1,5 @@
 import { Component, computed, ElementRef, inject, Injector, input, output, signal, viewChild } from '@angular/core';
-import { dateFormats, type DateFormat } from '../../../../../libs/api/src/bank-text.ts';
-import type { Account, OpeningLine } from '../../../../../libs/api/src/routes.ts';
+import type { Account, NewFixedAsset, OpeningLine } from '../../../../../libs/api/src/routes.ts';
 import { focusAfterRender } from '../../../../../libs/web/src/focus.ts';
 import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
@@ -11,9 +10,11 @@ import { fileRows, type FileRow } from '../bank/file-columns.ts';
 import { journalSession } from '../journals/session.ts';
 import { API } from '../services.ts';
 import { importFixedAssets } from './assets-api.ts';
-import { accountFor, accountWords, assetFileColumns, beside, chosenColumns, entries, fileProblems, firstColumns, firstNamed, noAnswers, openingLines, stillNeeded, tooManyNames, written, type Answers, type AssetChoice, type AssetColumn } from './assets-file.ts';
-import { referenced } from '../documents/draft-form-state.ts';
+import { methods } from './assets-view.ts';
+import { accountFor, accountWords, assetFileColumns, beside, chosenColumns, dateAsked, entries, firstColumns, firstNamed, noAnswers, openingLines, stillNeeded, tooManyNames, unknownMethods, written, type Answers, type AssetChoice, type AssetColumn } from './assets-file.ts';
+import { sendProblems } from './assets-refusal.ts';
 import { largestFile, readFile, readOpening } from './books-api.ts';
+import { orderWays, type DateOrder } from './date-order.ts';
 
 type Checked = { csv: string; rows: readonly number[]; bought: readonly [string, string]; rates: readonly [string, string]; unsent: boolean; openedOn: string; added: number; lines: readonly OpeningLine[] | null };
 
@@ -30,15 +31,18 @@ const maybeAdded = 'The assets may have been added: look at the register above b
     @if (rows(); as file) {
       @let now = choice()!;
       <app-column-chooser [rows]="file" [at]="now.at" [columns]="columns" [chosen]="now" (headingsOn)="headingsOn($event)" (picked)="pick($event.key, $event.column)" />
+      @if (dates(); as asked) {
+        <fieldset>
+          <legend>How are the dates written?</legend>
+          @for (each of asked.ways; track each.order) {
+            <label class="tick check">
+              <input type="radio" name="asset-date-order" [checked]="now.order === each.order" (change)="ordered(each.order)" />
+              {{ asked.written }} is {{ each.day }}
+            </label>
+          }
+        </fieldset>
+      }
       <div class="pair">
-        <label>
-          Dates are written
-          <select (change)="format(value($event))">
-            @for (each of formats; track each) {
-              <option [value]="each" [selected]="each === now.format">{{ each }}</option>
-            }
-          </select>
-        </label>
         <label>Tax values are at, the last day of a financial year <input type="date" [value]="answers().yearEnd" (input)="yearEnd(value($event))" /></label>
         @if (!now.account) {
           <label>
@@ -62,6 +66,22 @@ const maybeAdded = 'The assets may have been added: look at the register above b
                 <option value="" [selected]="!matches().get(word)">Choose an account</option>
                 @for (account of choices(); track account.code) {
                   <option [value]="account.code" [selected]="matches().get(word) === account.code">{{ account.code }} {{ account.name }}</option>
+                }
+              </select>
+            </label>
+          }
+        </fieldset>
+      }
+      @if (methodNames().length) {
+        <fieldset>
+          <legend>Methods in the file</legend>
+          @for (word of methodNames(); track word) {
+            <label>
+              {{ word }}
+              <select (change)="method(word, value($event))">
+                <option value="">Choose a method</option>
+                @for (each of methodChoices; track each[0]) {
+                  <option [value]="each[0]" [selected]="methodOf().get(word) === each[0]">{{ each[1] }}</option>
                 }
               </select>
             </label>
@@ -179,7 +199,7 @@ export class AssetsImportComponent {
   #picked = 0;
   #edit = 0;
   protected readonly columns = assetFileColumns;
-  protected readonly formats = dateFormats;
+  protected readonly methodChoices = Object.entries(methods);
   protected readonly rows = signal<readonly FileRow[] | null>(null);
   protected readonly choice = signal<AssetChoice | undefined>(undefined);
   protected readonly answers = signal<Answers>(noAnswers);
@@ -192,6 +212,13 @@ export class AssetsImportComponent {
   });
   protected readonly words = computed(() => (this.choice()?.account && !tooManyNames(this.read()) ? accountWords(this.read(), this.choices()) : []));
   protected readonly matches = computed(() => new Map(this.words().map((word) => [word, accountFor(word, this.answers(), this.choices())])));
+  protected readonly methodNames = computed(() => unknownMethods(this.read()));
+  protected readonly methodOf = computed(() => new Map(Object.entries(this.answers().methods)));
+  protected readonly dates = computed(() => {
+    const choice = this.choice();
+    const example = choice && dateAsked(this.read(), choice);
+    return example ? { written: example, ways: orderWays(example) } : undefined;
+  });
   protected readonly used = computed(() => {
     const choice = this.choice();
     if (!choice) return [];
@@ -244,12 +271,12 @@ export class AssetsImportComponent {
 
   protected pick(key: AssetColumn, name: string): void {
     this.#forget();
-    this.choice.update((now) => ({ ...now!, [key]: name }));
+    this.choice.update((now) => ({ ...now!, [key]: name, ...((key === 'bought' || key === 'available') && { order: '' as const }) }));
   }
 
-  protected format(format: string): void {
+  protected ordered(order: DateOrder): void {
     this.#forget();
-    this.choice.update((now) => ({ ...now!, format: format as DateFormat }));
+    this.choice.update((now) => ({ ...now!, order }));
   }
 
   protected yearEnd(yearEnd: string): void {
@@ -262,6 +289,10 @@ export class AssetsImportComponent {
 
   protected match(word: string, code: string): void {
     this.#answer({ accounts: { ...this.answers().accounts, [word]: code } });
+  }
+
+  protected method(word: string, method: string): void {
+    this.#answer({ methods: { ...this.answers().methods, [word]: method as NewFixedAsset['method'] } });
   }
 
   protected depreciation(account: string, code: string): void {
@@ -308,11 +339,8 @@ export class AssetsImportComponent {
     } catch (error) {
       if (!(error instanceof ApiError)) throw error;
       if (picked !== this.#picked || (!unanswered && edit !== this.#edit)) return;
-      const said = fileProblems(error.details, rows, this.choice()!);
-      const lost = unanswered && (error.status === 0 || error.status >= 500) ? unanswered : '';
-      const other = error.status === 403 ? 'You are not allowed to change the register.' : referenced(lost || (error.status === 0 ? 'The app is not answering. Check your connection.' : 'It was not saved.'), error);
       this.checked.set(null);
-      this.#show(said.length ? [...said, 'Nothing was added.'] : [other]);
+      this.#show(sendProblems(error, rows, this.choice()!, unanswered));
     } finally {
       this.busy.set(false);
     }

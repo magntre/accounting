@@ -122,6 +122,8 @@ test('GST Act s 20(3) proviso: unclaimed input tax within 2 years, or later for 
   assert.deepEqual(advice([inside, outside]), ['include within_two_years', 'reason_needed over_two_years']);
   assert.deepEqual(advice([outside], earlier, 'mistake'), ['include mistake']);
   assert.ok('refused' in lateAdvice([outside], earlier, current, () => 'forgot'));
+  const heldLate = { ...due('standard_purchase', 23_000n, 3_000n, '2027-05-20'), belongs: '2025-09-30' };
+  assert.deepEqual(advice([heldLate]), ['reason_needed over_two_years']);
   const paidFirst = due('standard_purchase', 23_000n, 3_000n, '2025-09-30', '2027-05-20');
   assert.deepEqual(advice([paidFirst]), ['reason_needed over_two_years']);
   for (const [date, documentDate] of [['2025-09-30', '2027-05-20'], ['2027-05-20', '2025-09-30']]) {

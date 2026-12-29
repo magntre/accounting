@@ -27,6 +27,7 @@ export const routes = {
   accountsStarter: 'api/accounts/starter',
   accountsUse: 'api/accounts/use',
   opening: 'api/opening',
+  openingCorrection: 'api/opening/correction',
   openingGst: 'api/opening/gst',
   openingGstBack: 'api/opening/gst/undo',
   openingItems: 'api/opening/items',
@@ -95,6 +96,8 @@ export const routes = {
   salesInvoices: 'api/sales/invoices',
   salesInvoice: 'api/sales/invoices/:id',
   salesInvoiceVoid: 'api/sales/invoices/:id/void',
+  salesInvoiceBadDebts: 'api/sales/invoices/:id/bad-debts',
+  salesInvoiceBadDebtPlan: 'api/sales/invoices/:id/bad-debts/plan',
   salesInvoiceFiles: 'api/sales/invoices/:id/files',
   salesInvoiceFileRemove: 'api/sales/invoices/:id/files/:file/remove',
   purchaseBills: 'api/purchases/bills',
@@ -292,8 +295,12 @@ export type ShownPermission = (typeof shownPermissions)[number];
 export type BusinessName = { name: string };
 
 export type BalanceDateWords = { approved: string; ask: string; joined: string };
-export type BalanceDateChoice = { month: number; first: boolean; ends: string[]; lastEnd: string; usual: number; words: BalanceDateWords; last: { from: string; was: number } | null; unapproved: boolean };
-export type BalanceDatePlan = { from: string; year: { from: string; to: string } | null };
+export type BalanceDateChoice = { month: number; first: boolean; ends: string[]; lastEnd: string; usual: number; words: BalanceDateWords; last: { from: string; was: number; withPeriods: boolean } | null; unapproved: boolean };
+export type BalanceDatePlan = {
+  from: string;
+  year: { from: string; to: string } | null;
+  gst?: { last: { start: string; end: string; due: string } | null; periods: { start: string; end: string }[]; due: string } | undefined;
+};
 
 export type SessionView = {
   user: { name: string };
@@ -402,7 +409,26 @@ export type OpeningGstView =
 
 export type OpeningGstMoved = { key: string; date: string; from: string; to: string; amount: Money; closed?: string };
 
-export type Opening = { opening: OpeningEntry | null; sends: boolean; gst?: OpeningGstView | null; moved?: OpeningGstMoved };
+export type Opening = { opening: OpeningEntry | null; sends: boolean; gst?: OpeningGstView | null; moved?: OpeningGstMoved; corrected?: Corrected[] };
+
+export type Corrected = { by: string; at: string; reason: string };
+
+export type OpeningCorrection = {
+  date: string;
+  replaces: string;
+  rows: OpeningLine[];
+};
+
+export type BeforeAfter = { before: Money; after: Money; difference: Money };
+
+export type OpeningCorrectionPlan = {
+  date: string;
+  replaces: string;
+  changes: (BeforeAfter & { code: string; home?: BeforeAfter })[];
+  sides?: ItemSide[];
+  reconciled: { code: string; date: string }[];
+  final?: string;
+};
 
 export type ItemSide = {
   side: 'receivable' | 'payable';
@@ -1510,11 +1536,23 @@ export type DocumentCredit = {
   tax: Money;
   booked: 'booked' | 'pending' | 'not_booked';
   undoing?: true;
+  kind?: 'bad_debt' | 'recovery';
   closing?: ClosingGst;
 };
 
 export type CreditNoteFields = { id: string; number: string; date: string; received?: string; reason: string; lines: { line: number; gross: string }[] };
 export type CreditPlanFields = Pick<CreditNoteFields, 'date' | 'received' | 'lines'>;
+export type BadDebtFields = { id: string; date: string; amount: string; account: string; reason: string };
+export type BadDebtPlanFields = { date: string; account: string; amount?: string };
+export type BadDebtPlan = {
+  most: Money;
+  entries: CreditPlan['entries'];
+  gross: Money;
+  tax: Money;
+  gstClaimed: Money;
+  moved?: Moved;
+};
+
 export type CreditPlan = {
   entries: { account: { code: string; name: string }; side: 'debit' | 'credit'; amount: Money }[];
   gross: Money;
@@ -1601,7 +1639,7 @@ export type DocumentDetail = DocumentRow & {
   paymentsLeftOut?: { payment: string; amount: Money; date: string; by: string; at: string; note: string }[];
   voided: { at: string; reason: string; booking: DocumentDetail['booking'] } | null;
   history: DocumentEvent[];
-  actions: ('add_number' | 'void' | 'credit' | 'refund' | 'undo_payment' | 'undo_credit' | 'write_off_tax' | 'undo_write_off' | 'supply_information' | 'withdraw_supply_information' | 'add_file' | 'remove_file' | 'book_left_out')[];
+  actions: ('add_number' | 'void' | 'credit' | 'write_off_debt' | 'refund' | 'undo_payment' | 'undo_credit' | 'write_off_tax' | 'undo_write_off' | 'supply_information' | 'withdraw_supply_information' | 'add_file' | 'remove_file' | 'book_left_out')[];
 };
 
 export type MenuFigures = {

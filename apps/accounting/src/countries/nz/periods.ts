@@ -1,3 +1,4 @@
+import { addDays } from '../../dates.ts';
 import { refused, type Refused } from '../../refusal.ts';
 import type { Day, Period, TaxSettings } from '../tax.ts';
 
@@ -50,17 +51,18 @@ export function checkSettings(next: TaxSettings, change?: { from: TaxSettings; s
   if (!change?.from.registered) return undefined;
   const { from, startsOn } = change;
   if (from.basis !== next.basis) return no('not-built', 'Changing the accounting basis is not built yet.');
-  const before = day(parts(startsOn).year, parts(startsOn).month, Number(startsOn.slice(8)) - 1);
+  const before = addDays(startsOn, -1);
   if (cycle(before, from).end !== before) {
     return no('not-built', 'A change of periods must start where an old period ends.');
   }
   return undefined;
 }
 
-export function periodOf(value: Day, settings: TaxSettings, since: Day): Period | Refused {
+export function periodOf(value: Day, settings: TaxSettings, since: Day, until?: Day): Period | Refused {
   if (!settings.registered || value < since) {
     return no('not-registered', 'Not registered for GST on this date, so it is in no taxable period.');
   }
   const { start, end } = cycle(value, settings);
-  return { start: start < since ? since : start, end, due: dueDate(end) };
+  const last = until && until <= end ? addDays(until, -1) : end;
+  return { start: start < since ? since : start, end: last, due: dueDate(last) };
 }

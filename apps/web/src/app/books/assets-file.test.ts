@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Account } from '../../../../../libs/api/src/routes.ts';
 import { fileRows } from '../bank/file-columns.ts';
-import { accountFor, accountWords, beside, entries, fileProblems, firstColumns, firstNamed, mostAssets, noAnswers, openingLines, stillNeeded, written } from './assets-file.ts';
+import { accountFor, accountWords, beside, entries, fileProblems, firstColumns, firstNamed, mostAssets, noAnswers, openingLines, stillNeeded, dateAsked, unknownMethods, written } from './assets-file.ts';
 
 const account = (code: string, name: string): Account => ({ code, name, type: 'asset' }) as Account;
 const choices = [account('1500', 'Vehicles'), account('1510', 'Vehicles depreciation'), account('1600', 'Tools')];
@@ -16,7 +16,7 @@ const answers = { ...noAnswers, yearEnd: '2026-03-31', accounts: { 'Motor vehicl
 
 test('an old schedule is read into the columns the server takes', () => {
   const { choice, entries: rows } = read(schedule);
-  assert.deepEqual([choice.name, choice.account, choice.bought, choice.cost, choice.method, choice.rate, choice.taxValue, choice.available, choice.format], ['Asset name', 'Asset class', 'Purchase date', 'Cost', 'Depreciation method', 'Rate', 'Closing tax value', '', 'DD/MM/YYYY']);
+  assert.deepEqual([choice.name, choice.account, choice.bought, choice.cost, choice.method, choice.rate, choice.taxValue, choice.available, choice.order], ['Asset name', 'Asset class', 'Purchase date', 'Cost', 'Depreciation method', 'Rate', 'Closing tax value', '', '']);
   assert.deepEqual(accountWords(rows, choices), ['Motor vehicles', 'tools']);
   assert.equal(stillNeeded(choice, answers, rows), null);
   assert.equal(stillNeeded(choice, noAnswers, rows), 'Give the year end the tax values are at.');
@@ -38,7 +38,7 @@ test('a row that cannot be read is named by its row of the file', () => {
     unread: [
       'Row 2 of the file: choose an account for “9999”.',
       'Row 2 of the file: the day it was bought is not read.',
-      'Row 2 of the file: the method “pool” is not known. Write diminishing value or straight line.',
+      'Row 2 of the file: choose the method for “pool”.',
       'Row 2 of the file: the building column says “perhaps”. Write yes or no.',
     ],
   });
@@ -115,7 +115,50 @@ test('one problem said for many rows is not called a cut list', () => {
 
 test('the days and rates said are the lowest and highest, read the way the dates were said to be written', () => {
   const { choice, entries: rows } = read('name,account,bought,cost,method,rate,tax value\nA,1600,05/07/2025,1,dv,100,1\nB,1600,02/03/2024,1,dv,40,1\nC,1600,11/01/2026,1,dv,8.5,1');
-  const done = written(rows, { ...choice, format: 'MM/DD/YYYY' }, { ...noAnswers, yearEnd: '2026-03-31' }, choices);
+  const done = written(rows, { ...choice, order: 'MM/DD/YYYY' }, { ...noAnswers, yearEnd: '2026-03-31' }, choices);
   assert.ok('bought' in done);
   assert.deepEqual([done.bought, done.rates], [['2024-02-03', '2026-11-01'], ['8.5', '100']]);
+});
+
+test('dates that fit both orders are asked about, and dates that prove one are not', () => {
+  const head = 'name,account,bought,in use,cost,method,rate,tax value\n';
+  const either = read(`${head}A,1600,02/06/2024,03/06/2024,1,dv,30,1`);
+  assert.equal(dateAsked(either.entries, either.choice), '02/06/2024');
+  assert.equal(stillNeeded(either.choice, { ...answers, everyAccount: '1600' }, either.entries), 'Say how the dates are written: 02/06/2024 can be read two ways.');
+  const proved = read(`${head}A,1600,02/06/2024,13/06/2024,1,dv,30,1`);
+  assert.equal(dateAsked(proved.entries, proved.choice), undefined);
+  const done = written(proved.entries, proved.choice, answers, choices);
+  assert.ok('csv' in done && done.csv.includes(',2024-06-02,2024-06-13,'));
+  assert.equal(dateAsked(proved.entries, { ...proved.choice, available: '' }), '02/06/2024');
+  const noDay = read(`${head}A,1600,00/05/2024,05/00/2024,1,dv,30,1`);
+  assert.equal(dateAsked(noDay.entries, noDay.choice), undefined);
+});
+
+test('a method word of the old system is matched once, and never filled in', () => {
+  const { choice, entries: rows } = read('name,account,bought,cost,method,rate,tax value\nA,1600,13/01/2024,1,SOMETHING,30,1\nB,1600,13/01/2024,1,,30,1\nC,1600,13/01/2024,1,constructor,30,1');
+  assert.deepEqual(unknownMethods(rows), ['SOMETHING', 'constructor']);
+  assert.deepEqual(written(rows, choice, noAnswers, choices), {
+    unread: ['Row 2 of the file: choose the method for “SOMETHING”.', 'Row 3 of the file: it has no method.', 'Row 4 of the file: choose the method for “constructor”.'],
+  });
+  const said = { ...answers, methods: { SOMETHING: 'straight_line' as const, constructor: 'diminishing_value' as const } };
+  const done = written(rows.filter(({ method }) => method), choice, said, choices);
+  assert.ok('csv' in done && done.csv.includes('straight_line') && done.csv.includes('diminishing_value'));
+});
+
+test('a method column of many different words is taken as the wrong column', () => {
+  const { choice, entries: rows } = read('name,account,bought,cost,method,rate,tax value\nA,1600,13/01/2024,1,dv,30,1');
+  const worded = (count: number) => Array.from({ length: count }, (_, index) => ({ ...rows[0]!, method: `word ${index}` }));
+  assert.equal(stillNeeded(choice, answers, worded(10)), null);
+  assert.equal(unknownMethods(worded(10)).length, 10);
+  assert.equal(stillNeeded(choice, answers, worded(11)), 'The method column has more than 10 different words. Check it is the right column.');
+});
+
+test('a file with no account column takes the one account said for every row', () => {
+  const { choice, entries: rows } = read('name,bought,cost,method,rate,tax value\nA,13/01/2024,900,dv,30,540');
+  const said = { ...noAnswers, yearEnd: '2026-03-31', everyAccount: '1600', accumulated: { '1600': '1510' } };
+  assert.equal(stillNeeded(choice, { ...said, everyAccount: '' }, rows), 'Choose the asset account.');
+  assert.equal(stillNeeded(choice, said, rows), null);
+  const done = written(rows, choice, said, choices);
+  assert.ok('csv' in done && done.csv.includes('\nA,1600,1510,no,'));
+  assert.deepEqual(beside(rows, choice, said, choices, [], 'NZD', 2), [{ codes: ['1600'], taxValue: 54000n, opening: 0n }]);
 });

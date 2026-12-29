@@ -4,9 +4,11 @@ import type { Account, NewFixedAsset, OpeningEntry, OpeningLine } from '../../..
 import { headingAt, headings, type FileRow } from '../bank/file-columns.ts';
 import { typedAmount } from '../bank/parts-draft.ts';
 import { column, quoted } from './chart-file.ts';
+import { orderExample, type DateOrder } from './date-order.ts';
 
 export const mostAssets = 2000;
 export const mostAccountNames = 50;
+const mostMethodNames = 10;
 const mostNamed = 20;
 
 export const assetFileColumns = [
@@ -24,11 +26,11 @@ export const assetFileColumns = [
 
 export type AssetColumn = (typeof assetFileColumns)[number]['key'];
 
-export type AssetChoice = Record<AssetColumn, string> & { at: number; format: DateFormat };
+export type AssetChoice = Record<AssetColumn, string> & { at: number; order: '' | DateOrder };
 
-export type Answers = { yearEnd: string; everyAccount: string; accounts: Readonly<Record<string, string>>; accumulated: Readonly<Record<string, string>> };
+export type Answers = { yearEnd: string; everyAccount: string; accounts: Readonly<Record<string, string>>; accumulated: Readonly<Record<string, string>>; methods: Readonly<Record<string, NewFixedAsset['method']>> };
 
-export const noAnswers: Answers = { yearEnd: '', everyAccount: '', accounts: {}, accumulated: {} };
+export const noAnswers: Answers = { yearEnd: '', everyAccount: '', accounts: {}, accumulated: {}, methods: {} };
 
 export function chosenColumns(rows: readonly FileRow[], at: number, before?: AssetChoice): AssetChoice {
   const names = headings(rows[at]!);
@@ -40,11 +42,10 @@ export function chosenColumns(rows: readonly FileRow[], at: number, before?: Ass
       return [key, found];
     }),
   ) as Record<AssetColumn, string>;
-  const place = rows[at]!.cells.indexOf(picked.bought);
-  return { ...picked, at, format: dateFormatOf(rows.slice(at + 1).map(({ cells }) => cells[place] ?? ''), before?.format) };
+  return { ...picked, at, order: '' };
 }
 
-export const firstColumns = (rows: readonly FileRow[], before?: AssetChoice) => chosenColumns(rows, headingAt(rows), before);
+export const firstColumns = (rows: readonly FileRow[]) => chosenColumns(rows, headingAt(rows));
 
 export type AssetEntry = { row: number } & Record<AssetColumn, string>;
 
@@ -75,6 +76,20 @@ const methodWords = new Map<string, NewFixedAsset['method']>([
   ...['sl', 's.l.', 'straight line', 'straight-line'].map((word) => [word, 'straight_line'] as const),
 ]);
 
+const methodFor = (word: string, answers: Answers): NewFixedAsset['method'] | undefined =>
+  methodWords.get(word.toLowerCase()) ?? (Object.hasOwn(answers.methods, word) ? answers.methods[word] : undefined);
+
+const foreignMethods = (read: readonly AssetEntry[]) => [...new Set(read.map(({ method }) => method))].filter((word) => word && !methodWords.has(word.toLowerCase()));
+
+export function unknownMethods(read: readonly AssetEntry[]): readonly string[] {
+  const words = foreignMethods(read);
+  return words.length > mostMethodNames ? [] : words;
+}
+
+const datesOf = (read: readonly AssetEntry[], choice: AssetChoice) => read.flatMap(({ bought, available }) => (choice.available ? [bought, available] : [bought]));
+
+export const dateAsked = (read: readonly AssetEntry[], choice: AssetChoice): string | undefined => orderExample(datesOf(read, choice));
+
 const buildingWords = new Map([
   ...['yes', 'y', 'true'].map((word) => [word, 'yes'] as const),
   ...['', 'no', 'n', 'false'].map((word) => [word, 'no'] as const),
@@ -93,17 +108,18 @@ export function written(read: readonly AssetEntry[], choice: AssetChoice, answer
   const unread: string[] = [];
   const days: string[] = [];
   const rates: string[] = [];
+  const format = choice.order || dateFormatOf(datesOf(read, choice));
   const lines = read.map((entry) => {
     const wrong = (what: string) => unread.push(`Row ${entry.row} of the file: ${what}`);
     const account = accountOf(entry, choice, answers, choices);
-    const method = methodWords.get(entry.method.toLowerCase());
+    const method = methodFor(entry.method, answers);
     const building = buildingWords.get(entry.building.toLowerCase());
-    const bought = day(entry.bought, choice.format);
-    const available = choice.available ? day(entry.available, choice.format) : bought;
+    const bought = day(entry.bought, format);
+    const available = choice.available ? day(entry.available, format) : bought;
     if (!account) wrong(entry.account ? `choose an account for “${entry.account}”.` : 'it has no asset account.');
     if (!bought) wrong('the day it was bought is not read.');
     else if (!available) wrong('the day it was in use from is not read.');
-    if (!method) wrong(`the method “${entry.method}” is not known. Write diminishing value or straight line.`);
+    if (!method) wrong(entry.method ? `choose the method for “${entry.method}”.` : 'it has no method.');
     if (!building) wrong(`the building column says “${entry.building}”. Write yes or no.`);
     const rate = entry.rate.replace(/\s*%$/, '');
     const fields = [entry.name, account, answers.accumulated[account] ?? '', building, bought, available, entry.cost, method, rate, answers.yearEnd, entry.taxValue, entry.boost];
@@ -125,6 +141,9 @@ export function stillNeeded(choice: AssetChoice, answers: Answers, read: readonl
   if (!read.length) return 'The file has no rows under its headings.';
   if (read.length > mostAssets) return `The file has more than ${mostAssets.toLocaleString('en-NZ')} rows, the most the register takes.`;
   if (choice.account && tooManyNames(read)) return `The account column has more than ${mostAccountNames} different names. Check it is the right column.`;
+  if (foreignMethods(read).length > mostMethodNames) return `The method column has more than ${mostMethodNames} different words. Check it is the right column.`;
+  const example = dateAsked(read, choice);
+  if (example && !choice.order) return `Say how the dates are written: ${example} can be read two ways.`;
   if (!answers.yearEnd) return 'Give the year end the tax values are at.';
   return choice.account || answers.everyAccount ? null : 'Choose the asset account.';
 }

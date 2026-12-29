@@ -30,12 +30,26 @@ async function endsRefused(client: PoolClient, tenant: string, writes: readonly 
   return refused;
 }
 
+export function paidAfter(database: Database, tenant: string, code: string, role: string, starts: string, ends: string) {
+  return database.withTenant(tenant, async (client) => {
+    const { rows } = await client.query<{ id: string; person: string }>(
+      `SELECT m.id, m.employee_id AS person FROM employments m JOIN employees e ON e.tenant_id = m.tenant_id AND e.id = m.employee_id
+       WHERE m.tenant_id = $1 AND e.code = $2 AND m.role = $3 AND m.starts = $4`,
+      [tenant, code, role, starts],
+    );
+    const known = rows[0];
+    if (!known) return [];
+    const pays = await approvedPays(client, tenant, known.person);
+    return pays.filter((pay) => pay.employmentId === known.id && pay.to > ends).map(({ from, to }) => ({ from, to }));
+  });
+}
+
 export function importEmployments(
   database: Database,
   tenant: string,
   by: string,
   text: string,
-  { correct = false } = {},
+  { correct = false, expect }: { correct?: boolean; expect?: 'new' | 'known' } = {},
 ): Promise<ImportedEmployments> {
   return importing(database, { tenant, by, kind: 'employments', text }, async ({ client, record }) => {
     const file = readEmployments(text);
@@ -49,7 +63,7 @@ export function importEmployments(
       await storedEmployments(client, tenant),
       new Map(people.rows.map((person) => [person.code, person])),
       randomUUID,
-      { correct },
+      { correct, expect },
     );
     if ('refused' in plan) return plan;
     const rested = await endsRefused(client, tenant, plan.writes);

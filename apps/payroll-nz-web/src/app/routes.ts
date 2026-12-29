@@ -25,6 +25,8 @@ export const routes: Routes = [
     children: [
       { path: '', pathMatch: 'full', title: titled('Hours'), loadComponent: () => import('./hours/hours.component.ts').then((file) => file.HoursComponent) },
       { path: 'leave', title: titled('Leave'), loadComponent: () => import('./leave/leave.component.ts').then((file) => file.LeaveComponent) },
+      { path: 'people', title: titled('People'), loadComponent: () => import('./people/people.component.ts').then((file) => file.PeopleComponent) },
+      { path: 'person', title: titled('Person'), loadComponent: () => import('./people/person.component.ts').then((file) => file.PersonComponent) },
       { path: 'working-day', title: titled('Would the day have been worked?'), loadComponent: () => import('./working-day/working-day.component.ts').then((file) => file.WorkingDayComponent) },
       { path: 'pay-runs', title: titled('Pay runs'), loadComponent: () => import('./runs/runs.component.ts').then((file) => file.RunsComponent) },
       { path: 'pay-run', title: titled('Pay run'), loadComponent: () => import('./runs/run.component.ts').then((file) => file.RunComponent) },

@@ -7,6 +7,7 @@ import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import { openDocuments } from '../../src/bank/coding.ts';
 import { planReversal, saveReversal } from '../../src/books/reversal.ts';
+import { planCorrection, saveCorrection } from '../../src/books/opening-correction.ts';
 import { addCredit, planCredit } from '../../src/documents/credits.ts';
 import { documentDetail } from '../../src/documents/pages.ts';
 import { payOther } from '../../src/documents/paid-other.ts';
@@ -370,6 +371,44 @@ test('the move waits while the opening day is closed, items stored later move ag
   const lines = await reportLineAccounts(server, fresh);
   assert.ok('banked' in lines);
   assert.equal(lines.banked, false);
+});
+
+test('a correction keeps the date of carried-in items and moved GST, the moved figure and a closed account', async () => {
+  const { fresh } = await booksWithOpening();
+  const items = 'kind,number,party,date,account,code,gross,tax,supply_info\ninvoice,9,Someone,2025-03-01,200,standard_sale,115.00,15.00,';
+  assert.ok(!('refused' in (await saveItems(server, fresh, Buffer.from(items), who))));
+  const book = () => connected('postgres', (client) => client.query(`UPDATE postings SET state = 'booked', entry_id = external_id WHERE tenant_id = '${fresh}' AND state = 'pending'`), name);
+  await book();
+  const asked = (date: string, rows: string) => ({ date, bytes: Buffer.from(`code,debit,credit\n${rows}`), now: new Date(), late: {} });
+  const same = '610,115.00,\n820,,15.00\n200,,100.00';
+  const codes = async (date: string, rows: string) => {
+    const planned = await planCorrection(server, fresh, asked(date, rows));
+    return 'refused' in planned ? planned.refused.map(({ code }) => code) : [];
+  };
+  assert.deepEqual(await codes('2025-02-28', same), ['items_after']);
+  assert.equal(typeof (await saveOpeningGst(server, fresh, 1500n, 'tax', { operator: 'tester' })), 'string');
+  await book();
+  assert.deepEqual(await codes('2025-03-30', same), ['opening_gst_moved']);
+  assert.deepEqual(await codes('2025-03-31', `${same.replace('100.00', '95.00')}\nGSTUNPAID,,5.00`), ['opening_gst_moved']);
+  await connected('postgres', (client) => client.query(`UPDATE accounts SET stopped_at = now() WHERE tenant_id = '${fresh}' AND code = '200'`), name);
+  assert.deepEqual(await codes('2025-03-31', '610,115.00,\n820,,25.00\n200,,90.00'), ['account_stopped']);
+  const elsewhere = await booksWithOpening();
+  const other = await saveCorrection(server, fresh, {
+    ...asked('2025-03-31', '610,115.00,\n820,,25.00\n200,,100.00'), replaces: elsewhere.opening, reason: 'late bills', user: randomUUID(),
+  });
+  assert.equal(typeof other === 'string' ? other : other.refused[0]!.code, 'opening_changed');
+});
+
+test('no unpaid GST is moved while the opening entry is being taken back', async () => {
+  const { fresh } = await booksWithOpening();
+  const items = 'kind,number,party,date,account,code,gross,tax,supply_info\ninvoice,9,Someone,2025-03-01,200,standard_sale,115.00,15.00,';
+  assert.ok(!('refused' in (await saveItems(server, fresh, Buffer.from(items), who))));
+  assert.ok(await planOpeningGst(server, fresh));
+  await connected('postgres', (client) => client.query(`UPDATE postings SET state = 'booked', entry_id = external_id WHERE tenant_id = '${fresh}' AND state = 'pending'`), name);
+  const original = await planReversal(server, fresh, 'acc:opening/1');
+  assert.ok(!('refused' in original));
+  assert.equal(typeof (await saveReversal(server, fresh, original)), 'string');
+  assert.equal(await planOpeningGst(server, fresh), undefined);
 });
 
 test('new books get the account for unpaid GST, and the opening GST of open items moves there once', async () => {

@@ -56,7 +56,7 @@ async function partWorked(client: PoolClient, tenant: string, employmentId: stri
   if (!rows[0]!.part) return null;
   const { employments, today, switchesOn } = await runFacts(client, tenant, date, date);
   const employed = employments.find(({ id }) => id === employmentId)!;
-  const request = { frequency: 'weekly' as const, from: date, to: date, payDate: date, anniversaryDayInPeriod: false };
+  const request = { frequency: 'weekly' as const, from: date, to: date, payDate: date };
   return { sickDay: hasSickDay(employed, date, { request, today, switchesOn }) };
 }
 

@@ -42,9 +42,10 @@ CSV file and choose it under **Bring them over from a file**.
    day in use from, whether it is a building and the Investment Boost claimed are
    optional. If you choose a column for the day in use from, fill it on every
    row.
-2. Give the year end the tax values are at, and say how dates are written.
+2. Give the year end the tax values are at. Where no date in the file shows
+   whether the day or the month is written first, the page asks.
 3. Where the file has no account column, choose one account for every row. Where
-   it names accounts in its own words, choose yours for each.
+   it names accounts or methods in its own words, choose yours for each.
 4. Where you keep depreciation on an account of its own, choose it for each asset
    account.
 5. Press **Check the file**. A row that cannot be added is named, and nothing is
@@ -56,7 +57,7 @@ CSV file and choose it under **Bring them over from a file**.
    balance, for information. To bring them over, press the button that says how
    many assets it will add.
 
-The method is written diminishing value, DV, straight line or SL. An asset the
+Diminishing value, DV, straight line and SL are read as they are. An asset the
 register already has, with the same name, day bought and cost, is refused.
 
 ## Correct or take away

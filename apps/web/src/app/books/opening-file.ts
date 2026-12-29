@@ -33,7 +33,8 @@ const ourHeadings = ['code,debit,credit', 'code,debit,credit,currency,home_value
 
 export const isOurFile = (rows: readonly FileRow[]): boolean => rows[0]?.skip === 0 && ourHeadings.includes(rows[0].cells.join());
 
-const totalWord = /^(grand )?totals?:?$/i;
+export const currencyHeading = /currency|denomination|\b(ccy|curr?)\b/i;
+export const totalWord = /^(grand )?totals?:?$/i;
 
 export function chosenAt(rows: readonly FileRow[], at: number, before?: Choice): Choice {
   const row = rows[at]!;
@@ -63,18 +64,32 @@ export function chosenAt(rows: readonly FileRow[], at: number, before?: Choice):
 
 export const firstChoice = (rows: readonly FileRow[], before?: Choice): Choice => chosenAt(rows, headingAt(rows), before);
 
-const homeWritten = (written: string, { currency }: Money) =>
-  /^-?$|\d/.test(written) || [currency, ...(currency === 'NZD' ? ['NZ$', '$'] : [])].includes(written);
+const signsOf = new Map<string, readonly string[]>();
 
-const otherCurrency = (heading: string, { currency }: Money) =>
+function homeSigns(currency: string): readonly string[] {
+  const known = signsOf.get(currency);
+  if (known) return known;
+  const symbol = new Intl.NumberFormat('en', { style: 'currency', currency }).formatToParts(0).find(({ type }) => type === 'currency')!.value;
+  const signs = [symbol, `${currency.slice(0, 2)}$`, `${currency}$`, ...(symbol.endsWith('$') ? ['$'] : [])];
+  signsOf.set(currency, signs);
+  return signs;
+}
+
+export const homeWritten = (written: string, { currency }: Money) =>
+  /^-?$|\d/.test(written) || [currency, ...homeSigns(currency)].includes(written);
+
+const currencySigns = /(?!\$)\p{Sc}|\b(?!(?:DR|CR|GST|TAX|NET|DUE|AMT|INC|EX|NO)\$)[a-z]{1,3}\$/giu;
+
+export const otherCurrency = (heading: string, { currency }: Money) =>
+  heading.match(currencySigns)?.find((sign) => !homeSigns(currency).includes(sign.toUpperCase())) ??
   (heading.toUpperCase().match(/\b[A-Z]{3}\b/g) ?? []).find((word) => word !== currency && Intl.supportedValuesOf('currency').includes(word));
 
-function amountRead(written: string, { currency, decimals }: Money): bigint | undefined {
+export function amountRead(written: string, { currency, decimals }: Money): bigint | undefined {
   const text = written.trim();
   if (text === '' || text === '-') return 0n;
   const [, bracketed] = /^\((.*)\)$/.exec(text) ?? [];
   const inner = bracketed ?? text;
-  const plain = currency === 'NZD' ? inner.replace(/^([+\-−]?)\$/, '$1') : inner;
+  const plain = homeSigns(currency).includes('$') ? inner.replace(/^([+\-−]?)\$/, '$1') : inner;
   if (bracketed !== undefined && !/^\d/.test(plain)) return undefined;
   const value = typedAmount(plain, decimals);
   return value !== undefined && bracketed !== undefined ? -value : value;
@@ -87,7 +102,7 @@ function linesOf(rows: readonly FileRow[], choice: Choice, money: Money) {
   const places = named(choice).map((name) => (name ? heading.indexOf(name) : -1));
   if (places.includes(-1) || new Set(places).size < places.length) return undefined;
   const nameAt = choice.name ? heading.indexOf(choice.name) : -1;
-  const currencies = heading.flatMap((name, at) => (/currency|denomination|\b(ccy|curr?)\b/i.test(name) ? [at] : []));
+  const currencies = heading.flatMap((name, at) => (currencyHeading.test(name) ? [at] : []));
   const marked = choice.totalText.trim().toLowerCase();
   const totalAt = choice.totalColumn && marked ? heading.indexOf(choice.totalColumn) : -1;
   const lines: Line[] = [];
