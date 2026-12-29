@@ -680,6 +680,8 @@ export type LineCoding = {
     entry: EntryLineView[];
     undo: { state: CodingState; refusal: string | null } | null;
     converted?: { name: string; date: string; amount: Money };
+    gone?: true;
+    was?: { date: string; amount: Money };
     supplyWanted?: true;
     supplyWithdrawable?: true;
     refund?: true;

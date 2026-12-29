@@ -6,7 +6,10 @@ import { planCoding, saveCoding } from '../../src/bank/coding.ts';
 import { importPull } from '../../src/bank/feed-import.ts';
 import { bankService } from '../../src/bank/service.ts';
 import { linePage } from '../../src/bank/views.ts';
+import { lineCoding, submitUndo } from '../../src/bank/submit-coding.ts';
 import { readPull, type Pull } from '../../src/bank/feed.ts';
+import { bankReconciliation } from '../../src/reports/reconciliation.ts';
+import type { Reads } from '../../src/reports/trial-balance.ts';
 import { exit, run, type Host } from '../../src/commands.ts';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
@@ -220,6 +223,42 @@ test('a coded line that is gone or changed stays coded and is marked', async () 
   assert.equal(await lineOf('r'), spent);
   assert.match(await listed(), /2026-04-05 -9\.00 Payee \[coded: [^\]]*\] \[changed at the bank\]/);
   assert.deepEqual((await marks())[spent], [false, true]);
+
+  const user = randomUUID();
+  await inTenant(`INSERT INTO users (tenant_id, id, name) VALUES ('${coded}', '${user}', 'Robin')`, coded);
+  const book = () => inTenant(`UPDATE postings SET state = 'booked', entry_id = 'entry-' || id WHERE state = 'pending'`, coded);
+  const code = (id: string, amount: string) =>
+    saveCoding(server, coded, id, [{ account: '400', amount }], { by: { operator: 'me' }, now: new Date(), maxAgeDays: 4 });
+  const takeBack = async (id: string) => {
+    await book();
+    const { key } = (await lineCoding(server, coded, id))!.coding!;
+    assert.deepEqual(await submitUndo(server, { tenant: coded, user, line: id, key }), { undo: { state: 'pending' } });
+    await book();
+  };
+  await feed([line('t', '-600')]);
+  const taken = await lineOf('t');
+  await code(taken, '-6.00');
+  assert.equal((await lineCoding(server, coded, taken))!.coding!.was, undefined);
+  await feed([line('t', '-650')]);
+  assert.deepEqual((await lineCoding(server, coded, taken))!.coding!.was, { date: '2026-04-02', amount: { amount: '-600', currency: 'NZD' } });
+  await takeBack(taken);
+  const again = await code(taken, '-6.50');
+  assert.ok('id' in again, JSON.stringify(again));
+  await feed([line('t', '-700')]);
+  await feed([]);
+  const withdrawn = (await lineCoding(server, coded, taken))!.coding!;
+  assert.deepEqual([withdrawn.gone, withdrawn.was], [true, undefined]);
+  await book();
+  await inTenant("UPDATE accounts SET ledger_account_id = gen_random_uuid() WHERE code = '100'", coded);
+  const [{ entry }] = await inTenant(`SELECT p.entry_id AS entry FROM bank_matches m JOIN postings p ON p.tenant_id = m.tenant_id AND p.id = m.posting_id WHERE m.line_id = '${taken}' AND m.released_at IS NULL`, coded);
+  const lines = [{ entry_id: entry, entry_external_id: 'k', posting_date: '2026-04-02', side: 'SIDE_CREDIT', amount: '650', currency: 'NZD' }];
+  const ledger = { listAccountLines: async () => ({ lines, next_page_token: '' }) } as unknown as Reads;
+  const reconciled = await bankReconciliation(server, ledger, coded, { account: id, date: '2026-04-30', statement: undefined });
+  assert.ok(!('refused' in reconciled), JSON.stringify(reconciled));
+  assert.deepEqual(reconciled.groups.flatMap((group) => group.items.filter((item) => item.entryId === entry).map((item) => item.description)), ['Payee']);
+  await takeBack(taken);
+  assert.deepEqual(await lineCoding(server, coded, taken), { coding: null });
+  assert.match(JSON.stringify(await code(taken, '-6.50')), /"code":"gone"/);
 });
 
 test('a held line is one already stored, or its own, as a person says', async () => {

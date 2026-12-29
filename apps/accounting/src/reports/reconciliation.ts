@@ -172,7 +172,12 @@ const linesOf = `SELECT l.id, v.line_date::text AS date, v.amount::text AS amoun
   LIMIT ${mostBankLines + 1}`;
 
 const postingsOf = `SELECT p.id, p.entry_id AS "entryId", coalesce(o.kind, p.kind) = 'opening' AS opening,
-    p.reverses_posting_id AS reverses, j.reason AS description
+    p.reverses_posting_id AS reverses,
+    coalesce(j.reason, (SELECT v.description FROM bank_matches m
+      JOIN bank_lines l ON l.tenant_id = m.tenant_id AND l.id = m.line_id AND l.gone_at IS NOT NULL
+      JOIN bank_line_versions v ON v.tenant_id = m.tenant_id AND v.line_id = m.line_id AND v.number = m.line_version
+      WHERE m.tenant_id = p.tenant_id AND m.posting_id = coalesce(p.reverses_posting_id, p.id) AND v.bank_account_id = $3
+      LIMIT 1)) AS description
   FROM postings p
   LEFT JOIN postings o ON o.tenant_id = p.tenant_id AND o.id = p.reverses_posting_id
   LEFT JOIN journals j ON j.tenant_id = p.tenant_id AND j.posting_id = coalesce(p.reverses_posting_id, p.id)
@@ -215,7 +220,7 @@ export async function bankReconciliation(
   const stored = await database.withTenant(tenant, async (client) => ({
     mark: await markOf(client, tenant, account, date),
     lines: await linesRead(client, tenant, account, date),
-    postings: (await client.query<BankPosting>(postingsOf, [tenant, [...new Set(entries.map(({ entryId }) => entryId))]])).rows,
+    postings: (await client.query<BankPosting>(postingsOf, [tenant, [...new Set(entries.map(({ entryId }) => entryId))], account])).rows,
   }));
   if (stored.lines.length > mostBankLines) return refused({ code: 'too_large', message: `more than ${mostBankLines} bank lines at this date` });
   return buildReconciliation({
