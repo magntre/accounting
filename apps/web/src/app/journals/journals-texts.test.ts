@@ -90,3 +90,8 @@ test('another date is asked for only when the books are closed for the date', ()
   assert.equal(writeAgain('PERIOD_LOCKED through 2026-06-30'), 'Write it again with another date');
   assert.deepEqual([writeAgain('UNKNOWN_ACCOUNT'), writeAgain(null)], ['Write it again', 'Write it again']);
 });
+
+test('box 9 typed as a debit is told where it goes', () => {
+  const error = new ApiError(400, 'refused', 'r', [{ code: 'tax_code', row: 2 }]);
+  assert.deepEqual(problems(error, 'write'), ['Line 2: GST to give back is typed in Credit.']);
+});

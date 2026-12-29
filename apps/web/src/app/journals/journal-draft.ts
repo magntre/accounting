@@ -63,9 +63,15 @@ export function proposed(lines: readonly DraftLine[], key: number, decimals: num
 
 const coded = new Set(['tax', 'gateway_clearing']);
 
+export const boxNine = 'input_adjustment';
+
+export const giveBack: JournalChoices['taxCodes'][number] = { code: boxNine, direction: 'sale', label: 'GST to give back (box 9)', supplyInfo: false, reasons: [] };
+
 export function codesFor({ accounts, taxCodes }: Pick<JournalChoices, 'accounts' | 'taxCodes'>, account: string): JournalChoices['taxCodes'] {
   const role = accounts.find(({ code }) => code === account)?.role;
-  return role && coded.has(role) ? taxCodes.filter(({ code }) => code === 'outside') : taxCodes;
+  if (!role || !coded.has(role)) return taxCodes;
+  const outside = taxCodes.filter(({ code }) => code === 'outside');
+  return role === 'tax' && outside.length ? [...outside, giveBack] : outside;
 }
 
 export function request(id: string, date: string, reason: string, lines: readonly DraftLine[], registered: boolean, decimals: number): JournalRequest {
