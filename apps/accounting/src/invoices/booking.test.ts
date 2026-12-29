@@ -248,6 +248,8 @@ test('on the invoice basis the GST is due when the invoice is booked, and a paym
   assert.deepEqual(payments[0]!.dues, []);
   assert.deepEqual(shown(payments[0]!.entry), ['debit clearing 145000', 'credit receivable 145000']);
   assert.deepEqual(booked({ payments: [sameDay] }).issued, []);
+  const inTwo = [sameDay, payment('b', '2026-07-09', 1n)];
+  assert.equal(reason({ payments: inTwo }, onInvoice), 'BAD_VALUE');
 });
 
 test('on the invoice basis a payment dated before the invoice moves no GST either, and no unpaid GST account is asked for', () => {
