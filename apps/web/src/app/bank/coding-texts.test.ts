@@ -50,8 +50,6 @@ test('what is refused about a transfer is said about the accounts, and not about
   const said = (parts: typeof moved[], code: string) => partWords(choices, parts)(code);
   assert.match(said([moved, moved], 'bad_parts')!, /whole line, in one part/);
   assert.equal(said([moved], 'bad_parts'), undefined);
-  assert.match(said([moved], 'not-built')!, /same foreign currency/);
-  assert.equal(said([moved, moved], 'not-built'), undefined);
   const refused = ['same_account', 'other_currency', 'no_other_side'].map((code) => ({ code }));
   assert.deepEqual(codingProblems(new ApiError(409, 'refused', 'r', refused), false), [
     'This line is of that account. Choose your other account.',

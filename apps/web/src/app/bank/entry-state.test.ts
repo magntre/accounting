@@ -500,11 +500,11 @@ test('money moved to another own account fills from the waiting side, is sent wi
 
 test('a transfer that is refused says it in words about the two accounts, once', async () => {
   const known = { ...choices, transfers: { accounts: [{ code: '120', name: 'Credit card', currency: 'USD' }], waiting: [], coded: [] } };
-  const answer = (path: string): [number, unknown] | undefined => (path.endsWith('choices') ? [200, known] : path.endsWith('plan') ? refusal(409, { code: 'not-built' }, { code: 'not-built' }) : undefined);
+  const answer = (path: string): [number, unknown] | undefined => (path.endsWith('choices') ? [200, known] : path.endsWith('plan') ? refusal(409, { code: 'other_currency' }, { code: 'other_currency' }) : undefined);
   const { entry, ready } = await opened(answer);
   entry.change(0, { pays: { transfer: '120' } });
   await entry.go();
-  assert.deepEqual(ready().problems, ['Money between two accounts in the same foreign currency cannot be recorded as a transfer yet.']);
+  assert.deepEqual(ready().problems, ['The two accounts have different currencies. Record this as a conversion instead.']);
   assert.deepEqual(codingProblems(new ApiError(409, 'refused', 'r', [{ code: 'which_side' }, { code: 'which_side' }]), false), [
     'More than one transfer could be the other side of this one. Say which above.',
   ]);

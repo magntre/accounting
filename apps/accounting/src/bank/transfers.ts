@@ -1,14 +1,18 @@
 import type { PoolClient } from 'pg';
+import type { AccountType } from '../countries/report.ts';
 import type { CodingPlan, TransferSuggestions, WaitingTransfer } from '../../../../libs/api/src/routes.ts';
 import { addDays, today } from '../dates.ts';
 import type { Database } from '../database/database.ts';
+import { formatAmount } from '../money.ts';
 import { noRole } from '../tax/missing-role.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { daysApart } from './duplicates.ts';
 import type { Account, CodedPart, Part } from './parts.ts';
+import { signedAmount } from './statement.ts';
 
 const apartDays = 5;
 const listed = 200;
+const spoken = new Intl.DateTimeFormat('en-NZ', { day: 'numeric', month: 'long', timeZone: 'UTC' });
 
 export type Waiting = {
   posting: string;
@@ -17,6 +21,7 @@ export type Waiting = {
   other: string;
   date: string;
   amount: string;
+  value?: string | null;
 };
 
 type Moving = { account: string; other: string; date: string; amount: bigint };
@@ -26,6 +31,7 @@ export type Transfer = {
   to: Account;
   other: string;
   answers?: string;
+  moves?: { amount: bigint; value?: bigint };
   shown: NonNullable<CodingPlan['transfer']>;
 };
 
@@ -55,11 +61,14 @@ export function answeredBy(waiting: Waiting[], moving: Moving, named?: string): 
 
 const live = `
   WITH live AS NOT MATERIALIZED (
-    SELECT t.posting_id, t.answers_posting_id, t.other_bank_account_id, m.line_id, v.bank_account_id, v.line_date, v.amount
+    SELECT t.posting_id, t.answers_posting_id, t.other_bank_account_id, m.line_id, v.bank_account_id, v.line_date,
+      coalesce(-c.foreign_amount, v.amount) AS amount, abs(c.home_amount) AS value
     FROM bank_transfers t
     JOIN bank_matches m ON m.tenant_id = t.tenant_id AND m.posting_id = t.posting_id AND m.released_at IS NULL
     JOIN postings p ON p.tenant_id = t.tenant_id AND p.id = t.posting_id AND p.state NOT IN ('refused', 'conflicted')
     JOIN bank_line_versions v ON v.tenant_id = m.tenant_id AND v.line_id = m.line_id AND v.number = m.line_version
+    LEFT JOIN accounts r ON r.tenant_id = t.tenant_id AND r.role = 'transfers'
+    LEFT JOIN money_movements c ON c.tenant_id = t.tenant_id AND c.posting_id = t.posting_id AND c.account_id = r.id
     WHERE t.tenant_id = $1)`;
 
 type Sought = { amount?: string; before?: string; limit?: number };
@@ -68,7 +77,7 @@ async function waitingSides(client: PoolClient, tenant: string, { amount, before
   const { rows } = await client.query<Waiting>(
     `${live}
      SELECT l.posting_id AS posting, l.line_id AS line, l.bank_account_id AS account, l.other_bank_account_id AS other,
-       l.line_date::text AS date, l.amount::text AS amount
+       l.line_date::text AS date, l.amount::text AS amount, l.value::text AS value
      FROM live l
      WHERE NOT EXISTS (SELECT FROM live o WHERE o.posting_id = l.answers_posting_id)
        AND NOT EXISTS (SELECT FROM live o WHERE o.answers_posting_id = l.posting_id)
@@ -103,33 +112,55 @@ export async function transferOf(
   { line, parts, accounts }: Movable,
 ): Promise<Transfer | Refused | undefined> {
   const banks = new Map(accounts.filter(({ bank }) => bank).map((account) => [account.code, account]));
-  const [first] = parts;
+  const [first, ...rest] = parts;
   const named = parts.find((part): part is CodedPart => part.account !== undefined && banks.has(part.account));
   const problem = (code: string, message: string) => refused({ code, message });
   if (!named) {
     const stray = parts.some((part) => 'other' in part);
     return stray ? problem('bad_parts', 'other goes with a part that names another of your bank accounts') : undefined;
   }
-  if (parts.length > 1 || first !== named) return problem('bad_parts', 'money moved to another of your accounts is the whole line');
+  const foreign = line.currency !== line.home;
+  const fees = new Set(accounts.filter((account) => account.type === ('expense' satisfies AccountType)).map(({ code }) => code));
+  if (!foreign && (first !== named || rest.length)) return problem('bad_parts', 'money moved to another of your accounts is the whole line');
+  if (first !== named || rest.some((part) => part.account === undefined || !fees.has(part.account))) {
+    return problem('only_fee', 'the money moved is the first part, and only a bank fee on an expense account may go beside it');
+  }
   const sides = await bankSides(client, tenant);
   const other = sides.find(({ code }) => code === named.account)!;
   if (other.id === line.account) return problem('same_account', 'the line is of this account: name the other one');
   if (other.currency !== line.currency) {
     return problem('other_currency', 'the two accounts have different currencies: record it as a conversion');
   }
-  if (line.currency !== line.home) {
-    return problem('not-built', 'money between two accounts in the same foreign currency is not built yet');
-  }
   const to = accounts.find(({ role }) => role === 'transfers');
   if (!to) return refused(noRole('transfers'));
-  const moving = { account: line.account, other: other.id, date: line.date, amount: BigInt(line.amount) };
-  const side = answeredBy(await waitingSides(client, tenant, { amount: String(-moving.amount) }), moving, named.other);
+  const amount = foreign ? signedAmount(named.amount, line.currency) : BigInt(line.amount);
+  const net = BigInt(line.amount);
+  if (!net) return problem('no_amount', 'a line of zero moved no money, so it takes no coding');
+  const lineIn = net > 0n;
+  if (!amount) return problem('bad_amount', 'the amount moved is not zero, with no more decimals than the currency has');
+  if (amount > 0n !== lineIn) {
+    return problem('wrong_way', 'the amount moved goes the same way as the line');
+  }
+  const moving = { account: line.account, other: other.id, date: line.date, amount };
+  const leaving = foreign && amount < 0n;
+  if (leaving && named.other !== undefined) {
+    return problem('left_first', 'the side that left is coded first: it names no line of the other account');
+  }
+  const waiting = leaving ? [] : await waitingSides(client, tenant, { amount: String(-amount) });
+  const side = answeredBy(waiting, moving, named.other);
   if (side && 'refused' in side) return side;
+  if (foreign && !leaving && !side) {
+    const [from, until] = [addDays(line.date, -apartDays), addDays(line.date, apartDays)];
+    const day = (date: string) => spoken.format(new Date(date));
+    const value = `${line.currency} ${formatAmount(amount, line.currency)} from ${other.code} ${other.name}, between ${day(from)} and ${day(until)}`;
+    return refused({ code: 'side_not_coded', message: `code the side that left first: ${value}`, value });
+  }
   return {
     named: named.account,
     to,
     other: other.id,
     ...(side && { answers: side.posting }),
+    ...(foreign && { moves: { amount, ...(side?.value && { value: BigInt(side.value) }) } }),
     shown: { code: other.code, name: other.name, ...(side && { otherSide: side.date }) },
   };
 }
@@ -181,10 +212,10 @@ export async function suggestionsFor(
   { id, account, date, amount, currency, home }: { id: string; account: string; date: string; amount: string; currency: string; home: string },
 ): Promise<TransferSuggestions | undefined> {
   const sides = await bankSides(client, tenant);
-  const others = sides.filter((side) => side.id !== account);
-  if (!others.length) return undefined;
-  const accounts = others.map(({ code, name, currency }) => ({ code, name, currency }));
-  if (currency !== home) return { accounts, waiting: [], coded: [] };
+  const elsewhere = sides.filter((side) => side.id !== account);
+  if (!elsewhere.length) return undefined;
+  const accounts = elsewhere.map(({ code, name, currency }) => ({ code, name, currency }));
+  const others = currency === home ? elsewhere : elsewhere.filter((side) => side.currency === currency);
   const byId = new Map(others.map((side) => [side.id, side]));
   const opposite = String(-BigInt(amount));
   const waiting = (await waitingSides(client, tenant, { amount: opposite })).flatMap((side) => {

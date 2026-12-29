@@ -214,6 +214,23 @@ async function movedSince(client: PoolClient, tenant: string, { id, key }: Origi
   }
 }
 
+async function answered(client: PoolClient, tenant: string, { id }: Original): Promise<Refused | undefined> {
+  const { rows } = await client.query<{ date: string }>(
+    `SELECT v.line_date::text AS date FROM bank_transfers t
+     JOIN bank_matches m ON m.tenant_id = t.tenant_id AND m.posting_id = t.posting_id AND m.released_at IS NULL
+     JOIN postings p ON p.tenant_id = t.tenant_id AND p.id = t.posting_id AND p.state NOT IN ('refused', 'conflicted')
+     JOIN bank_line_versions v ON v.tenant_id = m.tenant_id AND v.line_id = m.line_id AND v.number = m.line_version
+     WHERE t.tenant_id = $1 AND t.answers_posting_id = $2 AND NOT EXISTS (SELECT FROM postings r
+         WHERE r.tenant_id = p.tenant_id AND r.reverses_posting_id = p.id AND r.state <> 'refused')
+       AND EXISTS (SELECT FROM money_movements c WHERE c.tenant_id = t.tenant_id AND c.posting_id = t.posting_id)
+     LIMIT 1`,
+    [tenant, id],
+  );
+  if (!rows[0]) return undefined;
+  const message = `the other side of this transfer is coded, on the line of ${rows[0].date}: take that back first`;
+  return refused({ code: 'answered', message, value: rows[0].date });
+}
+
 async function refundedSince(client: PoolClient, tenant: string, { id }: Original): Promise<Refused | undefined> {
   const { rows } = await client.query<{ number: string }>(
     `SELECT d.number FROM bank_matches m
@@ -249,6 +266,7 @@ export async function saveReversal(
       (await first?.(client)) ??
       (await writtenOff(client, tenant, original)) ??
       (original.kind === 'credit' ? await creditUsed(client, tenant, original) : await adjusted(client, tenant, original)) ??
+      (await answered(client, tenant, original)) ??
       (await movedSince(client, tenant, original)) ??
       (await refundedSince(client, tenant, original));
     if (held) return held;
