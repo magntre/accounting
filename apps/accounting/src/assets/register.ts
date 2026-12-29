@@ -109,7 +109,7 @@ function yearProblem(asset: NewFixedAsset, { balances, country }: Registration):
   if (carried && yearEnd(carried.at, balances) !== carried.at) return refused({ code: 'not_a_year_end', message: 'an asset is brought over at the end of a financial year', column: 'start.at' });
   const first = yearEnd(carried ? dayAfter(carried.at) : asset.available, balances);
   const start = carried ?? { claimBoost: 'claimBoost' in asset.start && asset.start.claimBoost };
-  const worked = country.assets.year({ building: asset.building, available: asset.available, cost: BigInt(asset.cost), method: asset.method, rate: asset.rate, start }, first);
+  const worked = country.assets.year({ building: asset.building, available: asset.available, cost: BigInt(asset.cost), method: asset.method, rate: asset.rate, start }, [first]);
   return 'refused' in worked ? worked : undefined;
 }
 
