@@ -58,6 +58,7 @@ import {
   type Invoice,
   type Payout,
   everyDayFrom,
+  homeLeft,
   sumOf,
 } from './expected.ts';
 import { contacts, firstDay, foreign, lastDay, type Payment, type Step } from './steps.ts';
@@ -249,6 +250,20 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
   const paidBy = (invoice: Kept, payments: DeliveryRequest['payments']) => {
     invoice.paid += sumOf(payments, (one) => BigInt(one.amount!.amount));
     invoice.received += sumOf(payments, (one) => homeOf(BigInt(one.amount!.amount), invoice.currency, one.date));
+    if (invoice.released === undefined) return;
+    invoice.released = partOf(homeLeft(invoice), invoice.paid, total(invoice) - credited(invoice));
+    reach('foreign paid after a credit');
+  };
+
+  const creditHome = async (number: string) => {
+    const [stored] = await inTenant(
+      `SELECT sum(x.home_gross)::text AS home FROM credit_notes n
+       JOIN credit_lines x ON x.tenant_id = n.tenant_id AND x.credit_id = n.id
+       JOIN postings p ON p.tenant_id = n.tenant_id AND p.id = n.posting_id AND p.state <> 'refused'
+       WHERE n.number = $1`,
+      [number],
+    );
+    return stored.home === null ? undefined : BigInt(stored.home);
   };
 
   const refusePayment = (invoice: Kept, one: DeliveryRequest['payments'][number]) => {
@@ -328,7 +343,7 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
     const currency: Currency = step.currency ?? 'NZD';
     const lines = step.amounts.map((given) => {
       const gross = BigInt(given);
-      return { net: gross - gstWithin(gross), tax: gstWithin(gross), credited: 0n, credits: 0n };
+      return { net: gross - gstWithin(gross), tax: gstWithin(gross), credited: 0n, credits: 0n, creditedHome: 0n };
     });
     const fields = {
       supplier: `Supplier ${step.contact}`,
@@ -671,7 +686,7 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
         day,
         currency: step.currency ?? 'NZD',
         supplied: day,
-        lines: step.nets.map((net) => ({ net: BigInt(net), tax: gstOn(BigInt(net)), credited: 0n, credits: 0n })),
+        lines: step.nets.map((net) => ({ net: BigInt(net), tax: gstOn(BigInt(net)), credited: 0n, credits: 0n, creditedHome: 0n })),
         paid: 0n,
         received: 0n,
         unbooked: false,
@@ -715,11 +730,14 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
       assert.equal(await send(asked), expected, `${step.kind} of ${invoice.number}`);
       return;
     }
-    if (invoice.unbooked || invoice.currency !== 'NZD') return;
+    if (invoice.unbooked) return;
     const index = step.line % invoice.lines.length;
     const line = invoice.lines[index]!;
     const left = line.net + line.tax - line.credited;
-    const gross = amountOf(left, step.amount);
+    const asked = amountOf(left, step.amount);
+    const abroad = invoice.currency !== 'NZD';
+    if (abroad && asked <= left && owing(invoice) <= 0n) return;
+    const gross = abroad && asked <= left && asked > owing(invoice) ? owing(invoice) : asked;
     const note = {
       id: randomUUID(),
       number: `CN-${++sequence}`,
@@ -736,9 +754,23 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
     const answer = 'said' in given ? given.said : given;
     if (answer === 'saved') {
       assert.ok(gross <= left, `a credit of ${gross} fits in the ${left} left on ${invoice.number}`);
+      const valued = async () => {
+        const home = await creditHome(note.number);
+        if (home === undefined) return;
+        const lineAtHome = atHome({ ...invoice, lines: invoice.lines.map((each) => ({ ...each, credits: 0n })) }).lines[index]!;
+        const share = partOf(lineAtHome.net + lineAtHome.tax - line.creditedHome, gross, line.net + line.tax - line.credited);
+        assert.ok(home >= share - 1n && home <= share + 1n, `the NZD value of ${note.number} on ${invoice.number} is ${home}, not ${share}`);
+        return home;
+      };
+      let home = abroad ? (await valued())! : gross;
+      if (abroad) reach('foreign credit');
       const take = () => {
+        const clears = abroad && owing(invoice) === gross;
+        if (abroad) invoice.released = released(invoice);
+        if (clears) assert.equal(home, homeLeft(invoice) - invoice.released!, `${note.number} takes all that is left of ${invoice.number}`);
         line.credited += gross;
         line.credits += 1n;
+        line.creditedHome += home;
       };
       if (!step.refused) return take();
       refuse({
@@ -746,14 +778,22 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
         key: `acc:credit/${note.id.replaceAll('-', '')}/1`,
         day: note.date,
         stops: () => (gross > line.net + line.tax - line.credited ? 'credit_amount' : undefined),
-        book: (posting, when) => bookCreditAgain(server, 'invoice', { tenant, posting, user, now, late: when }),
+        book: async (posting, when) => {
+          const done = await bookCreditAgain(server, 'invoice', { tenant, posting, user, now, late: when });
+          if (done === 'booked' && abroad) {
+            home = (await valued()) ?? home;
+            reach('foreign credit booked again');
+          }
+          return done;
+        },
         take,
       });
       return;
     }
     const code = typeof answer === 'object' ? answer.refused[0]!.code : String(answer);
     const why = `${code} for a credit of ${gross} with ${left} left on ${invoice.number}, ${owing(invoice)} owing`;
-    assert.ok(gross > left && code === 'credit_amount', why);
+    const leavesNothingOwed = gross === owing(invoice) && invoice.paid > 0n;
+    assert.ok(gross > left ? code === 'credit_amount' : code === 'not-built' && abroad && leavesNothingOwed, why);
     reach(code);
   };
 
@@ -979,7 +1019,7 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
       assert.deepEqual([BigInt(moved.foreign), BigInt(moved.home)], [carried.foreign, carried.home], `what is carried in ${currency}`);
     }
     const abroad = (of: (invoice: Kept) => bigint) => sum((invoice) => (invoice.currency === 'NZD' ? 0n : of(invoice)));
-    const carried = abroad((invoice) => homeOf(total(invoice), invoice.currency, invoice.supplied) - released(invoice));
+    const carried = abroad((invoice) => homeLeft(invoice) - released(invoice));
     const out = paidOut((payout) => payout.value);
     const owedAbroad = billedAbroad((bill) => homeOf(total(bill), bill.currency, bill.supplied) - released(bill));
     assert.equal(balance(codes.clearing), carried + abroad(({ received }) => received) - out - owedAbroad, 'the clearing account in NZD');
@@ -1062,7 +1102,7 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
     assert.equal(-balance(codes.pending), allWaiting - unclaimed, 'the unpaid GST account');
     const abroadNet = sumOf(entered.filter(({ currency }) => currency !== 'NZD'), (bill) => sumOf(atHome({ ...bill, paid: 0n }).lines, ({ net }) => net));
     assert.equal(balance(codes.costs), abroadNet + billed((bill) => total(bill) - credited(bill), 'NZD') - claimedAtHome + journalled, 'the cost account');
-    const gross = sum((invoice) => homeOf(total(invoice), invoice.currency, invoice.supplied) - credited(invoice));
+    const gross = sum(homeLeft);
     assert.equal(-balance(codes.sales), gross - allDue - allWaiting, 'the sales account');
   };
 
