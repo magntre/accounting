@@ -80,6 +80,7 @@ export function listedAt(url: string): string | undefined {
   if (path === 'overview/refused') return 'overview/summary';
   const listed = /^(sales\/invoices|purchases\/(?:bills|pay-runs)|settings\/journals|(?:sales|purchases)\/contacts)\/./.exec(path!)?.[1];
   if (listed) return listed;
+  if (path === 'reports/customer-statement') return 'reports/owed-by-age';
   if (path !== 'reports/account-lines') return path;
   const asked = new URLSearchParams(query);
   const back = asked.get('back');

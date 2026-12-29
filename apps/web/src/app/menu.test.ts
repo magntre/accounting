@@ -36,6 +36,7 @@ test('a page outside the second row marks the one it was reached from', () => {
   assert.equal(listedAt('/reports/account-lines?account=1000&back=balance-sheet'), 'reports/balance-sheet');
   assert.equal(listedAt('/reports/account-lines?account=1100&back=owed-by-age'), 'reports/owed-by-age');
   assert.equal(listedAt('/reports/account-lines?account=1100&back=compare'), 'reports/compare');
+  assert.equal(listedAt('/reports/customer-statement?date=2026-03-31#Kowhai'), 'reports/owed-by-age');
   assert.equal(listedAt('/reports/account-lines?account=1000&back=bank-reconciliation'), 'reports/bank-reconciliation');
   assert.equal(listedAt('/reports/account-lines?account=4000&since=2025-04-01'), 'reports/profit');
   assert.equal(listedAt('/bank/lines?line=3'), 'bank/lines');

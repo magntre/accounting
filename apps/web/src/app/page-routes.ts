@@ -189,6 +189,11 @@ export const pageRoutes: Routes = [
     loadComponent: () => import('./reports/account-lines.component.ts').then((file) => file.AccountLinesComponent),
   },
   {
+    path: 'reports/customer-statement',
+    title: titled('Statement'),
+    loadComponent: () => import('./reports/customer-statement.component.ts').then((file) => file.CustomerStatementComponent),
+  },
+  {
     path: 'tax/return/:id',
     title: titled('Recorded GST return'),
     loadComponent: () => import('./tax/filed.component.ts').then((file) => file.FiledReturnComponent),
