@@ -29,7 +29,7 @@ function books({ history = [['1900-01-01', 3]], booked = true, closed, final, ta
     ['FROM tax_registrations', gst ? [{ id: 'r', startsOn: '2025-04-01', registered: true, basis: 'payments', rounding: 'per_line', ...gst }] : []],
     ['FROM book_closes', closed ? [{ through: closed }] : []],
     ['FROM year_end_versions', [{ day: final ?? null }]],
-    ['FROM bank_matches', [{ date: taxed ?? null }]],
+    ['FROM tax_dues', [{ date: taxed ?? null }]],
     ['FROM year_end_lines', lines ? [{}] : []],
     ['FROM history_imports', imported ? [{}] : []],
     ['FROM events', (said ?? []).map((action) => ({ action }))],

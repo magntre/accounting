@@ -764,15 +764,20 @@ test('a typed box 9 adjustment is a due of the return, in box 9', async () => {
       { account: code as string, side: 'credit' as const, amount: '60.00', tax: 'input_adjustment' },
     ],
   };
+  const reached = () => server.withTenant(mine, (client) => lastTaxed(client, mine));
+  const earlier = await reached();
+  assert.ok(earlier! < date);
   const done = await bookJournal(server, { tenant: mine, by: recorder.by, journal, now: new Date('2027-07-01'), save: true });
   assert.ok('posting' in done);
   await book(done.posting!);
+  assert.equal(await reached(), date);
   const dues = async () =>
     (await server.withTenant(mine, (client) => duesWithin(client, mine, date, date))).map(({ code, tax, description }) => [code, tax, description]);
   assert.deepEqual(await dues(), [['input_adjustment', 6000n, journal.reason]]);
   const original = await planReversal(server, mine, journalKey(journal.id));
   assert.ok(!('refused' in original));
   await book((await saveReversal(server, mine, original)) as string);
+  assert.equal(await reached(), earlier);
   assert.deepEqual(await dues(), [
     ['input_adjustment', 6000n, journal.reason],
     ['input_adjustment', -6000n, journal.reason],

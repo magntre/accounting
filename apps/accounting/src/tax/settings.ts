@@ -31,18 +31,10 @@ export async function registration(client: PoolClient, tenant: string): Promise<
 export async function lastTaxed(client: PoolClient, tenant: string): Promise<string | null> {
   const { rows } = await client.query<{ date: string | null }>(
     `SELECT greatest(
-       (SELECT max(d.due_date) FROM bank_matches m
-        JOIN tax_dues d ON d.tenant_id = m.tenant_id AND d.posting_id = m.posting_id
-        WHERE m.tenant_id = $1 AND m.released_at IS NULL),
-       (SELECT max(d.due_date) FROM invoice_payments p
-        JOIN postings q ON q.tenant_id = p.tenant_id AND q.id = p.posting_id AND q.state <> 'refused'
-        JOIN tax_dues d ON d.tenant_id = p.tenant_id AND d.posting_id = p.posting_id
-        WHERE p.tenant_id = $1),
-       (SELECT max(d.due_date) FROM journals j
-        JOIN postings p ON p.tenant_id = j.tenant_id AND p.id = j.posting_id AND p.state <> 'refused'
-        JOIN tax_dues d ON d.tenant_id = p.tenant_id AND d.posting_id = p.id
-        WHERE j.tenant_id = $1 AND NOT EXISTS (SELECT FROM postings r
-          WHERE r.tenant_id = p.tenant_id AND r.reverses_posting_id = p.id AND r.state = 'booked')),
+       (SELECT max(d.due_date) FROM tax_dues d
+        JOIN postings p ON p.tenant_id = d.tenant_id AND p.id = d.posting_id
+        WHERE d.tenant_id = $1 AND p.state <> 'refused' AND p.reverses_posting_id IS NULL AND NOT EXISTS (
+          SELECT FROM postings u WHERE u.tenant_id = p.tenant_id AND u.reverses_posting_id = p.id AND u.state = 'booked')),
        (SELECT max(period_end) FROM tax_returns WHERE tenant_id = $1))::text AS date`,
     [tenant],
   );
