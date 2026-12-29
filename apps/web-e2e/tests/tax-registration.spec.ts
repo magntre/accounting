@@ -40,8 +40,15 @@ test('GST is registered by keyboard, and pressing Enter twice does not do it', a
 
 test('taking the registration back is asked first, and pressing Enter twice does not do it', async ({ page }) => {
   await page.route('**/api/session', (route) => route.fulfill({ json: owner }));
-  await page.route('**/api/tax/filing-period', (route) => route.fulfill({ json: change }));
+  let recorded = 0;
+  await page.route('**/api/tax/filing-period', (route) => {
+    if (route.request().method() !== 'POST') return route.fulfill({ json: change });
+    recorded += 1;
+    return route.fulfill({ json: registered });
+  });
   let sent = 0;
+  const periods = [{ start: '2026-06-01', end: '2026-06-30' }, { start: '2026-07-01', end: '2026-07-31' }];
+  await page.route('**/api/tax/filing-period/next', (route) => route.fulfill({ json: { periods, due: '2026-07-28' } }));
   await page.route('**/api/tax/registration', (route) => route.fulfill({ json: registered }));
   await page.route('**/api/tax/registration/take-back', (route) => {
     sent += 1;
@@ -52,7 +59,14 @@ test('taking the registration back is asked first, and pressing Enter twice does
   await page.getByRole('button', { name: 'Change how often you file…' }).press('Enter');
   await expect(page.getByLabel('Inland Revenue has confirmed this change.')).toBeVisible();
   expect(await accessibilityFaults(page)).toEqual([]);
-  await page.getByRole('button', { name: 'Cancel' }).press('Enter');
+  await page.getByRole('combobox', { name: 'How often you file' }).selectOption('1');
+  await page.getByLabel('Inland Revenue has confirmed this change.').check();
+  await page.getByRole('button', { name: 'Continue' }).press('Enter');
+  await expect(page.getByText('The first return is due 28 Jul 2026.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await page.getByRole('button', { name: 'Record', exact: true }).press('Enter');
+  await expect(page.getByRole('status').filter({ hasText: 'Filing period change recorded.' })).toBeAttached();
+  expect(recorded).toBe(1);
   await page.getByRole('button', { name: 'Take back the registration…' }).press('Enter');
   await expect(page.getByRole('button', { name: 'Cancel' })).toBeFocused();
   expect(await accessibilityFaults(page)).toEqual([]);

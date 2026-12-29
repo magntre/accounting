@@ -35,6 +35,7 @@ export const routes = {
   taxNotRegistered: 'api/tax/not-registered',
   taxRegistrationTakeBack: 'api/tax/registration/take-back',
   taxFilingPeriod: 'api/tax/filing-period',
+  taxFilingPeriodNext: 'api/tax/filing-period/next',
   taxFilingPeriodTakeBack: 'api/tax/filing-period/take-back',
   waitingPostings: 'api/postings/waiting',
   refusedPostings: 'api/postings/refused',
@@ -1667,6 +1668,8 @@ export type TaxRegistrationState = {
 };
 
 export type TaxPeriodRequest = { filingMonths: string; cycleEndMonth: string; after: string; confirmed: boolean };
+
+export type TaxPeriodNext = { periods: { start: string; end: string }[]; due: string };
 
 export type TaxPeriodChoice = {
   ends: string[];

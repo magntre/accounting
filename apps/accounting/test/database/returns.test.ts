@@ -23,7 +23,7 @@ import { chosenRoles, setRole, usedCodes } from '../../src/tax/roles.ts';
 import { taxReturn } from '../../src/tax/record.ts';
 import { compareGstReturn } from '../../src/compare/gst-return.ts';
 import { duesWithin, taxReturnPreview } from '../../src/tax/returns.ts';
-import { changeFilingPeriod, periodChoice, takeBackFilingPeriod } from '../../src/tax/period-change.ts';
+import { changeFilingPeriod, nextFilingPeriods, periodChoice, takeBackFilingPeriod } from '../../src/tax/period-change.ts';
 import { periodHolding } from '../../src/tax/return-preview.ts';
 import { lastTaxed, registration, setTax, takeBackRegistration } from '../../src/tax/settings.ts';
 import { takeBackElsewhere } from '../../src/tax/take-back.ts';
@@ -866,7 +866,12 @@ test('periods changed from the day of registration keep every booked entry in on
 
   await inTenant(`INSERT INTO book_closes (tenant_id, seq, to_date, user_id) VALUES ('${mine}', 1, '2024-04-30', '${user}')`);
   assert.equal(await change(), 'tax_from');
+  assert.equal(code(await nextFilingPeriods(server, mine, asked)), 'tax_from');
   await inTenant(`INSERT INTO book_closes (tenant_id, seq, from_date, user_id) VALUES ('${mine}', 2, '2024-04-30', '${user}')`);
+  assert.deepEqual(await nextFilingPeriods(server, mine, asked), {
+    periods: [{ start: '2024-04-01', end: '2024-05-31' }, { start: '2024-06-01', end: '2024-07-31' }],
+    due: '2024-06-28',
+  });
   assert.equal(await change(), 'done');
   assert.equal(await change(), 'done');
   assert.deepEqual(await totals(), { ...before, periods: 9 });
@@ -889,6 +894,11 @@ test('periods changed from the day of registration keep every booked entry in on
   await closes(3, 'to_date');
   assert.equal(await refusedLater({}), 'books_closed');
   await closes(4, 'from_date');
+  assert.deepEqual(await nextFilingPeriods(server, mine, later), {
+    periods: [{ start: '2025-04-01', end: '2025-04-30' }, { start: '2025-05-01', end: '2025-05-31' }],
+    due: '2025-05-28',
+  });
+  assert.equal((await offered()).last, null);
   assert.equal(await changeFilingPeriod(server, mine, later, by), undefined);
   assert.equal((await offered()).last, '2025-04-01');
   await closes(5, 'to_date');
