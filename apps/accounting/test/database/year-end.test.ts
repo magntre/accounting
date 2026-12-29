@@ -7,6 +7,7 @@ import { ir10 } from '../../src/countries/nz/ir10.ts';
 import { reportLines } from '../../src/countries/nz/report-lines.ts';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
+import { assetColumns, importAssets } from '../../src/assets/import.ts';
 import { addAsset, fixedAssets, removeAsset } from '../../src/assets/register.ts';
 import { setInUse } from '../../src/books/account-use.ts';
 import { balanceDateChoice } from '../../src/books/balance-date-choice.ts';
@@ -198,6 +199,25 @@ test('the register keeps an asset once, holds its account in use and never chang
   assert.deepEqual(await removeAsset(server, tenant, brought.id, asked), { changed: false });
   const freed = await setInUse(server, tenant, { code: '161', inUse: false, dryRun: true, ...asked });
   assert.ok(!('refused' in freed));
+  const rows = (...lines: string[]) => Buffer.from([assetColumns.join(), ...lines].join('\n'));
+  const lathe = 'Lathe,160,161,,2025-05-01,2025-05-01,900.00,straight_line,10,2026-03-31,810.00,';
+  const load = (file: Buffer, dryRun = false) => importAssets(server, tenant, file, { ...asked, dryRun });
+  const codes = async (file: Buffer) => {
+    const done = await load(file);
+    return 'refused' in done ? done.refused.map(({ code, row }) => `${row} ${code}`) : done;
+  };
+  assert.deepEqual(await codes(rows(lathe, lathe.replace(',160,', ',999,'))), ['3 account_unfit']);
+  assert.deepEqual(await codes(rows(lathe, lathe)), ['3 listed_twice']);
+  const early = await load(rows(lathe.replace('2026-03-31', '2026-03-30')));
+  assert.equal('refused' in early && early.refused[0]!.column, 'at');
+  const two = rows(lathe, lathe.replace('Lathe', 'Press'));
+  assert.deepEqual(await load(two, true), { added: 2 });
+  assert.deepEqual(await load(rows(lathe)), { added: 1 });
+  assert.deepEqual(await codes(rows(lathe)), ['2 already_registered']);
+  const loaded = (await fixedAssets(server, tenant)).assets.find(({ name }) => name === 'Lathe')!;
+  assert.deepEqual([loaded.cost.amount, loaded.accumulated?.code], ['90000', '161']);
+  assert.deepEqual(await removeAsset(server, tenant, loaded.id, asked), { changed: true });
+  assert.deepEqual(await load(two, true), { added: 2 });
   const other = await add({ ...asset, name: 'Drill' });
   assert.equal('refused' in other && other.refused[0]!.code, 'id_used');
   assert.deepEqual((await fixedAssets(server, randomUUID())).assets, []);
@@ -218,6 +238,7 @@ test('the register keeps an asset once, holds its account in use and never chang
     FROM fixed_assets, generate_series(1, 1998) WHERE tenant_id = $1 AND id = '${id}'`, []);
   const tooMany = await add({ ...asset, id: randomUUID() });
   assert.equal('refused' in tooMany && tooMany.refused[0]!.code, 'too_many_assets');
+  assert.deepEqual(await codes(rows(lathe)), ['undefined too_many_assets']);
 });
 
 test('an asset in the register is something booked, so the first balance date is no longer chosen freely', async () => {

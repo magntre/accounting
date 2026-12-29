@@ -14,13 +14,15 @@ export const dayOfMonth = (month: number) => balanceDays[month - 1]!;
 
 const spoken = (month: number) => (month === 2 ? 'the end of February' : dayOfMonth(month));
 
+const laterTax = 'A later change to your GST periods is recorded. Take it back on the GST page first.';
+
 const takingBack: Record<string, (day: string) => string> = {
   year_final: (day) => `The year to ${day} is marked final. Take the mark back first.`,
   books_closed: (day) => `The books are closed up to ${day}. Reopen them first.`,
   year_lines: (day) => `Typed year-end lines sit in a year ending on or after ${day}. Remove them first.`,
   history_imported: (day) => `Imported history covers days on or after ${day}. Withdraw it first.`,
-  tax_periods: () => 'Your GST periods do not end on the old balance date. On the GST page, file every month, then take this back.',
-  tax_later: () => 'A later change to your GST periods is recorded. Take it back on the GST page first.',
+  tax_periods: () => 'Your GST periods do not end on the old balance date. If you changed them after it, take that change back on the GST page first.',
+  tax_later: () => laterTax,
   tax_booked: (day) => `Tax is booked or a GST return is filed up to ${day}. This change stays.`,
   balance_last: () => 'The balance date has changed since. Reload the page.',
 };
@@ -45,7 +47,7 @@ export function balanceRefusal(error: ApiError): string {
     const fits = value.split(',').map((month) => spoken(Number(month))).join(', ');
     return `Your GST periods do not end on this balance date. These fit them: ${fits}. For another, choose below how often you file from then, and both are saved together.`;
   }
-  if (code === 'tax_later') return 'A later change to your GST periods is recorded. Take it back on the GST page first.';
+  if (code === 'tax_later') return laterTax;
   if (code === 'tax_booked') return `Tax is booked or a GST return is filed up to ${formatDay(value, 0)}. Choose a later year end.`;
   if (code === 'not-built') return 'Your GST settings cannot be changed here yet.';
   if (error.status === 403) return 'You are not allowed to change the balance date.';
@@ -74,7 +76,7 @@ export function gstWords({ year, gst }: BalanceDatePlan, filingMonths: number): 
 export type Preview =
   | { readonly kind: 'none' | 'asking' }
   | { readonly kind: 'planned'; readonly words: string; readonly gst?: readonly string[] }
-  | { readonly kind: 'refused'; readonly words: string };
+  | { readonly kind: 'asks' | 'refused'; readonly words: string };
 
 export class BalanceDateStore {
   readonly #api: Api;
@@ -173,7 +175,7 @@ export class BalanceDateStore {
       if (asked !== this.#asked) return;
       const refusal = failure(error);
       if (refusal.details[0]?.code === 'tax_periods') this.#joining.set(true);
-      this.#preview.set({ kind: 'refused', words: balanceRefusal(refusal) });
+      this.#preview.set({ kind: refusal.details[0]?.code === 'tax_periods' ? 'asks' : 'refused', words: balanceRefusal(refusal) });
     }
   }
 

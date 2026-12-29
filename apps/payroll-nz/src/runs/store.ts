@@ -15,6 +15,7 @@ import { refusedCover, type Earlier } from './rules.ts';
 import { answersFor, figuresOf, overpaidBy, paysAsPaid, type Answered } from './overpaid.ts';
 import { draftCorrection, paidElsewhereReason, replacedRun, yesTakenBack } from './standing.ts';
 import { readBack, written } from './stored.ts';
+import { unworkedIn, type Unworked } from './unworked.ts';
 
 export type LeftOut = { readonly employmentId: string; readonly note: string | null; readonly paidElsewhere?: boolean };
 
@@ -32,12 +33,15 @@ async function assembled(
   corrected?: string,
   leaveOut: readonly string[] = [],
   elsewhere: readonly string[] = [],
-): Promise<(Assembled & { readonly on: CalendarDate }) | Refused> {
+): Promise<(Assembled & { readonly on: CalendarDate; readonly unworked: readonly Unworked[] }) | Refused> {
   const facts = await runFacts(client, tenant, request.from, request.to, on);
   const before = corrected === undefined ? [] : await paysAsPaid(client, tenant, corrected);
   const saidElsewhere = corrected === undefined ? [] : await leftOutOf(client, tenant, corrected, paidElsewhereReason);
   const run = assembleRun(request, facts, before.map(({ employmentId }) => employmentId), leaveOut, elsewhere, saidElsewhere);
-  if (!('refused' in run)) return { ...run, on: facts.today };
+  if (!('refused' in run)) {
+    const inRun = [...run.pays.map(({ employmentId }) => employmentId), ...run.withoutHours];
+    return { ...run, on: facts.today, unworked: unworkedIn(facts, request, inRun) };
+  }
   const named = new Set(run.cannot.map(({ message }) => message));
   const refused = [
     ...run.cannot.map(({ employmentId, message }) => ({ code: 'cannot_pay', message: `${employmentId} ${message}` })),
@@ -189,6 +193,7 @@ export function approveRun(
   answered: readonly Answered[] = [],
   confirmed: readonly string[] = [],
   notElsewhere: readonly string[] = [],
+  unworked: readonly string[] = [],
 ): Promise<Refused | undefined> {
   const { tenant, user } = actor;
   return database.withTenant(tenant, async (client) => {
@@ -238,7 +243,10 @@ export function approveRun(
     const before = replaces === null ? [] : await paysAsPaid(client, tenant, replaces);
     const answers = answersFor(overpaidBy(stored.pays, before), answered);
     if ('refused' in answers) return answers;
-    await client.query('INSERT INTO pay_run_approvals (tenant_id, run_id, approved_by, own_entry) VALUES ($1, $2, $3, $4)', [
+    if (!isDeepStrictEqual(new Set(unworked), new Set(now.unworked.map(({ employmentId }) => employmentId)))) {
+      return refused('unconfirmed_hours', 'confirm by name each person with no hours entered, or none on a day they usually work');
+    }
+    await client.query('INSERT INTO pay_run_approvals (tenant_id, run_id, approved_by, own_entry, approved_at) VALUES ($1, $2, $3, $4, clock_timestamp())', [
       tenant,
       id,
       user,

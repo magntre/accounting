@@ -51,7 +51,7 @@ export async function lateLines({ database }: Services, tenant: string, booking:
   return lateWords(booking, result, await database.withTenant(tenant, (client) => balanceDates(client, tenant)));
 }
 
-async function gstPeriod(client: PoolClient, tenant: string, day: string): Promise<Moved['gst']> {
+export async function gstPeriod(client: PoolClient, tenant: string, day: string): Promise<Moved['gst']> {
   const found = await registration(client, tenant);
   if ('refused' in found) return undefined;
   const period = periodHolding(found, day);

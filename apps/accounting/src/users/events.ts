@@ -6,6 +6,7 @@ export type { Actor } from '../../../../libs/signin/src/events.ts';
 export const actions = [
   'chart_imported',
   'opening_submitted',
+  'opening_corrected',
   'tax_set',
   'tax_filed',
   'tax_amendment_requested',
@@ -68,7 +69,7 @@ export const actions = [
   'invoice_approved',
   'assistant_allowed',
   'assistant_cancelled',
-  'credit_noted', 'debt_written_off', 'tax_written_off',
+  'credit_noted', 'debt_written_off', 'debt_recovered', 'tax_written_off',
   'contact_added',
   'contact_changed',
   'assistant_withdrawn',

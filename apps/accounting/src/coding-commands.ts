@@ -1,3 +1,4 @@
+import { readAnnotation } from './bank/annotation.ts';
 import { liveMatch, planCoding, saveCoding, type Planned } from './bank/coding.ts';
 import { planConversion, saveConversion, type Conversion } from './bank/conversion.ts';
 import { partsBytes, readParts } from './bank/parts.ts';
@@ -45,16 +46,18 @@ async function saidLate(
 
 const code: Command = {
   required: ['tenant', 'line'],
-  optional: ['book-on'],
+  optional: ['book-on', 'contact'],
   flags: ['book'],
   writes: true,
   ledger: lateLedger,
-  act: async (services, { tenant, line, book, by, 'book-on': bookOn }, output, host, env) => {
+  act: async (services, { tenant, line, book, by, contact, 'book-on': bookOn }, output, host, env) => {
+    const about = readAnnotation({ contact: contact === undefined ? undefined : { name: contact } });
+    if ('refused' in about) return refuse(about, output);
     const { maxAgeDays } = rateSettings(env);
     const parts = readParts(await host.input(partsBytes));
     if ('refused' in parts) return refuse(parts, output);
     const late = await lateFor(services, tenant!, bookOn, output.warn);
-    const planned = await planCoding(services.database, tenant!, line!, parts, maxAgeDays, {}, late);
+    const planned = await planCoding(services.database, tenant!, line!, parts, maxAgeDays, about, late);
     if ('refused' in planned) return refuse(planned, output);
     describe(planned, output);
     const flag = await saidLate(services, tenant!, planned, output);
@@ -67,7 +70,7 @@ const code: Command = {
       now: new Date(),
       maxAgeDays,
       late,
-    });
+    }, about);
     if ('refused' in saved) return refuse(saved, output);
     return send(delivery(services, tenant!, 'bank-code', output), saved.id, output);
   },

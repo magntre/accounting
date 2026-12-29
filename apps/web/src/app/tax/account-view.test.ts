@@ -77,6 +77,12 @@ test('a difference in unpaid GST and entries booked after a lock are said', () =
   assert.match(view.pending!.note, /^They differ by 1\.00 NZD\./);
   assert.equal(view.later?.totals, '1.00 NZD');
   assert.match(view.warnings[0]!, /Something booked after the books were closed may explain it/);
+  const deposit = accountCheckView({
+    ...check,
+    pending: { ledger: nzd('-1500'), documents: nzd('0'), deposits: nzd('1500'), difference: nzd('0'), by: [], unlisted: 0 },
+  });
+  assert.match(deposit.pending!.held, /on the invoices and bills\. GST of 15\.00 NZD is already counted on deposits\.$/);
+  assert.equal(deposit.pending!.note, 'They match.');
   assert.equal(accountCheckView({ ...check, pending: null }).pending, null);
   assert.equal(view.later?.entries[0]?.bookedOn, '2 Apr 2026');
 });

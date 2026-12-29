@@ -5,6 +5,7 @@ import { Database } from '../../../../libs/database/src/database.ts';
 import { parseDate } from '../../../../libs/payroll-nz/src/run/dates.ts';
 import type { Actor } from '../../src/access/actor.ts';
 import { approveHours, listHours } from '../../src/hours/store.ts';
+import { readRun } from '../../src/runs/read.ts';
 import { approveRun, calculateRun } from '../../src/runs/store.ts';
 import { serverSettings } from '../../src/settings.ts';
 
@@ -38,7 +39,8 @@ async function pay(from: string, to: string, payDate: string, replaces?: string)
   const request = { frequency: 'weekly', from: parseDate(from), to: parseDate(to), payDate: parseDate(payDate) } as const;
   const calculation = { ...request, anniversaryDayInPeriod: false, ...(replaces && { replaces }) };
   const { id } = done(await calculateRun(database, actor, calculation, calculatedOn));
-  done(await approveRun(database, actor, id));
+  const { unworked } = done(await readRun(database, actor, id));
+  done(await approveRun(database, actor, id, [], [], [], unworked.map(({ employmentId }) => employmentId)));
   console.log(id);
 }
 

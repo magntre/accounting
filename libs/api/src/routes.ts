@@ -27,6 +27,7 @@ export const routes = {
   accountsStarter: 'api/accounts/starter',
   accountsUse: 'api/accounts/use',
   opening: 'api/opening',
+  openingCorrection: 'api/opening/correction',
   openingGst: 'api/opening/gst',
   openingGstBack: 'api/opening/gst/undo',
   openingItems: 'api/opening/items',
@@ -154,6 +155,7 @@ export const routes = {
   yearEndVersions: 'api/reports/year-end/versions',
   yearEndTakeBacks: 'api/reports/year-end/versions/take-back',
   assets: 'api/assets',
+  assetsImport: 'api/assets/import',
   assetRemovals: 'api/assets/remove',
   fxPosition: 'api/fx/position',
   fxPositionExport: 'api/fx/position/export',
@@ -405,7 +407,26 @@ export type OpeningGstView =
 
 export type OpeningGstMoved = { key: string; date: string; from: string; to: string; amount: Money; closed?: string };
 
-export type Opening = { opening: OpeningEntry | null; sends: boolean; gst?: OpeningGstView | null; moved?: OpeningGstMoved };
+export type Opening = { opening: OpeningEntry | null; sends: boolean; gst?: OpeningGstView | null; moved?: OpeningGstMoved; corrected?: Corrected[] };
+
+export type Corrected = { by: string; at: string; reason: string };
+
+export type OpeningCorrection = {
+  date: string;
+  replaces: string;
+  rows: OpeningLine[];
+};
+
+export type BeforeAfter = { before: Money; after: Money; difference: Money };
+
+export type OpeningCorrectionPlan = {
+  date: string;
+  replaces: string;
+  changes: (BeforeAfter & { code: string; home?: BeforeAfter })[];
+  sides?: ItemSide[];
+  reconciled: { code: string; date: string }[];
+  final?: string;
+};
 
 export type ItemSide = {
   side: 'receivable' | 'payable';
@@ -560,6 +581,7 @@ export type CodingPart =
       fee?: string;
       feeAccount?: string;
       other?: string;
+      held?: 'deposit' | 'money';
     }
   | { document: string; amount: string; settles?: string };
 
@@ -804,11 +826,13 @@ export type TaxAccountCheck = {
   pending: {
     ledger: Money;
     documents: Money;
+    deposits?: Money;
     difference: Money;
     by: { id: string; kind: 'invoice' | 'bill'; number: string; party: string; date: string; amount: Money }[];
     unlisted: number;
   } | null;
   bookedLater?: BookedLater;
+  closingRounding?: { id: string; kind: 'invoice' | 'bill'; number: string; credit: string; date: string; amount: Money }[];
   unsettled: Unsettled;
 };
 
@@ -902,10 +926,11 @@ export type YearEndLine = { id: string; box: string; label: string; amount: Mone
 export type NewYearEndLine = { id: string; to: string; box: string; label: string; amount: string; account?: string };
 
 export type YearEndLook = {
-  key: 'no_report_line' | 'general_line' | 'netted' | 'credited' | 'earlier_reversed' | 'other_currency' | 'opened_in_year' | 'opened_with_figures' | 'imported_year' | 'not_depreciated' | 'exceptional' | 'no_closing_value' | 'closing_value_later';
+  key: 'no_report_line' | 'general_line' | 'netted' | 'credited' | 'earlier_reversed' | 'other_currency' | 'opened_in_year' | 'opened_with_figures' | 'imported_year' | 'not_depreciated' | 'exceptional' | 'no_closing_value' | 'closing_value_later' | 'uncoded';
   account: { code: string; name: string } | null;
   day?: string;
   why?: string;
+  lines?: number;
 };
 
 export type YearEnd = {
@@ -1216,7 +1241,7 @@ export type TaxReturnItem = {
   supplyWanted?: true;
 };
 
-export type TaxLateChoice = { periodEnd: string; include: boolean; reason?: string };
+export type TaxLateChoice = { periodEnd: string; include?: boolean; reason?: string; reasons?: Record<string, string> };
 
 export type TaxReturnAsked = { periodEnd?: string; late?: TaxLateChoice[] };
 
@@ -1244,7 +1269,7 @@ export type TaxReturnRecord = {
 
 export type TaxReturn = TaxReturnRecord & {
   lines: TaxReturnItem[];
-  late: { period: TaxReturnRecord['period']; items: (TaxReturnItem & { reason: string | null })[] }[];
+  late: { period: TaxReturnRecord['period']; items: (TaxReturnItem & { reason: string | null; reasonBy?: string })[] }[];
 };
 export type TaxReturnUntaken = { items: TaxReturnItem[] };
 
@@ -1509,6 +1534,7 @@ export type DocumentCredit = {
   tax: Money;
   booked: 'booked' | 'pending' | 'not_booked';
   undoing?: true;
+  closing?: ClosingGst;
 };
 
 export type CreditNoteFields = { id: string; number: string; date: string; received?: string; reason: string; lines: { line: number; gross: string }[] };
@@ -1519,7 +1545,10 @@ export type CreditPlan = {
   tax: Money;
   warnings: { code: string; value: string; message: string; on?: string }[];
   moved?: Moved;
+  closing?: ClosingGst & { periodEnd?: string; filed?: boolean };
 };
+
+export type ClosingGst = { tax: Money; box: boolean };
 
 export type DocumentContact = { email: string; country: string; addressLines: string[]; taxNumber: string };
 
@@ -1807,3 +1836,4 @@ export type FixedAsset = Omit<NewFixedAsset, 'account' | 'accumulated' | 'cost' 
   start: { claimBoost: boolean } | { at: string; taxValue: Money; boostToDate: Money };
 };
 export type FixedAssets = { assets: FixedAsset[] };
+export type FixedAssetsImported = { added: number };

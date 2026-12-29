@@ -296,6 +296,8 @@ test('every route is listed with its permission', () => {
     ['GET /api/opening/items', 'opening.items.read'],
     ['POST /api/opening/items', 'opening.items.add'],
     ['DELETE /api/opening/items/:id', 'opening.items.remove'],
+    ['GET /api/opening/correction', 'opening.book'],
+    ['POST /api/opening/correction', 'opening.book'],
     ['GET /api/books/closes', 'books.closes.read'],
     ['POST /api/books/closes/plan', 'books.close'],
     ['POST /api/books/closes', 'books.close'],
@@ -334,6 +336,7 @@ test('every route is listed with its permission', () => {
     ['POST /api/reports/compare/entries', 'reports.compare.run'],
     ['GET /api/assets', 'assets.read'],
     ['POST /api/assets', 'assets.update'],
+    ['POST /api/assets/import', 'assets.update'],
     ['POST /api/assets/remove', 'assets.update'],
     ['GET /api/invoices/held', 'invoices.held.read'],
     ['POST /api/invoices/held/release', 'invoices.held.release'],
@@ -511,6 +514,8 @@ test('a balance date takes a month as a number, a day for the year end and a yes
     assert.throws(() => askedBalanceDate(body), { code: 'bad_request' }, JSON.stringify(body));
   }
   assert.deepEqual(askedBalanceDate({ month: 6 }), { month: 6, lastEnd: undefined, approved: false });
+  const gst = { filingMonths: 2, confirmed: true };
+  assert.deepEqual(askedBalanceDate({ month: 6, gst }), { month: 6, lastEnd: undefined, approved: false, gst });
 });
 
 test('refused codes are dismissed up to a time, written as the server writes times', async () => {
@@ -554,6 +559,31 @@ test('an authenticator code is not asked for on a server without a key file', as
   const answer = await send('POST', '/api/session/unlock', own, '{"code":"123456"}');
   assert.deepEqual(codeOf(answer), [400, 'refused']);
   assert.deepEqual(JSON.parse(answer.body).error.details, [{ code: 'authenticator_not_set_up' }]);
+});
+
+test('the opening balances are corrected only with a reason, what was shown and a code that is checked', async () => {
+  const booking = { date: '2026-03-31', csv: 'code,debit,credit\n', replaces: 'shown', reason: 'late bills', code: '123456' };
+  let asked = 0;
+  const post = async (body: object) => {
+    const own = { ...json, cookie: `__Host-session=${`correct${asked++}`.padEnd(43, '_')}` };
+    const answer = await send('POST', '/api/opening/correction', own, JSON.stringify({ ...booking, ...body }));
+    return [...codeOf(answer), JSON.parse(answer.body).error.details?.[0].code];
+  };
+  assert.deepEqual(await post({ reason: undefined }), [400, 'refused', 'bad_reason']);
+  assert.deepEqual(await post({ replaces: undefined }), [400, 'bad_request', undefined]);
+  assert.deepEqual(await post({ code: undefined }), [400, 'bad_request', undefined]);
+  assert.deepEqual(await post({}), [400, 'refused', 'authenticator_not_set_up']);
+  const headers = { ...json, cookie: `__Host-session=${'dry'.padEnd(43, '_')}` };
+  const dry = await send('POST', '/api/opening/correction?dryRun=true', headers, JSON.stringify({ date: booking.date, csv: 'code\n' }));
+  assert.deepEqual([...codeOf(dry), JSON.parse(dry.body).error.details[0].code], [400, 'refused', 'bad_header']);
+  const before = web;
+  web = await start(database, undefined, undefined, { authenticatorKeys: [{ id: 'one', key: Buffer.alloc(32, 7) }] });
+  try {
+    assert.deepEqual(await post({}), [400, 'refused', 'not_enrolled']);
+  } finally {
+    await web.close();
+    web = before;
+  }
 });
 
 test('the books are neither closed nor reopened without a code that is checked', async () => {
@@ -834,7 +864,7 @@ test('the books API takes a CSV file and says why it refuses one', async () => {
   assert.deepEqual(JSON.parse((await send('GET', '/api/accounts', session('c'))).body), {
     accounts: [{ code: '100', name: 'Bank', type: 'asset' }, { code: 'OPENING', name: 'Opening', type: 'equity', reserved: true }],
   });
-  assert.deepEqual(JSON.parse((await send('GET', '/api/opening', session('c'))).body), { opening: null, sends: true, gst: null });
+  assert.deepEqual(JSON.parse((await send('GET', '/api/opening', session('c'))).body), { opening: null, sends: true, gst: null, corrected: [] });
   const header = await post('d', '/api/accounts/import', 'code\n');
   assert.deepEqual(detailed(header), [400, 'refused', [{ code: 'bad_header', row: 1 }]]);
   const unset = await post('d', '/api/accounts/import?dryRun=true', 'code,name,type\n');
@@ -857,7 +887,7 @@ test('the screen is told whether what a business books is sent', async () => {
       web = await start(database, undefined, undefined, { tenant: served });
       const answer = await send('GET', '/api/opening', { cookie: `__Host-session=${'o'.repeat(43)}` });
       await web.close();
-      assert.deepEqual(JSON.parse(answer.body), { opening: null, sends, gst: null });
+      assert.deepEqual(JSON.parse(answer.body), { opening: null, sends, gst: null, corrected: [] });
     }
   } finally {
     web = kept;

@@ -62,7 +62,12 @@ cycle for one period, from hours that are approved.
 1. Press **Calculate a run**, choose the pay cycle, the first day of the period
    and the pay date, and press **Calculate**. The period must have ended.
 2. Check the run that opens: each person's payslip, and anyone left out because
-   they have no hours.
+   they have no hours. **No hours entered** names anyone with a day their terms
+   say they work that has neither hours nor leave, leaving out public holidays
+   and days answered under **Would the day have been worked?** as not worked.
+   Where their terms set no days, it names anyone with no hours in the period,
+   and says which days have leave. If they did work, enter the hours and press
+   **Calculate again**. If they did not, tick them.
 3. Another owner presses **Approve this run**. If you are the only owner, you
    approve it yourself.
 
@@ -176,18 +181,31 @@ nor what it gives you to file. The run, the list of pay runs and the export keep
 saying who was left out. Whoever approves the run ticks each of them by name.
 
 What they were paid instead can be put on record, so that later runs count it.
-There is no page for it yet: it is sent by whoever set up your payroll. It takes
-the amounts by kind of pay, the days worked or on paid leave, the days of leave
-taken, for each public holiday in the period whether it was worked and whether
-an alternative holiday is owed, and the date of the regional anniversary day in
-the period, or that there was none. Every day with hours or leave already
-entered is among those days, and so is every holiday marked as worked. It books
-nothing and files nothing. It can be corrected, or taken back if it was recorded
-by mistake, and the old figures stay on record. After it is taken back the app
-no longer says they were paid another way, and a correction can pay them. With
-it on record a correction keeps them out. Sick, bereavement, family violence and alternative
-holidays taken in the period then come off their balances. Annual holidays taken
-in it still cannot be counted.
+On the approved run, open **Record what was paid to** under their name. Someone
+who may run pay can do this, until a later run has paid the person for the
+period.
+
+The page starts with the hours and leave already entered for the period, and
+asks about each public holiday in it and about your regional anniversary day.
+If they did not work such a day but were paid for it, enter its hours as paid
+leave on that date, so that their average daily pay counts it.
+Enter the pay before tax by kind, and any other day they worked or had leave.
+For pay marked “Other pay” it asks two things:
+
+- **Did their employment agreement require it?** A night allowance written into
+  the agreement does; a gift you chose to give does not. Pay it does not require
+  is left out of the holiday pay averages.
+- **Is it a usual part of their pay?** Commission paid every week is; a one-off
+  Christmas bonus is not.
+
+Before you save, the page shows the total and the number of days. Saving books
+nothing and files nothing with Inland Revenue. The record can be opened again
+and corrected, or taken back if it was made by mistake, and the old figures stay
+on record. After it is taken back the app no longer says they were paid another
+way, and a correction can pay them. With it on record a correction keeps them
+out. Sick, bereavement, family violence and alternative holidays taken in the
+period then come off their balances. Annual holidays taken in it still cannot be
+counted.
 
 A run for a period that overlaps a recorded one without being the same period
 does not pay the person.

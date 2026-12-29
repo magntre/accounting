@@ -5,7 +5,7 @@ import { bookingDay, dayToName, type Late } from '../books/first-open-day.ts';
 import type { Database } from '../database/database.ts';
 import { NoRoleAccount, payAgain, post, stillOwed } from '../invoices/record.ts';
 import type { EntryLine } from '../invoices/booking.ts';
-import { writeOffDebt } from '../documents/bad-debt.ts';
+import { recoverDebt, writeOffDebt } from '../documents/bad-debt.ts';
 import { addCredit, type Credited } from '../documents/credits.ts';
 import type { CreditKind } from '../documents/credited.ts';
 import { copyDues } from '../documents/tax-day.ts';
@@ -65,10 +65,10 @@ export async function bookJournalAgain(database: Database, { tenant, posting, us
 
 async function creditOf(client: PoolClient, tenant: string, posting: string, of: Credited) {
   const { rows } = await client.query<{
-    document: string; number: string; date: string; taken: string; reason: string; lines: { line: number; gross: string }[]; kind: CreditKind; account: string;
+    document: string; number: string; date: string; taken: string; reason: string; lines: { line: number; gross: string }[]; kind: CreditKind; recovers: string | null; account: string;
   }>(
     `SELECT c.document_id AS document, c.number, c.credit_date::text AS date,
-       coalesce(p.true_date, p.posting_date)::text AS taken, c.reason, c.kind,
+       coalesce(p.true_date, p.posting_date)::text AS taken, c.reason, c.kind, c.recovers,
        (SELECT x.account_id FROM posting_lines x JOIN accounts a ON a.tenant_id = x.tenant_id AND a.id = x.account_id
           WHERE x.tenant_id = c.tenant_id AND x.posting_id = c.posting_id AND a.type = 'expense' LIMIT 1) AS account,
        (SELECT json_agg(json_build_object('line', l.position, 'gross', l.gross::text) ORDER BY l.position)
@@ -92,14 +92,15 @@ export async function bookCreditAgain(
     return creditOf(client, tenant, posting, of);
   });
   if (found === 'booked' || !found) return found;
-  const { document, date, taken, kind, account, ...rest } = found;
+  const { document, date, taken, kind, account, recovers, ...rest } = found;
   const fields = { id: randomUUID(), date, ...(taken !== date && { received: taken }), ...rest };
   const amount = rest.lines.reduce((sum, { gross }) => sum + BigInt(gross), 0n);
+  const given = { by: { user }, now, replaces: { posting, user }, ...late };
   const done = kind === 'bad_debt'
-    ? await writeOffDebt(database, tenant, document, { id: fields.id, date, amount, account, reason: rest.reason }, {
-        by: { user }, now, replaces: { posting, user }, ...late,
-      })
-    : await addCredit(database, tenant, of, document, fields, { by: { user }, now, replaces: { posting, user }, ...late });
+    ? await writeOffDebt(database, tenant, document, { id: fields.id, date, amount, account, reason: rest.reason }, given)
+    : kind === 'recovery'
+      ? await recoverDebt(database, tenant, document, { id: fields.id, writeOff: recovers!, date, amount: -amount }, given)
+      : await addCredit(database, tenant, of, document, fields, given);
   if (done === undefined) return notListed();
   return typeof done === 'string' ? 'booked' : settled(database, tenant, posting, done);
 }

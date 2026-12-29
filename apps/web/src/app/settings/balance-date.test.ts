@@ -54,7 +54,7 @@ test('a refusal says why and nothing can be saved', async () => {
     await store.load();
     await store.pick(6);
     store.approve(true);
-    assert.deepEqual(store.preview(), { kind: 'refused', words: said });
+    assert.deepEqual(store.preview(), { kind: detail.code === 'tax_periods' ? 'asks' : 'refused', words: said });
     assert.equal(store.ready(), false);
   }
 });

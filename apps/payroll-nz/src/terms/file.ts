@@ -4,6 +4,7 @@ import type { CalendarDate } from '../../../../libs/payroll-nz/src/run/dates.ts'
 import type { PayRun } from '../../../../libs/payroll-nz/src/nz/calc/pay-run.ts';
 import type { PayFrequency } from '../../../../libs/payroll-nz/src/nz/rules/paye.ts';
 import { dateOf, decimalOf, none, readLines, textOf, within, type Line } from '../records/cells.ts';
+import { readTime } from '../views/time.ts';
 
 export const termsColumns = [
   'employee',
@@ -59,7 +60,7 @@ export type Terms = {
   readonly payCycle: PayFrequency;
   readonly workPattern: string;
   readonly weekDays: bigint | null;
-  readonly dayHours: bigint | null;
+  readonly daySeconds: bigint | null;
   readonly agreedBy: string | null;
   readonly agreedOn: CalendarDate | null;
   readonly holidayRegion: (typeof holidayRegions)[number];
@@ -106,6 +107,14 @@ function agreedNumber({ cell, bad }: Line<Column>, column: Column, most: bigint)
   return value;
 }
 
+function agreedDay({ cell, bad }: Line<Column>): bigint | null | undefined {
+  if (cell('day_hours') === none) return null;
+  const time = readTime(cell('day_hours'));
+  if (time && 'seconds' in time && time.seconds > 0n) return time.seconds;
+  bad('day_hours', `is ${none}, or more than 0 and at most 24 hours in whole minutes, such as 7.5 or 7:20`);
+  return undefined;
+}
+
 export function readTerms(text: string, today: CalendarDate): { values: readonly Terms[] } | { refused: readonly string[] } {
   return readLines(text, termsColumns, 'terms', (line): Terms | undefined => {
     const { row, cell, bad } = line;
@@ -120,7 +129,7 @@ export function readTerms(text: string, today: CalendarDate): { values: readonly
     const payCycle = oneOf(line, 'pay_cycle', payCycles);
     const workPattern = patternOf(line);
     const weekDays = agreedNumber(line, 'week_days', 7n);
-    const dayHours = agreedNumber(line, 'day_hours', 24n);
+    const daySeconds = agreedDay(line);
     const agreed = cell('week_days') !== none || cell('day_hours') !== none;
     for (const column of ['agreed_by', 'agreed_on'] as const) {
       if ((cell(column) !== none) !== agreed) bad(column, `is given with week_days or day_hours, and ${none} without both`);
@@ -130,7 +139,7 @@ export function readTerms(text: string, today: CalendarDate): { values: readonly
     const holidayRegion = oneOf(line, 'holiday_region', holidayRegions);
     if (starts === undefined || dated === undefined || rateCents === undefined || overtimeRateCents === undefined) return undefined;
     if (!payFixedBy || !ratePer || !payCycle || !holidayRegion || workPattern === undefined) return undefined;
-    if (weekDays === undefined || dayHours === undefined || agreedOn === undefined) return undefined;
+    if (weekDays === undefined || daySeconds === undefined || agreedOn === undefined) return undefined;
     if ((payFixedBy === 'hour-or-piece') !== (ratePer === 'hour')) {
       bad('rate_per', 'is hour when pay_fixed_by is hour-or-piece, and only then: piece rates are not taken yet');
     }
@@ -149,7 +158,7 @@ export function readTerms(text: string, today: CalendarDate): { values: readonly
       payCycle,
       workPattern,
       weekDays,
-      dayHours,
+      daySeconds,
       agreedBy,
       agreedOn,
       holidayRegion,

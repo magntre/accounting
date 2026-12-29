@@ -17,6 +17,7 @@ export const exportedTables = [
   'employees',
   'employments',
   'employee_events',
+  'replaced_values',
   'declarations',
   'terms',
   'switches',

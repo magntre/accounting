@@ -4,8 +4,11 @@ import { headings, type FileRow } from '../bank/file-columns.ts';
 import { formatFigure } from '../../../../../libs/web/src/format.ts';
 import type { Account } from './books-api.ts';
 import { mostWords } from './chart-file.ts';
-import { chosenAt, listed, matched, otherNames, readBalances, unknownCodes, type Choice, type Money } from './opening-file.ts';
+import { chosenAt, heldKey, type Entry, type Foreign, listed, matched, otherNames, readBalances, unknownCodes, type Choice, type Money } from './opening-file.ts';
 import { typedAccounts } from './opening-typed.ts';
+import { OpeningRateComponent } from './opening-rate.component.ts';
+import { rateSaid, ratesAt, type RateSaid } from './opening-rates.ts';
+import { formatDay } from '../../../../../libs/web/src/format.ts';
 
 type Column = 'code' | 'name' | 'amount' | 'debit' | 'credit' | 'totalColumn';
 
@@ -13,7 +16,7 @@ const shown = 500;
 
 @Component({
   selector: 'app-opening-columns',
-  imports: [ColumnChooserComponent],
+  imports: [ColumnChooserComponent, OpeningRateComponent],
   template: `
     @let now = choice();
     @let view = read();
@@ -77,35 +80,72 @@ const shown = 500;
         }
       </fieldset>
     }
+    @if (abroad().length) {
+      <fieldset>
+        <legend>Money in another currency</legend>
+        <p class="muted">Your file holds what it was worth in {{ money().currency }}, and nothing is worked out from a rate.</p>
+        @for (entry of abroad().slice(0, mostWords); track entry.row) {
+          @if (!matchedAbove().has(entry.theirs)) {
+            <label>
+              Row {{ entry.row }}, {{ entry.theirs }} {{ entry.name }}: goes to
+              <select (change)="match(entry.theirs, value($event))">
+                @for (account of choices(); track account.code) {
+                  <option [value]="account.code" [selected]="entry.code === account.code">{{ account.code }} {{ account.name }}</option>
+                }
+              </select>
+            </label>
+          } @else {
+            <p>Row {{ entry.row }}, {{ entry.theirs }} {{ entry.name }}</p>
+          }
+          @if (entry.currency) {
+            <label>
+              This account holds {{ entry.currency }}. How much {{ entry.currency }} was in it on {{ day() }}?
+              <input inputmode="decimal" [value]="heldOf(entry)" (input)="hold(entry, value($event))" />
+            </label>
+            @if (rated(entry); as said) {
+              <app-opening-rate [said]="said" />
+            }
+          }
+        }
+      </fieldset>
+    }
     @if (view.entries.length) {
       <div class="sample" tabindex="0" role="region" aria-label="Balances as read">
-        <table class="rows">
+        <table class="rows stack" role="table">
           <caption class="muted">{{ view.entries.length }} read from the file</caption>
-          <thead>
-            <tr>
-              <th scope="col">Row</th>
-              <th scope="col">In your file</th>
-              <th scope="col">Goes to</th>
-              <th scope="col" class="amount">Debit</th>
-              <th scope="col" class="amount">Credit</th>
+          <thead role="rowgroup">
+            <tr role="row">
+              <th role="columnheader" scope="col">Row</th>
+              <th role="columnheader" scope="col">In your file</th>
+              <th role="columnheader" scope="col">Goes to</th>
+              <th role="columnheader" scope="col" class="amount">Debit</th>
+              <th role="columnheader" scope="col" class="amount">Credit</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup">
             @for (balance of view.entries.slice(0, shown); track balance.row) {
-              <tr>
-                <td>{{ balance.row }}</td>
-                <td>{{ balance.theirs }} {{ balance.name }}</td>
-                <td>{{ ours(balance.code) }}</td>
-                <td class="amount">{{ figure(balance.debit) }}</td>
-                <td class="amount">{{ figure(balance.credit) }}</td>
+              <tr role="row">
+                <td role="cell" data-label="Row">{{ balance.row }}</td>
+                <td role="cell">{{ balance.theirs }} {{ balance.name }}</td>
+                <td role="cell" data-label="Goes to">{{ ours(balance.code) }}</td>
+                <td role="cell" class="amount" data-label="Debit">{{ figure(balance.debit) }}</td>
+                <td role="cell" class="amount" data-label="Credit">{{ figure(balance.credit) }}</td>
               </tr>
             }
           </tbody>
         </table>
       </div>
+      @if (view.entries.length > shown) {
+        <p class="muted">{{ view.entries.length - shown }} more rows are not shown.</p>
+      }
     }
     @for (sum of view.added; track sum.row) {
-      <p class="muted">Rows {{ listed(sum.rows) }} are added together in {{ ours(sum.code) }}.</p>
+      <p class="muted">
+        Rows {{ listed(sum.rows) }} are added together in {{ ours(sum.code) }}.
+        @if (sum.abroad; as held) {
+          Each is taken as {{ held.currency }}. If one of them held another currency, choose another account for it: two currencies are not added together.
+        }
+      </p>
     }
     @if (view.totals.length === 1) {
       <p class="muted">Total row: row {{ view.totals[0] }}.</p>
@@ -135,7 +175,6 @@ const shown = 500;
       min-width: 0;
     }
     .sample {
-      max-height: 20rem;
       overflow: auto;
     }
   `,
@@ -145,6 +184,14 @@ export class OpeningColumnsComponent {
   readonly accounts = input.required<readonly Account[]>();
   readonly money = input.required<Money>();
   readonly choice = model.required<Choice>();
+  readonly foreign = input<Foreign>(new Map());
+  readonly date = input('');
+  readonly #rates = ratesAt(
+    () => this.date(),
+    () => [...new Set(this.foreign().values())],
+  );
+  protected readonly day = computed(() => (this.date() ? formatDay(this.date(), 0) : 'the day of these balances'));
+  protected readonly abroad = computed(() => this.read().entries.filter((entry) => entry.currency || this.foreign().has(entry.theirs)));
   protected readonly mostWords = mostWords;
   protected readonly shown = shown;
   protected readonly columns = computed((): readonly { key: Column; label: string; none?: string }[] => [
@@ -159,8 +206,9 @@ export class OpeningColumnsComponent {
   ]);
   protected readonly names = computed(() => headings(this.rows()[this.choice().at]!));
   protected readonly unknown = computed(() => unknownCodes(this.rows(), this.choice(), this.accounts(), this.money()));
-  protected readonly read = computed(() => readBalances(this.rows(), this.choice(), this.accounts(), this.money()));
+  protected readonly read = computed(() => readBalances(this.rows(), this.choice(), this.accounts(), this.money(), this.foreign()));
   protected readonly others = computed(() => otherNames(this.read().entries, this.accounts()));
+  protected readonly matchedAbove = computed(() => new Set([...this.unknown(), ...this.others().map(({ theirs }) => theirs)]));
   protected readonly listed = listed;
   private readonly entries = computed(() => new Map(this.read().entries.map((entry) => [entry.theirs, entry])));
   private readonly named = computed(() => new Map(this.accounts().map(({ code, name }) => [code, name])));
@@ -204,6 +252,19 @@ export class OpeningColumnsComponent {
 
   protected marks(totalText: string): void {
     this.choice.update((now) => ({ ...now, totalText }));
+  }
+
+  protected heldOf(entry: Entry): string {
+    return this.choice().held[heldKey(entry)] ?? '';
+  }
+
+  protected hold(entry: Entry, amount: string): void {
+    this.choice.update((now) => ({ ...now, held: { ...now.held, [heldKey(entry)]: amount } }));
+  }
+
+  protected rated({ currency, amount, debit, credit }: Entry): RateSaid | null {
+    if (!currency || !amount || debit <= 0n || credit) return null;
+    return rateSaid(debit, amount, currency, this.#rates(), this.money(), 'in your file');
   }
 
   protected match(theirs: string, ours: string): void {

@@ -143,8 +143,10 @@ or none, 1 to 500 rows, `none` where there is nothing.
 A start is not before the employee's date of birth.
 
 An employment is named by its employee, role and start. An import adds it, or
-ends one that was running; an end, once set, cannot be changed, and no
-employment is removed. Two employments of one employee in one role never overlap,
+ends one that was running; an end, once set, cannot be changed by an import, and
+no employment is removed. A date of birth or an end that was mistyped can be put
+right as a correction, which keeps the old value and is refused where an
+approved pay run rests on it; no command does that yet. Two employments of one employee in one role never overlap,
 so a new one starts after the last day of the old. A role is written one way: the
 same words in another case or spacing are refused. An employment is continued by
 one other at most.
@@ -186,9 +188,16 @@ A file without the `overtime_rate` column is refused: add it with `none`.
 `employee`, `role` and `start` name an employment as it is on record. `dated` is
 the day the terms apply from, inside that employment. Terms are never changed or
 removed: a change is another row with its own `dated`, which may be earlier than
-one on record, so history can be given in any order. Correcting a wrong one is
-not built yet. `terms list` writes amounts, hours and the days of a work pattern
-in one form, which may not be the one imported.
+one on record, so history can be given in any order. `terms list` writes amounts,
+hours and the days of a work pattern in one form, which may not be the one
+imported.
+
+A row that says otherwise than the terms on record for its date is refused. When
+those on record are wrong, `terms import --corrections include` takes it as a
+correction: it is recorded beside them and used from then on, and the wrong row
+stays on record. Terms that pay in an approved run was worked out on cannot be
+corrected. There is no way to take a row back: where one is dated wrongly, give
+the right date its row and correct the other to what applied on its date.
 
 | Column | Takes |
 |---|---|
@@ -199,7 +208,7 @@ in one form, which may not be the one imported.
 | `pay_cycle` | `weekly`, `fortnightly`, `four-weekly` or `monthly` |
 | `work_pattern` | the days worked, `mon` to `sun`, each once with its hours (more than 0, at most 24, two decimals), such as `mon=8 tue=7.5`, or `not-specified` |
 | `week_days` | the days in the agreed working week, up to 7 with two decimals, or `none` |
-| `day_hours` | the hours agreed for a day, up to 24 with two decimals, or `none` |
+| `day_hours` | the hours agreed for a day, more than 0 and at most 24, in whole minutes such as `7.5` or `7:20`, or `none` |
 | `agreed_by`, `agreed_on` | who agreed them, in at most 100 characters, and the day, not after today in the employer's time zone; both are given when `week_days` or `day_hours` is, and both are `none` otherwise |
 | `holiday_region` | the [anniversary day](https://www.employment.govt.nz/leave-and-holidays/public-holidays/public-holidays-and-anniversary-dates) observed: `auckland`, `taranaki`, `hawkes-bay`, `wellington`, `marlborough`, `nelson`, `canterbury`, `canterbury-south`, `westland`, `otago`, `southland` or `chatham-islands` |
 
@@ -330,9 +339,15 @@ under way, for up to `PAYROLL_NZ_WEB_REQUEST_SECONDS`, 30 unless set.
 | `GET api/holiday-pay-agreement?employment=` | `agreement`: the current record of the agreement under section 27(1)(a) that annual holidays are paid in the pay of the period, or null where none was ever recorded. Its `agreedOn` is null where it no longer stands. Owners only |
 | `POST api/holiday-pay-agreements` with `{"employmentId","agreedOn"}`, and `"replaces"` to change one | 201 `{"id"}`. `"agreedOn": null` records that the agreement no longer stands |
 | `GET api/pay-runs?before=` | 50 runs, newest period first, with how many each pays and its gross and net, and `next` |
-| `GET api/pay-run?id=` | the run, the employer’s name when it was calculated (`employerName`, or `null`), a payslip for each employment it pays and whom it leaves out (`leftOut`, each with a `reason` and `paidElsewhere`, true where they were paid for the period another way, and `recorded`, true while what they were paid is on record) |
+| `GET api/pay-run?id=` | the run, the employer’s name when it was calculated (`employerName`, or `null`), a payslip for each employment it pays and whom it leaves out (`leftOut`, each with a `reason` and `paidElsewhere`, true where they were paid for the period another way, and `recorded`, true while what they were paid is on record). Until it is approved, `unworked` lists each employment it covers where a day its terms say is worked has neither hours nor leave, other than a public holiday or a day answered as not one to be worked (`days`; `none` when the period has neither hours nor leave). Where the terms set no days, it lists one with no hours in the period (`none`, with the days of any leave in `leave`) |
+| `GET api/people` | each person's `code`, `name` and employments (`role`, `start`, `end`), and nothing else about them |
+| `GET api/people/person?code=` | born date, number details, employments and what is `missing` before they can be paid. Owners only, as are the calls below |
+| `POST api/people` with `{"code","name","born","ird","bank"}` | 201. `ird` and `bank` are `{"state"}`, with `lastDigits` and `reference` when given |
+| `POST api/people/changes` with the same | 204, and puts right a name, born date or number details |
+| `POST api/people/employments` with `{"code","role","start","end"}`, and `"endReason"` with an end | 201 |
+| `POST api/people/ends` with the same, `end` of null takes an end back | `{"paidAfter"}`: the approved pay periods that run past the end |
 | `POST api/pay-runs` with `{"frequency","from","payDate","anniversaryDayInPeriod"}`, and if wanted `"replaces"` and `"leaveOut"` | 201 `{"id"}` |
-| `POST api/pay-runs/approvals` with `{"id"}`, for a correction that pays someone less `"overpaid"`, for a run that leaves someone out `"leftOut"`, and for a correction that takes someone in `"notElsewhere"` | 204 |
+| `POST api/pay-runs/approvals` with `{"id"}`, for a correction that pays someone less `"overpaid"`, for a run that leaves someone out `"leftOut"`, for a correction that takes someone in `"notElsewhere"`, and for a run with people who have no hours, or none on a day their terms say they work, their ids as `"noHours"` | 204 |
 | `POST api/pay-runs/marks` with `{"id","kind","on"}`: `kind` is `paid` or `filed`, and `"on": null` takes the date back. Sending the date that already stands adds nothing, otherwise the last one sent stands. A run that is not approved is refused as `not_approved`, a later day than today as `future_date` | 204 |
 | `POST api/pay-runs/discards` with `{"id"}` of a correction not yet approved | 204: the correction is removed |
 
@@ -380,7 +395,9 @@ is the ids of exactly the employments in `leftOut` of `GET api/pay-run`, or the
 approval is refused as `unconfirmed`. A correction
 also has `takenIn` in the `GET`: the ids of the employments the replaced run left
 out and this one pays. `"notElsewhere"` is exactly those ids, saying none of them
-was paid for the period another way, or the approval is refused as `unasked`. A
+was paid for the period another way, or the approval is refused as `unasked`. `"noHours"` is
+the `employmentId` of exactly the entries of `unworked`, saying each did not work
+those days, or the approval is refused as `unconfirmed_hours`. A
 pay run
 is also refused as `already_paid`, `unknown_run`, `not_current`,
 `other_period` or `would_drop` when calculated, as `not_waiting`, `changed`
@@ -394,7 +411,12 @@ time zone). Sent twice, it is refused the second time: read the agreement again 
 
 A clerk's permissions are `employees.read`, `hours.read`, `hours.enter`,
 `leave.read` and `leave.enter`. An owner also has `hours.approve`,
-`leave.approve`, `leave.sensitive`, `pay.read`, `pay.run` and `pay.approve`.
+`leave.approve`, `leave.sensitive`, `people.manage`, `pay.read`, `pay.run` and
+`pay.approve`.
+
+The people calls send one record through the checks of the CSV import, under the
+signed-in user's name, and are refused with the same words, each with the
+`column` it is about.
 
 The two working day calls need `leave.approve`. A pay run reads the answers for
 public holidays. `proposal.from` is

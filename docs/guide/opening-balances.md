@@ -75,10 +75,11 @@ code,debit,credit,currency,home_value
 [Add a bank account of US dollars or euros](bank-accounts.md#us-dollar-and-euro-accounts)
 first. A [payment gateway](payment-gateways.md)'s account that held US dollars or
 euros is entered the same way, with one row for each currency, once you have
-chosen it for the gateway. So are money owed to you and money you owe in another
+chosen it for the gateway. With other headings, or in the boxes, the page asks
+about it instead, as below. So are money owed to you and money you owe in another
 currency, on the accounts for those, one row for each currency. A balance on the
 unusual side, such as an overdrawn account, cannot be entered yet in another
-currency, and neither can one in a file read with your own column names.
+currency.
 
 **Check file** also shows lines on the foreign exchange clearing account that are
 not in your file: for each currency, the total in that currency and the same
@@ -101,9 +102,28 @@ choose it under **Balances file (CSV)**, and say which columns to read:
   added together.
 
 The page shows what it has read before anything is checked. A row with no amount
-is left out. An account that holds US dollars or euros cannot come in this way,
-since these columns do not say how much of that money there is. A file with a
-Currency column is refused if a balance in it is not in your own currency.
+is left out.
+
+An account of yours that holds US dollars or euros is asked about on the page:
+how much of that money was in it on the date. The amount in your file is taken
+as what it was worth in your own currency, and the page shows the rate that
+follows from the two. A rate more than 10% from the one in **Exchange rates** is
+pointed out, not refused. Such a balance cannot be below zero.
+
+A [payment gateway](payment-gateways.md) can hold US dollars or euros that an
+old trial balance shows only as one figure in New Zealand dollars. If such money
+is brought over as New Zealand dollars, the payout that sends it on later does
+not come out right. So choose the gateway's account first, under **Settings**,
+then **Payment gateways**. For each such account with a debit balance, the page
+asks whether it held US dollars or euros on the date. If it did, give how much
+of each, and what that was worth in New Zealand dollars. The rest of the balance
+stays in New Zealand dollars. This is asked for a file read by its own headings
+and for balances typed on the page, not for a file with our headings, which says
+the currency itself.
+
+Two old accounts in different currencies cannot go to the same account of yours,
+since their amounts are not the same money. A Currency column, if your file has
+one, is read for this.
 
 ## Check and book
 

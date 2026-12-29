@@ -159,6 +159,7 @@ const meanings: Record<(typeof recordHeader)[number], string> = {
   'period start': 'First day of the period, for a late entry the period it belonged to.',
   'period end': 'Last day of that period.',
   'late reason': 'Why an entry of an earlier period is counted here.',
+  'late reason given by': 'Who recorded the return, and so gave that reason.',
   date: 'The day the entry counts.',
   code: 'The GST code.',
   net: 'Amount without GST.',

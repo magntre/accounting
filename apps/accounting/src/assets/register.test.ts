@@ -13,26 +13,26 @@ const asset: NewFixedAsset = {
 const asked = { by: { user: 'user' }, now: new Date() };
 
 test('a request that cannot be an asset is refused before the database', async () => {
-  const cases: [Partial<NewFixedAsset>, string][] = [
-    [{ id: 'one' }, 'id'],
-    [{ name: '' }, 'name'],
-    [{ name: 'a'.repeat(101) }, 'name'],
-    [{ accumulated: '160' }, 'same_account'],
-    [{ bought: '2027-02-30' }, 'invalid_date'],
-    [{ available: '2027-05-09' }, 'available_before_bought'],
-    [{ method: 'pooled' as never }, 'method'],
-    [{ rate: '13.556' }, 'invalid_rate'],
-    [{ rate: '1e1' }, 'invalid_rate'],
-    [{ rate: '' }, 'invalid_rate'],
-    [{ rate: '100.5' }, 'invalid_rate'],
-    [{ cost: '2500.00' }, 'invalid_amount'],
-    [{ cost: '1'.repeat(16) }, 'invalid_amount'],
-    [{ start: { at: '2027-03-31', taxValue: '-1', boostToDate: '0' } }, 'invalid_amount'],
-    [{ start: { at: 'March', taxValue: '1', boostToDate: '0' } }, 'invalid_date'],
+  const cases: [Partial<NewFixedAsset>, string, string][] = [
+    [{ id: 'one' }, 'id', 'id'],
+    [{ name: '' }, 'name', 'name'],
+    [{ name: 'a'.repeat(101) }, 'name', 'name'],
+    [{ accumulated: '160' }, 'same_account', 'accumulated'],
+    [{ bought: '2027-02-30' }, 'invalid_date', 'bought'],
+    [{ available: '2027-05-09' }, 'available_before_bought', 'available'],
+    [{ method: 'pooled' as never }, 'method', 'method'],
+    [{ rate: '13.556' }, 'invalid_rate', 'rate'],
+    [{ rate: '1e1' }, 'invalid_rate', 'rate'],
+    [{ rate: '' }, 'invalid_rate', 'rate'],
+    [{ rate: '100.5' }, 'invalid_rate', 'rate'],
+    [{ cost: '2500.00' }, 'invalid_amount', 'cost'],
+    [{ cost: '1'.repeat(16) }, 'invalid_amount', 'cost'],
+    [{ start: { at: '2027-03-31', taxValue: '-1', boostToDate: '0' } }, 'invalid_amount', 'start.taxValue'],
+    [{ start: { at: 'March', taxValue: '1', boostToDate: '0' } }, 'invalid_date', 'start.at'],
   ];
-  for (const [change, code] of cases) {
+  for (const [change, code, column] of cases) {
     const done = await addAsset(none, 'tenant', { ...asset, ...change }, asked);
-    assert.equal('refused' in done && done.refused[0]!.code, code, JSON.stringify(change));
+    assert.deepEqual('refused' in done && [done.refused[0]!.code, done.refused[0]!.column], [code, column], JSON.stringify(change));
   }
   const removed = await removeAsset(none, 'tenant', 'one', asked);
   assert.equal('refused' in removed && removed.refused[0]!.code, 'no_asset');

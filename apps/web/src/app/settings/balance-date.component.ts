@@ -38,6 +38,9 @@ import { BalanceDateStore, balanceDays, lastChangeWords } from './balance-date-s
             </select>
           </label>
         }
+        @if (preview.kind === 'asks') {
+          <app-notice>{{ preview.words }}</app-notice>
+        }
         @if (preview.kind === 'refused') {
           <app-notice wrong>{{ preview.words }}</app-notice>
         }
@@ -61,9 +64,9 @@ import { BalanceDateStore, balanceDays, lastChangeWords } from './balance-date-s
               <p>{{ line }}</p>
             }
           </div>
-          <label class="check"><input #confirmed type="checkbox" name="confirmed" [checked]="store.confirmed()" (change)="store.confirm(confirmed.checked)" /> Inland Revenue has confirmed this change.</label>
+          <label class="check"><input #confirmed type="checkbox" name="confirmed" [checked]="store.confirmed()" (change)="store.confirm(confirmed.checked)" /> Inland Revenue has confirmed the new GST periods.</label>
         }
-        @if (store.asksApproval() && preview.kind !== 'refused') {
+        @if (store.asksApproval() && preview.kind !== 'refused' && preview.kind !== 'asks') {
           <label class="check"><input #tick type="checkbox" name="approved" [checked]="store.approved()" (change)="store.approve(tick.checked)" /> {{ choice.words.approved }}</label>
           @if (choice.first && !store.approved()) {
             <p class="muted">{{ choice.words.ask }}</p>

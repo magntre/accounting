@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto';
+import type { PoolClient } from 'pg';
 import type { Database } from '../../../../libs/database/src/database.ts';
+import { parseDate } from '../../../../libs/payroll-nz/src/run/dates.ts';
 import { csvLine } from '../records/cells.ts';
 import { importing, type Refused } from '../records/import.ts';
+import { approvedPays, restsOnBirth, runNamed } from '../records/rests.ts';
 import { employeeColumns, readEmployees, type Employee, type HeldElsewhere } from './file.ts';
 
 export type Imported = { added: number; changed: number; unchanged: number } | Refused;
@@ -36,22 +39,35 @@ function valuesOf({ name, ird, bank }: Employee): (string | null)[] {
   return [name, ird.state, ird.lastDigits, ird.reference, bank.state, bank.lastDigits, bank.reference];
 }
 
-export function importEmployees(database: Database, tenant: string, by: string, text: string): Promise<Imported> {
+async function bornRefused(client: PoolClient, tenant: string, { id, born }: Row, now: string) {
+  const { rows } = await client.query('SELECT FROM employments WHERE tenant_id = $1 AND employee_id = $2 AND starts < $3', [tenant, id, now]);
+  if (rows.length) return 'is after the start of an employment on record';
+  const rests = restsOnBirth(await approvedPays(client, tenant, id), parseDate(born), parseDate(now));
+  return rests && `cannot be corrected: ${runNamed(rests)} was worked out on the age it gives`;
+}
+
+export function importEmployees(database: Database, tenant: string, by: string, text: string, { correct = false, expect }: { correct?: boolean; expect?: 'new' | 'known' } = {}): Promise<Imported> {
   return importing(database, { tenant, by, kind: 'employees', text }, async ({ client, today, record }) => {
     const file = readEmployees(text, today);
     if ('refused' in file) return file;
     const stored = new Map((await client.query<Row>(select, [tenant])).rows.map((row) => [row.code, row]));
-    const moved = file.employees.flatMap((employee, index) => {
+    const moved: string[] = [];
+    for (const [index, employee] of file.employees.entries()) {
       const row = stored.get(employee.code);
-      return row && row.born !== employee.born ? [`row ${index + 2}, born: differs from the date of birth on record`] : [];
-    });
+      if (expect === 'new' && row) moved.push(`row ${index + 2}, employee: is already used`);
+      if (expect === 'known' && !row) moved.push(`row ${index + 2}, employee: is not on record`);
+      if (expect === 'new' || !row || row.born === employee.born) continue;
+      const problem = correct ? await bornRefused(client, tenant, row, employee.born) : 'differs from the date of birth on record';
+      if (problem) moved.push(`row ${index + 2}, born: ${problem}`);
+    }
     if (moved.length) return { refused: moved };
 
     const found = file.employees.map((employee) => {
       const row = stored.get(employee.code);
       const values = valuesOf(employee);
+      const born = row && row.born !== employee.born ? row.born : undefined;
       const changed = row ? changeable.filter((column, index) => row[column] !== values[index]) : [...changeable];
-      return { employee, row, values, changed };
+      return { employee, row, values, born, changed: born ? ['born', ...changed] : changed };
     });
     const written = found.filter(({ row, changed }) => !row || changed.length);
     const counts = {
@@ -64,7 +80,12 @@ export function importEmployees(database: Database, tenant: string, by: string, 
       const id = ids[index]!;
       if (row) {
         const set = changeable.map((column, at) => `${column} = $${at + 3}`).join(', ');
-        await client.query(`UPDATE employees SET ${set} WHERE tenant_id = $1 AND id = $2`, [tenant, id, ...values]);
+        await client.query(`UPDATE employees SET ${set}, born = $${values.length + 3} WHERE tenant_id = $1 AND id = $2`, [
+          tenant,
+          id,
+          ...values,
+          employee.born,
+        ]);
       } else {
         const columns = ['tenant_id', 'id', 'code', 'born', ...changeable];
         await client.query(
@@ -79,6 +100,7 @@ export function importEmployees(database: Database, tenant: string, by: string, 
         kind: row ? 'employee-changed' : 'employee-added',
         changed,
       })),
+      written.flatMap(({ born }, index) => (born ? [{ employee: ids[index]!, born }] : [])),
     );
     return counts;
   });

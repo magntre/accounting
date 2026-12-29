@@ -10,6 +10,7 @@ import { drawnFrom, type Covered } from '../fx/carried.ts';
 import { halfDown } from '../fx/rate.ts';
 import { missingRoles, noRole } from '../tax/missing-role.ts';
 import { accountCode, notInUse } from '../books/not-in-use.ts';
+import { heldRole, judgeHeld, type Held } from './money-held.ts';
 
 export const mostParts = 50;
 export const partsBytes = 32 * 1024;
@@ -25,6 +26,7 @@ export type CodedPart = {
   fee?: string;
   feeAccount?: string;
   other?: string;
+  held?: string;
   document?: undefined;
 };
 export type DocumentPart = { document: string; amount: string; settles?: string; account?: undefined; tax?: undefined };
@@ -68,6 +70,7 @@ export type Coding = {
   hints: string[];
   carried?: bigint;
   drawn?: Drawn[];
+  held?: Held[];
 };
 
 export type Given = {
@@ -83,7 +86,7 @@ export type Given = {
 };
 
 const payoutFields = ['currency', 'taken', 'fee', 'feeAccount'];
-const fields = ['account', 'amount', 'tax', 'reason', 'supplyInfo', 'other', ...payoutFields];
+const fields = ['account', 'amount', 'tax', 'reason', 'supplyInfo', 'other', 'held', ...payoutFields];
 const documentFields = ['document', 'amount', 'settles'];
 
 const badParts = () =>
@@ -92,6 +95,7 @@ const badParts = () =>
     message:
       `the parts are a JSON array of 1 to ${mostParts} objects of texts: account and amount, ` +
       'and tax, reason and supplyInfo, and other when the account is another bank account, ' +
+      'and held when it is the account for money held for customers, ' +
       'or document and amount, and settles when the document is in another ' +
       'currency; a payout from a gateway account in another currency also has currency and taken, and, ' +
       'when the gateway kept a fee, fee and feeAccount',
@@ -278,6 +282,7 @@ export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
   let revalued: bigint | undefined;
   const settling: EntryPart[] = [];
   const taken: Drawn[] = [];
+  const held: Held[] = [];
   const badAt = (row: number) => (column: string, code: string, message: string) => problems.push({ code, row, column, message });
   function judged(part: CodedPart, value: bigint, sold: bigint, position: number, foreignAmount?: bigint) {
     const bad = badAt(position);
@@ -312,6 +317,7 @@ export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
         bad('currency', 'not-built', 'a payout into another currency than the home currency is not built yet');
         continue;
       }
+      if (payout.held !== undefined) bad('held', 'bad_parts', 'held goes with the account for money held for customers');
       const value = signedAmount(payout.amount, line.currency);
       const { currency, known: supported, taken: amount, fee } = payoutTerms(payout);
       const gateway = known.get(payout.account);
@@ -450,8 +456,14 @@ export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
     const amount = signedAmount(part.amount, line.currency);
     if (!account) bad('account', 'unknown_account', 'no account has this code');
     if (moving && part.tax !== undefined && part.tax !== 'outside') bad('tax', 'tax_code', 'money between your own accounts is outside GST');
-    const unfit = !moving && account ? accountProblem(account, part.tax, settings !== undefined) : undefined;
+    const holds = !moving && account?.role === heldRole;
+    const unfit = !moving && account && !holds ? accountProblem(account, part.tax, settings !== undefined) : undefined;
     if (unfit) bad('account', accountCode(unfit), unfit);
+    if (holds && account.stopped) bad('account', accountCode(notInUse), notInUse);
+    if (!holds && part.held !== undefined) {
+      if (accounts.some(({ role }) => role === heldRole)) bad('held', 'bad_parts', 'held goes with the account for money held for customers');
+      else problems.push({ ...noRole(heldRole), row: position, column: 'account' });
+    }
     const taking = !drawn && account?.id === foreign?.drawn?.account && amount === foreign?.drawn?.amount;
     const fromGateway = taking ? foreign?.drawn : undefined;
     if (foreign && account?.role === 'gateway_clearing' && !fromGateway) {
@@ -474,7 +486,12 @@ export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
     const value = after - before;
     valued += value;
     const outsideWhereRegistered = settings && 'outside';
-    const taxed = moving ? { ...part, tax: outsideWhereRegistered } : part;
+    const answer = holds ? judgeHeld(part, { amount, country, settings }) : undefined;
+    if (answer && 'wrong' in answer) {
+      problems.push({ ...answer.wrong, row: position });
+      continue;
+    }
+    const taxed = moving ? { ...part, tax: outsideWhereRegistered } : answer ? { ...part, tax: answer.tax } : part;
     const tax = judged(taxed, value, soldValue, position, amount);
     if (tax === undefined) continue;
     if (!account) continue;
@@ -484,7 +501,11 @@ export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
       taken.push(fromGateway);
       continue;
     }
-    lines.push(...entryPart(account.id, value - tax, 'credit'));
+    if (answer) {
+      held.push({ position, kind: answer.kind, amount, home: value, currency: line.currency });
+      if (tax && !roles.taxPending) problems.push({ ...noRole('tax_pending'), row: position, column: 'account' });
+      lines.push(...entryPart(account.id, value, 'credit'), ...entryPart(roles.taxPending?.id ?? '', -tax, 'credit'));
+    } else lines.push(...entryPart(account.id, value - tax, 'credit'));
     if (taxAccount) lines.push(...entryPart(taxAccount.id, tax, 'credit'));
   }
   if (!problems.length && total !== line.amount) {
@@ -520,5 +541,5 @@ export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
   lines.push(...settling);
   const sales = rows.some((row) => row.direction === 'sale' && row.gross > 0n);
   const hint = "A customer paying an invoice, or a payout from a payment gateway, is not a new sale, so do not use a sales account. Choose the invoice it pays. For a payout, or for an invoice another system sent, choose the gateway's clearing account.";
-  return { lines, rows, paid, exchange, warnings, hints: sales && (invoicesOpen || holding('gateway_clearing')) ? [hint] : [], carried, drawn: taken };
+  return { lines, rows, paid, exchange, warnings, hints: sales && (invoicesOpen || holding('gateway_clearing')) ? [hint] : [], carried, drawn: taken, held };
 }

@@ -50,7 +50,7 @@ export function returnFigures(dues: readonly Due[], before?: ReturnFigures): Ret
   const sales = added('5', ['standard_sale', 'zero_sale'], 'gross');
   const zeroRated = added('6', ['zero_sale'], 'gross');
   const salesTax = share(sales - zeroRated, 3n, 23n);
-  const adjustments = added('9', ['input_adjustment'], 'tax');
+  const adjustments = added('9', ['input_adjustment', 'bad_debt_recovered'], 'tax');
   const purchases = added('11', ['standard_purchase'], 'gross');
   const purchaseTax = share(purchases, 3n, 23n);
   const credits = added('13', ['import_tax', 'bad_debt'], 'tax');
@@ -84,11 +84,11 @@ export function lateAdvice<T extends Due>(
   dues: readonly T[],
   original: EarlierReturn | undefined,
   current: Period,
-  reason?: string,
+  reasonFor: (due: T) => string | undefined = () => undefined,
 ): LateAdvice<T>[] | Refused {
   const bad = unfit(dues, original);
   if (bad) return bad;
-  if (reason !== undefined && !lateReasons.includes(reason)) {
+  if (dues.map(reasonFor).some((reason) => reason !== undefined && !lateReasons.includes(reason))) {
     return no('late-reason', `The reason is one of: ${lateReasons.join(', ')}.`);
   }
   const limit = thresholds.findLast(({ from }) => from <= current.start);
@@ -110,6 +110,7 @@ export function lateAdvice<T extends Due>(
     else if (change < 0n && directionOf(due.code) === 'sale') ground = 'correction';
     else if (change < 0n) {
       const earlier = due.documentDate && due.documentDate < due.date ? due.documentDate : due.date;
+      const reason = reasonFor(due);
       if (current.start <= yearsAfter(earlier, 2)) ground = 'within_two_years';
       else if (reason !== undefined) ground = reason;
       else [advice, ground] = ['reason_needed', 'over_two_years'];

@@ -38,7 +38,7 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
     } @else {
       <div>
         @if (item().due || item().undo) {
-          <button type="button" class="quiet" data-ask (click)="ask(true)">{{ item().due ? 'Write off GST' : 'Undo write-off' }}</button>
+          <button type="button" data-ask (click)="ask(true)">{{ item().due ? 'Write off GST' : 'Undo write-off' }}</button>
         }
       </div>
     }

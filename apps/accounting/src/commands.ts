@@ -124,7 +124,7 @@ const usage = `usage: accounting migrate | check | serve | listen
        accounting bank remove-upload --tenant T --upload ID [--by NAME]
        accounting bank exclude --tenant T --line ID --reason R [--by NAME]
        accounting bank include --tenant T --line ID [--by NAME]
-       accounting bank code --tenant T --line ID [--book] [--book-on DAY] [--by NAME] < parts.json
+       accounting bank code --tenant T --line ID [--contact NAME] [--book] [--book-on DAY] [--by NAME] < parts.json
        accounting bank convert --tenant T --line ID --with ID [--apart] [--book] [--book-on DAY] [--by NAME]
        accounting bank undo --tenant T --line ID [--book] [--book-on DAY] [--by NAME]
        accounting open-items import --tenant T [--mapping JSON] [--book] [--by NAME] < items.csv
@@ -132,7 +132,7 @@ const usage = `usage: accounting migrate | check | serve | listen
        accounting open-items list --tenant T
        accounting open-items remove --tenant T --document ID [--by NAME]
        accounting open-items supply-info --tenant T --document ID --held-on D [--by NAME]
-       accounting accounts role --tenant T --code CODE --role tax|tax_pending|tax_rounding|receivable|payable|gateway_clearing|sales|fx_clearing|fx_result [--by NAME]
+       accounting accounts role --tenant T --code CODE --role tax|tax_pending|tax_rounding|receivable|payable|gateway_clearing|sales|fx_clearing|fx_result|money_held [--by NAME]
        accounting gateways set --tenant T --gateway G --currency C --code CODE [--by NAME]
        accounting gateways list --tenant T [--history]
        accounting payroll-accounts set --tenant T --role R --code CODE [--by NAME]

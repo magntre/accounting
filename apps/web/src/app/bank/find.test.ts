@@ -39,6 +39,12 @@ test('typing a code or part of a name finds the one choice it can mean', () => {
   for (const text of ['', 'sal', 'kowhai', 'nothing', '25', 'open']) assert.equal(found(all, text), undefined, text);
 });
 
+test('the account for money held for customers is not offered, having no screen for whose money it is', () => {
+  const held = { code: '2220', name: 'Money held for customers', type: 'liability' as const, role: 'money_held' as const };
+  const all = options({ ...choices, accounts: [...choices.accounts, held] }, [], { amount: 2500n, decimals: 2 });
+  assert.equal(found(all, '2220'), undefined);
+});
+
 test('a document in another currency is named with it, and fits by its number only', () => {
   const abroad = { ...open('u', 'US-9', '10000'), kind: 'bill' as const, outstanding: { amount: '10000', currency: 'USD' } };
   const both = { ...choices, foreignDocuments: [abroad] };

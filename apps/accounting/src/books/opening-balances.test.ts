@@ -153,3 +153,11 @@ test('money owed in another currency goes through the clearing account, one pair
     ['credit not-built', 'debit not-built'],
   );
 });
+
+test('money held for customers takes no opening amount until it can be brought in by customer', () => {
+  const chart = [...accounts, { id: 'id-250', code: '250', role: 'money_held' }];
+  assert.deepEqual(
+    judgeOpening(rows('250,,5'), chart, 'NZD').problems.map(({ row, code }) => `${row} ${code}`),
+    ['2 not-built'],
+  );
+});

@@ -19,7 +19,7 @@ async function onRecord(client: PoolClient, tenant: string, employmentId: string
   }>(
     `SELECT (now() AT TIME ZONE e.time_zone)::date::text AS today, s.switches_on::text AS switches,
        m.starts::text AS starts, m.ends::text AS ends,
-       (SELECT t.work_pattern FROM terms t WHERE t.tenant_id = e.tenant_id AND t.employment_id = $2 AND t.dated <= $3
+       (SELECT t.work_pattern FROM current_terms t WHERE t.tenant_id = e.tenant_id AND t.employment_id = $2 AND t.dated <= $3
           ORDER BY t.dated DESC LIMIT 1) AS "workPattern"
      FROM employers e
      LEFT JOIN switches s ON s.tenant_id = e.tenant_id

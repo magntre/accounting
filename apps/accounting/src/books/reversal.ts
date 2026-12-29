@@ -111,9 +111,9 @@ export async function insertReversal(
   );
   await client.query(
     `INSERT INTO tax_dues (tenant_id, id, tax_row_id, posting_id, due_date, kind, net, tax, gross, home_net, home_tax,
-       home_gross, reduces_id)
+       home_gross, reduces_id, closing)
      SELECT tenant_id, gen_random_uuid(), tax_row_id, $2, due_date, kind, -net, -tax, -gross, -home_net, -home_tax,
-       -home_gross, reduces_id
+       -home_gross, reduces_id, closing
      FROM tax_dues WHERE tenant_id = $1 AND posting_id = $3`,
     [tenant, id, original.id],
   );
@@ -140,7 +140,7 @@ async function writtenOff(client: PoolClient, tenant: string, { id }: Original):
 }
 
 const creditName = ({ number, kind }: { number: string; kind: CreditKind }) =>
-  kind === 'bad_debt' ? 'the bad debt write-off' : `credit note ${number}`;
+  ({ credit: `credit note ${number}`, bad_debt: 'the bad debt write-off', recovery: 'the bad debt recovery' })[kind];
 
 async function adjusted(client: PoolClient, tenant: string, { id }: Original): Promise<Refused | undefined> {
   const { rows } = await client.query<{ credit: { id: string; number: string } | null; kind: CreditKind | null }>(
@@ -156,7 +156,7 @@ async function adjusted(client: PoolClient, tenant: string, { id }: Original): P
 
 async function creditUsed(client: PoolClient, tenant: string, { id }: Original): Promise<Refused | undefined> {
   const made = (posting: string) => `coalesce(${posting}.made_at, ${posting}.created_at)`;
-  const { rows } = await client.query<{ credit: { id: string; number: string; kind: CreditKind } | null; money: string | null }>(
+  const { rows } = await client.query<{ credit: { id: string; number: string; kind: CreditKind } | null; money: string | null; kind: CreditKind }>(
     `SELECT
        (SELECT json_build_object('id', l.id, 'number', l.number, 'kind', l.kind) FROM credit_notes l
           JOIN postings q ON q.tenant_id = l.tenant_id AND q.id = l.posting_id AND q.state <> 'refused' AND NOT ${creditUndone('q')}
@@ -167,23 +167,27 @@ async function creditUsed(client: PoolClient, tenant: string, { id }: Original):
             JOIN bank_matches m ON m.tenant_id = a.tenant_id AND m.id = a.match_id AND m.released_at IS NULL
             JOIN postings k ON k.tenant_id = m.tenant_id AND k.id = m.posting_id AND k.state <> 'refused'
             WHERE a.tenant_id = n.tenant_id AND a.document_id = n.document_id AND ${made('k')} > ${made('p')}
-              AND (a.amount < 0 OR EXISTS (SELECT FROM tax_dues d WHERE d.tenant_id = p.tenant_id AND d.posting_id = p.id))
+              AND (a.amount < 0 OR n.kind = 'recovery' OR EXISTS (SELECT FROM tax_dues d WHERE d.tenant_id = p.tenant_id AND d.posting_id = p.id))
             ORDER BY a.amount LIMIT 1),
          (SELECT 'paid' FROM invoice_payments i
             JOIN postings k ON k.tenant_id = i.tenant_id AND k.id = i.posting_id AND k.state <> 'refused' AND NOT ${creditUndone('k')}
             WHERE i.tenant_id = n.tenant_id AND i.document_id = n.document_id AND ${made('k')} > ${made('p')}
-              AND EXISTS (SELECT FROM tax_dues d WHERE d.tenant_id = p.tenant_id AND d.posting_id = p.id)
-            LIMIT 1)) AS money
+              AND (n.kind = 'recovery' OR EXISTS (SELECT FROM tax_dues d WHERE d.tenant_id = p.tenant_id AND d.posting_id = p.id))
+            LIMIT 1)) AS money,
+       n.kind
      FROM credit_notes n JOIN postings p ON p.tenant_id = n.tenant_id AND p.id = n.posting_id
      WHERE n.tenant_id = $1 AND n.posting_id = $2`,
     [tenant, id],
   );
-  const { credit, money } = rows[0]!;
+  const { credit, money, kind } = rows[0]!;
   if (credit !== null) {
     return refused({ code: 'later_credit', message: `undo ${creditName(credit)} first: it was recorded after this one`, value: credit.id });
   }
   if (money === 'returned') {
     return refused({ code: 'refunded', message: 'money has been refunded or set off since this credit note: undo that first' });
+  }
+  if (money === 'paid' && kind === 'recovery') {
+    return refused({ code: 'paid_since', message: 'money has been counted against what this recovery restored: undo that payment first' });
   }
   if (money === 'paid') {
     return refused({ code: 'paid_since', message: 'a payment since this credit note counted on its tax: undo that payment first' });

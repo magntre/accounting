@@ -17,6 +17,10 @@ The balance is made up of:
 
 - **Opening balance**: what the account held when your books started.
 - **GST of what was coded, invoiced and billed.**
+- **Rounding from credit notes**, when there is any: cents moved to the account
+  by [a credit note that left nothing owed](credit-notes.md#when-the-credit-leaves-nothing-owed).
+  They are part of the line above and are listed one by one. No return changes
+  for them.
 - **Rounding of recorded returns.**
 - **Payments, refunds and other differences**: what else moved the account. Each
   one is listed further down.
@@ -45,6 +49,9 @@ refunded or set off. Select one to open it; **Show more** adds further ones,
 beside a line saying how many are shown, and printing includes them all. A foreign invoice or bill paid at another exchange rate can leave a
 difference, and can stay on the list with the small amount that is left. At most
 10,000 are listed, the oldest first. The figure above the list counts them all.
+
+GST on a deposit taken before its invoice has been counted already, so the
+page says how much and leaves it out of the difference.
 
 ## Other things you may see
 

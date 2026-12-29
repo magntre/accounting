@@ -121,6 +121,14 @@ test('a worked year fills the boxes of the books, to the cent, and both checks a
   ]);
 });
 
+test('the year says how many bank lines up to its end are not coded, earlier ones too, in the file as well', () => {
+  const read = { from: '2026-04-01', currency: 'NZD', decimals: 2, sections: [], unconverted: [] };
+  const profit = { ...read, netProfit: { amount: { amount: '0', currency: 'NZD' } }, uncoded: 1 };
+  const found = buildYearEnd(ir10, reportLines, profit as unknown as ProfitAndLoss, { ...read, date: '2027-03-31', uncoded: 3, oneMoment: true, final: true, unsettled: { count: 0, postings: [] } } as unknown as BalanceSheet);
+  assert.deepEqual(found.look, [{ key: 'uncoded', account: null, lines: 3 }]);
+  assert.match(yearEndCsv(found), /3 bank lines not coded yet are not in these figures/);
+});
+
 test('a box the books cannot fill has no amount, never zero', () => {
   const empty = Object.entries(boxes(pack())).filter(([, amount]) => amount === null);
   assert.deepEqual(empty.map(([box]) => box), ['26', '28', '29', '52', '53', '54', '55', '56', '57', '58', '59', '60']);

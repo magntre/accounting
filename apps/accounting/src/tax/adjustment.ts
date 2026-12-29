@@ -4,7 +4,7 @@ export const claimedTax = (due: string, column = 'home_tax') =>
   `(CASE ${due}.kind WHEN 'adjustment' THEN -${due}.${column} ELSE ${due}.${column} END)`;
 
 export const dueCode = (due: string, row: string) =>
-  `CASE ${due}.kind WHEN 'adjustment' THEN 'input_adjustment' WHEN 'bad_debt' THEN 'bad_debt' ELSE ${row}.code END`;
+  `CASE ${due}.kind WHEN 'adjustment' THEN 'input_adjustment' WHEN 'bad_debt' THEN 'bad_debt' WHEN 'recovery' THEN 'bad_debt_recovered' ELSE ${row}.code END`;
 
 export const onReturn = (due: string, column: string) => `(CASE ${due}.kind WHEN 'bad_debt' THEN -${due}.${column} ELSE ${due}.${column} END)`;
 
@@ -14,7 +14,7 @@ const adjusting = (due: string) => `FROM tax_rows b
   JOIN tax_dues j ON j.tenant_id = q.tenant_id AND j.posting_id = q.id
   WHERE b.tenant_id = ${due}.tenant_id AND b.id = ${due}.tax_row_id
     AND (j.kind = 'adjustment' AND j.tax_row_id = b.id
-      OR j.kind IN ('ordinary', 'bad_debt') AND EXISTS (SELECT FROM postings mine
+      OR j.kind IN ('ordinary', 'bad_debt', 'recovery') AND EXISTS (SELECT FROM postings mine
         JOIN credit_lines l ON l.tenant_id = n.tenant_id AND l.credit_id = n.id
         JOIN tax_rows a ON a.tenant_id = l.tenant_id AND a.document_id = l.document_id AND a.position = l.position
         JOIN tax_dues m ON m.tenant_id = a.tenant_id AND m.tax_row_id = a.id AND m.posting_id = mine.id

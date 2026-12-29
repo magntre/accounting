@@ -7,6 +7,8 @@ const forAssistant: Record<string, string> = {
   'unknown-tax-code': 'there is no such GST code. coding_choices lists the codes',
   paid: 'the amount does not fit what is still to pay or to give back on that document',
   bad_currency: 'this currency cannot be used here',
+  held_kind: 'held is deposit or money. Ask the person which this money is. A voucher is not built yet',
+  contact_needed: 'say whose money this is: give the customer as the contact',
   too_many_proposals: 'too many proposals are waiting. A person has to decide them on the Bank page first',
   which_side: 'more than one transfer could be the other side of this one. Give the id of the other line in other',
   direction: 'a conversion needs one line of money that went out and one of money that came in, from two accounts',

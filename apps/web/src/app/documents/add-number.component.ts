@@ -24,7 +24,7 @@ import { NumberStore } from './add-number-state.ts';
         </div>
       </form>
     } @else {
-      <button type="button" class="quiet" data-ask (click)="ask(true)">Add the bill number</button>
+      <button type="button" data-ask (click)="ask(true)">Add the bill number</button>
     }
   `,
   styles: `

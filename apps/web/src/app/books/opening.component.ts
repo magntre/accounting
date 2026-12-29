@@ -3,11 +3,16 @@ import { formatDay } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import type { ApiError } from '../api.ts';
 import { API, SESSION } from '../services.ts';
+import type { BankAccountView } from '../../../../../libs/api/src/routes.ts';
+import { bankAccounts } from '../bank/bank-api.ts';
 import { OpeningLinesComponent } from './opening-lines.component.ts';
 import type { GstSource } from '../../../../../libs/api/src/routes.ts';
 import { OpeningStore } from './opening-state.ts';
 import { OpeningTypedComponent } from './opening-typed.component.ts';
 import { OpeningColumnsComponent } from './opening-columns.component.ts';
+import { asked, split, unanswered, type Answer, type Answers } from './opening-gateway.ts';
+import { OpeningGatewayComponent } from './opening-gateway.component.ts';
+import { readGateways } from './gateways-api.ts';
 import { firstChoice, isOurFile, ourFile, readBalances, theirProblem, unfinished, type Balance, type Choice, type Money } from './opening-file.ts';
 import { fileRows, type FileRow } from '../bank/file-columns.ts';
 import { unread } from './chart-file.ts';
@@ -26,7 +31,7 @@ import { lookAgain } from '../look-again.ts';
 @Component({
   selector: 'app-opening',
   host: { '(window:beforeunload)': 'unload($event)' },
-  imports: [FinalYearComponent, NoticeComponent, OpeningColumnsComponent, OpeningLinesComponent, OpeningTypedComponent, PageComponent, ChartLinkComponent],
+  imports: [FinalYearComponent, NoticeComponent, OpeningGatewayComponent, OpeningColumnsComponent, OpeningLinesComponent, OpeningTypedComponent, PageComponent, ChartLinkComponent],
   template: `
     @let now = store.entry();
     @let step = store.booking();
@@ -81,8 +86,23 @@ import { lookAgain } from '../look-again.ts';
               euros, is read as it is. With other headings, such as a trial balance from the old system, you say which columns to read. Checking changes
               nothing.
             </p>
+            @if (gateways()?.size === 0) {
+              <p class="muted">{{ chooseGateway }} <app-chart-link [said]="chooseGateway" /></p>
+            }
             @if (theirs(); as rows) {
-              <app-opening-columns [rows]="rows" [accounts]="now.accounts" [money]="money()" [choice]="choice()!" (choiceChange)="change($event)" />
+              <app-opening-columns [rows]="rows" [accounts]="now.accounts" [money]="money()" [foreign]="foreign()" [date]="asAt()" [choice]="choice()!" (choiceChange)="change($event)" />
+              @for (balance of held(); track balance.row) {
+                <app-opening-gateway
+                  [name]="named(balance.code, now.names)"
+                  [row]="balance.debit"
+                  [money]="money()"
+                  [date]="asAt()"
+                  [day]="asAtWords()"
+                  [busy]="busy"
+                  [answer]="answers()[balance.code] ?? {}"
+                  (answered)="answer(balance.code, $event)"
+                />
+              }
             }
             @if (amiss(); as said) {
               <app-notice wrong>{{ said }}</app-notice>
@@ -90,9 +110,17 @@ import { lookAgain } from '../look-again.ts';
             @if (missing()) {
               <app-notice wrong>{{ missing() }}</app-notice>
             }
-            <button type="submit" [disabled]="busy || reading()">Check file</button>
+            <button type="submit" [disabled]="busy || reading() || waiting()">Check file</button>
           </form>
-          <app-opening-typed [accounts]="now.accounts" [busy]="busy" (changed)="missing.set(''); store.forget()" (checked)="checkTyped($event, date)" />
+          <app-opening-typed
+            [accounts]="now.accounts"
+            [busy]="busy"
+            [gateways]="gateways()"
+            [gatewaysFailed]="gatewaysFailed()"
+            [date]="asAt()"
+            [day]="asAtWords()"
+            (changed)="missing.set(''); store.forget()" (checked)="checkTyped($event, date)"
+          />
         }
         @let settling = store.settling();
         @if (now.gst; as gst) {
@@ -112,7 +140,7 @@ import { lookAgain } from '../look-again.ts';
                 <p>{{ words.none }}</p>
               }
               <p>{{ words.move }}</p>
-              <table class="rows choices" role="table">
+              <table class="rows stack" role="table">
                 <thead role="rowgroup">
                   <tr role="row"><th role="columnheader" scope="col">Account</th><th role="columnheader" scope="col" class="amount">Now</th><th role="columnheader" scope="col" class="amount">If yes</th><th role="columnheader" scope="col" class="amount">If no</th></tr>
                 </thead>
@@ -205,40 +233,8 @@ import { lookAgain } from '../look-again.ts';
     button {
       align-self: start;
     }
-    fieldset {
-      margin: 0;
-      padding: 0;
-      border: 0;
-    }
     .rows {
       align-self: stretch;
-    }
-    @media (max-width: 700px) {
-      .choices thead {
-        display: none;
-      }
-      .choices tbody,
-      .choices tr,
-      .choices th {
-        display: block;
-      }
-      .choices tr {
-        border-bottom: 1px solid var(--line);
-        padding: var(--s2) 0;
-      }
-      .choices th,
-      .choices td {
-        border: 0;
-        padding: var(--s1) 0;
-      }
-      .choices td {
-        display: flex;
-        justify-content: space-between;
-      }
-      .choices td::before {
-        content: attr(data-label);
-        color: var(--ink-2);
-      }
     }
   `,
 })
@@ -279,10 +275,28 @@ export class OpeningComponent {
     const now = this.#session.state();
     return { currency: now.kind === 'signed-in' ? now.session.currency : '', decimals: this.decimals() };
   });
+  readonly #banks = signal<readonly Partial<BankAccountView>[] | null>(null);
+  protected readonly foreign = computed(() => new Map((this.#banks() ?? []).flatMap(({ code, currency }) => (code && currency && currency !== this.money().currency ? [[code, currency] as const] : []))));
+  readonly #banksFailed = signal(false);
+  protected readonly gateways = signal<ReadonlySet<string> | undefined>(undefined);
+  protected readonly gatewaysFailed = signal(false);
+  protected readonly answers = signal<Answers>({});
+  protected readonly chooseGateway = 'If a payment gateway held money for you that day, choose its account first under Settings, Payment gateways.';
+  protected readonly asAtWords = computed(() => (this.asAt() ? formatDay(this.asAt(), 0) : 'the day of these balances'));
+  readonly #taken = computed(() => {
+    const rows = this.theirs();
+    const now = this.store.entry();
+    return rows && now.kind === 'ready' ? readBalances(rows, this.choice()!, now.accounts, this.money(), this.foreign()).balances : [];
+  });
+  protected readonly held = computed(() => asked(this.#taken(), this.gateways() ?? new Set()));
+  protected readonly waiting = computed(() => !!this.theirs() && ((!this.#banks() && !this.#banksFailed()) || (!this.gateways() && !this.gatewaysFailed())));
   protected readonly amiss = computed(() => {
     const rows = this.theirs();
     const now = this.store.entry();
-    return rows && now.kind === 'ready' ? unfinished(rows, this.choice()!, now.accounts, this.money()) : this.refused();
+    if (rows && this.#banksFailed()) return 'The bank accounts could not be read, so this file cannot be checked. Reload the page, or type the balances below.';
+    if (rows && this.gatewaysFailed()) return 'The payment gateway accounts could not be read, so this file cannot be checked. Reload the page.';
+    if (!rows || now.kind !== 'ready') return this.refused();
+    return unfinished(rows, this.choice()!, now.accounts, this.money(), this.foreign()) ?? this.#unanswered(now.names);
   });
   #sent: readonly Balance[] | null = null;
   #picked = 0;
@@ -299,6 +313,14 @@ export class OpeningComponent {
 
   constructor() {
     void this.store.load();
+    void bankAccounts(inject(API)).then(
+      (banks) => this.#banks.set(banks),
+      () => this.#banksFailed.set(true),
+    );
+    void readGateways(inject(API)).then(
+      ({ accounts }) => this.gateways.set(new Set(accounts.filter(({ clearing }) => clearing).map(({ code }) => code))),
+      () => this.gatewaysFailed.set(true),
+    );
     lookAgain(
       () => {
         const now = this.store.entry();
@@ -318,11 +340,11 @@ export class OpeningComponent {
     this.missing.set(!date.value ? 'Give the day the balances are at first.' : file ? '' : 'Choose a file first.');
     if (!date.value) return date.focus();
     if (!file) return chosen.focus();
-    if (this.reading() || this.amiss()) return;
+    if (this.reading() || this.waiting() || this.amiss()) return;
     this.typed.set(null);
     const rows = this.theirs();
     const now = this.store.entry();
-    this.#sent = rows && now.kind === 'ready' ? readBalances(rows, this.choice()!, now.accounts, this.money()).balances : null;
+    this.#sent = rows && now.kind === 'ready' ? split(this.#taken(), this.gateways() ?? new Set(), this.answers(), this.money()) : null;
     await this.store.check(this.#sent ? ourFile(this.#sent, this.money()) : file, date.value);
     this.#showOutcome('.outcome');
   }
@@ -344,14 +366,32 @@ export class OpeningComponent {
     const rows = bytes && fileRows(new Uint8Array(bytes));
     this.refused.set(unread(rows));
     if (this.refused() || !rows || isOurFile(rows)) return;
+    this.answers.set({});
     const before = this.choice();
-    this.choice.set(firstChoice(rows, before && { ...before, accounts: {} }));
+    this.choice.set(firstChoice(rows, before && { ...before, accounts: {}, held: {} }));
     this.theirs.set(rows);
   }
 
   protected change(choice: Choice): void {
     this.choice.set(choice);
     this.store.forget();
+  }
+
+  protected named(code: string, names: ReadonlyMap<string, string>): string {
+    return `${code} ${names.get(code) ?? ''}`;
+  }
+
+  protected answer(code: string, answer: Answer): void {
+    this.answers.update((now) => ({ ...now, [code]: answer }));
+    this.store.forget();
+  }
+
+  #unanswered(names: ReadonlyMap<string, string>): string | null {
+    for (const { code, debit } of this.held()) {
+      const wrong = unanswered(this.named(code, names), this.answers()[code] ?? {}, debit, this.money(), this.asAtWords());
+      if (wrong) return wrong;
+    }
+    return null;
   }
 
   protected reason(detail: ErrorDetail): string {

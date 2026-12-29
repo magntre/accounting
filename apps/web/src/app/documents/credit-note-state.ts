@@ -42,6 +42,9 @@ const shared: Record<string, string> = {
 
 const tooMuch = 'A credit of these amounts cannot be entered yet. See Credit notes in the guide.';
 
+const moreThanRounding = (noun: string) =>
+  `The GST of this ${noun} is out by more than rounding, so this credit is not booked. The person who runs the server has to look at it.`;
+
 const words: Record<Kind, Record<string, string>> = {
   sales: {
     ...shared,
@@ -51,6 +54,7 @@ const words: Record<Kind, Record<string, string>> = {
     credit_lines: 'The lines of this invoice do not match. Load the page again.',
     entry_refused: 'The books do not hold this invoice. See on the invoice how its booking stands.',
     'not-built': tooMuch,
+    gst_differs: moreThanRounding(nouns.sales),
   },
   purchases: {
     ...shared,
@@ -59,11 +63,27 @@ const words: Record<Kind, Record<string, string>> = {
     credit_number: 'This supplier has a credit note with this number already, on this bill or another. Look there before entering it under a different number.',
     credit_lines: 'The lines of this bill do not match. Load the page again.',
     'not-built': tooMuch,
+    gst_differs: moreThanRounding(nouns.purchases),
     received_date: 'Pick a day received from the credit note’s date to today.',
     not_booked: 'The books have not booked a payment of this bill yet. Try again shortly.',
     entry_refused: 'The books do not hold this bill. See on the bill how its booking stands.',
   },
 };
+
+export function closingWords({ closing, tax }: CreditPlan, kind: Kind, home: string, decimals: number, day: (date: string) => string): string {
+  if (!closing) return '';
+  const { periodEnd, filed, box } = closing;
+  const amount = BigInt(closing.tax.amount);
+  const size = `${formatFigure(String(amount < 0n ? -amount : amount), decimals)}${tax.currency === home ? '' : ` ${home}`}`;
+  if (!box) return `${size} of GST moves to the GST account as rounding. Your return does not change.`;
+  const more = amount > 0n ? 'more' : 'less';
+  const counted = kind === 'purchases' ? `claims ${size} ${more} GST` : `counts GST of ${size} ${more}`;
+  const what = amount ? counted : 'changes an amount on your GST return';
+  const same = amount ? '' : ' The GST stays the same.';
+  if (!periodEnd) return `Booking this also ${what}.${same}`;
+  if (filed) return `Booking this also ${what}.${same} The return to ${day(periodEnd)} is recorded, so ${amount ? 'it' : 'the change'} goes in a later return as a late item.`;
+  return `Booking this also ${what}, in the period to ${day(periodEnd)}.${same}`;
+}
 
 export const writtenOffSteps = 'On the bill, choose “Undo write-off”, enter this credit note, then write off what is left.';
 

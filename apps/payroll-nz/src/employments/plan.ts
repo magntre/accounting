@@ -13,9 +13,12 @@ export type Stored = {
   readonly continuesId: string | null;
 };
 
-export type Write =
-  | { readonly kind: 'add'; readonly employment: Stored; readonly personId: string }
-  | { readonly kind: 'end'; readonly employment: Stored; readonly personId: string };
+export type Write = {
+  readonly kind: 'add' | 'end';
+  readonly employment: Stored;
+  readonly personId: string;
+  readonly was?: Stored;
+};
 
 export type Plan = { writes: readonly Write[]; unchanged: number } | { refused: readonly string[] };
 
@@ -29,6 +32,7 @@ export function planEmployments(
   stored: readonly Stored[],
   people: ReadonlyMap<string, Person>,
   newId: () => string,
+  { correct = false, expect }: { correct?: boolean; expect?: 'new' | 'known' | undefined } = {},
 ): Plan {
   const refused: string[] = [];
   const all: Stored[] = [...stored];
@@ -67,10 +71,15 @@ export function planEmployments(
       bad('continues_start', 'names an employment that another one already continues');
     }
     const employment = { id: known?.id ?? newId(), employee, role, starts, ends, endReason, continuesId };
+    if (expect === 'new' && known) bad('start', 'is already on record for this role');
+    if (expect === 'known' && !known) bad('start', 'is not on record');
     if (known) {
       if (known.continuesId !== continuesId) bad('continues_start', 'differs from the record');
-      if (known.ends !== null && (known.ends !== ends || known.endReason !== endReason)) {
-        bad('end', 'differs from the end on record, which is set once');
+      const rewritten = known.ends !== null && (known.ends !== ends || known.endReason !== endReason);
+      if (rewritten && !correct) bad('end', 'differs from the end on record, which is set once');
+      const follower = all.find((one) => one.continuesId === known.id);
+      if (rewritten && follower && !(ends && ends < follower.starts)) {
+        bad('end', `is not before ${follower.starts}, when the employment that continues this one starts`);
       }
     }
     const others = all.filter((one, index) => index !== at && same(one, { employee, role }));
@@ -80,9 +89,9 @@ export function planEmployments(
     if (!known) {
       all.push(employment);
       writes.push({ kind: 'add', employment, personId: person.id });
-    } else if (known.ends === null && ends !== null) {
+    } else if (known.ends === null ? ends !== null : correct && (known.ends !== ends || known.endReason !== endReason)) {
       all[at] = employment;
-      writes.push({ kind: 'end', employment, personId: person.id });
+      writes.push({ kind: 'end', employment, personId: person.id, ...(known.ends !== null && { was: known }) });
     } else {
       unchanged += 1;
     }

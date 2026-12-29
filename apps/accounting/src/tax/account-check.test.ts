@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import type { Database } from '../database/database.ts';
 import type { Reads } from '../reports/trial-balance.ts';
-import { allLines, buildTaxAccountCheck, mostLines, mostReadMillis, taxAccountCheck, type Line, type Posted, type Read, mostListed } from './account-check.ts';
+import { allLines, buildTaxAccountCheck, mostLines, mostReadMillis, taxAccountCheck, roundingListed, type Line, type Posted, type Read, mostListed } from './account-check.ts';
 import { asTheLedger } from '../../test/ledger-refusals.ts';
 
 const line = (entryId: string, credit: bigint, date = '2025-05-01', currency = 'NZD'): Line => ({
@@ -181,4 +181,10 @@ test('the check reads what was booked later on the tax account', async () => {
   const found = await taxAccountCheck(database, asTheLedger({}) as unknown as Reads, 't', '2025-12-31');
   assert.ok(!('refused' in found));
   assert.deepEqual(found.bookedLater?.totals, [{ amount: '1500', currency: 'NZD' }]);
+});
+
+test('rounding listed for a bill is turned round, so that positive always adds to the tax to pay', () => {
+  const closed = { id: 'a', number: 'N-1', credit: 'CN-1', date: '2026-07-10', tax: 1n };
+  const listed = (['invoice', 'bill'] as const).map((kind) => roundingListed({ ...closed, kind }).amount.amount);
+  assert.deepEqual(listed, ['1', '-1']);
 });

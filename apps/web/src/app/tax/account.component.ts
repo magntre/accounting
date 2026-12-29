@@ -157,6 +157,15 @@ import { UnpaidListComponent } from './unpaid-list.component.ts';
               }
             }
           }
+          @if (view.closed.length) {
+            <h2>Rounding from credit notes</h2>
+            <p>Counted above with the GST of what was coded, invoiced and billed. No return changes for these.</p>
+            <ul>
+              @for (row of view.closed; track row.key) {
+                <li><a [routerLink]="row.link" queryParamsHandling="preserve">{{ row.name }}</a>, {{ row.said }}</li>
+              }
+            </ul>
+          }
           @if (view.later; as later) {
             <h2>Booked after the books were closed</h2>
             <p>Dated on or before this day and booked after it: {{ later.totals }} in all.</p>

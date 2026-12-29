@@ -68,6 +68,8 @@ export const boxNine = boxNineJournal.code;
 
 export const giveBack: JournalChoices['taxCodes'][number] = { code: boxNine, direction: 'sale', label: boxNineJournal.label, supplyInfo: false, reasons: [] };
 
+export const pickable = (accounts: JournalChoices['accounts']) => accounts.filter(({ role }) => role !== 'money_held');
+
 export function codesFor({ accounts, taxCodes }: Pick<JournalChoices, 'accounts' | 'taxCodes'>, account: string): JournalChoices['taxCodes'] {
   const role = accounts.find(({ code }) => code === account)?.role;
   if (!role || !coded.has(role)) return taxCodes;

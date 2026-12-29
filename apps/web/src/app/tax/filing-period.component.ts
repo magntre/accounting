@@ -76,8 +76,8 @@ import { changeOf, frequencies, monthNames, movedWords, newStart, nextWords, per
         <p>{{ next.due }}</p>
         <p>If you pay provisional tax, the dates you pay it may change.</p>
         <p class="actions">
-          <button type="button" class="cancel" (click)="again(step.asked)">Cancel</button>
           <button type="button" class="go" [disabled]="store().busy()" (click)="record()">Record</button>
+          <button type="button" class="cancel" (click)="again(step.asked)">Cancel</button>
         </p>
       </section>
     } @else if (step.kind === 'taking-back-change') {
@@ -85,8 +85,8 @@ import { changeOf, frequencies, monthNames, movedWords, newStart, nextWords, per
         <h2 id="take-back-change">Take back the change from {{ day(step.from) }}?</h2>
         <p>You then file from that day as you did before it.</p>
         <p class="actions">
-          <button type="button" class="cancel" (click)="leave()">Cancel</button>
           <button type="button" class="go" [disabled]="store().busy()" (click)="takeBack()">Take back</button>
+          <button type="button" class="cancel" (click)="leave()">Cancel</button>
         </p>
       </section>
     } @else if (step.kind === 'choosing') {

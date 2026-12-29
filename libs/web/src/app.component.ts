@@ -1,8 +1,9 @@
-import { Component, effect, inject, Injector } from '@angular/core';
+import { Component, DestroyRef, effect, inject, Injector } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { filter, map, pairwise } from 'rxjs';
 import { ANNOUNCER } from './announcer.ts';
+import { returnFocusToButtons } from './focus-return.ts';
 import { focusAfterNavigation } from './focus.ts';
 import { NoticeComponent } from './notice.component.ts';
 import { SESSION } from './services.ts';
@@ -94,6 +95,7 @@ export class AppComponent {
 
   constructor() {
     const injector = inject(Injector);
+    inject(DestroyRef).onDestroy(returnFocusToButtons(document));
     this.#router.events
       .pipe(
         filter((event) => event instanceof NavigationEnd),

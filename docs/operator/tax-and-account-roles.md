@@ -94,7 +94,9 @@ account. For money in other currencies, `fx_clearing` takes an asset or liabilit
 account and `fx_result`, where exchange gains and losses are booked, an expense
 or income account. `fx_clearing` is given only to an account without postings.
 `transfers`, which [money between your own accounts](bank-accounts-and-coding.md#money-between-your-own-accounts)
-goes through, takes an asset or liability account. A
+goes through, takes an asset or liability account.
+`money_held`, for [money held for customers](bank-accounts-and-coding.md#money-held-for-customers),
+takes a liability account. A
 bank account takes no role. An account has
 one role at most. A role has one account, except `gateway_clearing`, which any
 number of asset accounts may hold. A role moves to another account only while

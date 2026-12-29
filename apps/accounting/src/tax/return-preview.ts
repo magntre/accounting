@@ -13,7 +13,7 @@ export type TakeableDue = Due & {
 
 export type FiledPeriod = { end: Day; figures?: EarlierReturn };
 
-export type Choice = { periodEnd: Day; include: boolean; reason?: string };
+export type Choice = { periodEnd: Day; include?: boolean; reason?: string; reasons?: Readonly<Record<string, string>> };
 
 export type LatePeriod<T> = { period: Period; items: (LateAdvice<T> & { included: boolean })[] };
 
@@ -86,7 +86,7 @@ export function previewReturn<T extends TakeableDue>(
   const late: LatePeriod<T>[] = [];
   for (const [end, group] of earlier) {
     const choice = choices.find(({ periodEnd }) => periodEnd === end);
-    const advised = found.country.tax.lateAdvice(group.dues, group.filed.figures, period, choice?.reason);
+    const advised = found.country.tax.lateAdvice(group.dues, group.filed.figures, period, ({ id }) => choice?.reasons?.[id] ?? choice?.reason);
     if ('refused' in advised) return advised;
     const items = advised.map((each) => ({
       ...each,

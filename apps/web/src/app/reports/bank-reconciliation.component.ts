@@ -39,11 +39,11 @@ import { ANNOUNCER } from '../../../../../libs/web/src/announcer.ts';
             Balance on the statement
             <input #statement inputmode="decimal" autocomplete="off" [value]="typed()" aria-describedby="statement-hint" />
           </label>
+          <p id="statement-hint" class="muted hint">Type a minus sign when the bank is owed. Leave it empty to use the bank feed's balance, when it has one for that day.</p>
           <button type="submit">Show</button>
         </form>
       }
       @if (held?.length) {
-        <p id="statement-hint" class="muted no-print">Type a minus sign when the bank is owed. Leave it empty to use the bank feed's balance, when it has one for that day.</p>
         @if (unreadable()) {
           <app-notice wrong>The balance on the statement is not an amount. Write it like 1,253.00.</app-notice>
         }
@@ -97,7 +97,7 @@ import { ANNOUNCER } from '../../../../../libs/web/src/announcer.ts';
             <app-notice wrong>{{ change }}</app-notice>
           }
           @if (may()) {
-            <p class="no-print"><button type="button" class="quiet" [disabled]="busy()" (click)="takeBack(last.id)">Take this record back</button></p>
+            <p class="no-print"><button type="button" [disabled]="busy()" (click)="takeBack(last.id)">Take this record back</button></p>
           }
         }
         @if (may()) {
@@ -188,6 +188,15 @@ import { ANNOUNCER } from '../../../../../libs/web/src/announcer.ts';
       position: absolute;
       clip-path: inset(50%);
     }
+    .hint {
+      flex-basis: 100%;
+      margin: 0;
+    }
+    @media screen and (min-width: 701px) {
+      .hint {
+        order: 1;
+      }
+    }
     @media screen and (max-width: 700px) {
       table {
         display: block;
@@ -274,7 +283,9 @@ export class BankReconciliationComponent implements OnChanges {
   }
 
   protected takeBack(id: string): void {
-    void this.#send(() => takeBackBankReconciled(this.#api, id));
+    void this.#send(() => takeBackBankReconciled(this.#api, id)).then(() => {
+      if (!this.refusal()) this.#announcer.say('Reconciled record taken back.');
+    });
   }
 
   async #send(work: () => Promise<void>): Promise<void> {

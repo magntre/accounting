@@ -3,6 +3,7 @@ import { InvalidInput } from '../../run/invalid-input.ts';
 import { nzd, type Money } from '../../run/money.ts';
 import { Refusal } from '../refusals.ts';
 import { ruleOn } from '../rules/dated.ts';
+import { kiwisaverRules } from '../rules/kiwisaver.ts';
 import { minimumWageRates, type MinimumRates, type MinimumWage } from '../rules/minimum-wage.ts';
 import { payeRules, type PayFrequency } from '../rules/paye.ts';
 import { roundedUp } from './earnings.ts';
@@ -130,6 +131,10 @@ export type CalculatedPay = {
 
 const startingOutFromAge = 16;
 const adultFromAge = 20;
+
+export const agesReadInPeriod = [startingOutFromAge, adultFromAge];
+
+export const agesReadOnPayDate = kiwisaverRules.rows.flatMap(({ value }) => [value.employerFromAge, value.employerBelowAge]);
 
 export function calculatePay(run: PayRun): CalculatedPay {
   check(run);
