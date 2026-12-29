@@ -109,7 +109,8 @@ export function lateAdvice<T extends Due>(
     if (change > 0n) [advice, ground] = raised();
     else if (change < 0n && directionOf(due.code) === 'sale') ground = 'correction';
     else if (change < 0n) {
-      const earlier = due.documentDate && due.documentDate < due.date ? due.documentDate : due.date;
+      const belongs = due.belongs ?? due.date;
+      const earlier = due.documentDate && due.documentDate < belongs ? due.documentDate : belongs;
       const reason = reasonFor(due);
       if (current.start <= yearsAfter(earlier, 2)) ground = 'within_two_years';
       else if (reason !== undefined) ground = reason;
