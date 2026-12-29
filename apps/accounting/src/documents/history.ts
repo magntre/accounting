@@ -75,7 +75,7 @@ const rows = `WITH ${log} SELECT x.at, x.what, x.by, x.name, x.amount::text AS a
       (SELECT sum(l.gross) FROM credit_lines l WHERE l.tenant_id = $1 AND l.credit_id = c.id), 1
     FROM credit_notes c
     JOIN postings p ON p.tenant_id = c.tenant_id AND p.id = c.posting_id AND p.${stands}
-    ${found(['credit_noted', 'debt_written_off'], 'c.id', 'ORDER BY e.seq')}
+    ${found(['credit_noted', 'debt_written_off', 'debt_recovered'], 'c.id', 'ORDER BY e.seq')}
     WHERE c.tenant_id = $1 AND c.document_id = $2
     UNION ALL
     SELECT r.created_at, 'credit_undone', e.by, c.number,

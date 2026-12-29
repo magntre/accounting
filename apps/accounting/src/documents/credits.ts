@@ -598,7 +598,7 @@ export async function adjust(
   tenant: string,
   { document, posting, date }: { document: string; posting: string; date: string },
   { given, moved }: Adjusted,
-  as: 'ordinary' | 'bad_debt' = 'ordinary',
+  as: 'ordinary' | 'bad_debt' | 'recovery' = 'ordinary',
 ) {
   for (const { line, excess, inHome, unclaimed } of given) {
     if (!unclaimed || !(unclaimed.gross || excess)) continue;
