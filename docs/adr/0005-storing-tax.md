@@ -61,6 +61,15 @@ it was booked, and the general part of accounting knows no country.
 - A sales credit claims and releases nothing when it is saved. The next receipt
   spreads what was paid over the lines again, and the last receipt brings the
   total tax to what is left of the invoice.
+- A credit that leaves nothing owed has no next payment. Where what was counted
+  differs, under a tax code, from what the document keeps, the credit adds a due
+  for the difference, marked as closing, in the period of the credit's date (a
+  supplier's: the day it was received) or the first one not filed. Where
+  only the tax differs no box changes and the amount moves between tax pending
+  and tax. Tax off by more than rounding from what
+  the difference in price carries at the lines' rate refuses the credit. This
+  is our own reading of GSTA 1985 s 25(2), (4) and (5), not confirmed by Inland
+  Revenue.
 - A bad debt written off is a credit of its own kind against an expense account,
   for all or a part of what an invoice is owed, in the books' own currency. Its
   tax is the written off share of the invoice's tax, rounded down, spread over
@@ -69,6 +78,17 @@ it was booked, and the general part of accounting knows no country.
   adjustment, and the invoice's own dues stay as booked. Where it was not (the
   payments basis), the write-off takes the tax from tax pending and adds no due:
   there is nothing to claim back (GSTA 1985 s 26(1AB)).
+- Money taken from a customer before there is an invoice is held on the
+  account with the role `money_held` and kept by contact, and the person says
+  what it is: there is no default. A deposit on an agreed sale is a payment for
+  that sale (GSTA 1985 s 9(1)), so on the payments basis it takes the sale's
+  code on the day it is received: a tax row and a due, and its tax goes from the
+  account with the role `tax_pending` to the one with the role `tax`. Money paid
+  too much, by mistake or with nothing agreed is outside GST until it is used.
+  That is our own reading, not confirmed by Inland Revenue: the Act says nothing
+  about an overpayment that we found. A taxed deposit on the invoice and hybrid
+  bases is refused until its invoice is made, and a voucher is refused until it
+  is built.
 - Money recovered after a write-off is a credit of its own kind that names the
   write-off and takes back part of it, so the invoice is owed that much again.
   Where the write-off claimed tax, the recovered share of it, rounded to the

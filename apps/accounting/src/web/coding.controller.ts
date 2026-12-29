@@ -184,6 +184,7 @@ export class CodingController {
               settles: 'Only for an invoice or bill in EUR or USD paid on a home currency line: what it pays of the document in its currency, with the same sign',
               tax: 'A tax code',
               reason: 'The reason the tax code asks for',
+              held: 'Only on the account for money held for customers: deposit (a deposit on a sale you have agreed) or money (paid too much, by mistake, or nothing agreed yet). Ask the person which. Give the contact too. A deposit takes the tax code of the sale',
               supplyInfo: 'held or not_held, where the tax code asks for it. For money coming back on a purchase: held if you claimed its GST, not_held if you never had its tax invoice',
               currency: `Only for a payout from a payment gateway account in another currency: that currency, ${foreignCurrencies.join(' or ')}. The account is the gateway account, the amount what arrived in the bank`,
               taken: 'With currency: what was taken out of the gateway account in that currency, a decimal amount above zero without a sign, such as 120.00',

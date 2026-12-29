@@ -1,5 +1,6 @@
-import { Component, computed, effect, inject, input, untracked, viewChild, type ElementRef } from '@angular/core';
+import { Component, computed, effect, ElementRef, inject, Injector, input, untracked, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { focusAfterRender } from '../../../../../libs/web/src/focus.ts';
 import { formatDay } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
@@ -9,6 +10,8 @@ import { API, SESSION } from '../services.ts';
 import { editing, LeaveStore } from './leave-state.ts';
 import { partDaySaid } from '../working-day/working-day.ts';
 import { kindName } from './leave.ts';
+
+type At = NonNullable<ReturnType<typeof editing>>;
 
 @Component({
   selector: 'app-leave',
@@ -69,7 +72,7 @@ import { kindName } from './leave.ts';
                   </td>
                   <td>
                     @if (listed.mayCorrect) {
-                      <button class="quiet" type="button" [attr.aria-label]="'Change ' + listed.name + ', ' + day(listed.date)" (click)="store.pick({ correcting: listed.id })">Change</button>
+                      <button class="quiet" type="button" [attr.data-opener]="listed.employmentId + ' ' + listed.date" [attr.aria-label]="'Change ' + listed.name + ', ' + day(listed.date)" (click)="store.pick({ correcting: listed.id })">Change</button>
                     }
                   </td>
                 </tr>
@@ -80,10 +83,10 @@ import { kindName } from './leave.ts';
           <p>No leave in these weeks.</p>
         }
         @if (shown.entry && !forms().length) {
-          <p><button type="button" (click)="store.pick({ correcting: undefined })">Add leave</button></p>
+          <p><button type="button" data-opener="add" (click)="store.pick({ correcting: undefined })">Add leave</button></p>
         }
         @for (at of forms(); track at.correcting?.id) {
-          <form class="pair" (submit)="save($event)">
+          <form class="pair" (submit)="save(at, $event)">
             @if (at.correcting; as old) {
               <h2>{{ old.name }}, {{ day(old.date) }}</h2>
             } @else {
@@ -117,7 +120,7 @@ import { kindName } from './leave.ts';
             </label>
             <p>
               <button class="go" type="submit" [disabled]="now.busy">Save</button>
-              <button type="button" (click)="store.pick(undefined)">Cancel</button>
+              <button type="button" (click)="cancel(at)">Cancel</button>
             </p>
           </form>
         }
@@ -157,6 +160,8 @@ export class LeaveComponent {
   protected readonly maySay: boolean;
   private readonly firstField = viewChild<ElementRef<HTMLSelectElement>>('first');
   readonly #year = new Date().getFullYear();
+  readonly #host: HTMLElement = inject(ElementRef).nativeElement;
+  readonly #injector = inject(Injector);
 
   constructor() {
     const session = inject(SESSION).state();
@@ -168,11 +173,22 @@ export class LeaveComponent {
     effect(() => this.firstField()?.nativeElement.focus());
   }
 
-  protected save(event: Event): void {
+  protected async save(at: At, event: Event): Promise<void> {
     event.preventDefault();
     const fields = new FormData(event.target as HTMLFormElement);
     const typed = (name: string) => String(fields.get(name) ?? '');
-    void this.store.save({ employmentId: typed('employmentId'), date: typed('date'), kind: typed('kind'), hours: typed('hours') });
+    await this.store.save({ employmentId: typed('employmentId'), date: typed('date'), kind: typed('kind'), hours: typed('hours') });
+    this.#focus(at);
+  }
+
+  protected cancel(at: At): void {
+    this.store.pick(undefined);
+    this.#focus(at);
+  }
+
+  #focus({ correcting }: At): void {
+    const opener = correcting ? `${correcting.employmentId} ${correcting.date}` : 'add';
+    if (!this.forms().length) focusAfterRender(this.#host, `[data-opener="${opener}"]`, this.#injector);
   }
 
   protected day(date: string): string {

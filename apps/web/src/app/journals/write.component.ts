@@ -6,7 +6,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { API } from '../services.ts';
 import { claimedQuestion } from '../bank/coding-texts.ts';
 import { boxNineJournal } from '../tax/nz-boxes.ts';
-import { boxNine, codesFor, comesBack } from './journal-draft.ts';
+import { boxNine, codesFor, comesBack, pickable } from './journal-draft.ts';
 import { movedWords } from '../moved-words.ts';
 import type { JournalChoices } from './journals-api.ts';
 import { journalSession } from './session.ts';
@@ -51,7 +51,7 @@ import { FinalYearComponent } from '../final-year.ts';
                     Account
                     <select #account [attr.data-line]="line.key" (change)="store.account(line.key, account.value)">
                       <option value="" [selected]="!line.account">Choose…</option>
-                      @for (each of now.choices.accounts; track each.code) {
+                      @for (each of pickable(now.choices.accounts); track each.code) {
                         <option [value]="each.code" [selected]="each.code === line.account">{{ each.code }} {{ each.name }}</option>
                       }
                     </select>
@@ -256,6 +256,7 @@ export class WriteJournalComponent implements OnInit {
   protected readonly session = journalSession();
   protected readonly store = new WriteStore(this.#api, () => this.session.decimals());
   protected readonly codes = codesFor;
+  protected readonly pickable = pickable;
   protected readonly boxNine = boxNine;
   protected readonly boxNineWords = boxNineJournal;
   protected readonly claimedQuestion = claimedQuestion;

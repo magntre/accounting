@@ -136,7 +136,7 @@ export function buildYearEnd(
     boxes,
     typed,
     exceptional: { box: form.exceptional.box, accounts: held.filter(({ amount }) => BigInt(amount.amount) > 0n) },
-    look: [...moved.look, ...misplaced(form.exceptional.box, typed, held)],
+    look: [...uncodedLook(sheet.uncoded), ...moved.look, ...misplaced(form.exceptional.box, typed, held)],
     foreign: null,
     checks: buildChecks(form, currency, boxes, BigInt(profit.netProfit.amount.amount)),
     unconverted: [...sheet.unconverted, ...profit.unconverted.filter((row) => !atTheEnd.has(key(row)))],
@@ -147,6 +147,8 @@ export function buildYearEnd(
     closedThrough: sheet.closedThrough,
   };
 }
+
+export const uncodedLook = (lines: number): YearEndLook[] => (lines ? [{ key: 'uncoded', account: null, lines }] : []);
 
 export function latestYearEnd(day: string, opening: { date: string } | null | undefined, history: Parameters<typeof yearStart>[1]): string {
   const ended = addDays(yearStart(day, history), -1);

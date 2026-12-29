@@ -21,7 +21,7 @@ import { heldAt } from '../../src/reports/fx-position.ts';
 import { openOn } from '../../src/reports/owed.ts';
 import { recordSupplyInfo, withdrawSupplyInfo } from '../../src/documents/supply-info.ts';
 import { writeOffTax } from '../../src/tax/write-off.ts';
-import { unpaidTax, type UnpaidTax } from '../../src/tax/account-check.ts';
+import { taxAccountCheck, unpaidTax, type UnpaidTax } from '../../src/tax/account-check.ts';
 import { lastTaxed, setTax } from '../../src/tax/settings.ts';
 import type { Refused } from '../../src/refusal.ts';
 
@@ -853,4 +853,99 @@ test('on the payments basis a bad debt takes its GST off tax pending and claims 
   const still = await undoCredit(server, null, tenant, 'invoice', { document: bad, credit: back.id }, context);
   assert.ok(still && 'refused' in still);
   assert.equal(still.refused[0].code, 'paid_since');
+});
+
+test('the credit that closes an invoice moves the cent its payments left, lists it, and is undone and booked again', async () => {
+  const halfPaid = async (number: string, source: string, codes: string[]) => {
+  const sent = randomUUID();
+  await inTenant(`INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency, source_id)
+    VALUES ('${tenant}', '${sent}', 'invoice', '${number}', 'Example Ltd', '2026-07-01', 'NZD', '${source}')`);
+  for (const [index, code] of codes.entries()) {
+    const position = index + 1;
+    const [row, paid] = [randomUUID(), randomUUID()];
+    await inTenant(`INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross)
+      SELECT tenant_id, '${sent}', ${position}, id, 87, 13, 100 FROM accounts WHERE code = '200'`);
+    await inTenant(`INSERT INTO tax_rows (tenant_id, id, document_id, registration_id, position, direction, code,
+        supply_info, currency, net, tax, gross, home_net, home_tax, home_gross)
+      SELECT tenant_id, '${row}', '${sent}', id, ${position}, 'sale', '${code}', 'unknown', 'NZD', 87, 13, 100, 87, 13, 100
+      FROM tax_registrations`);
+    await inTenant(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date)
+      VALUES ('${tenant}', '${paid}', 'payment', 'acc:test/${paid}', '2026-07-05');
+    INSERT INTO invoice_payments (tenant_id, gateway, payment_id, document_id, posting_id, paid_on, amount)
+      VALUES ('${tenant}', 'card', '${source}-${position}', '${sent}', '${paid}', '2026-07-05', 50);
+    INSERT INTO tax_dues (tenant_id, id, tax_row_id, posting_id, due_date, net, tax, gross, home_net, home_tax, home_gross)
+      VALUES ('${tenant}', '${randomUUID()}', '${row}', '${paid}', '2026-07-05', 44, 6, 50, 44, 6, 50)`);
+  }
+  await inTenant(`UPDATE postings SET state = 'booked', entry_id = id::text WHERE state = 'pending'`);
+  return sent;
+  };
+  const sent = await halfPaid('INV-CENT', 'sent-cent', ['standard_sale', 'standard_sale']);
+  const credit = { ...note, id: randomUUID(), number: 'CN-CENT', lines: [{ line: 2, gross: '100' }] };
+  const planned = await planCredit(server, tenant, 'invoice', sent, credit, context);
+  assert.ok(planned && !('refused' in planned), JSON.stringify(planned));
+  assert.deepEqual(planned.closing, { tax: { amount: '1', currency: 'NZD' }, box: false, periodEnd: '2026-07-31', filed: false });
+  assert.equal(await addCredit(server, tenant, 'invoice', sent, credit, context), 'saved');
+  await inTenant(`UPDATE postings SET state = 'booked', entry_id = id::text WHERE state = 'pending'`);
+  const lines = await inTenant(`SELECT a.code, l.side, l.amount::int FROM credit_notes c
+    JOIN posting_lines l ON l.tenant_id = c.tenant_id AND l.posting_id = c.posting_id
+    JOIN accounts a ON a.tenant_id = l.tenant_id AND a.id = l.account_id
+    WHERE c.id = '${credit.id}' ORDER BY l.position`);
+  assert.deepEqual(lines.map(({ code, side, amount }) => `${side} ${code} ${amount}`),
+    ['debit 200 87', 'debit 830 13', 'debit 830 1', 'credit 820 1', 'credit 610 100']);
+  const counted = () => inTenant(`SELECT sum(d.gross)::int AS gross, sum(d.tax)::int AS tax FROM tax_dues d
+    JOIN tax_rows t ON t.id = d.tax_row_id WHERE t.document_id = '${sent}'`);
+  assert.deepEqual(await counted(), [{ gross: 100, tax: 13 }]);
+  const checked = async () => {
+    const check = await taxAccountCheck(server, {} as never, tenant, '2026-07-20');
+    assert.ok(check && !('refused' in check), JSON.stringify(check));
+    return (check.closingRounding ?? []).map((row) => [row.number, row.credit, row.amount.amount]);
+  };
+  assert.deepEqual(await checked(), [['INV-CENT', 'CN-CENT', '1']]);
+  const [shown] = (await documentDetail(server, tenant, 'invoice', sent, () => true))!.credits;
+  assert.deepEqual(shown!.closing, { tax: { amount: '1', currency: 'NZD' }, box: false });
+  const mixed = await halfPaid('INV-BOX', 'sent-box', ['zero_sale', 'standard_sale']);
+  const boxed = { ...credit, id: randomUUID(), number: 'CN-BOX' };
+  const seen = await planCredit(server, tenant, 'invoice', mixed, boxed, context);
+  assert.ok(seen && !('refused' in seen), JSON.stringify(seen));
+  assert.equal(seen.closing?.box, true);
+  assert.equal(await addCredit(server, tenant, 'invoice', mixed, boxed, context), 'saved');
+  await inTenant(`UPDATE postings SET state = 'booked', entry_id = id::text WHERE state = 'pending'`);
+  assert.deepEqual(await checked(), [['INV-CENT', 'CN-CENT', '1']]);
+
+  assert.deepEqual(await undoCredit(server, null, tenant, 'invoice', { document: sent, credit: credit.id }, context), { id: credit.id });
+  await inTenant(`UPDATE postings SET state = 'booked', entry_id = id::text WHERE state = 'pending'`);
+  assert.deepEqual(await counted(), [{ gross: 100, tax: 12 }]);
+  assert.deepEqual(await checked(), []);
+  const later = { ...context, lockedThrough: '2026-07-15' };
+  const again = { ...credit, id: randomUUID(), number: 'CN-CENT-2' };
+  const moved = await planCredit(server, tenant, 'invoice', sent, again, later);
+  assert.ok(moved && !('refused' in moved), JSON.stringify(moved));
+  assert.deepEqual([moved.moved?.bookedOn, moved.closing?.periodEnd, moved.closing?.filed], ['2026-07-16', '2026-07-31', false]);
+  assert.equal(await addCredit(server, tenant, 'invoice', sent, again, { ...later, bookOn: '2026-07-16' }), 'saved');
+  assert.deepEqual(await counted(), [{ gross: 100, tax: 13 }]);
+  assert.deepEqual(await inTenant(`SELECT DISTINCT d.due_date::text AS day, p.posting_date::text AS booked FROM tax_dues d
+    JOIN credit_notes c ON c.posting_id = d.posting_id JOIN postings p ON p.id = c.posting_id WHERE c.id = '${again.id}'`),
+    [{ day: '2026-07-10', booked: '2026-07-16' }]);
+
+  const september = { ...context, now: new Date('2026-09-20T00:00:00Z') };
+  const settle = () => inTenant(`UPDATE postings SET state = 'booked', entry_id = id::text WHERE state = 'pending'`);
+  await settle();
+  assert.deepEqual(await undoCredit(server, null, tenant, 'invoice', { document: sent, credit: again.id }, september), { id: again.id });
+  await settle();
+  await inTenant(`INSERT INTO tax_returns (tenant_id, id, registration_id, period_start, period_end, state)
+    SELECT tenant_id, '${randomUUID()}', id, '2026-06-01', '2026-07-31', 'external' FROM tax_registrations`);
+  const recorded = () => inTenant('SELECT row_to_json(r)::text AS row FROM tax_returns r ORDER BY 1');
+  const before = await recorded();
+  const after = { ...credit, id: randomUUID(), number: 'CN-CENT-3', date: '2026-08-05' };
+  const periods: unknown[] = [];
+  for (const asked of [{ ...after, date: '2026-07-10' }, after]) {
+    const plan = await planCredit(server, tenant, 'invoice', sent, asked, september);
+    assert.ok(plan && !('refused' in plan), JSON.stringify(plan));
+    periods.push([plan.closing?.periodEnd, plan.closing?.filed]);
+  }
+  assert.deepEqual(periods, [['2026-07-31', true], ['2026-09-30', false]]);
+  assert.equal(await addCredit(server, tenant, 'invoice', sent, after, september), 'saved');
+  assert.deepEqual(await recorded(), before);
+  assert.deepEqual(await inTenant(`SELECT DISTINCT d.due_date::text AS day FROM tax_dues d
+    JOIN credit_notes c ON c.posting_id = d.posting_id WHERE c.id = '${after.id}'`), [{ day: '2026-08-05' }]);
 });

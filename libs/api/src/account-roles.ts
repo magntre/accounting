@@ -8,6 +8,7 @@ export const accountRoles = {
   fx_clearing: { account: 'an account for money moving between currencies', types: ['asset', 'liability'] },
   fx_result: { account: 'an account for exchange gains and losses', types: ['expense', 'income'] },
   transfers: { account: 'an account for money moving between your own accounts', types: ['asset', 'liability'] },
+  money_held: { account: 'an account for money held for customers', types: ['liability'] },
 } as const;
 
 export type AccountRole = keyof typeof accountRoles;

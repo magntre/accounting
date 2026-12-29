@@ -174,13 +174,6 @@ import { SayDirective } from '../../../../../libs/web/src/say.directive.ts';
       display: flex;
       flex-direction: column;
       gap: var(--s2);
-      margin: 0;
-      padding: 0;
-      border: 0;
-    }
-    legend {
-      padding: 0;
-      font-weight: var(--strong);
     }
     label:not(.check) {
       max-width: 20rem;

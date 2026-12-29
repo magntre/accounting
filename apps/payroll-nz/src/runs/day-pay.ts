@@ -28,6 +28,8 @@ function patternHours(pattern: string | undefined, date: CalendarDate): bigint |
   return (BigInt(whole!) * 100n + BigInt(fraction.padEnd(2, '0'))) * 36n;
 }
 
+export const inPattern = (pattern: string | undefined, date: CalendarDate) => Boolean(patternHours(pattern, date));
+
 export const otherwiseWorking = (employed: Employed, date: CalendarDate, today: CalendarDate) =>
   working(
     proposed(date, { workPattern: termsAt(employed, date)?.workPattern, starts: employed.starts, today, worked: new Set() }),

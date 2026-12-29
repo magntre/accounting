@@ -51,7 +51,7 @@ const steady: Employed = {
       ratePer: 'hour',
       payCycle: 'weekly',
       workPattern: 'mon=8 tue=8 wed=8 thu=8 fri=8',
-      agreedWeek: { daysInHundredths: 500n, dayHundredths: 800n, ...agreed },
+      agreedWeek: { daysInHundredths: 500n, daySeconds: 28_800n, ...agreed },
     },
   ],
   declarations: [{ received: day('2025-01-06'), taxCode: 'M', kiwisaver: 'member', rate: '4', esctCents: 6_000_000n }],
@@ -73,7 +73,7 @@ const varying: Employed = {
       dated: day('2024-03-04'),
       rateCents: 2800n,
       workPattern: 'not-specified',
-      agreedWeek: { daysInHundredths: 300n, dayHundredths: null, ...agreed },
+      agreedWeek: { daysInHundredths: 300n, daySeconds: null, ...agreed },
     },
   ],
   past: history(june.from, varyingGross),
@@ -194,7 +194,7 @@ test('annual holidays with only days off between them are one holiday, which an 
 });
 
 test('an amount that does not share out evenly leaves what is over on the last day', () => {
-  const terms = [{ ...steady.terms[0]!, rateCents: 2601n, agreedWeek: { daysInHundredths: 500n, dayHundredths: 725n, ...agreed } }];
+  const terms = [{ ...steady.terms[0]!, rateCents: 2601n, agreedWeek: { daysInHundredths: 500n, daySeconds: 26_100n, ...agreed } }];
   const lines = paid({ ...threeDays, terms, past: history(june.from, () => 90_000n) }).lines;
   assert.deepEqual(lines.map(([, , amount]) => amount), [18_857n, 18_857n, 18_859n]);
 });
@@ -229,7 +229,7 @@ test('a day that may or may not be worked has to be answered first, also between
 });
 
 test('a month with no agreed hours is not worked out', () => {
-  const agreedWeek = { daysInHundredths: 500n, dayHundredths: null, ...agreed };
+  const agreedWeek = { daysInHundredths: 500n, daySeconds: null, ...agreed };
   const month: RunRequest = { ...june, frequency: 'monthly', from: day('2026-06-01'), to: day('2026-06-30'), payDate: day('2026-06-30') };
   const terms = [{ ...steady.terms[0]!, payCycle: 'monthly' as const, agreedWeek }];
   assert.match(refusal({ ...steady, terms, leave: annual('2026-06-15') }, month), /more than four weeks/);
@@ -269,7 +269,7 @@ test('opening pay counts towards the record only when it reaches back far enough
 
 test('a week whose days have changed leaves a balance that is not worked out', () => {
   const [first] = steady.terms;
-  const later = (days: bigint) => ({ ...first!, dated: day('2026-03-02'), agreedWeek: { daysInHundredths: days, dayHundredths: 800n, ...agreed } });
+  const later = (days: bigint) => ({ ...first!, dated: day('2026-03-02'), agreedWeek: { daysInHundredths: days, daySeconds: 28_800n, ...agreed } });
   assert.match(refusal({ ...threeDays, terms: [first!, later(300n)] }), /days of the agreed week changed/);
   assert.ok('pays' in run({ ...threeDays, terms: [first!, later(500n)] }));
 });

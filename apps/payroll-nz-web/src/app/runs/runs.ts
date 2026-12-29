@@ -134,6 +134,7 @@ const refusals: Readonly<Record<string, string>> = {
   not_worked_out: 'This run cannot be worked out yet.',
   cannot_pay: 'This run cannot be worked out with everyone in it.',
   unconfirmed: 'Tick each person who is not in this run, then approve.',
+  unconfirmed_hours: 'Tick each person under “No hours entered”, then approve.',
   already_paid: 'A run already pays some of these for those days. Open that run and calculate it again.',
   unknown_run: 'There is no such run.',
   not_current: 'This run has been replaced, or a correction of it is waiting. Look again.',
@@ -203,4 +204,30 @@ export function filedSaid({ marks, earlier, run }: Told, day: (date: string) => 
   if (marks.filedOn !== null || !earlier.filed) return null;
   const approve = run.approvedBy === null ? 'After you approve this correction, amend' : 'Amend';
   return `This pay day was filed with Inland Revenue on ${day(earlier.filed.on)}. ${approve} that filing in myIR: open the return for pay date ${day(run.payDate)} in your payroll account, and give each person who differs the figures on their payslip below, not the differences. Use “Add employee” for a person the return does not have, and “Remove employee: Yes” for one whose pay is now nothing, unless they keep money they were paid too much. Then record on this correction the day you did it.`;
+}
+
+type Person = { readonly employmentId: string; readonly name: string; readonly role: string };
+type Unworked = Person & { readonly none: boolean; readonly days: readonly string[]; readonly leave: readonly string[] };
+
+const together = new Intl.ListFormat('en-NZ');
+
+export const saidNotPaidApart = (withoutHours: readonly Person[], unworked: readonly Person[]) =>
+  withoutHours.filter(({ employmentId }) => !unworked.some((one) => one.employmentId === employmentId));
+
+export function unworkedSaid(
+  { employmentId, name, role, none, days, leave }: Unworked,
+  { from, to }: { readonly from: string; readonly to: string },
+  day: (date: string) => string,
+  withoutHours: readonly Person[],
+) {
+  const who = `${name} (${role})`;
+  const unpaid = withoutHours.some((one) => one.employmentId === employmentId);
+  if (none) {
+    const only = leave.length ? `, only leave on ${together.format(leave.map(day))}` : '';
+    const so = unpaid ? ', so they are not paid in this run' : '';
+    return { found: `No hours are entered for them in this period${only}${so}.`, tick: `${who} did not work at all from ${day(from)} to ${day(to)}` };
+  }
+  const dates = together.format(days.map(day));
+  const so = unpaid ? ' They are not paid in this run.' : '';
+  return { found: `No hours or leave are entered for ${dates}, though their terms say they work then.${so}`, tick: `${who} did not work on ${dates}` };
 }

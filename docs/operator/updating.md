@@ -54,6 +54,10 @@ git checkout origin/main
 ./deploy/setup
 ```
 
+Once a year has been [marked final](../guide/reports.md#mark-the-year-final) while bank lines up to
+its end were not coded, do not go back to a version from before the Fixed assets
+page: its CSV download of that kept version would fail.
+
 ## If setup stops at a migration
 
 `setup` stops accounting, the delivery to the ledger, the bank feed listener and

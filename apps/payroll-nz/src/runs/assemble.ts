@@ -33,7 +33,7 @@ export type Terms = {
   readonly workPattern: string;
   readonly agreedWeek?: {
     readonly daysInHundredths: bigint;
-    readonly dayHundredths: bigint | null;
+    readonly daySeconds: bigint | null;
     readonly agreedBy: string;
     readonly agreedOn: CalendarDate;
   };

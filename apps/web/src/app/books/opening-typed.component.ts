@@ -4,6 +4,8 @@ import { bankAccounts } from '../bank/bank-api.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { API, SESSION } from '../services.ts';
 import type { Account } from './books-api.ts';
+import { typedHeld, typedSplit, unanswered, type Answer, type Answers } from './opening-gateway.ts';
+import { OpeningGatewayComponent } from './opening-gateway.component.ts';
 import { anyTyped, typedAccounts, typedFile, typedTotals, type Box, type Typed } from './opening-typed.ts';
 
 let rows = 0;
@@ -53,24 +55,55 @@ export class OpeningRowComponent {
         </div>
         @for (account of groups().held; track account.code) {
           <app-opening-row [account]="account" [currency]="foreign().get(account.code)" [home]="home()" [busy]="busy()" (typed)="type(account.code, $event)" />
+          @if (asked().get(account.code); as balance) {
+            <app-opening-gateway
+              [name]="account.code + ' ' + account.name"
+              [row]="balance.debit"
+              [money]="money()"
+              [date]="date()"
+              [day]="day()"
+              [busy]="busy()"
+              [answer]="answers()[account.code] ?? {}"
+              (answered)="answer(account.code, $event)"
+            />
+          }
         }
         <details>
           <summary>Income and expenses</summary>
           @for (account of groups().earned; track account.code) {
             <app-opening-row [account]="account" [currency]="foreign().get(account.code)" [home]="home()" [busy]="busy()" (typed)="type(account.code, $event)" />
+            @if (asked().get(account.code); as balance) {
+              <app-opening-gateway
+                [name]="account.code + ' ' + account.name"
+                [row]="balance.debit"
+                [money]="money()"
+                [date]="date()"
+                [day]="day()"
+                [busy]="busy()"
+                [answer]="answers()[account.code] ?? {}"
+                (answered)="answer(account.code, $event)"
+              />
+            }
           }
         </details>
+        @if (wrong()) {
+          <app-notice wrong>{{ wrong() }}</app-notice>
+        }
         <p class="totals" role="status">{{ totals() }}</p>
         <button type="submit" [disabled]="busy()">Check balances</button>
       </form>
     </details>
   `,
-  imports: [NoticeComponent, OpeningRowComponent],
+  imports: [NoticeComponent, OpeningGatewayComponent, OpeningRowComponent],
   styleUrl: './opening-typed.css',
 })
 export class OpeningTypedComponent {
   readonly accounts = input.required<readonly Account[]>();
   readonly busy = input(false);
+  readonly gateways = input<ReadonlySet<string>>();
+  readonly gatewaysFailed = input(false);
+  readonly date = input('');
+  readonly day = input('');
   readonly changed = output();
   readonly checked = output<{ file: Blob; codes: readonly string[] }>();
   readonly #session = inject(SESSION);
@@ -89,6 +122,22 @@ export class OpeningTypedComponent {
   });
   protected readonly totals = computed(() => (anyTyped(this.#typed()) ? typedTotals(this.accounts(), this.#typed(), this.foreign(), this.#decimals()) : ''));
 
+  protected readonly money = computed(() => ({ currency: this.home(), decimals: this.#decimals() }));
+  protected readonly answers = signal<Answers>({});
+  readonly #held = computed(() => typedHeld(this.#typed(), new Set([...(this.gateways() ?? [])].filter((code) => !this.foreign().has(code))), this.money()));
+  protected readonly asked = computed(() => new Map(this.#held().map((balance) => [balance.code, balance])));
+  readonly #sent = signal(false);
+  protected readonly wrong = computed(() => {
+    if (!this.#sent()) return '';
+    if (this.gatewaysFailed()) return 'The payment gateway accounts could not be read, so these balances cannot be checked. Reload the page.';
+    for (const { code, debit } of this.#held()) {
+      const name = `${code} ${this.accounts().find((account) => account.code === code)?.name ?? ''}`;
+      const said = unanswered(name, this.answers()[code] ?? {}, debit, this.money(), this.day());
+      if (said) return said;
+    }
+    return '';
+  });
+
   constructor() {
     void bankAccounts(inject(API)).then(
       (banks) => this.#banks.set(banks),
@@ -98,6 +147,12 @@ export class OpeningTypedComponent {
 
   protected type(code: string, { box, value }: { box: Box; value: string }): void {
     this.#typed.update((typed) => new Map(typed).set(code, { ...typed.get(code), [box]: value }));
+    this.#sent.set(false);
+    this.changed.emit();
+  }
+
+  protected answer(code: string, answer: Answer): void {
+    this.answers.update((now) => ({ ...now, [code]: answer }));
     this.changed.emit();
   }
 
@@ -107,7 +162,10 @@ export class OpeningTypedComponent {
 
   protected send(event: Event): void {
     event.preventDefault();
-    const { codes, text } = typedFile(this.accounts(), this.#typed(), this.foreign());
+    this.#sent.set(true);
+    if (!this.gateways() && !this.gatewaysFailed()) return;
+    if (this.wrong()) return;
+    const { codes, text } = typedFile(this.accounts(), this.#typed(), this.foreign(), typedSplit(this.#held(), this.answers(), this.money()));
     this.checked.emit({ file: new Blob([text], { type: 'text/csv' }), codes });
   }
 }

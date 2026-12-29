@@ -81,6 +81,17 @@ test('a document with nothing owing says whether it was paid, credited or both',
   assert.deepEqual(settled('4000', '19000'), ['Nothing left to pay: 40.00 NZD paid, 190.00 NZD credited.', 'Paid and credited']);
 });
 
+test('the history of a credit that closed a document says what it did to the return, in the words of its side', () => {
+  const said = (tax: string, box: boolean, kind: 'sales' | 'purchases') => {
+    const credit = { id: 'c', number: 'C-1', date: '2026-07-10', reason: '', amount: money('100'), tax: money('0'), booked: 'booked' as const, closing: { tax: money(tax), box } };
+    return documentView({ ...detail, credits: [credit] } as never, kind, { ...books, timeZone: 'Pacific/Auckland' }).credits[0]!.closing;
+  };
+  assert.equal(said('0', true, 'sales'), 'With it, an amount on your GST return changed. The GST stayed the same.');
+  assert.equal(said('1', true, 'sales'), 'With it, GST of 0.01 more was counted on your GST return.');
+  assert.equal(said('1', true, 'purchases'), 'With it, 0.01 more GST was claimed on your GST return.');
+  assert.equal(said('-1', true, 'purchases'), 'With it, 0.01 less GST was claimed on your GST return.');
+});
+
 test('a total names its currency once', () => {
   const home = documentView(detail, 'sales', books);
   assert.deepEqual([home.totalName, home.total, home.namedTotal], ['Total NZD', '230.00', '230.00 NZD']);

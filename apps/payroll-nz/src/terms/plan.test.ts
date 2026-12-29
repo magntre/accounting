@@ -16,9 +16,9 @@ const employment = (role: string, ends: string | null = null): Employment => ({
   continuesId: null,
 });
 
-function planned(rows: string[], stored: Stored[] = [], employments = [employment('Cook')], include = false) {
+function planned(rows: string[], stored: Stored[] = [], employments = [employment('Cook')], include = false, correct = false) {
   const read = readTerms([termsColumns.join(), ...rows].join('\n'), today);
-  return 'refused' in read ? read : planTerms(read.values, stored, employments, include);
+  return 'refused' in read ? read : planTerms(read.values, stored, employments, { include, correct });
 }
 const refusals = (rows: string[], stored?: Stored[], employments?: Employment[]) => {
   const plan = planned(rows, stored, employments);
@@ -60,15 +60,18 @@ const recorded: Stored = {
   payCycle: 'fortnightly',
   workPattern: 'mon=8 fri=4.5',
   weekDays: 150n,
-  dayHours: 800n,
+  daySeconds: 28_800n,
   agreedBy: 'both',
   agreedOn: parseDate('2026-03-20'),
   holidayRegion: 'otago',
+  revision: 1,
+  paid: false,
 };
 
 test('terms are added once, to the employment they name', () => {
   const [write] = written([row()]).writes;
-  assert.deepEqual(write, { employmentId: 'm-Cook', terms: { row: 2, ...recorded } });
+  const { revision, paid: _, ...given } = recorded;
+  assert.deepEqual(write, { employmentId: 'm-Cook', revision, terms: { row: 2, ...given } });
   assert.deepEqual(written([row()], [recorded]), { writes: [], unchanged: 1, held: [] });
   assert.equal(written([row({ dated: '2027-04-01', rate: '26' })], [recorded]).writes.length, 1);
 });
@@ -85,8 +88,8 @@ test('what was not agreed is written as none and a salary has no hourly rate', (
     agreed_on: 'none',
   });
   const [write] = written([open], [], undefined, true).writes;
-  const { weekDays, dayHours, agreedBy, agreedOn } = write!.terms;
-  assert.deepEqual([weekDays, dayHours, agreedBy, agreedOn], [null, null, null, null]);
+  const { weekDays, daySeconds, agreedBy, agreedOn } = write!.terms;
+  assert.deepEqual([weekDays, daySeconds, agreedBy, agreedOn], [null, null, null, null]);
 });
 
 test('terms not by the hour are held back by row unless asked for, so that the rest of the file goes in', () => {
@@ -121,8 +124,23 @@ test('anything that differs from the record is refused', () => {
     { holiday_region: 'nelson' },
   ];
   for (const change of changes) {
-    assert.match(refusals([row(change)], [recorded]), /correcting them is not built yet/, JSON.stringify(change));
+    assert.match(refusals([row(change)], [recorded]), /say otherwise\. If those on record are wrong, import with --corrections include/, JSON.stringify(change));
   }
+});
+
+test('wrong terms are corrected by the next revision of that date, when asked for and nothing is paid on them', () => {
+  const corrected = (stored: Stored) => planned([row({ rate: '26' })], [stored], undefined, false, true);
+  const plan = corrected({ ...recorded, revision: 2 });
+  assert.ok('writes' in plan);
+  assert.deepEqual(plan.writes.map(({ revision, terms }) => [revision, terms.rateCents]), [[3, 2600n]]);
+  assert.match(JSON.stringify(corrected({ ...recorded, paid: true })), /approved run was worked out on, so they cannot be corrected/);
+  assert.deepEqual(planned([row()], [{ ...recorded, paid: true }], undefined, false, true), { writes: [], unchanged: 1, held: [] });
+});
+
+test('an agreed day is stated in whole minutes', () => {
+  assert.equal(written([row({ day_hours: '7:20' })]).writes[0]!.terms.daySeconds, 26_400n);
+  assert.equal(written([row({ day_hours: '7.5' })]).writes[0]!.terms.daySeconds, 27_000n);
+  assert.match(refusals([row({ day_hours: '7.33' })]), /day_hours: is none, or .* in whole minutes/);
 });
 
 test('a cell that cannot be taken is refused by its row and column', () => {

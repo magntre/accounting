@@ -44,14 +44,14 @@ export class RunStore extends PayStore<Run> {
     this.#api = api;
   }
 
-  async approve(answered: Readonly<Record<string, OverpaymentAnswer>> = {}, confirmed: readonly string[] = [], elsewhere: Elsewhere = {}): Promise<void> {
+  async approve(answered: Readonly<Record<string, OverpaymentAnswer>> = {}, confirmed: readonly string[] = [], elsewhere: Elsewhere = {}, noHours: readonly string[] = []): Promise<void> {
     const now = this.state();
     if (now.kind !== 'ready') return;
     const overpaid = now.view.overpaid.flatMap(({ employmentId }) => {
       const answer = answered[employmentId];
       return answer ? [{ employment: employmentId, answer }] : [];
     });
-    await this.send(() => this.#api.approveRun(now.view.run.id, overpaid, confirmed, answeredSo(elsewhere, false)));
+    await this.send(() => this.#api.approveRun(now.view.run.id, overpaid, confirmed, answeredSo(elsewhere, false), noHours));
   }
 
   async mark(kind: MarkKind, on: string | null): Promise<void> {

@@ -6,11 +6,12 @@ import { badAnswer } from '../../../../../libs/web/src/api.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { ApiError } from '../api.ts';
+import type { CreditPlan } from '../../../../../libs/api/src/routes.ts';
 import { BookingComponent } from '../bank/booking.component.ts';
 import { movedDay, movedWords } from '../moved-words.ts';
 import { today } from '../reports/report-texts.ts';
 import { API, SESSION } from '../services.ts';
-import { bookingLines, creditWarnings, CreditNoteStore, writtenOffSteps } from './credit-note-state.ts';
+import { bookingLines, closingWords, creditWarnings, CreditNoteStore, writtenOffSteps } from './credit-note-state.ts';
 import { oneDocument, type Kind } from './documents-api.ts';
 import { documentsProblem, money } from './documents-view.ts';
 import { ChartLinkComponent } from '../chart-link.component.ts';
@@ -93,6 +94,9 @@ const wordsOf = {
               }
               <app-booking caption="What will be booked" [entry]="entry(preview.plan)" [decimals]="shown.decimals" />
               <p class="muted">A credit of {{ figure(preview.plan.gross.amount) }}{{ shown.foreign ? ' ' + shown.currency : '' }}, of which GST is {{ figure(preview.plan.tax.amount) }}{{ shown.foreign ? ' ' + shown.currency : '' }}.</p>
+              @if (closing(preview.plan, shown.decimals); as words) {
+                <p>{{ words }}</p>
+              }
               @if (shown.foreign) {
                 <p class="muted">It is booked at the exchange rate of the {{ words.noun }}, so the credit itself makes no gain or loss.</p>
               }
@@ -229,6 +233,10 @@ export class CreditNoteComponent {
       lines: invoice.lines.map((line) => ({ what: line.description || line.account.name, gross: money(line.gross, decimals, this.now().currency) })),
     };
   });
+
+  protected closing(plan: CreditPlan, decimals: number): string {
+    return closingWords(plan, this.kind, this.now().currency, decimals, movedDay);
+  }
 
   protected figure(amount: string): string {
     return formatFigure(amount, this.view()?.decimals ?? 0);

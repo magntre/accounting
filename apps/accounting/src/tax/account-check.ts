@@ -1,4 +1,4 @@
-import { creditsOnceBooked } from '../documents/credited.ts';
+import { closingOn, creditsOnceBooked } from '../documents/credited.ts';
 import { reversedBy } from '../reports/owed.ts';
 import { invoiceBasisAtTheStart, returnedBefore } from '../documents/tax-day.ts';
 import { claimedTax } from './adjustment.ts';
@@ -42,26 +42,28 @@ export type Read = {
   lines: Line[];
   posted: Posted[];
   returns: Recorded[];
-  pending: { ledger: bigint; documents: UnpaidTax[] } | null;
+  pending: { ledger: bigint; documents: UnpaidTax[]; deposits?: bigint } | null;
   late?: LateRow[];
+  closed?: ClosedCredit[];
   unsettled: TaxAccountCheck['unsettled'];
 };
 
 const money = (amount: bigint, held = currency): Money => ({ amount: String(amount), currency: held });
 const total = (amounts: bigint[]) => amounts.reduce((sum, amount) => sum + amount, 0n);
 
-function pendingView({ ledger, documents }: NonNullable<Read['pending']>) {
+function pendingView({ ledger, documents, deposits = 0n }: NonNullable<Read['pending']>) {
   const sum = total(documents.map(({ tax }) => tax));
   return {
     ledger: money(ledger),
     documents: money(sum),
-    difference: money(ledger - sum),
+    ...(deposits && { deposits: money(deposits) }),
+    difference: money(ledger - sum + deposits),
     by: documents.slice(0, mostListed).map(({ tax, ...document }) => ({ ...document, amount: money(tax) })),
     unlisted: Math.max(0, documents.length - mostListed),
   };
 }
 
-export function buildTaxAccountCheck({ date, account, lines, posted, returns, pending, late = [], unsettled }: Read): TaxAccountCheck {
+export function buildTaxAccountCheck({ date, account, lines, posted, returns, pending, late = [], closed = [], unsettled }: Read): TaxAccountCheck {
   const later = bookedLater(late.filter(({ role }) => role === 'tax'), true);
   const ours = new Set(posted.map(({ entryId }) => entryId));
   const moved = new Map<string, bigint>();
@@ -110,6 +112,9 @@ export function buildTaxAccountCheck({ date, account, lines, posted, returns, pe
       settled: settled(end, BigInt(toPay)),
     })),
     pending: pending && pendingView(pending),
+    ...(closed.length && {
+      closingRounding: closed.map(roundingListed),
+    }),
     unsettled,
   };
 }
@@ -165,12 +170,33 @@ const unpaidByDocument = `SELECT c.id, c.kind, c.number, c.party, c.document_dat
   HAVING sum(${taxWaiting}) <> 0
   ORDER BY c.document_date, c.number, c.id`;
 
+const closedUpTo = `SELECT d.id, d.kind, d.number, n.number AS credit, p.posting_date::text AS date, z.said ->> 'tax' AS tax
+  FROM credit_notes n
+  JOIN postings p ON p.tenant_id = n.tenant_id AND p.id = n.posting_id AND p.state = 'booked' AND p.posting_date <= $2
+  JOIN documents d ON d.tenant_id = n.tenant_id AND d.id = n.document_id
+  CROSS JOIN LATERAL (SELECT ${closingOn('p')} AS said) z
+  WHERE n.tenant_id = $1 AND NOT ${reversedBy('p')} AND NOT (z.said ->> 'box')::boolean AND z.said ->> 'tax' <> '0'
+  ORDER BY p.posting_date, n.number, n.id`;
+
+export type ClosedCredit = { id: string; kind: Kind; number: string; credit: string; date: Day; tax: bigint };
+
+export const roundingListed = ({ tax, kind, ...credit }: ClosedCredit) =>
+  ({ ...credit, kind, amount: money(kind === 'bill' ? -tax : tax) });
+
 export type UnpaidTax = { id: string; kind: Kind; number: string; party: string; date: Day; tax: bigint };
 
 export async function unpaidTax(client: PoolClient, tenant: string, date: Day): Promise<UnpaidTax[]> {
   const { rows } = await client.query<Omit<UnpaidTax, 'tax'> & { tax: string }>(unpaidByDocument, [tenant, date]);
   return rows.map(({ tax, ...document }) => ({ ...document, tax: BigInt(tax) }));
 }
+
+const taxOnDeposits = `SELECT coalesce(sum(t.home_tax), 0)::text AS tax
+  FROM money_held h
+  JOIN tax_rows t ON t.tenant_id = h.tenant_id AND t.match_id = h.match_id AND t.position = h.position
+  JOIN bank_matches m ON m.tenant_id = h.tenant_id AND m.id = h.match_id
+  JOIN postings p ON p.tenant_id = m.tenant_id AND p.id = m.posting_id AND p.state = 'booked' AND p.posting_date <= $2
+  WHERE h.tenant_id = $1 AND NOT EXISTS (SELECT FROM postings r
+    WHERE r.tenant_id = p.tenant_id AND r.reverses_posting_id = p.id AND r.state = 'booked' AND r.posting_date <= $2)`;
 
 type Account = ChartAccount & { role: string | null };
 
@@ -228,8 +254,19 @@ export async function taxAccountCheck(
     const returns = await client.query<Recorded>(returnsUpTo, [tenant, date]);
     const documents = waiting ? await unpaidTax(client, tenant, date) : [];
     const late = await lateRows(client, tenant, date);
-    const unpaidSide = !!waiting && (!(await invoiceBasisAtTheStart(client, tenant)) || pendingHeld !== 0n || documents.length > 0);
-    return { posted: posted.rows, returns: returns.rows, documents, late, unpaidSide };
+    const deposits = waiting ? BigInt((await client.query<{ tax: string }>(taxOnDeposits, [tenant, date])).rows[0]!.tax) : 0n;
+    const closed = await client.query<Omit<ClosedCredit, 'tax'> & { tax: string }>(closedUpTo, [tenant, date]);
+    const unpaidSide =
+      !!waiting && (!(await invoiceBasisAtTheStart(client, tenant)) || pendingHeld !== 0n || documents.length > 0 || deposits !== 0n);
+    return {
+      posted: posted.rows,
+      returns: returns.rows,
+      documents,
+      late,
+      closed: closed.rows.map(({ tax, ...credit }) => ({ ...credit, tax: BigInt(tax) })),
+      unpaidSide,
+      deposits,
+    };
   });
   return buildTaxAccountCheck({
     date,
@@ -238,7 +275,8 @@ export async function taxAccountCheck(
     posted: stored.posted,
     returns: stored.returns,
     late: stored.late,
-    pending: stored.unpaidSide ? { ledger: pendingHeld, documents: stored.documents } : null,
+      closed: stored.closed,
+      pending: stored.unpaidSide ? { ledger: pendingHeld, documents: stored.documents, deposits: stored.deposits } : null,
     unsettled,
   });
 }

@@ -1,5 +1,6 @@
-import { Component, computed, effect, inject, input, untracked, viewChild, type ElementRef } from '@angular/core';
+import { Component, computed, effect, ElementRef, inject, Injector, input, untracked, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { focusAfterRender } from '../../../../../libs/web/src/focus.ts';
 import { formatDay } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
@@ -8,6 +9,8 @@ import { OutOfDateComponent } from '../runs/out-of-date.component.ts';
 import { API } from '../services.ts';
 import { editing, HoursStore } from './hours-state.ts';
 import { weekdays } from './hours.ts';
+
+type At = NonNullable<ReturnType<typeof editing>>;
 
 @Component({
   selector: 'app-hours',
@@ -73,7 +76,7 @@ import { weekdays } from './hours.ts';
                           <div class="muted">{{ standing(record) }}</div>
                         }
                         @if (cell.mayEnter) {
-                          <button class="quiet" type="button" [attr.aria-label]="(cell.record ? 'Change ' : 'Enter ') + row.name + ', ' + day(cell.date)" (click)="store.pick({ employmentId: row.employmentId, date: cell.date })">
+                          <button class="quiet" type="button" [attr.data-opener]="row.employmentId + ' ' + cell.date" [attr.aria-label]="(cell.record ? 'Change ' : 'Enter ') + row.name + ', ' + day(cell.date)" (click)="store.pick({ employmentId: row.employmentId, date: cell.date })">
                             {{ cell.record ? 'Change' : 'Enter' }}
                           </button>
                         }
@@ -94,7 +97,7 @@ import { weekdays } from './hours.ts';
           <p>Nobody is employed in this week.</p>
         }
         @for (at of forms(); track at.row.employmentId + at.cell.date) {
-          <form class="pair" (submit)="$event.preventDefault(); store.save(ordinary.value, overtime.value)">
+          <form class="pair" (submit)="$event.preventDefault(); save(at, ordinary.value, overtime.value)">
             <h2>{{ at.row.name }}, {{ day(at.cell.date) }}</h2>
             <label>
               Ordinary hours
@@ -106,7 +109,7 @@ import { weekdays } from './hours.ts';
             </label>
             <p>
               <button class="go" type="submit" [disabled]="now.busy">Save</button>
-              <button type="button" (click)="store.pick(undefined)">Cancel</button>
+              <button type="button" (click)="cancel(at)">Cancel</button>
             </p>
           </form>
         }
@@ -152,6 +155,8 @@ export class HoursComponent {
   protected readonly standing = standing;
   private readonly firstField = viewChild<ElementRef<HTMLInputElement>>('ordinary');
   readonly #year = new Date().getFullYear();
+  readonly #host: HTMLElement = inject(ElementRef).nativeElement;
+  readonly #injector = inject(Injector);
 
   constructor() {
     effect(() => {
@@ -159,6 +164,20 @@ export class HoursComponent {
       untracked(() => void this.store.load(day));
     });
     effect(() => this.firstField()?.nativeElement.focus());
+  }
+
+  protected async save(at: At, ordinary: string, overtime: string): Promise<void> {
+    await this.store.save(ordinary, overtime);
+    this.#focus(at);
+  }
+
+  protected cancel(at: At): void {
+    this.store.pick(undefined);
+    this.#focus(at);
+  }
+
+  #focus({ row, cell }: At): void {
+    if (!this.forms().length) focusAfterRender(this.#host, `[data-opener="${row.employmentId} ${cell.date}"]`, this.#injector);
   }
 
   protected day(date: string): string {

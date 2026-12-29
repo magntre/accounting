@@ -54,6 +54,7 @@ If a word is new to you, see [Words used here](words.md).
 - [GST account check](gst-account-check.md)
 - [Recording a return as filed](recording-as-filed.md)
 - [Closing the books](closing-the-books.md)
+- [Fixed assets](fixed-assets.md)
 
 ## Running beside your old system
 

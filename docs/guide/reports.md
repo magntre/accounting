@@ -116,7 +116,9 @@ side of the entry is on accounts with the depreciation line.
 Read **Look at these first** before copying anything: it names the accounts whose
 figures may need checking, and why. Where the books start inside the year it gives
 the day, and says whether income and expenses before it are still to be added, or
-are already in the boxes from the opening balances. It also
+are already in the boxes from the opening balances. It says how
+many bank lines dated up to the end of the year are not coded yet, earlier ones too,
+since their money is not in these figures. It also
 names the vehicle, plant, furniture and other fixed asset accounts of a report
 line that has no depreciation booked in the year; where one account of a line has
 some, the others on it are not named. Press **Accounts** beside a box for the

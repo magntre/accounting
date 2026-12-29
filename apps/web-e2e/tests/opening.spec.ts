@@ -1,4 +1,4 @@
-import { openingEntry, standInBooks } from './books.ts';
+import { chartAccounts, openingEntry, standInBooks } from './books.ts';
 import { expect, test } from './fixtures.ts';
 
 test.use({ baseURL: 'https://accounting:8443' });
@@ -38,6 +38,7 @@ test('opening balances are checked, then booked', async ({ page }) => {
   await page.getByLabel('Balances as at the end of').fill(openingEntry.date);
   await page.getByRole('button', { name: 'Check file' }).click();
   await expect(page.getByText('Choose a file first.')).toBeVisible();
+  await expect(page.getByText('choose its account first under Settings, Payment gateways.')).toBeVisible();
   await page.getByLabel('Balances file (CSV)').setInputFiles({ name: 'opening.csv', mimeType: 'text/csv', buffer: Buffer.from('code,debit,credit\n1000,12500.00,\n') });
   await page.getByRole('button', { name: 'Check file' }).press('Enter');
   await expect(page.getByText('10,659.50 credit')).toBeVisible();
@@ -79,9 +80,11 @@ test('a trial balance is read by its own headings and shown before it is sent', 
   await expect(page.getByText('Total row: row 9.')).toBeVisible();
   await expect(page.getByRole('region', { name: 'Balances as read' })).toContainText('12,500.00');
   expect(sent).toBe('');
+  await expect(page.getByRole('region', { name: 'Balances as read' }).getByRole('columnheader', { name: 'Goes to' })).toBeVisible();
   await page.screenshot({ path: '/results/shots/trial-balance-laptop.png', fullPage: true, animations: 'disabled' });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: '/results/shots/trial-balance-phone.png', fullPage: true, animations: 'disabled' });
+  await expect(page.getByRole('region', { name: 'Balances as read' }).getByRole('columnheader', { name: 'Goes to' })).toBeHidden();
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.getByRole('button', { name: 'Check file' }).press('Enter');
   await expect(page.getByRole('button', { name: 'Book opening balances' })).toBeVisible();
@@ -119,6 +122,63 @@ test('an old account in another currency is asked how much of that money it held
   await page.getByRole('button', { name: 'Check file' }).press('Enter');
   await expect(page.getByRole('button', { name: 'Book opening balances' })).toBeVisible();
   expect(sent).toBe('code,debit,credit,currency,home_value\n"1000","1000.00","","USD","1623.40"\n"4000","","1623.40","",""\n');
+});
+
+test('money a payment gateway held in another currency is asked about before the file is checked', async ({ page }) => {
+  await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
+  await standInBooks(page, [...chartAccounts, { code: '1150', name: 'Card gateway', type: 'asset' }]);
+  await page.route('**/api/gateways', (route) => route.fulfill({ json: { gateways: [], accounts: [{ code: '1150', name: 'Card gateway', clearing: true, balances: [] }] } }));
+  await page.route('**/api/bank/accounts', (route) => route.fulfill({ json: { accounts: [] } }));
+  await page.route('**/api/rates?**', (route) => {
+    const currency = new URL(route.request().url()).searchParams.get('currency')!;
+    return route.fulfill({ json: { rates: [{ currency, date: '2026-03-31', quote: 'home_per_foreign', rate: currency === 'USD' ? '1.66' : '1.90', source: 'typed' }], next: null } });
+  });
+  await page.route('**/api/opening', (route) => route.fulfill({ json: { opening: null, sends: true } }));
+  let sent = '';
+  await page.route('**/api/opening?**', (route) => {
+    sent = route.request().postData() ?? '';
+    const money = (amount: string) => ({ amount, currency: 'NZD' });
+    const lines = [{ code: '1150', side: 'debit', amount: money('28600') }, { code: '4000', side: 'credit', amount: money('28600') }];
+    return route.fulfill({ json: { date: openingEntry.date, lines, debits: money('28600'), credits: money('28600'), difference: money('0') } });
+  });
+  await page.goto('/settings/opening');
+  await page.getByLabel('Balances as at the end of').fill(openingEntry.date);
+  const file = 'Account Code,Account,Debit,Credit\n1150,Card gateway,286.00,\n4000,Sales,,286.00\n';
+  await page.getByLabel('Balances file (CSV)').setInputFiles({ name: 'trial.csv', mimeType: 'text/csv', buffer: Buffer.from(file) });
+  const question = page.getByRole('group', { name: 'Did 1150 Card gateway hold US dollars or euros on 31 Mar 2026?' });
+  await expect(question.getByRole('radio', { name: 'No' })).not.toBeChecked();
+  await expect(question.getByRole('radio', { name: 'Yes' })).not.toBeChecked();
+  await page.getByRole('button', { name: 'Check file' }).press('Enter');
+  await expect(page.getByText('Say whether 1150 Card gateway held US dollars or euros on 31 Mar 2026.')).toBeVisible();
+  expect(sent).toBe('');
+  await question.getByRole('radio', { name: 'Yes' }).check();
+  await question.getByLabel('US dollars held').fill('100');
+  await expect(question.getByLabel('What the US dollars were worth in NZD')).toHaveValue('286.00');
+  await expect(question.getByText(/more than 10%/)).toBeVisible();
+  await question.getByLabel('What the US dollars were worth in NZD').fill('166.00');
+  await expect(question.getByText('1 USD = 1.6600 NZD.')).toBeVisible();
+  await expect(question.getByText('Left in NZD: 120.00')).toBeVisible();
+  await expect(question.getByText(/more than 10%/)).toHaveCount(0);
+  await page.screenshot({ path: '/results/shots/gateway-laptop.png', fullPage: true, animations: 'disabled' });
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+  await page.screenshot({ path: '/results/shots/gateway-phone.png', fullPage: true, animations: 'disabled' });
+  await page.getByRole('button', { name: 'Check file' }).press('Enter');
+  await expect(page.getByRole('button', { name: 'Book opening balances' })).toBeVisible();
+  expect(sent).toBe('code,debit,credit,currency,home_value\n"1150","120.00","","",""\n"1150","100.00","","USD","166.00"\n"4000","","286.00","",""\n');
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.getByLabel('Balances file (CSV)').setInputFiles({ name: 'again.csv', mimeType: 'text/csv', buffer: Buffer.from(file) });
+  await expect(question.getByRole('radio', { name: 'Yes' })).not.toBeChecked();
+  await page.getByText('Type the balances here instead').click();
+  await page.getByRole('group', { name: '1150 Card gateway', exact: true }).getByLabel('Debit').fill('50');
+  await page.getByRole('button', { name: 'Check balances' }).press('Enter');
+  await expect(page.getByText('Say whether 1150 Card gateway held US dollars or euros on 31 Mar 2026.').last()).toBeVisible();
+  const typed = page.locator('app-opening-typed');
+  await typed.getByRole('radio', { name: 'Yes' }).check();
+  await typed.getByLabel('US dollars held').fill('20');
+  await typed.getByLabel('What the US dollars were worth in NZD').fill('33');
+  await page.getByRole('button', { name: 'Check balances' }).press('Enter');
+  await expect.poll(() => sent).toBe('code,debit,credit,currency,home_value\n"1150","17.00","","",""\n"1150","20.00","","USD","33.00"\n');
 });
 
 test('a balances file too large, or read after a later one was chosen, is not taken', async ({ page }) => {

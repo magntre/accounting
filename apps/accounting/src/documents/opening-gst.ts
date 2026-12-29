@@ -3,7 +3,7 @@ import type { PoolClient } from 'pg';
 import type { GstSource, OpeningGstView } from '../../../../libs/api/src/routes.ts';
 import type { AccountRole } from '../../../../libs/api/src/account-roles.ts';
 import { closedThrough } from '../books/closes.ts';
-import { insertOpening, lockPostings, openingDate, type OpeningLine } from '../books/opening-balances.ts';
+import { insertOpening, lockPostings, openingDate, standingOpenings, type OpeningLine } from '../books/opening-balances.ts';
 import type { Database } from '../database/database.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { invoiceBasisAtTheStart } from './tax-day.ts';
@@ -108,6 +108,7 @@ export function moveOf(found: OpeningGst, accounts: Held[], source: GstSource = 
 }
 
 async function judged(client: PoolClient, tenant: string, source?: GstSource): Promise<Move | Refused | undefined> {
+  if ((await standingOpenings(client, tenant)).some(({ reversing }) => reversing)) return undefined;
   const found = await unsettledOpeningGst(client, tenant);
   if (!found) return undefined;
   const { rows } = await client.query<Held>(
