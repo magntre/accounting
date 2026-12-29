@@ -94,8 +94,10 @@ services:
       - ${PAYROLL_HOME:?}/postgres:/etc/magntre-postgres:ro
     healthcheck:
       test: ["CMD-SHELL", "grep -qx postgres /proc/1/comm && gosu postgres pg_isready"]
-      interval: 2s
-      retries: 60
+      interval: 30s
+      retries: 4
+      start_period: 120s
+      start_interval: 1s
 
   migrate:
     <<: [*offline, *hardened, *payroll]
