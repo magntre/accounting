@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 import pg from 'pg';
+import { codingChoices } from '../../src/bank/choices.ts';
 import { saveCoding } from '../../src/bank/coding.ts';
 import { bookJournal, journalKey } from '../../src/books/journal.ts';
 import { planReversal, saveReversal } from '../../src/books/reversal.ts';
@@ -1058,4 +1059,7 @@ test('money held is kept with its contact, and the account check counts a deposi
   const after = await taxAccountCheck(server, ledger, mine, '2099-12-31');
   assert.ok(!('refused' in after) && after.pending, JSON.stringify(after));
   assert.deepEqual([after.pending.ledger.amount, after.pending.deposits, after.pending.difference.amount], ['0', undefined, '0']);
+  const chosen = await codingChoices(server, mine, line);
+  assert.ok(chosen && !('refused' in chosen) && chosen.earlier, JSON.stringify(chosen));
+  assert.equal(chosen.earlier.parts, undefined, 'money held is not filled in');
 });

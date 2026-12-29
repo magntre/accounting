@@ -749,6 +749,14 @@ test('a coding is saved only as the person was shown it, once, and in their name
   await settle(id, 'refused');
   const refused = await lineCoding(server, mine, shown);
   assert.deepEqual([refused?.coding?.state, refused?.coding?.refusal], ['refused', 'PERIOD_LOCKED']);
+  const chosenBefore = async () => {
+    const found = await codingChoices(server, mine, shown);
+    assert.ok(found && !('refused' in found));
+    return found.earlier;
+  };
+  const wasTried = await chosenBefore();
+  assert.equal(wasTried?.refused?.refusal, 'PERIOD_LOCKED');
+  assert.deepEqual(wasTried?.parts, [{ account: '400', name: 'x', amount: '-11500', tax: 'standard_purchase', supplyInfo: 'held' }]);
   assert.deepEqual(await listed(true), before);
 
   const again = await shownPlan(server, { tenant: mine, line: shown, parts, maxAgeDays: 4 });
@@ -776,6 +784,7 @@ test('a coding is saved only as the person was shown it, once, and in their name
   const [{ id: reversal }] = await inTenant(`SELECT id FROM postings WHERE external_id = '${key}/void'`);
   await settle(reversal, 'booked');
   assert.deepEqual(await lineCoding(server, mine, shown), { coding: null });
+  assert.deepEqual(await chosenBefore(), { parts: wasTried?.parts, payee: null, note: null });
   assert.deepEqual(await undo(), { undo: { state: 'booked' } });
   assert.deepEqual(await submit(again.plan), { coding: { key: `acc:bank/${shown}/3`, state: 'pending' } });
   assert.deepEqual(await undo(), { undo: { state: 'booked' } });

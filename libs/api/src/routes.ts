@@ -622,6 +622,18 @@ export type CodedEarlier = { account: string; tax?: string; reason?: string; dat
 
 export type CodedSplit = { date: string; text: string; parts: { account: string; tax?: string; reason?: string; amount: string }[] };
 
+export type EarlierPart =
+  | { account: string; name: string; amount: string; tax?: string; reason?: string; supplyInfo?: string }
+  | { document: string; kind: string; number: string; amount: string }
+  | { transfer: string; name: string; amount: string; other?: string };
+
+export type EarlierCoding = {
+  refused?: { at: string; refusal: string | null };
+  parts?: EarlierPart[];
+  payee: string | null;
+  note: string | null;
+};
+
 export type CodingChoices = {
   registered: boolean;
   taxCodes: {
@@ -639,6 +651,7 @@ export type CodingChoices = {
   alike?: CodedEarlier;
   split?: CodedSplit;
   transfers?: TransferSuggestions;
+  earlier?: EarlierCoding;
   last: { account?: string; tax?: string; reason?: string; contact: { id: string; name: string } | null } | null;
 };
 
