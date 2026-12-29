@@ -447,6 +447,7 @@ test('every route is listed with its permission', () => {
     ['POST /api/tax/registration/take-back', 'tax.registration.record'],
     ['GET /api/tax/filing-period', 'tax.registration.read'],
     ['POST /api/tax/filing-period', 'tax.registration.record'],
+    ['POST /api/tax/filing-period/next', 'tax.registration.record'],
     ['POST /api/tax/filing-period/take-back', 'tax.registration.record'],
     ['GET /api/tax/returns', 'tax.returns.read'],
     ['GET /api/tax/returns/:id', 'tax.returns.read'],

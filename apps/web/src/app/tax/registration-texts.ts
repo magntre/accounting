@@ -1,7 +1,7 @@
 import { formatDay } from '../../../../../libs/web/src/format.ts';
 import type { ApiError } from '../api.ts';
 import { dayAfter } from './filing-view.ts';
-import type { Asked, ChangeAsked, TaxRegistrationState } from './registration-api.ts';
+import type { Asked, ChangeAsked, TaxPeriodNext, TaxRegistrationState } from './registration-api.ts';
 
 const month = new Intl.DateTimeFormat('en-NZ', { month: 'long', timeZone: 'UTC' });
 
@@ -43,6 +43,13 @@ export function changeOf(fields: { get(name: string): unknown }): ChangeAsked | 
   if (!after) return 'Choose when the new periods start.';
   if (!fields.get('confirmed')) return 'Tick the box once Inland Revenue has confirmed this change.';
   return { filingMonths, cycleEndMonth: filingMonths === '1' ? '1' : cycleEndMonth, after, confirmed: true };
+}
+
+export function nextWords({ periods, due }: TaxPeriodNext, { filingMonths, after }: ChangeAsked): { periods: string; due: string } {
+  const [first, second] = periods.map(({ start, end }) => `${formatDay(start, 0)} to ${formatDay(end, 0)}`);
+  const often = frequencies.find(({ months }) => months === filingMonths)!.label.toLowerCase();
+  const whose = after === 'registration' ? 'Your GST periods' : 'Your next GST periods';
+  return { periods: `${whose}: ${first}, then ${second}, and so on ${often}.`, due: `The first return is due ${formatDay(due, 0)}.` };
 }
 
 export function movedWords(entries: number): string {
