@@ -320,7 +320,8 @@ test('each refusal to void says what to do', () => {
   assert.equal(said('bill_credited'), 'A credit note is recorded on this bill: undo the credit note first.');
   assert.equal(said('not_booked'), 'The books have not answered for this bill yet: try again shortly.');
   assert.match(said('conflicted'), /operator has to settle/);
-  assert.match(said('open_item'), /Ask the person who runs the server to remove it/);
+  assert.match(said('open_item'), /Remove it on Settings, Unpaid invoices and bills/);
+  assert.match(notVoided(new ApiError(400, 'refused', 'r', [{ code: 'open_item' }]), 2026, 'sales').said, /If you loaded it with your opening balances, remove it on Settings, Unpaid invoices and bills/);
   assert.match(said('', 503), /only voided once/);
   assert.equal(said('', 403), 'You are not allowed to void bills.');
   assert.deepEqual(notVoided(new ApiError(400, 'refused', 'r', [{ code: 'book_on', value: '2026-05-01' }]), 2026, 'purchases').openDay, '2026-05-01');
