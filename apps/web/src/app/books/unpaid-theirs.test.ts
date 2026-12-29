@@ -13,7 +13,7 @@ test('their file is read by columns, and without registration the GST column is 
   await theirs.choose(list);
   assert.equal(theirs.used()!.tax, '');
   assert.equal(theirs.missing(nzd), 'Choose the account.');
-  theirs.change({ ...theirs.choice()!, account: '200' });
+  theirs.change((now) => ({ ...now, account: '200' }));
   assert.equal(theirs.missing(nzd), null);
   assert.deepEqual(theirs.file(nzd)!.rows, [{ row: 2 }]);
 });
@@ -38,4 +38,12 @@ test('accounts that cannot be read are said', async () => {
   );
   await theirs.choose(list);
   assert.equal(theirs.missing(nzd), 'Your accounts could not be read.');
+});
+
+test('two choices made before the page is drawn again are both kept', async () => {
+  const theirs = new UnpaidTheirs(answering(() => offered));
+  await theirs.choose(list);
+  theirs.change((now) => ({ ...now, account: '200' }));
+  theirs.change((now) => ({ ...now, totalColumn: 'Customer' }));
+  assert.deepEqual([theirs.choice()!.account, theirs.choice()!.totalColumn], ['200', 'Customer']);
 });

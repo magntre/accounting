@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ourFile, type Balance } from './opening-file.ts';
-import { asked, heldAt, split, typedHeld, typedSplit, unanswered, worthWritten, type Answer } from './opening-gateway.ts';
+import { asked, heldAt, split, typedHeld, typedSplit, unanswered, answeredFor, saidHeld, worthWritten, wrote, type Answer } from './opening-gateway.ts';
 import { typedFile, type Typed } from './opening-typed.ts';
 
 const money = { currency: 'NZD', decimals: 2 };
@@ -63,4 +63,9 @@ test('typed boxes are asked about and split in the same way', () => {
   const { codes, text } = typedFile(accounts, typed, new Map(), typedSplit(held, { 610: dollars }, money));
   assert.deepEqual(codes, ['610', '610']);
   assert.equal(text, 'code,debit,credit,currency,home_value\n"610","120.00","","",""\n"610","100.00","","USD","166.00"\n');
+});
+
+test('two answers given before the page is drawn again are both kept', () => {
+  const after = [saidHeld(true), wrote('USD', { amount: '100.00' }), wrote('USD', { worth: '166.00' })].reduce((answers, change) => answeredFor(answers, '610', change), {});
+  assert.deepEqual(after, { 610: { held: true, boxes: { USD: { amount: '100.00', worth: '166.00' } } } });
 });

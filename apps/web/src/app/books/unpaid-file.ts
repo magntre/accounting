@@ -17,6 +17,7 @@ export type ItemChoice = { readonly at: number; readonly kind: Kind; readonly or
     readonly codes: Readonly<Record<string, string>>;
     readonly held: Readonly<Record<string, Held>>;
   };
+export type ItemChange = (now: ItemChoice) => ItemChoice;
 type Line = { readonly row: number; readonly gross: bigint; readonly tax: bigint };
 export type Item = {
   readonly key: string;
@@ -177,6 +178,8 @@ export function readItems(rows: readonly FileRow[], choice: ItemChoice, money: M
 
 export const asksHeld = ({ kind }: ItemChoice, { tax, code }: Item): boolean => kind === 'bill' && tax !== 0n && taxed(code);
 
+export const unheld = (items: readonly Item[], choice: ItemChoice): Item[] => items.filter((item) => asksHeld(choice, item) && !item.held);
+
 export function itemsUnfinished(rows: readonly FileRow[], choice: ItemChoice, money: Money, registered: boolean): string | null {
   if (!cellsOf(rows, choice)) return 'Choose a column of its own for the number, the customer or supplier, the date and the amount.';
   const inTheirs = [choice.gross, choice.tax].find((name) => name && otherCurrency(name, money));
@@ -192,8 +195,8 @@ export function itemsUnfinished(rows: readonly FileRow[], choice: ItemChoice, mo
   if (uncoded.length) return `Choose a GST code for ${uncoded.map(({ number }) => number).slice(0, 10).join(', ')}.`;
   const untaxed = !choice.tax && items.find(({ code }) => taxed(code));
   if (untaxed) return `Choose the column that holds the GST, or a code without GST for ${untaxed.number}.`;
-  const unanswered = items.filter((item) => asksHeld(choice, item) && !item.held);
-  return unanswered.length ? `Say whether you hold the tax invoice for ${unanswered.map(({ number }) => number).slice(0, 10).join(', ')}.` : null;
+  const waiting = unheld(items, choice);
+  return waiting.length ? `Say whether you hold the tax invoice for ${waiting.map(({ number }) => number).slice(0, 10).join(', ')}.` : null;
 }
 
 export function itemsFile(items: readonly Item[], choice: ItemChoice, { decimals }: Money) {

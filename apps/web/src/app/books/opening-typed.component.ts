@@ -4,7 +4,7 @@ import { bankAccounts } from '../bank/bank-api.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { API, SESSION } from '../services.ts';
 import type { Account } from './books-api.ts';
-import { typedHeld, typedSplit, unanswered, type Answer, type Answers } from './opening-gateway.ts';
+import { typedHeld, typedSplit, unanswered, answeredFor, type AnswerChange, type Answers } from './opening-gateway.ts';
 import { OpeningGatewayComponent } from './opening-gateway.component.ts';
 import { anyTyped, typedAccounts, typedFile, typedTotals, type Box, type Typed } from './opening-typed.ts';
 
@@ -151,8 +151,8 @@ export class OpeningTypedComponent {
     this.changed.emit();
   }
 
-  protected answer(code: string, answer: Answer): void {
-    this.answers.update((now) => ({ ...now, [code]: answer }));
+  protected answer(code: string, change: AnswerChange): void {
+    this.answers.update((now) => answeredFor(now, code, change));
     this.changed.emit();
   }
 
