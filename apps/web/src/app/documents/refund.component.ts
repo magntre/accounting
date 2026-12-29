@@ -32,7 +32,7 @@ import { FinalYearComponent } from '../final-year.ts';
           <app-notice wrong>The accounts could not be loaded.</app-notice>
           <div><button type="button" (click)="store.load()">Try again</button></div>
         } @else if (!accounts.accounts.length) {
-          <app-notice>There is no account yet for money a payment service holds for you. Ask the person who runs the server.</app-notice>
+          <app-notice>There is no account yet for money a payment service holds for you. Give one on Settings, Payment gateways. <app-chart-link said="Settings, Payment gateways" /></app-notice>
         } @else {
           <label>
             Out of which account?

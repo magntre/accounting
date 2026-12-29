@@ -12,6 +12,7 @@ import { CompareMatchingComponent } from './compare-matching.component.ts';
 import { changedSince, draftFor, matchingOf, ready, theirAccounts, unmatched, type Draft } from './compare-matching.ts';
 import { CompareStore } from './compare-state.ts';
 import { compareProblem } from './compare-texts.ts';
+import { ChartLinkComponent } from '../chart-link.component.ts';
 import { comparisonView, gstApart, monthGuess } from './compare-view.ts';
 import { lastMonthEnd, reportProblem, today } from './report-texts.ts';
 import { unrated } from '../rates/rates-texts.ts';
@@ -19,7 +20,7 @@ import { RateLinkComponent } from '../rates/rate-link.component.ts';
 
 @Component({
   selector: 'app-compare',
-  imports: [CompareEntriesComponent, CompareGstComponent, CompareMatchingComponent, NoticeComponent, PageComponent, RateLinkComponent, RouterLink],
+  imports: [ChartLinkComponent, CompareEntriesComponent, CompareGstComponent, CompareMatchingComponent, NoticeComponent, PageComponent, RateLinkComponent, RouterLink],
   template: `
     @let now = store.setup();
     @let step = store.run();
@@ -88,6 +89,7 @@ import { RateLinkComponent } from '../rates/rate-link.component.ts';
                       <div>{{ reason(detail) }}</div>
                     }
                     Nothing was compared.
+                    <app-chart-link [said]="step.error.details.map(reason)" />
                   } @else {
                     {{ problem(step.error) }}
                     @if (step.error.requestId) {

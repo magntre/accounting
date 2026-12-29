@@ -270,6 +270,8 @@ test('every route is listed with its permission', () => {
     ['POST /api/assistants/requests/:request/allow', 'assistants.allow'],
     ['POST /api/assistants/requests/:request/cancel', 'assistants.allow'],
     ['GET /api/assistants/connections', 'assistants.read'],
+    ['POST /api/assistants/connections/:id/allow', 'assistants.allow'],
+    ['POST /api/assistants/connections/:id/keep', 'assistants.allow'],
     ['DELETE /api/assistants/connections/:id', 'assistants.withdraw'],
     ['POST /api/business-name', 'books.name.update'],
     ['GET /api/balance-date', 'books.balance_date.update'],
@@ -416,6 +418,8 @@ test('every route is listed with its permission', () => {
     ['POST /api/reports/year-end/lines/remove', 'reports.year_end.update'],
     ['POST /api/reports/year-end/versions', 'reports.year_end.finalise'],
     ['POST /api/reports/year-end/versions/take-back', 'reports.year_end.finalise'],
+    ['POST /api/reports/bank-reconciliation/reconciled', 'reports.bank_reconciliation.record'],
+    ['POST /api/reports/bank-reconciliation/reconciled/take-back', 'reports.bank_reconciliation.record'],
     ['GET /api/reports/profit-and-loss', 'reports.profit_and_loss.read'],
     ['GET /api/reports/profit-and-loss/export', 'reports.profit_and_loss.export'],
     ['GET /api/reports/balance-sheet', 'reports.balance_sheet.read'],
@@ -1562,7 +1566,7 @@ test('connections are listed and withdrawn by their id', async () => {
     const { resources, issued, ends, ...named } = connection;
     assert.deepEqual(JSON.parse((await send('GET', path, own)).body), {
       address: null,
-      connections: [{ ...named, scopes: ['books.reports', 'books.bank'], allowed: '1970-01-01T00:16:40.000Z', ends: ends.toISOString() }],
+      connections: [{ ...named, yours: true, levels: {}, scopes: ['books.reports', 'books.bank'], allowed: '1970-01-01T00:16:40.000Z', ends: ends.toISOString() }],
     });
     assert.equal((await send('DELETE', `${path}/${connection.id}`, { ...own, cookie: `__Host-session=${'S'.repeat(43)}` })).status, 204);
     assert.deepEqual(recorded.at(-1)!.slice(3, 9), [user, null, 'assistant_withdrawn', bankAccount.id, 'by_user', user]);

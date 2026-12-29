@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { countries } from '../countries/countries.ts';
 import { bookBill, type BillContext } from '../documents/approval.ts';
-import { unpaidTotal } from '../invoices/held.ts';
-import { billReasons, missingReasons, wholeEntries } from './reasons.ts';
+import { heldSale, unpaidTotal } from '../invoices/held.ts';
+import { billReasons, missingReasons, saleReasons, wholeEntries } from './reasons.ts';
 
 const accounts = [
   { id: 'rent', code: '469', role: null, bank: false },
@@ -88,10 +88,49 @@ test('a held invoice with nothing paid against it owes its total', () => {
 
 test('a held invoice whose share of what is owed is not known counts nothing', () => {
   assert.equal(owed(body({}, { billing_date: '2027-06-01' })), 0n);
+  assert.equal(owed(body({}, { billing_date: undefined })), 0n);
   assert.equal(owed(body(), '2027-05-10'), 0n);
   for (const given of ['payments', 'credit_notes', 'applied_credits', 'refunds']) assert.equal(owed(body({ [given]: [{}] })), 0n, given);
   assert.equal(owed(body({}, { total: { amount: '11500', currency: 'USD' } })), 0n);
   assert.equal(owed(body({}, { total: { amount: '115.00', currency: 'NZD' } })), 0n);
   assert.equal(owed(body({}, { total: null })), 0n);
   assert.equal(owed(body({ invoice: null })), 0n);
+});
+
+test('a held invoice says its GST only when all its lines add up to what it says', () => {
+  const nzd = (amount: string) => ({ amount, currency: 'NZD' });
+  const sale = (lines: unknown, said: object | null = nzd('2000')) =>
+    heldSale(body({}, { tax_total: said, lines }), '2027-05-31', 'NZD', undefined);
+  const line = (net: string, tax: string) => ({ net: nzd(net), tax: nzd(tax) });
+  assert.deepEqual(sale([line('9500', '2000')]), { date: '2027-05-10', total: 11500n, tax: 2000n });
+  assert.equal(sale([line('5000', '1500'), line('4500', '500')])!.tax, 2000n);
+  const unsaid = [
+    sale([line('9500', '2000')], nzd('1500')),
+    sale([line('9500', '2000')], null),
+    sale([line('9000', '2000')]),
+    sale([line('95.00', '2000')]),
+    sale([{ net: nzd('9500'), tax: { amount: '2000', currency: 'USD' } }]),
+    sale([{ net: nzd('9500') }]),
+    sale([null]),
+    sale(null),
+  ];
+  assert.deepEqual(unsaid.map((found) => found!.tax), unsaid.map(() => null));
+});
+
+test('a held invoice is owed to the business, and its sale and GST are booked where the invoice says them', () => {
+  const roles = [{ code: '610', role: 'receivable' }, { code: '200', role: 'sales' }, { code: '820', role: 'tax' }, { code: '821', role: 'tax_pending' }];
+  const settings = { registered: true, filingMonths: 6, cycleEndMonth: 3, balanceMonth: 3, rounding: 'per_line' };
+  const registered = {
+    country: { tax: { checkSettings: () => undefined } },
+    balances: [],
+    history: [{ ...settings, startsOn: '2026-04-01', basis: 'payments' }, { ...settings, startsOn: '2027-04-01', basis: 'invoice' }],
+  } as unknown as Parameters<typeof saleReasons>[2];
+  const read = (tax: bigint | null, date = '2027-03-10', given: typeof registered | null = registered) =>
+    saleReasons([{ date, total: 23000n, tax }], roles, given ?? undefined, '2027-04-01').map(({ code, amount, earlierYear }) => [code, amount, earlierYear]);
+  assert.deepEqual(read(2000n), [['610', -23000n, true], ['200', 21000n, true], ['821', 2000n, true]]);
+  assert.deepEqual(read(2000n, '2027-04-10'), [['610', -23000n, false], ['200', 21000n, false], ['820', 2000n, false]]);
+  assert.deepEqual(read(0n), [['610', -23000n, true], ['200', 23000n, true]]);
+  assert.deepEqual(read(null), [['610', -23000n, true]]);
+  assert.deepEqual(read(2000n, '2026-03-10'), [['610', -23000n, true]]);
+  assert.deepEqual(read(2000n, '2027-03-10', null), [['610', -23000n, true]]);
 });

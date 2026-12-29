@@ -1,12 +1,12 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query, Req } from '@nestjs/common';
-import { routes, type BankAccounts, type BankLine, type BankLines, type BankUpload,
+import { routes, type BankAccounts, type BankLines, type BankUpload,
   type HeldDecision, type HeldLine } from '../../../../libs/api/src/routes.ts';
 import { bankAccounts } from '../bank/accounts.ts';
 import { decideHeld, heldCandidates } from '../bank/held.ts';
 import { importStatement } from '../bank/lines.ts';
 import { placeOf } from '../bank/pages.ts';
 import { readStatement } from '../bank/statement.ts';
-import { linePage, linesById, type ListedLine } from '../bank/views.ts';
+import { linePage, linesById, wireLine } from '../bank/views.ts';
 import { Database } from '../database/database.ts';
 import { today } from '../dates.ts';
 import { decimalsOf } from '../money.ts';
@@ -16,10 +16,6 @@ import { Needs } from './needs.ts';
 import { aChoice, aString, input, Offered } from './offered.ts';
 import { decideHeldLines, importBankFile, readBank, readHeldLines } from './permissions.ts';
 import type { SignedInRequest } from './session.controller.ts';
-
-function shown({ id, date, amount, currency, description, excluded, held, coding, late, files }: ListedLine): BankLine {
-  return { id, date, amount: { amount, currency }, description, excluded, held, coding: coding && { state: coding, ...(late && { late }) }, files };
-}
 
 @Controller()
 export class BankController {
@@ -68,7 +64,7 @@ export class BankController {
     if (line !== undefined && (typeof line !== 'string' || place)) throw new ApiError('bad_request');
     const page = await linePage(this.#database, request.session!.tenant, account, place, flag(open), line);
     if (!page) throw new ApiError('not_found');
-    return { lines: page.lines.map(shown), next: page.next, open: page.open, held: page.held, newer: page.newer };
+    return { lines: page.lines.map(wireLine), next: page.next, open: page.open, held: page.held, newer: page.newer };
   }
 
   @Get(routes.heldLine)
@@ -77,7 +73,7 @@ export class BankController {
     const { tenant } = request.session!;
     const found = await heldCandidates(this.#database, tenant, line);
     if ('refused' in found) throw rejected(found);
-    return { candidates: (await linesById(this.#database, tenant, found)).map(shown) };
+    return { candidates: (await linesById(this.#database, tenant, found)).map(wireLine) };
   }
 
   @Post(routes.heldLine)

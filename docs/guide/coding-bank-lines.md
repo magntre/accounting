@@ -54,6 +54,10 @@ drops it. A closed line you have typed on says **Started, not booked**.
 
 Open a coded line to read what was booked, with its name and note.
 
+With a bank feed, the list marks a line the bank has withdrawn as **Gone at the
+bank**, and a coded line whose amount or date the bank has changed since as
+**Changed at the bank**. What was booked stays as it is.
+
 When the books are closed for the date of the line, **Show what will be booked**
 says so, and the button reads **Book on** with the first day that is open. The
 line keeps its date, and reports up to the day before stay as they are. The page

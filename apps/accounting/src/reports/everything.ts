@@ -27,6 +27,8 @@ export const exportedTables = [
   'year_end_removals',
   'year_end_versions',
   'year_end_take_backs',
+  'bank_reconciled',
+  'bank_reconciled_take_backs',
   'bank_uploads',
   'bill_drafts',
   'bill_repeats',

@@ -1,5 +1,6 @@
 import { Component, inject, input, resource, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { levelsShown } from '../../../../../libs/api/src/assistant-ticks.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { ApiError } from '../api.ts';
@@ -58,7 +59,7 @@ import { NoAuthenticatorComponent } from '../settings/no-authenticator.component
           <p>It lasts up to 90 days, and ends sooner if it is not used for 30 days. You can end it any time under Settings, Assistants.</p>
           @if (choices(wanted.scopes).length) {
             <label>Code from your authenticator app <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="12" /></label>
-            <app-no-authenticator then=", then start again from your assistant" />
+            <app-no-authenticator ending=", then start again from your assistant" />
           }
           <p class="answers">
             @if (choices(wanted.scopes).length) {
@@ -145,7 +146,7 @@ export class ConsentComponent {
       return;
     }
     const code = String(form.get('code') ?? '');
-    void this.#leave(() => allow(this.#api, this.id(), code, ticked));
+    void this.#leave(() => allow(this.#api, this.id(), code, ticked, levelsShown(ticked)));
   }
 
   protected refuse(): void {

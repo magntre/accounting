@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { seenReasons } from '../../src/compare/reasons.ts';
 import { invoiceSettings, setInvoiceSettings, usualSettings } from '../../src/documents/invoice-settings.ts';
 import { unheldAmong } from '../../src/documents/unheld.ts';
 import { randomUUID } from 'node:crypto';
@@ -483,6 +484,8 @@ test('a held invoice is released once its cause is fixed, or dismissed', async (
   const stale = await dismissHeld(server, tenant, 'held-2', held2, 'sent twice', by);
   assert.equal((stale as { refused: { code: string }[] }).refused[0]!.code, 'held_changed');
   assert.equal((await send('held-9', 'INV-99', [], wrong)).reason, 'TAX_RATE');
+  const seen = await server.withTenant(tenant, (client) => seenReasons(client, tenant, '2026-07-31', 'NZD', '2026-04-01'));
+  assert.deepEqual(seen.filter(({ what }) => what === 'held').map(({ code, amount }) => [code, amount]), [['610', -120000n], ['200', 100000n], ['830', 20000n], ['610', -120000n], ['200', 100000n], ['830', 20000n]]);
   const page = (after?: string) => listHeld(server, tenant, { after, limit: 1 });
   const counted = await server.withTenant(tenant, (client) => countHeld(client, tenant));
   assert.equal(counted, (await listHeld(server, tenant)).invoices.length);

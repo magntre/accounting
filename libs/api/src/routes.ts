@@ -17,6 +17,8 @@ export const routes = {
   assistantRequestCancel: 'api/assistants/requests/:request/cancel',
   assistantConnections: 'api/assistants/connections',
   assistantConnection: 'api/assistants/connections/:id',
+  assistantConnectionAllow: 'api/assistants/connections/:id/allow',
+  assistantConnectionKeep: 'api/assistants/connections/:id/keep',
   accounts: 'api/accounts',
   accountsImport: 'api/accounts/import',
   accountsAdd: 'api/accounts/add',
@@ -130,6 +132,8 @@ export const routes = {
   cashMonthsExport: 'api/reports/cash-months/export',
   bankReconciliation: 'api/reports/bank-reconciliation',
   bankReconciliationExport: 'api/reports/bank-reconciliation/export',
+  bankReconciled: 'api/reports/bank-reconciliation/reconciled',
+  bankReconciledTakeBacks: 'api/reports/bank-reconciliation/reconciled/take-back',
   compare: 'api/reports/compare',
   compareMatching: 'api/reports/compare/matching',
   compareGstReturn: 'api/reports/compare/gst-return',
@@ -251,6 +255,7 @@ export const shownPermissions = [
   'reports.cash_months.export',
   'reports.bank_reconciliation.read',
   'reports.bank_reconciliation.export',
+  'reports.bank_reconciliation.record',
   'reports.compare.read',
   'reports.compare.run',
   'reports.compare.matching.save',
@@ -324,13 +329,15 @@ export type AssistantRequest = {
   scopes: AssistantScope[];
 };
 
-export type AssistantAllow = { code: string; ticked: AssistantScope[] };
+export type AssistantAllow = { code: string; ticked: AssistantScope[]; levels: Partial<Record<AssistantScope, number>> };
+
+export type AssistantAllowMore = Pick<AssistantAllow, 'code' | 'levels'>;
 
 export type AssistantAnswer = { redirect: string };
 
 export type AssistantRefusal = 'too_many_connections';
 
-export type AssistantConnection = { id: string; client: string; user: string; scopes: AssistantScope[]; allowed: string; ends: string };
+export type AssistantConnection = { id: string; client: string; user: string; yours: boolean; scopes: AssistantScope[]; levels: Partial<Record<AssistantScope, number>>; allowed: string; ends: string };
 
 export type AssistantConnections = { address: string | null; connections: AssistantConnection[] };
 
@@ -466,6 +473,8 @@ export type BankLine = {
   description: string;
   excluded: string | null;
   held: boolean;
+  gone?: true;
+  changed?: true;
   coding: { state: 'pending' | 'booked' | 'conflicted'; late?: true } | null;
   files: number;
 };
@@ -1046,6 +1055,8 @@ export type CashMonths = {
   accounts: { code: string; name: string }[];
   start: Money[];
   opened: Money[];
+  between: Money[];
+  exchanged: Money[];
   moneyIn: CashSide;
   moneyOut: CashSide;
   end: Money[];
@@ -1056,7 +1067,18 @@ export type CashMonths = {
   closedThrough: string | null;
 };
 
+export type ReconciledRecord = {
+  id: string;
+  date: string;
+  statement: Money;
+  books: Money;
+  by: string;
+  at: string;
+  changed: { books: Money | null; lines: boolean } | null;
+};
+
 export type BankReconciliation = {
+  reconciled: ReconciledRecord | null;
   date: string;
   account: { id: string; code: string; label: string };
   currency: string;

@@ -1,8 +1,8 @@
 import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Post, Req, Res } from '@nestjs/common';
-import { routes, type AssistantAllow, type AssistantAnswer, type AssistantConnections, type AssistantRequest, type AssistantScope } from '../../../../libs/api/src/routes.ts';
+import { routes, type AssistantAllow, type AssistantAllowMore, type AssistantAnswer, type AssistantConnections, type AssistantRequest, type AssistantScope } from '../../../../libs/api/src/routes.ts';
 import type { Keys } from '../../../../libs/signin/src/seal.ts';
 import { held, isConnectionId, withdraw } from '../assistants/connections.ts';
-import { allowAssistant, cancelAssistant, type Consent, type NotAllowed } from '../assistants/consent.ts';
+import { allowAssistant, allowMore, cancelAssistant, refuseMore, type Consent, type NotAllowed } from '../assistants/consent.ts';
 import type { Assistants } from '../assistants/endpoints.ts';
 import { Database } from '../database/database.ts';
 import { authenticatorKeys, because, required, turnedDown } from './authenticator.controller.ts';
@@ -82,8 +82,8 @@ export class AssistantsController {
     const consent = this.#consent(id, request, response);
     const code = required(body);
     if (!this.#keys) throw because('authenticator_not_set_up');
-    const { ticked } = body as Partial<AssistantAllow>;
-    return answered(await allowAssistant(consent, this.#keys, { code, ticked }));
+    const { ticked, levels } = body as Partial<AssistantAllow>;
+    return answered(await allowAssistant(consent, this.#keys, { code, ticked, levels }));
   }
 
   @Post(routes.assistantRequestCancel)
@@ -100,17 +100,48 @@ export class AssistantsController {
   @Get(routes.assistantConnections)
   @Needs(readAssistants)
   async list(@Req() request: SignedInRequest): Promise<AssistantConnections> {
-    const { tenant } = request.session!;
-    const connections = await this.#database.withTenant(tenant, (client) => held(client, tenant, new Date()));
+    const { tenant, user } = request.session!;
+    const [connections, own] = await this.#database.withTenant(tenant, async (client) => {
+      const now = new Date();
+      return [await held(client, tenant, now), await held(client, tenant, now, { user })] as const;
+    });
+    const yours = new Set(own.map(({ id }) => id));
     return {
       address: this.#access?.resourceMetadata.resource ?? null,
       connections: connections.map(({ scopes, allowed, ends, ...connection }) => ({
         ...connection,
+        yours: yours.has(connection.id),
         scopes: scopes as AssistantScope[],
         allowed: allowed.toISOString(),
         ends: ends.toISOString(),
       })),
     };
+  }
+
+  #more(id: string, request: SignedInRequest) {
+    this.#served();
+    if (!isConnectionId(id)) throw new ApiError('not_found');
+    return { database: this.#database, session: request.session!, id, now: new Date() };
+  }
+
+  @Post(routes.assistantConnectionAllow)
+  @HttpCode(204)
+  @Needs(allowAssistants)
+  async allowMore(@Param('id') id: string, @Req() request: SignedInRequest, @Body() body: unknown): Promise<void> {
+    const more = this.#more(id, request);
+    const code = required(body);
+    if (!this.#keys) throw because('authenticator_not_set_up');
+    const { levels } = body as Partial<AssistantAllowMore>;
+    const { refused } = await allowMore(more, this.#keys, { code, levels });
+    if (refused === 'not_found' || refused === 'bad_request') throw new ApiError(refused);
+    if (refused) throw turnedDown(refused);
+  }
+
+  @Post(routes.assistantConnectionKeep)
+  @HttpCode(204)
+  @Needs(allowAssistants)
+  async keep(@Param('id') id: string, @Req() request: SignedInRequest): Promise<void> {
+    if (!(await refuseMore(this.#more(id, request)))) throw new ApiError('not_found');
   }
 
   @Delete(routes.assistantConnection)

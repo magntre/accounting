@@ -10,6 +10,7 @@ const report: BankReconciliation = {
   account: { id: 'a', code: '1000', label: 'Everyday account' },
   currency: 'NZD',
   decimals: 2,
+  reconciled: null,
   books: nzd('89900'),
   statement: { amount: nzd('125300'), from: 'typed' },
   difference: nzd('35400'),
@@ -78,4 +79,38 @@ test('each item leads to where it can be dealt with', () => {
   const query = { account: '1000', from: '2026-04-10', to: '2026-04-10', asOf: '2026-04-30', back: 'bank-reconciliation', bank: 'a', statement: '125300' };
   assert.deepEqual(ways('no_line', null).way, { path: '/reports/account-lines', query });
   assert.equal(ways('no_line', null).description, 'No description');
+});
+
+const settled: BankReconciliation = { ...report, difference: nzd('30000'), unexplained: nzd('0'), causes: [] };
+
+test('a day can be recorded once the difference is explained and every line is booked', () => {
+  const view = reconciliationView(settled, 'UTC', '2026-05-03');
+  assert.deepEqual(view.record.asked, { account: 'a', date: '2026-04-30', statement: '125300', books: '89900' });
+  assert.equal(view.record.label, 'Record as reconciled to 1,253.00');
+  const uncoded = { why: 'uncoded' as const, total: nzd('0'), items: [] };
+  for (const unfit of [report, { ...settled, groups: [uncoded] }, { ...settled, groups: [{ ...uncoded, why: 'differs' as const }] }]) {
+    const { record } = reconciliationView(unfit, 'UTC', '2026-05-03');
+    assert.equal(record.asked, null);
+    assert.match(record.needs, /nothing is left unexplained/);
+  }
+  for (const running of ['2026-04-30', '2026-04-29']) {
+    const { record } = reconciliationView(settled, 'UTC', running);
+    assert.deepEqual([record.asked, record.needs], [null, 'This can be recorded as reconciled once this day is over.']);
+  }
+  assert.deepEqual(reconciliationView({ ...settled, statement: null }, 'UTC', '2026-05-03').record, { asked: null, label: '', needs: '' });
+});
+
+test('the record says who and when, and what changed up to that day since', () => {
+  const kept = { id: 'r', date: '2026-04-30', statement: nzd('125300'), books: nzd('89900'), by: 'Aroha', at: '2026-05-01T23:00:00Z', changed: null };
+  const unchanged = reconciliationView({ ...settled, reconciled: kept }, 'Pacific/Auckland', '2026-05-03');
+  assert.deepEqual(unchanged.reconciled, { id: 'r', said: 'Reconciled to 1,253.00 at the end of 30 Apr 2026. Recorded by Aroha on 2 May 2026.', changed: [] });
+  assert.equal(unchanged.record.asked, null);
+  const moved = reconciliationView({ ...settled, reconciled: { ...kept, changed: { books: nzd('90000'), lines: true } } }, 'UTC', '2026-05-03');
+  assert.deepEqual(moved.reconciled!.changed, [
+    'The books up to that day have changed since: they held 899.00 then and hold 900.00 now.',
+    'The bank lines up to that day have changed since.',
+  ]);
+  assert.ok(moved.record.asked);
+  const added = reconciliationView({ ...settled, reconciled: { ...kept, changed: { books: nzd('89900'), lines: false } } });
+  assert.deepEqual(added.reconciled!.changed, ['Entries up to that day have been added since. The books still hold 899.00.']);
 });

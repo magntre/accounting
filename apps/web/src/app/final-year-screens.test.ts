@@ -8,7 +8,7 @@ const pages = readdirSync(import.meta.dirname, { recursive: true, encoding: 'utf
 
 const booksNothingOnItsDates = [
   'bank/accounts', 'books/close', 'documents/repeat-form', 'documents/tax-invoice', 'rates/rates',
-  'reports/account-lines', 'reports/balance-sheet', 'reports/bank-reconciliation', 'reports/cash-months', 'reports/compare', 'reports/fx-position', 'reports/owed', 'reports/party-totals', 'reports/profit', 'reports/trial-balance', 'reports/year-end',
+  'reports/account-lines', 'reports/balance-sheet', 'reports/bank-reconciliation', 'reports/cash-months', 'reports/compare', 'reports/customer-statement', 'reports/fx-position', 'reports/owed', 'reports/party-totals', 'reports/profit', 'reports/trial-balance', 'reports/year-end',
   'tax/account', 'tax/amendment', 'tax/filing-form', 'tax/registration', 'tax/return',
 ].map((name) => `${name}.component.ts`);
 

@@ -28,7 +28,7 @@ import { dated, menuFigures } from '../../src/menu/figures.ts';
 import { listRefused } from '../../src/menu/refused.ts';
 import { keyOf } from '../../src/invoices/booking.ts';
 import { partiesOfEntries, partyTotals } from '../../src/reports/party-totals.ts';
-import { cashMonths, openingEntries } from '../../src/reports/cash-months.ts';
+import { cashMonths, openingEntries, reversalEntries } from '../../src/reports/cash-months.ts';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import type { Ledger } from '../../src/ledger.ts';
@@ -1825,6 +1825,9 @@ test('an entry is named by its coded line, its bill, its sent invoice or what it
   const opened = await server.withTenant(mine, (client) =>
     client.query<{ id: string }>(openingEntries, [mine, ['cash-opening', 'cash-opening-undone', 'named-bill']]));
   assert.deepEqual(opened.rows.map(({ id }) => id).sort(), ['cash-opening', 'cash-opening-undone']);
+  const takenBack = await server.withTenant(mine, (client) =>
+    client.query<{ id: string }>(reversalEntries, [mine, ['cash-opening', 'cash-opening-undone', 'named-bill']]));
+  assert.deepEqual(takenBack.rows.map(({ id }) => id), ['cash-opening-undone']);
   const balances = asTheLedger({
     getBalance: async () => ({ totals: [], final: true, locked_through: '' }),
     listAccountLines: async () => ({ lines: [], next_page_token: '', final: true }),

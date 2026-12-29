@@ -23,6 +23,8 @@ export const pointsToOpening = pointsTo(openingPlace);
 
 export const pointsToUnpaid = pointsTo('Settings, Unpaid invoices and bills');
 
+export const pointsToBusiness = pointsTo('Settings, Your business');
+
 export const pointsToBank = pointsTo('Bank, Bank accounts');
 
 export const pointsToGateways = pointsTo('Settings, Payment gateways');

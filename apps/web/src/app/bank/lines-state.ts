@@ -23,6 +23,8 @@ function failure(error: unknown): ApiError {
   throw error;
 }
 
+export const codable = (line: BankLine) => line.coding === null && line.excluded === null && !line.held && !line.gone;
+
 const less = (count: number | null) => (count === null ? null : count - 1);
 
 export function nextToCode<Each>(lines: readonly Each[], from: number, codable: (line: Each) => boolean): number {

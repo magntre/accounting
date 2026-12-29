@@ -186,6 +186,11 @@ test('a coded line that is gone or changed stays coded and is marked', async () 
   assert.deepEqual(await feed([]), { added: 0, known: 0, changed: 0, held: 0, before_start: 0, gone: 2 });
   assert.match(await listed(), /\[gone at the bank\] \[coded: /);
   assert.doesNotMatch(await listed(), /changed at the bank/);
+  const marks = async () => {
+    const page = (await linePage(server, coded, id, undefined))!;
+    return Object.fromEntries(page.lines.map((each) => [each.id, [each.gone, each.changed]]));
+  };
+  assert.deepEqual(await marks(), { [a]: [true, false], [b]: [true, false] });
   assert.match(JSON.stringify(await planCoding(server, coded, b, [], 4)), /"code":"gone"/);
   const file = 'Date,Amount,Payee\n02/04/2026,-8.00,Payee';
   assert.match((await command('bank import --account 100', file, coded))[1], /possible duplicate/);
@@ -199,6 +204,7 @@ test('a coded line that is gone or changed stays coded and is marked', async () 
   await feed([line('a', '-550')]);
   assert.doesNotMatch(await listed(), /-5\.50 Payee [^\n]*\[gone at the bank\]/);
   assert.match(await listed(), /-5\.50 Payee \[coded: [^\]]*\] \[changed at the bank\]/);
+  assert.deepEqual((await marks())[a], [false, true]);
   await inTenant("UPDATE postings SET state = 'refused', refusal = 'PERIOD_LOCKED'", coded);
   await feed([]);
   assert.equal((await feed([line('again', '-550')]) as { added: number }).added, 1);
@@ -213,6 +219,7 @@ test('a coded line that is gone or changed stays coded and is marked', async () 
   assert.equal((await command(`bank same --line ${await lineOf('r')} --as ${spent}`, '', coded))[0], exit.done);
   assert.equal(await lineOf('r'), spent);
   assert.match(await listed(), /2026-04-05 -9\.00 Payee \[coded: [^\]]*\] \[changed at the bank\]/);
+  assert.deepEqual((await marks())[spent], [false, true]);
 });
 
 test('a held line is one already stored, or its own, as a person says', async () => {

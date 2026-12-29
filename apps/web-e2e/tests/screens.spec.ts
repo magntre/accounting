@@ -50,7 +50,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test.beforeEach(async ({ page }) => {
-  const connection = { id: 'ab'.repeat(32), client: 'https://assistant.example/oauth/client.json', user: 'Robin Vale', scopes: ['books.reports', 'books.bank', 'books.prepare'], allowed: '2026-07-01T02:30:00Z', ends: '2026-09-29T02:30:00Z' };
+  const connection = { id: 'ab'.repeat(32), client: 'https://assistant.example/oauth/client.json', user: 'Robin Vale', yours: true, levels: {}, scopes: ['books.reports', 'books.bank', 'books.prepare'], allowed: '2026-07-01T02:30:00Z', ends: '2026-09-29T02:30:00Z' };
   await page.route('**/api/assistants/connections', (route) => route.fulfill({ json: { address: 'https://books.example/api/mcp', connections: [connection] } }));
   const wanted = { client: connection.client, name: 'Kitchen Table Assistant', redirectHost: 'localhost:8765', local: true, scopes: ['books.reports', 'books.bank', 'books.prepare'] };
   await page.route('**/api/assistants/requests/abc/details', (route) => route.fulfill({ json: wanted }));

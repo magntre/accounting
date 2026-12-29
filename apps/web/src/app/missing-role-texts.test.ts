@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { booksNeed, booksNeedSentence, pointsToChart, pointsToGateways, pointsToUnpaid } from './missing-role-texts.ts';
+import { compareProblem } from './reports/compare-texts.ts';
+import { registrationProblem } from './tax/registration-texts.ts';
+import { ApiError } from './api.ts';
+import { booksNeed, booksNeedSentence, pointsToBusiness, pointsToChart, pointsToGateways, pointsToUnpaid } from './missing-role-texts.ts';
 import { alikeWords, neverHadWords, reasonWords } from './sales/held-texts.ts';
 
 test('the missing accounts are named in words, with where to choose them', () => {
@@ -23,4 +26,10 @@ test('held words that send the reader to the unpaid invoices get the link there'
   for (const said of [neverHadWords, alikeWords(['INV-1'], 'INV-2'), reasonWords('PAID_BEFORE_OPENING')]) assert.ok(pointsToUnpaid(said), said);
   assert.ok(!pointsToUnpaid(reasonWords('LINES_TOTAL')));
   assert.ok(pointsToGateways(reasonWords('UNKNOWN_GATEWAY')));
+});
+
+test('a missing balance date leads to the page that records it', () => {
+  assert.ok(!pointsToBusiness('The books have no balance date.'));
+  assert.ok(pointsToBusiness(compareProblem({ code: 'no_balance_date' })));
+  assert.ok(pointsToBusiness(registrationProblem(new ApiError(400, 'refused', '', [{ code: 'no_balance_date' }]))));
 });

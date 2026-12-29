@@ -65,3 +65,11 @@ test('one chart file holds up to 500 accounts', () => {
   assert.equal(unfinished(chart(500), firstChoice(chart(500))), null);
   assert.match(unfinished(chart(501), firstChoice(chart(501)))!, /501 accounts/);
 });
+
+test('columns marked with a star are found by their names, and the file keeps its headings', () => {
+  const marked = rows('*Code,Report Code,*Name,Reporting Name,*Type,*Tax Code\n1,A,Stock,Stock,Inventory,x\n2,B,Rent,Rent,Overhead,x\n3,C,Paid ahead,Paid ahead,Prepayment,x\n4,D,Wear,Wear,Depreciation,x\n');
+  const choice = firstChoice(marked);
+  assert.deepEqual([choice.code, choice.name, choice.type], ['*Code', '*Name', '*Type']);
+  assert.deepEqual(typeWords(marked, choice).map((word) => meaning(word, choice)), ['asset', 'expense', 'asset', '']);
+  assert.equal(firstChoice(rows('Code,*Code,Name,Type\n1,2,A,asset\n')).code, '');
+});
