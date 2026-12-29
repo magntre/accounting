@@ -61,6 +61,15 @@ it was booked, and the general part of accounting knows no country.
 - A sales credit claims and releases nothing when it is saved. The next receipt
   spreads what was paid over the lines again, and the last receipt brings the
   total tax to what is left of the invoice.
+- A credit that leaves nothing owed has no next payment. Where what was counted
+  differs, under a tax code, from what the document keeps, the credit adds a due
+  for the difference, marked as closing, in the period of the credit's date (a
+  supplier's: the day it was received) or the first one not filed. Where
+  only the tax differs no box changes and the amount moves between tax pending
+  and tax. Tax off by more than rounding from what
+  the difference in price carries at the lines' rate refuses the credit. This
+  is our own reading of GSTA 1985 s 25(2), (4) and (5), not confirmed by Inland
+  Revenue.
 - A bad debt written off is a credit of its own kind against an expense account,
   for all or a part of what an invoice is owed, in the books' own currency. Its
   tax is the written off share of the invoice's tax, rounded down, spread over

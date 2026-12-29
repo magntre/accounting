@@ -193,6 +193,8 @@ opening balances. Undoing the coding takes the held money and its GST back.
 A part with no `held`, or one that is not one of these, is refused with
 `held_kind`, and a coding of held money with no contact with `contact_needed`.
 A `--contact` name that no contact has yet adds that contact.
+A journal does not take this account, and the screens do not offer it yet: hold
+money by coding its bank line on the command line or through an assistant.
 
 ### Money between your own accounts
 

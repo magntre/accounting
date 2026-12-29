@@ -80,6 +80,12 @@ after(async () => {
   await admin(`DROP DATABASE ${name}`);
 });
 
+async function approveAsRead(...[database, actor, run, answered, leftOut, notElsewhere]: Parameters<typeof approveRun>) {
+  const shown = await readRun(database, actor, run);
+  assert.ok('run' in shown);
+  return approveRun(database, actor, run, answered, leftOut, notElsewhere, shown.unworked.map(({ employmentId }) => employmentId));
+}
+
 test('the migrated database passes the check as the server, and not as its owner', async () => {
   assert.deepEqual(await ran(['check']), { status: 0, last: 'check passed' });
   assert.match(judge(await owner.read(readFacts), loadMigrations()).join('\n'), /the role owns employers/);
@@ -779,7 +785,12 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   assert.equal(refusal(await approveRun(server, two!, run)), 'changed');
   const again = await calculated({ replaces: run });
   assert.equal(refusal(await approveRun(server, two!, run)), 'not_waiting');
-  assert.equal(await approveRun(server, two!, again), undefined);
+  const asked = await readRun(server, one!, again);
+  assert.ok('run' in asked && asked.unworked.length);
+  assert.equal(refusal(await approveRun(server, two!, again)), 'unconfirmed_hours');
+  const unticked = asked.unworked.map(({ employmentId }) => employmentId);
+  assert.equal(refusal(await approveRun(server, two!, again, [], [], [], [...unticked, randomUUID()])), 'unconfirmed_hours');
+  assert.equal(await approveRun(server, two!, again, [], [], [], unticked), undefined);
   assert.equal(refusal(await approveRun(server, two!, again)), 'not_waiting');
   const changed = async (of: string) => {
     const shown = await readRun(server, one!, of);
@@ -794,7 +805,7 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   await approved('2027-03-01', restored, 25200);
   const corrected = await calculated({ replaces: again });
   assert.equal(refusal(await approveRun(server, two!, corrected)), 'unanswered');
-  assert.equal(await approveRun(server, two!, corrected, [{ employmentId, answer: 'neither' }]), undefined);
+  assert.equal(await approveAsRead(server, two!, corrected, [{ employmentId, answer: 'neither' }]), undefined);
   const unpaid = await readRun(server, one!, corrected);
   assert.ok('run' in unpaid);
   assert.deepEqual(
@@ -1034,7 +1045,7 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   assert.equal((await ran(['setup', '--tenant', tenant, '--time-zone', 'UTC', '--name', 'Refused Ltd'])).status, 2);
   assert.deepEqual(await all(server, tenant, "SELECT FROM employer_names WHERE name = 'Refused Ltd'"), []);
   assert.deepEqual([await stands(corrected), await stands(later)], [[false, again, later], [false, corrected, null]]);
-  assert.equal(await approveRun(server, two!, later, [{ employmentId, answer: 'paid-back' }]), undefined);
+  assert.equal(await approveAsRead(server, two!, later, [{ employmentId, answer: 'paid-back' }]), undefined);
   assert.deepEqual([await stands(corrected), await stands(later)], [[true, again, null], [false, corrected, null]]);
   const answered = await sendJournals(server, tenant, answering('HELD'), ({ run }) => told.push(run));
   assert.deepEqual([answered.map(({ run }) => run), told], [[later], [later]]);
@@ -1085,7 +1096,7 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   const easter = { ...request, from: parseDate('2027-03-22'), to: parseDate('2027-03-28'), payDate: parseDate('2027-03-31') };
   const holiday = await calculateRun(server, one!, easter, parseDate('2027-03-29'));
   assert.ok('id' in holiday, JSON.stringify(holiday));
-  assert.equal(await approveRun(server, two!, holiday.id), undefined);
+  assert.equal(await approveAsRead(server, two!, holiday.id), undefined);
   const earned = await readRun(server, one!, holiday.id);
   assert.ok('pays' in earned);
   assert.deepEqual(earned.pays.map(({ alternativeDates, pay }) => [alternativeDates, pay.gross.minor]), [[[goodFriday], 36_000n]]);
@@ -1193,14 +1204,14 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   const week = { ...request, from: parseDate('2027-03-29'), to: parseDate('2027-04-04'), payDate: parseDate('2027-04-07') };
   const rested = await calculateRun(server, one!, week, parseDate('2027-04-05'));
   assert.ok('id' in rested, JSON.stringify(rested));
-  assert.equal(await approveRun(server, two!, rested.id), undefined);
+  assert.equal(await approveAsRead(server, two!, rested.id), undefined);
   const removed = await enterLeave(server, one!, { employmentId, date: parseDate('2027-03-30'), takenSeconds: 0n, kind: 'alternative', replaces: dayOff });
   assert.ok('id' in removed, JSON.stringify(removed));
   assert.equal(await approveLeave(server, two!, [removed.id]), undefined);
   await away('2027-03-31', 'alternative');
   const redone = await calculateRun(server, one!, { ...week, replaces: rested.id }, parseDate('2027-04-05'));
   assert.ok('id' in redone, JSON.stringify(redone));
-  assert.equal(await approveRun(server, two!, redone.id), undefined);
+  assert.equal(await approveAsRead(server, two!, redone.id), undefined);
   await away('2027-04-13', 'alternative');
   const next = await server.withTenant(tenant, (client) => runFacts(client, tenant, parseDate('2027-04-12'), parseDate('2027-04-18'), parseDate('2027-04-05')));
   const balance = next.employments.find(({ id }) => id === employmentId)!;
@@ -1282,10 +1293,10 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   const earlierMonday = await approved('2027-02-15');
   const earlierWeek = { from: parseDate('2027-02-15'), to: parseDate('2027-02-21'), payDate: parseDate('2027-02-24') };
   const paidEarlier = await calculated(earlierWeek);
-  assert.equal(await approveRun(server, two!, paidEarlier), undefined);
+  assert.equal(await approveAsRead(server, two!, paidEarlier), undefined);
   await approved('2027-02-15', earlierMonday, 0);
   const emptied = await calculated({ ...earlierWeek, replaces: paidEarlier });
-  assert.equal(await approveRun(server, two!, emptied, [{ employmentId, answer: 'not-paid' }]), undefined);
+  assert.equal(await approveAsRead(server, two!, emptied, [{ employmentId, answer: 'not-paid' }]), undefined);
   assert.deepEqual(await all(server, tenant, `SELECT lines FROM pay_run_journals WHERE run_id = '${emptied}'`), [{ lines: [] }]);
   await keepMissingJournals(server, tenant);
   const toBook = (await sendJournals(server, tenant, answering('REFUSED'))).map(({ run }) => run);
@@ -1305,7 +1316,7 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   const without = await calculated({ ...nextWeek, leaveOut });
   assert.equal(refusal(await approveRun(server, two!, without)), 'unconfirmed');
   assert.equal(refusal(await approveRun(server, two!, without, [], [driver, id()])), 'unconfirmed');
-  assert.equal(await approveRun(server, two!, without, [], [driver]), undefined);
+  assert.equal(await approveAsRead(server, two!, without, [], [driver]), undefined);
   assert.equal(await throwAwayCorrection(server, one!, await calculated({ ...nextWeek, replaces: without, leaveOut })), undefined);
   assert.deepEqual(await changed(without), [], 'a person left out is not someone added since');
   assert.deepEqual((await readable(tenant, '9-left-out')).map((row) => [row[5], row[9]]), [['Driver', 'away']]);
@@ -1323,7 +1334,7 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   const paidElsewhere = [{ employmentId: driver, note: null, paidElsewhere: true }];
   assert.equal(refusal(await calculateRun(server, one!, { ...nextWeek, leaveOut: paidElsewhere }, today)), 'not_left_out');
   const others = await calculated({ ...nextWeek, replaces: takingIn.run.id, leaveOut: paidElsewhere });
-  assert.equal(await approveRun(server, two!, others, [], [driver]), undefined, 'the correction for everyone else is approved');
+  assert.equal(await approveAsRead(server, two!, others, [], [driver]), undefined, 'the correction for everyone else is approved');
   const [sickDay] = [id()];
   await put(`INSERT INTO leave (tenant_id, id, employment_id, taken_on, kind, taken_seconds, entered_by)
     VALUES ($1, $2, $3, '2027-03-01', 'sick', 28800, $4)`, sickDay, driver, clerk);
@@ -1390,7 +1401,7 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   const takenInAgain = await readRun(server, one!, paidHere);
   assert.ok('run' in takenInAgain);
   assert.deepEqual([takenInAgain.run.takenIn, takenInAgain.run.leftOut], [[driver], []]);
-  assert.equal(await approveRun(server, two!, paidHere, [], [], [driver]), undefined);
+  assert.equal(await approveAsRead(server, two!, paidHere, [], [], [driver]), undefined);
   const march = { ...request, from: parseDate('2027-03-15'), to: parseDate('2027-03-21'), payDate: parseDate('2027-03-24') };
   const [ill] = [id()];
   await put(`INSERT INTO leave (tenant_id, id, employment_id, taken_on, kind, taken_seconds, entered_by)
@@ -1408,7 +1419,7 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   assert.equal(await approveHours(server, one!, [marchShift]), undefined);
   await paidAs('2027-03-15', 'other', 6_000_000, 'year');
   const skipped = await afterwards({ ...march, leaveOut });
-  assert.equal(await approveRun(server, two!, skipped, [], [driver]), undefined);
+  assert.equal(await approveAsRead(server, two!, skipped, [], [driver]), undefined);
   const paidOn = parseDate('2027-03-24');
   const record = {
     paidOn,

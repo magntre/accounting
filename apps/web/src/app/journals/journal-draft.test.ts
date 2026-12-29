@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { askedAgain, codesFor, copied, difference, emptyLine, proposed, request, totals, typedSide, type DraftLine } from './journal-draft.ts';
+import { askedAgain, codesFor, copied, difference, emptyLine, pickable, proposed, request, totals, typedSide, type DraftLine } from './journal-draft.ts';
 
 const line = (key: number, patch: Partial<DraftLine> = {}): DraftLine => ({ ...emptyLine(key), ...patch });
 const choices = {
@@ -14,6 +14,11 @@ const choices = {
     { code: 'outside', label: 'Outside GST', direction: 'none' as const, reasons: [], supplyInfo: false },
   ],
 };
+
+test('a journal cannot pick the account for money held for customers', () => {
+  const held = { code: '2220', name: 'Money held for customers', type: 'liability' as const, role: 'money_held' as const };
+  assert.deepEqual(pickable([...choices.accounts, held]), choices.accounts);
+});
 
 test('typing on one side clears the other, clearing a field keeps it', () => {
   const debit = typedSide(line(0, { credit: '5.00' }), 'debit', '2');
