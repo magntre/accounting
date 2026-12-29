@@ -1205,7 +1205,7 @@ export type TaxReturnItem = {
   supplyWanted?: true;
 };
 
-export type TaxLateChoice = { periodEnd: string; include: boolean; reason?: string };
+export type TaxLateChoice = { periodEnd: string; include?: boolean; reason?: string; reasons?: Record<string, string> };
 
 export type TaxReturnAsked = { periodEnd?: string; late?: TaxLateChoice[] };
 
@@ -1233,7 +1233,7 @@ export type TaxReturnRecord = {
 
 export type TaxReturn = TaxReturnRecord & {
   lines: TaxReturnItem[];
-  late: { period: TaxReturnRecord['period']; items: (TaxReturnItem & { reason: string | null })[] }[];
+  late: { period: TaxReturnRecord['period']; items: (TaxReturnItem & { reason: string | null; reasonBy?: string })[] }[];
 };
 export type TaxReturnUntaken = { items: TaxReturnItem[] };
 

@@ -779,6 +779,31 @@ test('a typed box 9 adjustment is a due of the return, in box 9', async () => {
   ]);
 });
 
+test('a reason for an item over two years old is kept with who gave it, and one left out can be claimed later', async () => {
+  mine = randomUUID();
+  await opened();
+  const user = randomUUID();
+  await inTenant(`INSERT INTO users (tenant_id, id, name) VALUES ('${mine}', '${user}', 'Sam')`);
+  const later = { ...recorder, now: new Date('2027-10-10T00:00:00Z') };
+  for (const end of ['2024-09-30', '2025-03-31', '2025-09-30', '2026-03-31', '2026-09-30']) {
+    assert.equal(code(await markExternal(server, mine, end, later)), 'done', end);
+  }
+  await book(await coded('2024-05-01', ['115.00']));
+  await book(await coded('2024-05-02', ['230.00']));
+  const asked = async (periodEnd: string, late?: { periodEnd: string; reasons: Record<string, string> }[]) => {
+    const preview = await taxReturnPreview(server, mine, { periodEnd, late }, later.now);
+    assert.ok('id' in preview, JSON.stringify(preview));
+    return preview;
+  };
+  const [first, second] = (await asked('2027-03-31')).late[0].items.map(({ id }) => id);
+  const chosen = await asked('2027-03-31', [{ periodEnd: '2024-09-30', reasons: { [first]: 'mistake' } }]);
+  const filed = await fileReturn(server, null, mine, { previewId: chosen.id, filedOn: '2027-04-20' }, { ...later, by: { user } }, {});
+  assert.ok('id' in filed, JSON.stringify(filed));
+  const kept = (await taxReturn(server, mine, filed.id))!.late.flatMap(({ items }) => items);
+  assert.deepEqual(kept.map(({ id, reason, reasonBy }) => [id, reason, reasonBy]), [[first, 'mistake', 'Sam']]);
+  assert.deepEqual((await asked('2027-09-30')).late.flatMap(({ items }) => items.map(({ id, advice }) => [id, advice])), [[second, 'reason_needed']]);
+});
+
 test('periods filed elsewhere are recorded through a day in one step, all or none', async () => {
   const tenant = randomUUID();
   await inTenant(`INSERT INTO books VALUES ('${tenant}', 'ledger', 'NZ', 'NZD', 'Pacific/Auckland')`, tenant);

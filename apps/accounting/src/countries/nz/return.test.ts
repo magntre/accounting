@@ -18,7 +18,7 @@ function figures(dues: Due[], before?: ReturnFigures) {
 }
 
 function advice(dues: Due[], original: typeof earlier | undefined = earlier, reason?: string) {
-  const result = lateAdvice(dues, original, current, reason);
+  const result = lateAdvice(dues, original, current, () => reason);
   assert.ok(Array.isArray(result));
   return result.map((each) => `${each.advice} ${each.ground}`);
 }
@@ -121,9 +121,17 @@ test('GST Act s 20(3) proviso: unclaimed input tax within 2 years, or later for 
   const outside = due('standard_purchase', 23_000n, 3_000n, '2027-05-20', '2025-09-30');
   assert.deepEqual(advice([inside, outside]), ['include within_two_years', 'reason_needed over_two_years']);
   assert.deepEqual(advice([outside], earlier, 'mistake'), ['include mistake']);
-  assert.ok('refused' in lateAdvice([outside], earlier, current, 'forgot'));
+  assert.ok('refused' in lateAdvice([outside], earlier, current, () => 'forgot'));
   const paidFirst = due('standard_purchase', 23_000n, 3_000n, '2025-09-30', '2027-05-20');
   assert.deepEqual(advice([paidFirst]), ['reason_needed over_two_years']);
+  for (const [date, documentDate] of [['2025-09-30', '2027-05-20'], ['2027-05-20', '2025-09-30']]) {
+    const grounds = ['2027-09-30', '2027-10-01'].map((start) => {
+      const result = lateAdvice([due('standard_purchase', 23_000n, 3_000n, date, documentDate)], earlier, { ...current, start });
+      assert.ok(Array.isArray(result));
+      return result[0].ground;
+    });
+    assert.deepEqual(grounds, ['within_two_years', 'over_two_years']);
+  }
 });
 
 test('a code the return does not know is refused', () => {

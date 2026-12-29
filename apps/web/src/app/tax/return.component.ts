@@ -9,6 +9,8 @@ import { API, SESSION } from '../services.ts';
 import { returnPreview } from './return-api.ts';
 import { offeredDay } from '../books/close-api.ts';
 import { FiledElsewhereComponent } from './elsewhere.component.ts';
+import { LateReasonsComponent, type Reasoned } from './late-reasons.component.ts';
+import { lateChoices, oldGroups, withReason, type Chosen } from './late-reasons.ts';
 import { FilingFormComponent } from './filing-form.component.ts';
 import { FilingStore } from './filing-state.ts';
 import { problemWords, standingOf } from './filing-view.ts';
@@ -23,7 +25,7 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
 
 @Component({
   selector: 'app-gst-return',
-  imports: [BusinessNameComponent, FilingFormComponent, NoticeComponent, RecordedReturnsComponent, ReturnBoxesComponent, ReturnEntriesComponent, RouterLink, PageComponent, ChartLinkComponent, FiledElsewhereComponent],
+  imports: [BusinessNameComponent, FilingFormComponent, NoticeComponent, RecordedReturnsComponent, ReturnBoxesComponent, ReturnEntriesComponent, RouterLink, PageComponent, ChartLinkComponent, FiledElsewhereComponent, LateReasonsComponent],
   template: `
     @let now = store.state();
     <app-page heading="GST return">
@@ -96,6 +98,9 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
                 @for (warning of view.warnings; track warning) {
                   <app-notice>{{ warning }}</app-notice>
                 }
+                @if (old().length) {
+                  <app-late-reasons [groups]="old()" [chosen]="chosen()" [decimals]="decimals()" (reasoned)="reason($event)" />
+                }
                 <p class="result">{{ view.result }}</p>
                 @if (view.empty) {
                   <p>{{ view.empty }}</p>
@@ -134,7 +139,7 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
             @if (standing(); as at) {
               @switch (at.kind) {
                 @case ('due') {
-                  <app-filing-form [preview]="view.id" [end]="view.end" [today]="today()" [sending]="filing.sending()" [moved]="view.moved" [rounded]="!!view.rounding" (filing)="record(view.end, $event)" />
+                  <app-filing-form [preview]="view.id" [end]="view.end" [today]="today()" [sending]="filing.sending()" [waiting]="store.refreshing()" [moved]="view.moved" [rounded]="!!view.rounding" (filing)="record(view.end, $event)" />
                 }
                 @case ('open') {
                   <p class="muted">You can record it as filed once the period has ended.</p>
@@ -181,7 +186,12 @@ export class ReturnComponent implements OnChanges {
   readonly #router = inject(Router);
   readonly #injector = inject(Injector);
   readonly #session = inject(SESSION);
-  protected readonly store = new ReportStore((periodEnd: string | undefined) => returnPreview(this.#api, periodEnd));
+  protected readonly chosen = signal<Chosen>({});
+  protected readonly store = new ReportStore((periodEnd: string | undefined) => returnPreview(this.#api, periodEnd, lateChoices(this.chosen())));
+  protected readonly old = computed(() => {
+    const now = this.store.state();
+    return now.kind === 'ready' ? oldGroups(now.report, this.decimals()) : [];
+  });
   protected readonly shown = computed(() => {
     const now = this.store.state();
     const session = this.#session.state();
@@ -222,6 +232,7 @@ export class ReturnComponent implements OnChanges {
 
   ngOnChanges(): void {
     this.asked = dayAsked(this.periodEnd());
+    this.chosen.set({});
     void this.store.load(this.asked);
   }
 
@@ -237,6 +248,11 @@ export class ReturnComponent implements OnChanges {
     else void this.#router.navigate([], { queryParams: next ? { periodEnd: next } : {} });
   }
 
+  protected reason({ end, ids, reason }: Reasoned): void {
+    this.chosen.update((was) => withReason(was, end, ids, reason));
+    void this.store.refresh(this.asked);
+  }
+
   protected elsewhere(): void {
     this.filing.forget();
     void this.filing.load();
@@ -248,6 +264,7 @@ export class ReturnComponent implements OnChanges {
     const from = this.asked;
     this.offer.set(null);
     const outcome = await this.filing.file(end, filing);
+    if (outcome === 'filed') this.chosen.set({});
     const session = this.#session.state();
     if (outcome === 'filed' && session.kind === 'signed-in') void offeredDay(this.#api, session.session.permissions).then((day) => this.offer.set(day));
     if (this.asked !== from) return;

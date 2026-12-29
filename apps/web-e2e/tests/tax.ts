@@ -76,3 +76,18 @@ export async function standInAmendment(page: Page): Promise<void> {
     return route.fulfill({ json: answer() });
   });
 }
+
+export async function standInLate(page: Page): Promise<unknown[]> {
+  await standInTax(page);
+  const asked: unknown[] = [];
+  const old = [item('x', '2023-09-04', 'standard_purchase', '23000', '3000', 'TIMBER YARD 0912'), item('y', '2023-10-17', 'standard_purchase', '11500', '1500', 'TOOL SHED 7730')];
+  await page.route('**/api/tax/returns/preview', (route) => {
+    const { late = [] } = route.request().postDataJSON() as { late?: { reasons?: Record<string, string> }[] };
+    asked.push(late);
+    const reasons: Record<string, string> = Object.assign({}, ...late.map((each) => each.reasons));
+    const items: TaxReturnPreview['late'][number]['items'] = old.map((each) => ({ ...each, included: Boolean(reasons[each.id]), advice: reasons[each.id] ? 'include' : 'reason_needed', ground: reasons[each.id] ?? 'over_two_years' }));
+    const json: TaxReturnPreview = { ...preview, late: [{ period: { start: '2023-09-01', end: '2023-10-31', due: '2023-11-28' }, items }], lateReasons: ['no_information', 'price_dispute', 'thought_not_taxable', 'mistake'] };
+    return route.fulfill({ json });
+  });
+  return asked;
+}

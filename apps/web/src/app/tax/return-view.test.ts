@@ -100,7 +100,7 @@ test('late entries are listed in their box when counted, and apart when not', ()
     seen.aside.map(({ title, entries }) => [title, entries.map(({ id }) => id)]),
     [
       ['1 late entry in no box: amend the return it belongs to', ['b']],
-      ['1 late entry in no box: this screen cannot yet give the reason needed to count it, so it is in no return: ask Inland Revenue, or your accountant if you have one, how to include it', ['c']],
+      ['1 late entry in no box: more than two years old, so counted only with one of the reasons', ['c']],
       ['1 late entry in no box: left out by choice', ['d']],
     ],
   );

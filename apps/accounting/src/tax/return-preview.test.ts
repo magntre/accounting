@@ -109,6 +109,21 @@ test('input tax over two years old is taken only with a reason', () => {
   }
 });
 
+test('each old item can have its own reason, and one without a reason stays out', () => {
+  const one = { ...due('standard_purchase', '2027-05-01', 11_500n, 1_500n, 'held'), id: 'one' };
+  const two = { ...due('standard_purchase', '2027-05-02', 23_000n, 3_000n, 'held'), id: 'two' };
+  const muchLater = { start: '2029-10-01', end: '2030-03-31', due: '2030-05-07' };
+  const result = previewReturn(found, muchLater, [one, two], [{ end: '2027-09-30', figures: first }], [
+    { periodEnd: '2027-09-30', reasons: { two: 'price_dispute' } },
+  ]);
+  assert.ok('figures' in result);
+  assert.deepEqual(advised(result), [['reason_needed', 'over_two_years', false], ['include', 'price_dispute', true]]);
+  assert.equal(result.figures.boxes['11'], 23_000n);
+  assert.ok('refused' in previewReturn(found, muchLater, [one, two], [{ end: '2027-09-30', figures: first }], [
+    { periodEnd: '2027-09-30', reasons: { two: 'forgot' } },
+  ]));
+});
+
 test('a late item is carried up to each limit and not beyond it', () => {
   const ground = (tax: bigint, outputTax: bigint) =>
     advised(preview([due('standard_sale', '2027-09-29', (tax * 23n) / 3n, tax)], { ...first, outputTax }))[0][1];
