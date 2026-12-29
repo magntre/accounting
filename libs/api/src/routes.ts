@@ -1061,6 +1061,7 @@ export type CashMonths = {
   moneyOut: CashSide;
   end: Money[];
   unconverted: string[];
+  uncoded: number;
   changedWhileReading: boolean;
   unsettled: Unsettled;
   final: boolean;

@@ -102,6 +102,9 @@ import { bankReconciliation, bankReconciliationExport, markBankReconciled, takeB
         @if (may()) {
           @if (view.record.asked; as asked) {
             <p class="no-print"><button type="button" [disabled]="busy()" (click)="record(asked)">{{ view.record.label }}</button></p>
+            @if (view.record.note) {
+              <p class="muted no-print">{{ view.record.note }}</p>
+            }
             <p class="muted no-print">It notes that you checked this. Nothing is closed or locked.</p>
           }
           @if (view.record.needs) {

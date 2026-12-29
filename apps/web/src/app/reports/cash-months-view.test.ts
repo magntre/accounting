@@ -24,6 +24,7 @@ const report: CashMonths = {
   moneyOut: { rows: [{ code: '6000', name: 'Rent', months: nzd('30000', '30000'), total: one('60000') }], total: { months: nzd('30000', '30000'), total: one('60000') } },
   end: nzd('60000', '30000'),
   unconverted: ['USD'],
+  uncoded: 0,
   changedWhileReading: false,
   unsettled: { count: 0, postings: [] },
   final: false,
@@ -47,6 +48,11 @@ test('each month runs from the cash at the start through money in and out to wha
   ].map((cells) => (cells.length === 2 ? [cells[0], cells[1]] : cells)));
   assert.deepEqual(view.rows.filter((row) => row.code).map((row) => row.code), ['4000', '6000']);
   assert.deepEqual([view.still, view.unconverted, view.warnings], ['', 'Money in USD is not in these figures.', []]);
+  assert.deepEqual([0, 1, 3].map((uncoded) => cashMonthsView({ ...report, uncoded }).uncoded), [
+    '',
+    '1 bank line in this period is not coded yet, so its money is not in these figures.',
+    '3 bank lines in this period are not coded yet, so their money is not in these figures.',
+  ]);
 });
 
 test('one month has one column, and opening balances have their own line', () => {
@@ -102,7 +108,7 @@ test('the report is asked for by its dates, and an answer with a column short is
     await assert.rejects(cashMonths(api({ ...report, moneyOut }), { from: '', to: '' }), ApiError);
   }
   await assert.rejects(cashMonths(api({ ...report, moneyIn: undefined }), { from: '', to: '' }), ApiError);
-  for (const column of [{ between: nzd('0') }, { between: undefined }, { exchanged: nzd('0') }, { exchanged: undefined }]) {
+  for (const column of [{ between: nzd('0') }, { between: undefined }, { exchanged: nzd('0') }, { exchanged: undefined }, { uncoded: undefined }]) {
     await assert.rejects(cashMonths(api({ ...report, ...column }), { from: '', to: '' }), ApiError);
   }
   assert.match(reportProblem(new ApiError(429, 'too_many_requests', '')), /busy with another report/);
