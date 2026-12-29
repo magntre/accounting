@@ -12,6 +12,7 @@ import { overpaymentsOf, paysAsPaid, type Overpayment } from './overpaid.ts';
 import { runFacts } from './facts.ts';
 import { unworkedIn, type Unworked } from './unworked.ts';
 import { correctionOf, replacedRun, takenBackReason, yesTakenBack, missedEnd } from './standing.ts';
+import { bornSince } from '../records/born.ts';
 import { parseDate } from '../../../../libs/payroll-nz/src/run/dates.ts';
 
 export type StoredRun = {
@@ -131,6 +132,7 @@ export function readRun(
       readonly corrected: readonly StoredPay[];
       readonly overpayments: readonly Overpayment[];
       readonly afterLastDay: readonly AfterLastDay[];
+      readonly bornChanged: readonly string[];
       readonly employerName: string | null;
       readonly idInUse: boolean;
       readonly notYetBooked: boolean;
@@ -167,6 +169,7 @@ export function readRun(
       corrected: run.corrects === null ? [] : await paysAsPaid<Paid>(client, actor.tenant, run.corrects),
       overpayments: await overpaymentsOf(client, actor.tenant, id),
       afterLastDay: run.replaced ? [] : await afterLastDayIn(client, actor.tenant, id),
+      bornChanged: (await bornSince(client, actor.tenant, { run: id })).map(({ employmentId }) => employmentId),
       employerName,
       idInUse: state === 'NOT_SAVED' && reason === 'ID_IN_USE',
       notYetBooked: state === 'SAVED' || state === 'HELD',

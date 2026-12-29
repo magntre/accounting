@@ -1,3 +1,4 @@
+import type { CalendarDate } from '../../../../libs/payroll-nz/src/run/dates.ts';
 import type { Database } from '../../../../libs/database/src/database.ts';
 import type { Session } from '../../../../libs/signin/src/sessions.ts';
 import { ApiError } from '../../../../libs/signin/src/web/errors.ts';
@@ -9,7 +10,8 @@ import { readPeople } from '../people/read.ts';
 import { csvLine } from '../records/cells.ts';
 import { todayFor } from '../records/import.ts';
 import { peoplePage, personPage } from '../views/people.ts';
-import { asked, fields, text } from './asked.ts';
+import { bornSinceFor, touchedRuns } from '../records/born.ts';
+import { anyDate, asked, fields, text } from './asked.ts';
 import { json, type Route } from './routes.ts';
 
 const file = (columns: readonly string[], values: readonly (string | null)[]) => `${columns.join()}\n${csvLine(values)}`;
@@ -35,6 +37,16 @@ function heldAsked(value: unknown): (string | null)[] {
 export function personAsked(body: unknown): string {
   const { code, name, born, ird, bank } = fields(body);
   return file(employeeColumns, [text(code), text(name), text(born), ...heldAsked(ird), ...heldAsked(bank)]);
+}
+
+export function seenAsked(body: unknown): string[] {
+  const { seen } = fields(body);
+  return Array.isArray(seen) ? seen.map(text) : [];
+}
+
+export function bornAsked(body: unknown): { code: string; born: CalendarDate } {
+  const { code, born } = fields(body);
+  return { code: text(code), born: anyDate(born) };
 }
 
 export function employmentAsked(body: unknown): string {
@@ -65,9 +77,17 @@ export function peopleRoutes(database: Database): Record<string, Route> {
       act: async (request, response, { tenant }) => {
         const today = await database.withTenant(tenant, (client) => todayFor(client, tenant));
         const code = text(asked(request, 'code'));
-        const person = personPage(await readPeople(database, tenant), code, today!, await paidAfter(database, tenant, code));
+        const [ended, born] = [await paidAfter(database, tenant, code), await bornSinceFor(database, tenant, code)];
+        const person = personPage(await readPeople(database, tenant), code, today!, ended, born);
         if (!person) throw new ApiError('not_found');
         json(response, person);
+      },
+    },
+    'POST /api/people/born': {
+      needs: 'people.manage',
+      act: async (request, response, { tenant }) => {
+        const { code, born } = bornAsked(request.body);
+        json(response, { runs: await touchedRuns(database, tenant, code, born) });
       },
     },
     'POST /api/people': {
@@ -81,7 +101,8 @@ export function peopleRoutes(database: Database): Record<string, Route> {
     'POST /api/people/changes': {
       needs: 'people.manage',
       act: async (request, response, { tenant, name }) => {
-        saved(await importEmployees(database, tenant, name, personAsked(request.body), { expect: 'known', correct: true }));
+        const seen = seenAsked(request.body);
+        saved(await importEmployees(database, tenant, name, personAsked(request.body), { expect: 'known', correct: true, seen }));
         response.statusCode = 204;
         response.end();
       },

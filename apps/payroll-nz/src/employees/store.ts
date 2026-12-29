@@ -4,7 +4,7 @@ import type { Database } from '../../../../libs/database/src/database.ts';
 import { parseDate } from '../../../../libs/payroll-nz/src/run/dates.ts';
 import { csvLine } from '../records/cells.ts';
 import { importing, type Refused } from '../records/import.ts';
-import { approvedPays, restsOnBirth, runNamed } from '../records/rests.ts';
+import { touchedByBirth } from '../records/born.ts';
 import { employeeColumns, readEmployees, type Employee, type HeldElsewhere } from './file.ts';
 
 export type Imported = { added: number; changed: number; unchanged: number } | Refused;
@@ -39,14 +39,16 @@ function valuesOf({ name, ird, bank }: Employee): (string | null)[] {
   return [name, ird.state, ird.lastDigits, ird.reference, bank.state, bank.lastDigits, bank.reference];
 }
 
-async function bornRefused(client: PoolClient, tenant: string, { id, born }: Row, now: string) {
+async function bornRefused(client: PoolClient, tenant: string, { id, born }: Row, now: string, seen: readonly string[]) {
   const { rows } = await client.query('SELECT FROM employments WHERE tenant_id = $1 AND employee_id = $2 AND starts < $3', [tenant, id, now]);
   if (rows.length) return 'is after the start of an employment on record';
-  const rests = restsOnBirth(await approvedPays(client, tenant, id), parseDate(born), parseDate(now));
-  return rests && `cannot be corrected yet, as ${runNamed(rests)} was worked out on the age it gives; until it can, check what was paid against the right age by hand`;
+  const touched = await touchedByBirth(client, tenant, id, parseDate(born), parseDate(now));
+  return touched.some(({ run }) => !seen.includes(run))
+    ? 'gives a different age for a check on approved pay: correct it on the person\u2019s page, which shows those pay runs first'
+    : undefined;
 }
 
-export function importEmployees(database: Database, tenant: string, by: string, text: string, { correct = false, expect }: { correct?: boolean; expect?: 'new' | 'known' } = {}): Promise<Imported> {
+export function importEmployees(database: Database, tenant: string, by: string, text: string, { correct = false, expect, seen = [] }: { correct?: boolean; expect?: 'new' | 'known'; seen?: readonly string[] } = {}): Promise<Imported> {
   return importing(database, { tenant, by, kind: 'employees', text }, async ({ client, today, record }) => {
     const file = readEmployees(text, today);
     if ('refused' in file) return file;
@@ -57,7 +59,7 @@ export function importEmployees(database: Database, tenant: string, by: string, 
       if (expect === 'new' && row) moved.push(`row ${index + 2}, employee: is already used`);
       if (expect === 'known' && !row) moved.push(`row ${index + 2}, employee: is not on record`);
       if (expect === 'new' || !row || row.born === employee.born) continue;
-      const problem = correct ? await bornRefused(client, tenant, row, employee.born) : 'differs from the date of birth on record';
+      const problem = correct ? await bornRefused(client, tenant, row, employee.born, seen) : 'differs from the date of birth on record';
       if (problem) moved.push(`row ${index + 2}, born: ${problem}`);
     }
     if (moved.length) return { refused: moved };

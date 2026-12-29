@@ -38,7 +38,7 @@ const run: StoredRun = {
   changed: [],
 };
 
-const unmarked = { afterLastDay: [], marks: { paidOn: null, filedOn: null }, earlier: { paid: null, filed: null } };
+const unmarked = { bornChanged: [], afterLastDay: [], marks: { paidOn: null, filedOn: null }, earlier: { paid: null, filed: null } };
 
 test('a run waiting for another owner is offered for approval, a replaced or own one is not', () => {
   const [waiting, own, replaced, approved] = runsPage(viewing, {
@@ -71,6 +71,8 @@ test('a run names whom it pays and whom it leaves out', () => {
   assert.equal(shown.employerName, 'Example Ltd');
   const ended = runPage(viewing, { run, pays: paid, corrected: [], unworked: [], overpayments: [], employerName: null, idInUse: false, notYetBooked: false, ...unmarked, afterLastDay: [{ employmentId: 'e3', lastDay: '2027-03-03' }] });
   assert.deepEqual(ended.afterLastDay.map(({ employmentId, name, lastDay }) => [employmentId, name, lastDay]), [['e3', 'Tama', '2027-03-03']]);
+  const reborn = runPage(viewing, { run, pays: paid, corrected: [], unworked: [], overpayments: [], employerName: null, idInUse: false, notYetBooked: false, ...unmarked, bornChanged: ['e3'] });
+  assert.deepEqual(reborn.bornChanged.map(({ name }) => name), ['Tama']);
   assert.deepEqual(shown.unworked.map(({ employmentId, none, days, leave }) => ({ employmentId, none, days, leave })), [{ employmentId: 'e2', none: true, days: [], leave: [] }]);
   assert.deepEqual([shown.idInUse, shown.notYetBooked], [true, true]);
   assert.deepEqual([shown.marks, shown.earlier, shown.today], [unmarked.marks, unmarked.earlier, viewing.today]);

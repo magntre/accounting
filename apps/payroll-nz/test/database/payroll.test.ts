@@ -23,6 +23,8 @@ import { loadMigrations } from '../../src/database/migrations.ts';
 import { exportedTables, leftOutTables } from '../../src/export/export.ts';
 import { termsColumns } from '../../src/terms/file.ts';
 import { importTerms } from '../../src/terms/store.ts';
+import { bornSinceFor, touchedRuns } from '../../src/records/born.ts';
+import { readBetween } from '../../src/records/rests.ts';
 import { importEmployees, listEmployees } from '../../src/employees/store.ts';
 import { importEmployments, listEmployments, paidAfter } from '../../src/employments/store.ts';
 import { journalId } from '../../src/journal/id.ts';
@@ -824,7 +826,7 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   };
   const born = /\d{4}-\d{2}-\d{2}/;
   const was = born.exec((await listEmployees(server, tenant))[1]!)![0];
-  assert.match(JSON.stringify(await correcting(listEmployees, importEmployees, born, '2011-06-01')), /cannot be corrected yet, as the approved pay run for 2027-03-01/);
+  assert.match(JSON.stringify(await correcting(listEmployees, importEmployees, born, '2011-06-01')), /gives a different age for a check on approved pay/);
   assert.deepEqual(await correcting(listEmployees, importEmployees, born, '1970-01-02'), { added: 0, changed: 1, unchanged: 0 });
   await correcting(listEmployees, importEmployees, born, was);
   const running = 'Cook,2027-01-04,none,none';
@@ -1786,4 +1788,76 @@ test('an export is restored into an empty installation, and exports the same aga
     await restoredThere.close();
     await admin(`DROP DATABASE ${other}`);
   }
+});
+
+test('a date of birth that changes an age check is saved once the runs are seen, and a correction clears it, money or none', async () => {
+  const tenant = randomUUID();
+  await setup(tenant, 'Pacific/Auckland');
+  const [importId, person, employmentId, owner1, owner2] = [randomUUID(), randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+  const put = (text: string, ...values: unknown[]) => all(server, tenant, text, [tenant, ...values]);
+  await put(`INSERT INTO imports (tenant_id, id, kind, sha256, imported_by) VALUES ($1, $2, 'terms', repeat('0', 64), 'x')`, importId);
+  await put(`INSERT INTO employees (tenant_id, id, code, name, born, ird_state, bank_state)
+    VALUES ($1, $2, 'E1', 'Hana', '1990-01-01', 'not-given', 'not-given')`, person);
+  await put(`INSERT INTO employments (tenant_id, id, employee_id, role, starts) VALUES ($1, $2, $3, 'Cook', '2027-01-04')`,
+    employmentId, person);
+  await put(`INSERT INTO terms (tenant_id, employment_id, dated, import_id, pay_fixed_by, rate_cents, rate_per, pay_cycle,
+    work_pattern, holiday_region) VALUES ($1, $2, '2027-01-04', $3, 'hour-or-piece', 3000, 'hour', 'weekly', 'mon=8', 'auckland')`,
+    employmentId, importId);
+  await put(`INSERT INTO declarations (tenant_id, employee_id, dated, received, import_id, tax_code, kiwisaver)
+    VALUES ($1, $2, '2027-01-04', '2027-01-04', $3, 'M', 'not-a-member')`, person, importId);
+  for (const user of [owner1, owner2]) {
+    await put(`INSERT INTO users (tenant_id, id, name, role) VALUES ($1, $2, 'Robin', 'owner')`, user);
+  }
+  const [one, two] = [owner1, owner2].map((user) => ({ tenant, user }));
+  const calculated = async (from: string, to: string, replaces?: string) => {
+    const result = await calculateRun(server, one!, {
+      frequency: 'weekly', from: parseDate(from), to: parseDate(to), payDate: parseDate(to), ...(replaces && { replaces }),
+    }, parseDate('2027-03-22'));
+    assert.ok('id' in result, JSON.stringify(result));
+    return result.id;
+  };
+  for (const day of ['2027-03-01', '2027-03-08']) {
+    const record = randomUUID();
+    await put(`INSERT INTO hours (tenant_id, id, employment_id, worked_on, ordinary_seconds, overtime_seconds, entered_by)
+      VALUES ($1, $2, $3, $4, 28800, 0, $5)`, record, employmentId, day, owner2);
+    assert.equal(await approveHours(server, one!, [record]), undefined);
+  }
+  const run = await calculated('2027-03-01', '2027-03-07');
+  assert.equal(await approveAsRead(server, two!, run), undefined);
+  const waiting = await calculated('2027-03-08', '2027-03-14');
+  const born = parseDate('2011-06-01');
+  assert.deepEqual((await touchedRuns(server, tenant, 'E1', born)).map((one) => one.run), [run]);
+  const [header, row] = await listEmployees(server, tenant);
+  const change = (seen: string[]) =>
+    importEmployees(server, tenant, 'operator', `${header}\n${row!.replace('1990-01-01', born)}`, { correct: true, seen });
+  assert.match(JSON.stringify(await change([randomUUID()])), /shows those pay runs first/);
+  assert.deepEqual(await change([run]), { added: 0, changed: 1, unchanged: 0 });
+  const [, young] = await listEmployees(server, tenant);
+  await importEmployees(server, tenant, 'operator', `${header}\n${row}`, { correct: true, seen: [run] });
+  assert.deepEqual(await bornSinceFor(server, tenant, 'E1'), []);
+  await importEmployees(server, tenant, 'operator', `${header}\n${young}`, { correct: true, seen: [run] });
+  const touched = async () => (await bornSinceFor(server, tenant, 'E1')).map((one) => [one.run, one.correction]);
+  const said = async (of: string) => {
+    const shown = await readRun(server, one!, of);
+    assert.ok('run' in shown);
+    return shown.bornChanged;
+  };
+  assert.deepEqual([await touched(), await said(run), await said(waiting)], [[[run, null]], [employmentId], [employmentId]]);
+  assert.equal(await approveAsRead(server, two!, waiting), undefined);
+  assert.deepEqual(await touched(), [[run, null], [waiting, null]], 'approved after the correction, worked out before it');
+  const later = await calculated('2027-03-08', '2027-03-14', waiting);
+  assert.deepEqual(await said(later), [], 'worked out after the correction');
+  assert.equal(await approveAsRead(server, two!, later), undefined);
+  const correction = await calculated('2027-03-01', '2027-03-07', run);
+  assert.deepEqual([await touched(), await said(correction)], [[[run, correction]], []]);
+  assert.equal(await approveAsRead(server, two!, correction), undefined);
+  assert.deepEqual([await touched(), await said(correction), await said(run)], [[], [], []]);
+});
+
+test('the days an age is read on in a pay reach the leave dated outside its period', async () => {
+  const lines = JSON.stringify({ lines: [{ takenOn: '2027-02-20' }, {}, { takenOn: '2027-03-21' }] });
+  const read = (pay: string) => all(server, mine, `SELECT ${readBetween('r', 'y')}
+    FROM (SELECT '2027-03-01'::date AS period_from, '2027-03-07'::date AS period_to) r, (SELECT $1::jsonb AS pay) y`, [pay]);
+  assert.deepEqual(await read(lines), [{ readFrom: '2027-02-20', readTo: '2027-03-21' }]);
+  assert.deepEqual(await read('{"lines":[{}]}'), [{ readFrom: '2027-03-01', readTo: '2027-03-07' }]);
 });

@@ -1,6 +1,6 @@
 import type { Entry, Week } from './hours/hours.ts';
 import type { Entry as Leave, Period } from './leave/leave.ts';
-import type { End, NewPerson, NewRole, People, Person } from './people/people.ts';
+import type { End, NewPerson, TouchedRun, NewRole, People, Person } from './people/people.ts';
 import type { Answer, Asked, Found } from './working-day/working-day.ts';
 import type { Recording, TakingBack, ToRecord } from './runs/paid.ts';
 import type { Calculation, MarkKind, OverpaymentAnswer, Run, Runs } from './runs/runs.ts';
@@ -80,7 +80,13 @@ export class Api extends BrowserApi {
     await this.post('/api/people/employments', role);
   }
 
-  async changePerson(person: NewPerson): Promise<void> {
+  async touchedByBirth(code: string, born: string): Promise<readonly TouchedRun[]> {
+    const body = (await this.call('POST', '/api/people/born', { code, born })) as { runs?: TouchedRun[] } | undefined;
+    if (!Array.isArray(body?.runs)) throw badAnswer();
+    return body.runs;
+  }
+
+  async changePerson(person: NewPerson & { seen?: readonly string[] }): Promise<void> {
     await this.post('/api/people/changes', person);
   }
 

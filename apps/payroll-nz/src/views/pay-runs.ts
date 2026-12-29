@@ -45,6 +45,7 @@ type Read = {
   readonly unworked: readonly Unworked[];
   readonly overpayments: readonly Overpayment[];
   readonly afterLastDay: readonly AfterLastDay[];
+  readonly bornChanged: readonly string[];
   readonly employerName: string | null;
   readonly idInUse: boolean;
   readonly notYetBooked: boolean;
@@ -73,7 +74,7 @@ function differences(pays: readonly StoredPay[], corrected: readonly StoredPay[]
   });
 }
 
-export function runPage(viewing: Viewing, { run, pays, unworked, corrected, overpayments, afterLastDay, employerName, idInUse, notYetBooked, marks, earlier }: Read) {
+export function runPage(viewing: Viewing, { run, pays, unworked, corrected, overpayments, afterLastDay, bornChanged, employerName, idInUse, notYetBooked, marks, earlier }: Read) {
   const byId = new Map(viewing.employments.map((employment) => [employment.id, employment]));
   const order = new Map(viewing.employments.map((employment, index) => [employment.id, index]));
   const person = (id: string) => {
@@ -104,6 +105,7 @@ export function runPage(viewing: Viewing, { run, pays, unworked, corrected, over
     unworked: inOrder(unworked, ({ employmentId }) => employmentId).map(({ employmentId, ...found }) => ({ ...person(employmentId), ...found })),
     takenIn: inOrder(run.takenIn, (id) => id).map(person),
     afterLastDay: inOrder(afterLastDay, ({ employmentId }) => employmentId).map(({ employmentId, ...ended }) => ({ ...person(employmentId), ...ended })),
+    bornChanged: inOrder(bornChanged, (id) => id).map(person),
     differences:
       run.corrects === null
         ? null

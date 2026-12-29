@@ -5,7 +5,7 @@ import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts
 import { API } from '../services.ts';
 import { LeaveOutComponent } from './leave-out.component.ts';
 import { RunStore } from './runs-state.ts';
-import { belowMinimum, bringUpToDate, changedSaid, changeSaid, money, settlingSaid, answersToGive, keptSaid, keptOnSlip, paidWithoutOvertime, standingOf, worked, reasonSaid, correctionNote, marksOn, paidSaid, filedSaid, toPayElsewhere, unworkedSaid, saidNotPaidApart, pastLastDaySaid, type MarkKind, type Elsewhere, type OverpaymentAnswer, type Run, type Runs, type Ticked } from './runs.ts';
+import { belowMinimum, bringUpToDate, changedSaid, changeSaid, money, settlingSaid, answersToGive, keptSaid, keptOnSlip, paidWithoutOvertime, standingOf, worked, reasonSaid, correctionNote, marksOn, paidSaid, filedSaid, toPayElsewhere, unworkedSaid, saidNotPaidApart, pastLastDaySaid, bornChangedSaid, type MarkKind, type Elsewhere, type OverpaymentAnswer, type Run, type Runs, type Ticked } from './runs.ts';
 
 @Component({
   selector: 'app-run',
@@ -59,6 +59,9 @@ import { belowMinimum, bringUpToDate, changedSaid, changeSaid, money, settlingSa
         }
         @for (person of now.view.afterLastDay; track person.employmentId) {
           <app-notice wrong>{{ paidPastLastDay(person, run) }}</app-notice>
+        }
+        @for (person of now.view.bornChanged; track person.employmentId) {
+          <app-notice wrong>{{ bornSince(person, run) }}</app-notice>
         }
         @if (now.view.notYetBooked) {
           <p>Accounting has this run, but it is not in the books yet. Its Summary says if somebody must act.</p>
@@ -458,6 +461,10 @@ export class RunComponent {
 
   protected paidPastLastDay(person: Run['afterLastDay'][number], run: Run['run']): string {
     return pastLastDaySaid(person, run, this.dayOf);
+  }
+
+  protected bornSince(person: Run['bornChanged'][number], run: Run['run']): string {
+    return bornChangedSaid(person, run);
   }
 
   protected answerFor({ overpaid }: Run, employmentId: string) {

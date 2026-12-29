@@ -19,7 +19,13 @@ export function peoplePage(held: Held) {
 
 type Period = { readonly from: string; readonly to: string; readonly run: string; readonly correction: string | null };
 
-export function personPage(held: Held, code: string, today: string, paidAfter: ReadonlyMap<string, readonly Period[]>) {
+export function personPage(
+  held: Held,
+  code: string,
+  today: string,
+  paidAfter: ReadonlyMap<string, readonly Period[]>,
+  bornSince: readonly Period[] = [],
+) {
   const person = held.people.find((one) => one.code === code);
   if (!person) return undefined;
   const employments = employmentsOf(held, person);
@@ -37,5 +43,6 @@ export function personPage(held: Held, code: string, today: string, paidAfter: R
     bank: { state: person.bank, lastDigits: person.bankLastDigits, reference: person.bankReference },
     employments: employments.map(({ id, role, start, end, endReason }) => ({ role, start, end, endReason, paidAfter: paidAfter.get(id) ?? [] })),
     missing,
+    bornSince: [...new Map(bornSince.map(({ run, from, to, correction }) => [run, { run, from, to, correction }])).values()],
   };
 }
