@@ -77,6 +77,11 @@ function knownFrom(onRecord: ToRecord['onRecord']): Fields {
 
 const yesNo = (answer: boolean) => (answer ? 'yes' : 'no');
 
+export function startOf(view: Pick<ToRecord, 'onRecord' | 'current'>): { readonly key: string; readonly fields: Fields } {
+  const fields = filledFrom(view);
+  return { key: JSON.stringify([view.current?.id ?? '', fields]), fields };
+}
+
 export function filledFrom(view: Pick<ToRecord, 'onRecord' | 'current'>): Fields {
   if (!view.current?.record) return knownFrom(view.onRecord);
   const { paidOn, lines, days, leave, publicHolidays, anniversaryDay } = view.current.record;

@@ -76,6 +76,8 @@ import { belowMinimum, bringUpToDate, changedSaid, changeSaid, money, settlingSa
               <p><strong>{{ person.name }}</strong> ({{ person.role }}). {{ said(person.reason, now.view.people) }}
                 @if (person.takenBack) {
                   <strong>{{ run.approvedBy ? 'To pay them here, correct this run.' : 'Calculate this again before approving it.' }}</strong>
+                } @else if (person.recorded) {
+                  What they were paid for this period is on record. If you have not yet, file their pay with Inland Revenue another way.
                 } @else if (!person.paidElsewhere) {
                   <strong>Pay them another way.</strong>
                 } @else {
@@ -85,6 +87,10 @@ import { belowMinimum, bringUpToDate, changedSaid, changeSaid, money, settlingSa
                   <br><span class="muted">Note: {{ person.note }}</span>
                 }
               </p>
+              @if (run.approvedBy !== null && !run.replaced && now.view.mayRecord) {
+                <p><a routerLink="/paid-elsewhere" [queryParams]="{ run: run.id, employment: person.employmentId }">
+                  {{ person.recorded ? 'See or change what is on record for' : 'Record what was paid to' }} {{ person.name }} ({{ person.role }})</a></p>
+              }
               @if (run.mayApprove) {
                 <label class="check">
                   <input type="checkbox" [checked]="confirmed().includes(person.employmentId)" (change)="confirm(person.employmentId)">

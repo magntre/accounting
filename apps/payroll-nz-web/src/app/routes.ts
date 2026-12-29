@@ -28,6 +28,7 @@ export const routes: Routes = [
       { path: 'working-day', title: titled('Would the day have been worked?'), loadComponent: () => import('./working-day/working-day.component.ts').then((file) => file.WorkingDayComponent) },
       { path: 'pay-runs', title: titled('Pay runs'), loadComponent: () => import('./runs/runs.component.ts').then((file) => file.RunsComponent) },
       { path: 'pay-run', title: titled('Pay run'), loadComponent: () => import('./runs/run.component.ts').then((file) => file.RunComponent) },
+      { path: 'paid-elsewhere', title: titled('Paid another way'), loadComponent: () => import('./runs/paid.component.ts').then((file) => file.PaidComponent) },
       { path: '**', title: titled('Page not found'), loadComponent: () => import('./not-found.component.ts').then((file) => file.NotFoundComponent) },
     ],
   },
