@@ -125,6 +125,8 @@ export const routes = {
   owedSummary: 'api/reports/owed/summary',
   partyTotals: 'api/reports/party-totals',
   partyTotalsExport: 'api/reports/party-totals/export',
+  cashMonths: 'api/reports/cash-months',
+  cashMonthsExport: 'api/reports/cash-months/export',
   bankReconciliation: 'api/reports/bank-reconciliation',
   bankReconciliationExport: 'api/reports/bank-reconciliation/export',
   compare: 'api/reports/compare',
@@ -239,6 +241,8 @@ export const shownPermissions = [
   'reports.owed.export',
   'reports.party_totals.read',
   'reports.party_totals.export',
+  'reports.cash_months.read',
+  'reports.cash_months.export',
   'reports.bank_reconciliation.read',
   'reports.bank_reconciliation.export',
   'reports.compare.read',
@@ -1011,6 +1015,29 @@ export type PartyTotals = {
   sales: PartyTotalsSide;
   spending: PartyTotalsSide;
   unconverted: string[];
+  unsettled: Unsettled;
+  final: boolean;
+  closedThrough: string | null;
+};
+
+export type CashRow = { code: string; name: string; months: Money[]; total: Money };
+
+export type CashSide = { rows: CashRow[]; total: { months: Money[]; total: Money } };
+
+export type CashMonths = {
+  from: string;
+  to: string;
+  currency: string;
+  decimals: number | null;
+  months: { from: string; to: string }[];
+  accounts: { code: string; name: string }[];
+  start: Money[];
+  opened: Money[];
+  moneyIn: CashSide;
+  moneyOut: CashSide;
+  end: Money[];
+  unconverted: string[];
+  changedWhileReading: boolean;
   unsettled: Unsettled;
   final: boolean;
   closedThrough: string | null;

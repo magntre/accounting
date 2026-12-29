@@ -28,6 +28,7 @@ import { dated, menuFigures } from '../../src/menu/figures.ts';
 import { listRefused } from '../../src/menu/refused.ts';
 import { keyOf } from '../../src/invoices/booking.ts';
 import { partiesOfEntries, partyTotals } from '../../src/reports/party-totals.ts';
+import { cashMonths, openingEntries } from '../../src/reports/cash-months.ts';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import type { Ledger } from '../../src/ledger.ts';
@@ -1809,4 +1810,18 @@ test('an entry is named by its coded line, its bill, its sent invoice or what it
   assert.equal(await totals(), 'imported_year');
   await inTenant(`UPDATE history_imports SET withdrawn_at = now(), withdrawn_by = 'tester', withdrawn_reason = 'x'`);
   assert.equal(await totals(), 'answered');
+
+  await asOwner(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date, state, entry_id)
+    VALUES ('${mine}', gen_random_uuid(), 'opening', 'acc:opening/x', '2025-01-01', 'booked', 'cash-opening')`);
+  await book('cash-opening-undone', 'acc:opening/x/void', 'cash-opening');
+  const opened = await server.withTenant(mine, (client) =>
+    client.query<{ id: string }>(openingEntries, [mine, ['cash-opening', 'cash-opening-undone', 'named-bill']]));
+  assert.deepEqual(opened.rows.map(({ id }) => id).sort(), ['cash-opening', 'cash-opening-undone']);
+  const balances = asTheLedger({
+    getBalance: async () => ({ totals: [], final: true, locked_through: '' }),
+    listAccountLines: async () => ({ lines: [], next_page_token: '', final: true }),
+  }) as unknown as Reads;
+  const cash = await cashMonths(server, balances, mine, { range: null, now: new Date('2025-06-01T00:00:00Z') });
+  assert.ok(!('refused' in cash), JSON.stringify(cash));
+  assert.ok(cash.accounts.length > 0);
 });
