@@ -84,6 +84,24 @@ currency, and neither can one in a file read with your own column names.
 not in your file: for each currency, the total in that currency and the same
 total in New Zealand dollars. They keep each currency's side of the books even.
 
+## Bring in a trial balance
+
+You do not have to retype a trial balance from the old system. Save it as CSV,
+choose it under **Balances file (CSV)**, and say which columns to read:
+
+- the row with the headings, so that title rows above it are skipped
+- the account code, and either a debit and a credit column or one amount column,
+  where a minus or brackets mean a credit
+- the total row, if there is one. It is not booked, and the rows read must add up
+  to it.
+- an account of yours for each code that is not in your chart. No account is
+  made for you.
+
+The page shows what it has read before anything is checked. A row with no amount
+is left out. An account that holds US dollars or euros cannot come in this way,
+since these columns do not say how much of that money there is. A file with a
+Currency column is refused if a balance in it is not in your own currency.
+
 ## Check and book
 
 1. Open **Settings**, then **Opening balances**.
