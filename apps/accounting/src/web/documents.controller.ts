@@ -10,6 +10,7 @@ import { addCredit, planCredit, readCredit, readCreditPlan } from '../documents/
 import type { Kind } from '../documents/items.ts';
 import { documentDetail, documentList } from '../documents/pages.ts';
 import { payOther, planOtherPayment, planRefund, readOtherPayment, refundThroughGateway, undoOtherPayment, undoRefund } from '../documents/paid-other.ts';
+import { planHeldUse, readHeldUse, useHeld } from '../documents/held-use.ts';
 import { planSetOff, readSetOff, setOff } from '../documents/set-off.ts';
 import { voidDocument, type VoidKind, withClosedReversalDay } from '../documents/void.ts';
 import { numberBill } from '../documents/number-bill.ts';
@@ -256,6 +257,26 @@ export class DocumentsController {
     if (result === undefined) throw new ApiError('not_found');
     if ('refused' in result) throw rejected(result);
     return result;
+  }
+
+  @Post(routes.salesInvoiceHeldUses)
+  @HttpCode(200)
+  @Needs(writeCredits)
+  async useMoneyHeld(
+    @Req() request: SignedInRequest,
+    @Param('id') id: string,
+    @Query() query: Record<string, unknown>,
+    @Body() body: unknown,
+  ): Promise<{ id: string } | BillPaymentPlan> {
+    if (Buffer.isBuffer(body)) throw new ApiError('unsupported_media_type');
+    const dryRun = flag(query.dryRun);
+    const asked = readHeldUse(body);
+    if (!asked) throw new ApiError('bad_request');
+    const { tenant, user } = request.session!;
+    const late = await requestedLate(this.#database, this.#ledger, tenant, query.bookOn);
+    const given = { by: { user }, now: new Date(), ...late };
+    if (dryRun) return answered(await planHeldUse(this.#database, tenant, id, asked, given));
+    return answered(await useHeld(this.#database, this.#send, tenant, id, asked, given));
   }
 
   @Post(routes.salesInvoiceRefunds)

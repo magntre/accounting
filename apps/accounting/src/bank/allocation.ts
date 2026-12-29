@@ -48,7 +48,7 @@ type Line = OpenDocument['lines'][number];
 
 const size = (value: bigint) => (value < 0n ? -value : value);
 
-const shareOf = (home: bigint, done: bigint, whole: bigint): bigint => (whole ? share(home, size(done), size(whole)) : 0n);
+export const shareOf = (home: bigint, done: bigint, whole: bigint): bigint => (whole ? share(home, size(done), size(whole)) : 0n);
 
 function releasedBy({ lines, paid, released = 0n }: OpenDocument, paying: bigint): bigint | undefined {
   const homes = lines.flatMap(({ home }) => (home ? [home.gross] : []));

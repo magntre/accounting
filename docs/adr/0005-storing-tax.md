@@ -97,6 +97,10 @@ it was booked, and the general part of accounting knows no country.
   about an overpayment that we found. A taxed deposit on the invoice and hybrid
   bases is refused until its invoice is made, and a voucher is refused until it
   is built.
+- Using held money on an invoice is a payment of that invoice, with its dues,
+  and in the same entry a negative tax row and due that give back the deposit's
+  GST in proportion, both dated the day of the use. The deposit's own row is
+  never changed. Shares are cumulative, so the parts add up to what was taken.
 - Money recovered after a write-off is a credit of its own kind that names the
   write-off and takes back part of it, so the invoice is owed that much again.
   Where the write-off claimed tax, the recovered share of it, rounded to the

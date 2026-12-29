@@ -107,6 +107,7 @@ export const routes = {
   purchaseBillPaidOther: 'api/purchases/bills/:id/paid-other',
   purchaseBillSetOffs: 'api/purchases/bills/:id/set-offs',
   salesInvoiceRefunds: 'api/sales/invoices/:id/refunds',
+  salesInvoiceHeldUses: 'api/sales/invoices/:id/held-uses',
   salesInvoiceLeftOutBook: 'api/sales/invoices/:id/left-out/book',
   salesInvoiceRefundUndo: 'api/sales/invoices/:id/refunds/:payment/undo',
   purchaseBillPaidOtherUndo: 'api/purchases/bills/:id/paid-other/:payment/undo',
@@ -1527,12 +1528,15 @@ export type BillDraftListed = BillDraft & { file: string | null };
 
 export type BillDraftList = { drafts: BillDraftListed[]; next: string | null };
 
+export type HeldMoney = { from: string; part: number; kind: 'deposit' | 'money'; date: string; left: Money };
+
 export type DocumentPayment = {
   date: string;
   amount: Money;
   from: 'bank' | 'sender' | 'other';
   id?: string;
   setOff?: { bill: string; number: string | null };
+  held?: true;
   adjustedBy?: { id: string; number: string };
   booked: 'booked' | 'pending' | 'not_booked' | 'reversed' | 'dealt';
   note?: string;
@@ -1645,6 +1649,7 @@ export type DocumentDetail = DocumentRow & {
   })[];
   credits: (DocumentCredit & { writeOffs?: TaxWriteOffs })[];
   setOffs?: { bill: string; number: string; date: string; owed: Money }[];
+  held?: HeldMoney[];
   booking: { state: 'booked' | 'pending' | 'refused' | 'none'; refusal: string | null };
   bookedOn?: string;
   voidOn?: string;

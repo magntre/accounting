@@ -14,7 +14,9 @@ import { FinalYearComponent } from '../final-year.ts';
   imports: [FinalYearComponent, NoticeComponent, ChartLinkComponent],
   template: `
     @if (asking()) {
-      @if (setOff()) {
+      @if (held()) {
+        <p>Take back this use of {{ amount() }} of money held? The invoice is owed again, the money is held again, and the books get a reversing entry.</p>
+      } @else if (setOff()) {
         <p>Take back this set-off of {{ amount() }}? It is undone on both bills, and the books get a reversing entry.</p>
       } @else if (kind() === 'sales') {
         <p>Take back this refund of {{ amount() }}? The invoice owes that money back again, and the books get a reversing entry.</p>
@@ -57,6 +59,7 @@ export class TakeBackComponent {
   readonly payment = input.required<string>();
   readonly amount = input.required<string>();
   readonly setOff = input(false);
+  readonly held = input(false);
   readonly on = input.required<string>();
   readonly done = output();
 

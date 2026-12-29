@@ -22,6 +22,9 @@ export type Step =
   | { kind: 'own'; of: number; day: number; amount: Amount; refused?: true }
   | { kind: 'refund'; of: number; day: number; amount: Amount; refused?: true }
   | { kind: 'takeback'; of: number }
+  | { kind: 'typed'; contact: number; day: number; amount: string }
+  | { kind: 'deposit'; of: number; day: number; amount: string }
+  | { kind: 'use'; of: number; to: number; day: number; amount: Amount; refused?: true }
   | { kind: 'billcredit'; of: number; day: number; line: number; amount: Amount; refused?: true }
   | { kind: 'setoff'; of: number; to: number; day: number; amount: Amount; refused?: true }
   | { kind: 'close'; day: number }
@@ -92,6 +95,18 @@ export function madeUp(seed: number, count: number): Step[] {
     return { kind: 'credit', of, day: next(1000), line: next(1000), amount: amount(), ...refused(3) };
   };
   return Array.from({ length: count }, step);
+}
+
+export function withHeldSteps(seed: number, steps: Step[]): Step[] {
+  const next = numbers(seed ^ 0xd0e5);
+  const heldStep = (): Step => {
+    const chosen = next(6);
+    if (chosen === 0) return { kind: 'typed', contact: next(contacts.length), day: next(1000), amount: String(100 + next(99_000)) };
+    if (chosen < 3) return { kind: 'deposit', of: next(1000), day: next(1000), amount: String(1 + next(300_000)) };
+    const amount = { size: (['all', 'part', 'part', 'over'] as const)[next(4)]!, hundredths: 1 + next(99) };
+    return { kind: 'use', of: next(1000), to: next(1000), day: next(1000), amount, ...(next(5) ? {} : { refused: true as const }) };
+  };
+  return steps.flatMap((step) => (next(3) ? [step] : [step, heldStep()]));
 }
 
 export function withBankSteps(seed: number, steps: Step[]): Step[] {

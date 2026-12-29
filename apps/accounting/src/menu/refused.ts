@@ -61,6 +61,7 @@ const names: Record<string, string> = {
   paid_other: 'Bill payment',
   set_off: 'Set-off',
   refund: 'Refund',
+  held_use: 'Use of money held',
   tax_writeoff: 'GST not claimed',
 };
 
@@ -80,6 +81,7 @@ const again: Record<string, string> = {
   paid_other: 'Record the payment on the bill again if it is still missing.',
   set_off: 'Set the credit off against the bill again if it is still missing.',
   refund: 'Record the refund on the invoice again if it is still missing.',
+  held_use: 'Use the money held on the invoice again if it is still missing.',
   tax_writeoff: 'Write off the GST on the bill again.',
 };
 
@@ -92,7 +94,7 @@ export function whatOf(subject: Omit<Subject, 'document'>): string {
   const { kind, reversal, line, journal, run, paidOn, from, to, number, party, ofBill, gstMove } = subject;
   const name = gstMove ? 'Move of GST on unpaid invoices and bills' : (names[kind] ?? kind);
   const credit = `Credit note on ${ofBill ? 'bill' : 'invoice'}`;
-  const about = { payment: 'Payment for invoice', credit, paid_other: 'Payment of bill', set_off: 'Set-off on bill', refund: 'Refund of invoice' }[kind] ?? name;
+  const about = { payment: 'Payment for invoice', credit, paid_other: 'Payment of bill', set_off: 'Set-off on bill', refund: 'Refund of invoice', held_use: 'Money held used on invoice' }[kind] ?? name;
   const invoice = number === null ? name : `${about} ${number || 'with no number'}, ${party}`;
   const what = line
     ? `${names.bank}: ${line}`
@@ -117,7 +119,7 @@ const subjects = `WITH asked AS (
     UNION ALL SELECT posting_id, document_id FROM credit_notes
       WHERE tenant_id = $1 AND posting_id IN (SELECT posted FROM asked WHERE kind = 'credit')
     UNION ALL SELECT m.posting_id, l.document_id FROM asked a
-      JOIN bank_matches m ON m.tenant_id = $1 AND m.posting_id = a.posted AND a.kind IN ('paid_other', 'refund', 'set_off')
+      JOIN bank_matches m ON m.tenant_id = $1 AND m.posting_id = a.posted AND a.kind IN ('paid_other', 'refund', 'set_off', 'held_use')
       JOIN allocations l ON l.tenant_id = m.tenant_id AND l.match_id = m.id AND l.position = 1
     UNION ALL SELECT a.posted, d.id FROM asked a JOIN documents d ON d.tenant_id = $1
       AND a.kind = 'invoice' AND d.kind = 'invoice' AND d.removed_at IS NULL AND d.document_date = a.day
@@ -184,7 +186,7 @@ const dealtByHand = `(p.kind IN ('journal', 'credit') OR p.kind = 'payment'
   AND EXISTS (SELECT FROM invoice_payments i JOIN documents d ON d.tenant_id = i.tenant_id AND d.id = i.document_id
     WHERE i.tenant_id = p.tenant_id AND i.posting_id = p.id AND NOT ${unsold('d')}))`;
 
-const recordedOnItsPage = ['paid_other', 'refund', 'set_off'];
+const recordedOnItsPage = ['paid_other', 'refund', 'set_off', 'held_use'];
 
 const recorded = `(p.kind IN ('${recordedOnItsPage.join(`', '`)}') OR ${addedOpening('p')})`;
 
