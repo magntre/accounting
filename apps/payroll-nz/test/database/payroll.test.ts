@@ -24,7 +24,7 @@ import { exportedTables, leftOutTables } from '../../src/export/export.ts';
 import { termsColumns } from '../../src/terms/file.ts';
 import { importTerms } from '../../src/terms/store.ts';
 import { importEmployees, listEmployees } from '../../src/employees/store.ts';
-import { importEmployments, listEmployments } from '../../src/employments/store.ts';
+import { importEmployments, listEmployments, paidAfter } from '../../src/employments/store.ts';
 import { journalId } from '../../src/journal/id.ts';
 import { sendAgain, sendJournals } from '../../src/journal/send.ts';
 import { keepMissingJournals, recordLost } from '../../src/journal/store.ts';
@@ -810,6 +810,9 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   assert.equal(refusal(await approveRun(server, two!, again, [], [], [], [...unticked, randomUUID()])), 'unconfirmed_hours');
   assert.equal(await approveRun(server, two!, again, [], [], [], unticked), undefined);
   assert.equal(refusal(await approveRun(server, two!, again)), 'not_waiting');
+  const after = (role: string, ends: string) => paidAfter(server, tenant, 'E1', role, '2027-01-04', ends);
+  assert.deepEqual(await after('Cook', '2027-03-06'), [{ from: '2027-03-01', to: '2027-03-07' }]);
+  assert.deepEqual([await after('Cook', '2027-03-07'), await after('Driver', '2027-03-06')], [[], []]);
   const changed = async (of: string) => {
     const shown = await readRun(server, one!, of);
     assert.ok('run' in shown);
