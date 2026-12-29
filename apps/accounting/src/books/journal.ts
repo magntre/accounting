@@ -112,8 +112,8 @@ export function judgeJournal(
     const adjusts = line.tax === boxNine;
     if (!account) bad('account', 'unknown_account', 'no account has this code');
     else if (account.stopped) bad('account', outOfUse.code, outOfUse.message);
-    else if (accountProblem(account, adjusts ? 'outside' : (line.tax ?? 'outside'), true)) {
-      bad('account', 'account', 'a bank account, the opening balances and accounts moved by documents take no journal');
+    else if (account.role === 'money_held' || accountProblem(account, adjusts ? 'outside' : (line.tax ?? 'outside'), true)) {
+      bad('account', 'account', 'a bank account, the opening balances, money held for customers and accounts moved by documents take no journal');
     }
     const amount = parseAmount(line.amount, currency);
     if (!amount) {

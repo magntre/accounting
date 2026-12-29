@@ -81,6 +81,11 @@ test('a journal is refused for its date, its amounts, its accounts and a differe
   }
 });
 
+test('a journal does not put money on the account held for customers, which names no customer', () => {
+  const lines = [given.lines[0]!, line('220', 'credit', '12.50')];
+  assert.deepEqual(codes(judgeJournal({ ...given, lines }, [...accounts, account('220', 'money_held')], books, now)), ['account']);
+});
+
 test('a journal takes the sales account as any income account', () => {
   const chart = [...accounts, account('200', 'sales')];
   const lines = [line('610', 'debit', '115.00'), coded('200', 'credit', '115.00', 'standard_sale')];

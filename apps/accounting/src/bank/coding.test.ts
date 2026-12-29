@@ -35,6 +35,7 @@ test('the digest of a plan changes with anything that was shown or would be book
     { rows: [{ position: 1, direction: 'purchase', code: 'standard', reason: null, supplyInfo: 'held', net: 100n, tax: 15n, gross: 115n }] },
     { warnings: ['check this'] },
     { hints: ['consider that'] },
+    { held: [{ position: 1, kind: 'deposit', amount: 1n, home: 1n, currency: 'NZD' }] },
     { lines: [{ account: 'bank', side: 'debit', amount: 11500n }] },
     { paid: [{ position: 1, document: 'one', kind: 'bill', number: '1', amount: 1n, currency: 'NZD', tax: 0n, taxCurrency: 'NZD', dues: [], warnings: [] }] },
   ];

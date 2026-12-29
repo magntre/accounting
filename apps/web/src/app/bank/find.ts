@@ -62,7 +62,7 @@ export function options(choices: CodingChoices, fits: readonly Document[], { amo
       };
     }),
     ...transferOptions(choices, line),
-    ...choices.accounts.map(accountOption),
+    ...choices.accounts.filter(({ role }) => role !== 'money_held').map(accountOption),
   ];
 }
 

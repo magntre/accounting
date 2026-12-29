@@ -323,6 +323,10 @@ async function plan(client: PoolClient, tenant: string, id: string, parts: Part[
   if ('refused' in tax) return tax;
   const contact = await contactOf(client, tenant, about.contact);
   if (contact && 'refused' in contact) return contact;
+  const unnamed = contact ? -1 : parts.findIndex((part) => part.document === undefined && part.held !== undefined);
+  if (unnamed >= 0) {
+    return refused({ code: 'contact_needed', message: 'say whose money this is: give the customer as the contact', row: unnamed + 1 });
+  }
   const transfer = await transferOf(client, tenant, { line, parts, accounts });
   if (transfer && 'refused' in transfer) return transfer;
   const amount = BigInt(line.amount);
@@ -364,11 +368,12 @@ async function plan(client: PoolClient, tenant: string, id: string, parts: Part[
 export function planDigest(line: string, planned: Planned): string {
   const { date, booked, amount, currency, version, registration, lines, rows, paid, warnings, hints, valued } = planned;
   const shown = lines.map(({ account }) => [planned.codes.get(account), planned.names.get(account)]);
-  const { note, contact, transfer } = planned;
+  const { note, contact, transfer, held } = planned;
   const digested = {
     ...{ line: line.toLowerCase(), date, amount, currency, version, registration, lines, shown, rows, paid, warnings, hints, valued },
     ...{ contact: contact && { id: contact.id, name: contact.name }, note, booked: booked === date ? undefined : booked },
     ...{ transfer: transfer && { other: transfer.other, answers: transfer.answers, shown: transfer.shown } },
+    ...{ held: held?.length ? held : undefined },
   };
   const text = JSON.stringify(digested, (_, value) => (typeof value === 'bigint' ? String(value) : value));
   return hash('sha256', text, 'base64url');
@@ -471,7 +476,7 @@ async function saveMatch(
   client: PoolClient,
   tenant: string,
   { line, posting, contactId, contactName, note }: { line: string; posting: string; contactId?: string; contactName?: string; note?: string },
-  { version, rows, paid, registration, currency, date, valued }: Planned,
+  { version, rows, paid, held = [], registration, currency, date, valued }: Planned,
 ): Promise<void> {
   const match = randomUUID();
   await client.query(
@@ -493,6 +498,13 @@ async function saveMatch(
       ],
     );
     await saveDue(client, tenant, { taxRow: id, net: row.net, tax: row.tax, gross: row.gross }, posting, date, home);
+  }
+  for (const { position, kind, amount, home, currency } of held) {
+    await client.query(
+      `INSERT INTO money_held (tenant_id, match_id, position, kind, currency, amount, home_amount)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [tenant, match, position, kind, currency, String(amount), String(home)],
+    );
   }
   for (const { position, document, amount: allocated, released, dues } of paid) {
     await client.query(

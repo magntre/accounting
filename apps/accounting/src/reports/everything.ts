@@ -25,6 +25,7 @@ export const exportedTables = [
   'bank_transfers',
   'fixed_assets',
   'fixed_asset_removals',
+  'money_held',
   'year_end_lines',
   'year_end_removals',
   'year_end_versions',
