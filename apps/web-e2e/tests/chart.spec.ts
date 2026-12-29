@@ -77,3 +77,25 @@ test('moving a paid gateway code waits for a yes', async ({ page }) => {
   await expect.poll(() => sent).toEqual([{ gateway: 'card', currency: 'NZD', code: '620' }]);
   await expect(page.getByRole('row', { name: /^card NZD/ })).toBeFocused();
 });
+
+test('an account meant for exchange is offered, and nothing is chosen until pressed', async ({ page }) => {
+  await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland', permissions: ['accounts.import', 'accounts.roles.update'] } }));
+  await standInBooks(page, [...chartAccounts, { code: '6150', name: 'Exchange gains and losses', type: 'expense' }]);
+  const sent: unknown[] = [];
+  await page.route('**/api/accounts/roles', (route) => {
+    if (route.request().method() === 'POST') sent.push(route.request().postDataJSON());
+    const roles = [{ role: 'fx_clearing', code: null }, { role: 'fx_result', code: null }];
+    return route.fulfill({ json: route.request().method() === 'POST' ? { changed: true } : { roles, used: ['6150'] } });
+  });
+  await page.goto('/settings/chart');
+  await page.getByRole('button', { name: 'Add the accounts for other currencies' }).press('Enter');
+  const use = page.getByRole('button', { name: 'Use 6150 Exchange gains and losses' });
+  await expect(use).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add a new one instead' })).toBeVisible();
+  expect(sent).toEqual([]);
+  await use.press('Enter');
+  await expect(page.getByText('This cannot be changed later. 6150 Exchange gains and losses already has entries. Choose it?')).toBeVisible();
+  expect(sent).toEqual([]);
+  await page.getByRole('button', { name: 'Yes, choose it' }).press('Enter');
+  await expect.poll(() => sent).toEqual([{ role: 'fx_result', code: '6150' }]);
+});
