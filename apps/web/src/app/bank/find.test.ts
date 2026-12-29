@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { billedNote, fitting, found, options, payWords } from './find.ts';
+import { billedNote, fitting, found, matching, matchWords, options, payWords } from './find.ts';
 
 const open = (id: string, number: string, amount: string) => ({
   id,
@@ -116,4 +116,49 @@ test('an invoice number of digits alone is not read out of a date or an amount',
   const note = (text: string) => billedNote(sent, { amount: -4600n, currency: 'NZD', text }, [{ find: '', pays: undefined }]);
   for (const text of ['Power 2026-12-28', 'Fee 28/12', 'Rate 1.28', 'Total 28,500']) assert.equal(note(text), undefined, text);
   for (const text of ['Refund 28', 'INV-28.', '28 refund']) assert.ok(note(text), text);
+});
+
+const bill = (id: string, number: string, party: string, amount: string) => ({ ...open(id, number, amount), kind: 'bill' as const, party });
+const offeredOn = (text: string, ...documents: ReturnType<typeof bill>[]) => matching({ ...choices, documents }, { amount: -46000n, text }).map((each) => each.id);
+
+test('two bills with one number are told apart by the amount and the name', () => {
+  assert.deepEqual(offeredOn('Kauri 1001', bill('k', '1001', 'Kauri', '46000'), bill('r', '1001', 'Rimu', '12000')), ['k']);
+  assert.deepEqual(offeredOn('Kauri 1001', bill('k', '1001', 'Kauri', '46000'), bill('r', '1001', 'Rimu', '46000')), ['k']);
+  assert.deepEqual(offeredOn('Payment 1001', bill('k', '1001', 'Kauri', '46000'), bill('r', '1001', 'Rimu', '46000')), ['k', 'r']);
+});
+
+test('two bills of one amount are told apart by the name, and both are offered without one', () => {
+  const both = [bill('k', '7', 'Kauri', '46000'), bill('r', '8', 'Rimu', '46000')];
+  assert.deepEqual(offeredOn('rimu ltd', ...both), ['r']);
+  assert.deepEqual(offeredOn('Transfer', ...both), ['k', 'r']);
+  assert.deepEqual(offeredOn('Transfer', ...both, bill('t', '9', 'Totara', '46000')), []);
+});
+
+test('a name that is part of another name does not count where the longer one is in the line', () => {
+  const both = [bill('s', '7', 'Kauri', '46000'), bill('l', '8', 'Kauri Timber', '46000')];
+  assert.deepEqual(offeredOn('KAURI TIMBER 4411', ...both), ['l']);
+  assert.deepEqual(offeredOn('KAURI 4411', ...both), ['s']);
+  const unpaid = [bill('s', '7', 'Kauri', '46000'), bill('r', '9', 'Rimu', '46000'), bill('l', '8', 'Kauri Timber', '100')];
+  assert.deepEqual(offeredOn('KAURI TIMBER 4411', ...unpaid), ['s', 'r']);
+});
+
+test('beside a document of another amount a second button is not offered without a number or a name', () => {
+  assert.deepEqual(offeredOn('Ref 1001', bill('a', '1001', 'Kauri', '12000'), bill('b', '2', 'Rimu', '46000')), []);
+  assert.deepEqual(offeredOn('Ref 1001', bill('a', '1001', 'Kauri', '12000')), ['a']);
+  assert.deepEqual(offeredOn('KAURI 1001', bill('a', '1001', 'Kauri', '12000'), bill('b', '55', 'Kauri', '46000')), []);
+  const three = ['a', 'b', 'c'].map((id) => bill(id, '1001', id, '46000'));
+  assert.deepEqual(offeredOn('1001', ...three), []);
+});
+
+test('a document in another currency is offered only when nothing else fits, having no amount to compare', () => {
+  const abroad = { ...bill('u', 'US-9', 'Kauri', '100'), outstanding: { amount: '100', currency: 'USD' } };
+  const both = { ...choices, documents: [bill('r', '2', 'Rimu', '46000')], foreignDocuments: [abroad] };
+  const offered = (text: string, amount = -46000n) => matching(both, { amount, text }).map(({ id }) => id);
+  assert.deepEqual(offered('Kauri US-9'), []);
+  assert.deepEqual(offered('Kauri US-9', -5n), ['u']);
+  assert.deepEqual(offered('Transfer'), ['r']);
+});
+
+test('a button for one of two names the document', () => {
+  assert.equal(matchWords('Bill 1001 Kauri'), 'Match bill 1001 Kauri');
 });

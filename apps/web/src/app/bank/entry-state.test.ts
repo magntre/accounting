@@ -542,6 +542,9 @@ test('an offer is the one to start on only when it is the only one on an untouch
   const waiting = (...sides: (typeof side)[]) => ({ accounts: [], waiting: sides, coded: [] });
   assert.equal(soleOffer(known, line, [part]), undefined);
   assert.equal(soleOffer({ ...known, documents: [bill] }, line, [part]), 'match');
+  assert.equal(soleOffer({ ...known, documents: [bill, { ...bill, id: 'c' }] }, line, [part]), undefined);
+  const told = { ...known, transfers: waiting(side), documents: [bill, { ...bill, id: 'c', party: 'Rimu' }] };
+  assert.deepEqual(transferHints(told, { ...line, text: 'Coast Power' }, [part]).waiting, []);
   assert.equal(soleOffer({ ...known, alike }, line, [part]), 'earlier');
   assert.equal(soleOffer({ ...known, transfers: waiting(side) }, line, [part]), 'move');
   assert.equal(soleOffer({ ...known, transfers: waiting(side, { ...side, line: 'x' }) }, line, [part]), undefined);

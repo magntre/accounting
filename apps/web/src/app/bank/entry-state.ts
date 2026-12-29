@@ -3,7 +3,7 @@ import { ApiError, type Api } from '../api.ts';
 import type { EarlierPart } from '../../../../../libs/api/src/routes.ts';
 import { codingChoices, codingPlan, saveCoding, type Annotation, type CodingChoices, type CodingPlan } from './coding-api.ts';
 import { codingProblems, onItsWay, partWords, shareRefused, unfinishedText } from './coding-texts.ts';
-import { billedNote, documentsOf, options, fitting, transferOptions } from './find.ts';
+import { billedNote, documentsOf, options, fitting, matching, transferOptions } from './find.ts';
 import { unrated } from '../rates/rates-texts.ts';
 import { codeLabels } from '../tax/nz-boxes.ts';
 import { homePayout, entered, lastUsed, foreignDecimals, restInLast, sent, sameShare, signedAs, sharedAmount, split, typedAmount, typedFields, wireAmount, remaining, type Entered } from './parts-draft.ts';
@@ -157,7 +157,7 @@ export function offered(choices: CodingChoices, line: Line, parts: readonly Ente
 export function transferHints(choices: CodingChoices, line: Line, parts: readonly Entered[]) {
   const { transfers } = choices;
   const [part] = parts;
-  const fits = fitting(choices, line).length === 1;
+  const fits = matching(choices, line).length === 1;
   const pays = part?.pays;
   const moving = pays && 'transfer' in pays ? pays : undefined;
   if (!transfers || parts.length !== 1 || !part || (fits && !moving)) return { waiting: [], coded: [] };
@@ -170,7 +170,7 @@ export function soleOffer(choices: CodingChoices, line: Line, parts: readonly En
   const [part] = parts;
   if (parts.length !== 1 || !part || part.find || part.pays || part.again || billedNote(choices, line, parts)?.account) return undefined;
   const offers = [
-    ...(fitting(choices, line).length === 1 ? ['match' as const] : []),
+    ...matching(choices, line).map(() => 'match' as const),
     ...(offered(choices, line, parts) ? ['earlier' as const] : []),
     ...transferHints(choices, line, parts).waiting.map(() => 'move' as const),
   ];

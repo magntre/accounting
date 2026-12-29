@@ -11,7 +11,7 @@ import type { AppliedRate } from '../../../../../libs/api/src/routes.ts';
 import type { CodingChoices, CodingPlan } from './coding-api.ts';
 import { changedText, claimedQuestion, currencyName, differenceText, exchangeText, againText, codedSideText, earlierText, filledText, offerText, paidAbroadText, settledText, taxedText, stillWaiting, transferPlanText, waitingSideText } from './coding-texts.ts';
 import { earlierFocus, EntryStore, firstAsked, fromEarlier, leftByChange, offered, payeeName, soleOffer, transferHints, type Line, type Typed, takesShare, type EarlierField } from './entry-state.ts';
-import { billedNote, documentsOf, fitting, found, namesOf, options, payWords, transferOptions, type Option } from './find.ts';
+import { billedNote, documentsOf, fitting, found, namesOf, options, matching, matchWords, payWords, transferOptions, type Option } from './find.ts';
 import { comesBack, foreignDecimals, homePayout, paidOutChange, typedAmount, type Entered, type FilledFrom } from './parts-draft.ts';
 import { RateLinkComponent } from '../rates/rate-link.component.ts';
 import { ChartLinkComponent } from '../chart-link.component.ts';
@@ -53,10 +53,13 @@ const firstFields = { pays: '.pays input', tax: '.tax', match: '.match', earlier
           @if (changed(now.choices, now.parts); as words) {
             <p class="muted">{{ words }}</p>
           }
-          @if (choice.fits.length === 1) {
-            <p class="muted">One invoice or bill fits this line: {{ choice.names.get(choice.fits[0]!.id) }}.</p>
+          @if (choice.matches.length) {
+            @let sole = choice.matches.length === 1;
+            <p class="muted">{{ sole ? 'One invoice or bill fits this line: ' + choice.names.get(choice.matches[0]!.id) + '.' : 'Two invoices or bills fit this line.' }}</p>
             @if (now.parts.length === 1 && !isPaying(now.parts[0]!.pays)) {
-              <p><button type="button" class="match" [disabled]="now.busy" (click)="pay(choice.fits[0]!.id)">{{ payWords(choice.fits[0]!.kind) }}</button></p>
+              @for (match of choice.matches; track match.id) {
+                <p><button type="button" class="match" [disabled]="now.busy" (click)="pay(match.id)">{{ sole ? payWords(match.kind) : matchWords(choice.names.get(match.id)!) }}</button></p>
+              }
             }
           }
           @if (offered(now.parts); as earlier) {
@@ -388,9 +391,9 @@ export class EntryComponent implements OnInit {
   protected readonly listId = `pays-${entries++}`;
   protected readonly choices = computed(() => {
     const now = this.store.state();
-    if (now.kind !== 'ready') return { fits: [], options: [], names: new Map<string, string>() };
+    if (now.kind !== 'ready') return { matches: [], options: [], names: new Map<string, string>() };
     const fits = fitting(now.choices, this.line());
-    return { fits, options: options(now.choices, fits, this.line()), names: namesOf(now.choices) };
+    return { matches: matching(now.choices, this.line()), options: options(now.choices, fits, this.line()), names: namesOf(now.choices) };
   });
   protected readonly earlier = computed(() => {
     const now = this.store.state();
@@ -400,6 +403,7 @@ export class EntryComponent implements OnInit {
     return earlierText(now.choices.earlier, fromEarlier(now.choices, this.line())?.lost ?? [], zone, new Date().getFullYear());
   });
   protected readonly payWords = payWords;
+  protected readonly matchWords = matchWords;
   protected readonly needsTransfers = pointsToTransfers;
   protected readonly needsExchange = pointsToExchange;
   protected readonly movedWords = movedWords;
