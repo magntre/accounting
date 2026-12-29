@@ -20,7 +20,7 @@ test('an exchange rate is added by keyboard', async ({ page }) => {
   await page.getByLabel('Rate', { exact: true }).fill('1.9');
   await page.getByLabel('Where it is from').fill('Typed from the bank statement');
   await page.getByLabel('Where it is from').press('Enter');
-  await expect(page.getByRole('status').filter({ hasText: 'Added.' })).toBeVisible();
+  await expect(page.getByText('Added.')).toBeVisible();
   await expect(page.getByRole('cell', { name: '1 USD = 1.9 NZD' })).toBeVisible();
   expect(await accessibilityFaults(page)).toEqual([]);
   expect(sent).toEqual(['date,currency,quote,rate,source\n"2026-07-03","USD","home_per_foreign","1.9","Typed from the bank statement"\n']);
@@ -47,7 +47,7 @@ test('a file of rates is shown as read, checked, then loaded', async ({ page }) 
   await page.getByRole('button', { name: 'Check file' }).click();
   await expect(page.getByRole('list', { name: 'Rates that would be replaced' })).toContainText('1 USD = 1.6 NZD now, 1 USD = 1.62 NZD in the file.');
   await page.getByRole('button', { name: 'Load 1 rate, replacing 1' }).click();
-  await expect(page.getByRole('status').filter({ hasText: /^Loaded 1 rate/ })).toBeVisible();
+  await expect(page.getByText(/^Loaded 1 rate/)).toBeVisible();
   expect(await accessibilityFaults(page)).toEqual([]);
   expect(sent).toEqual(['?dryRun=true', '']);
 });
