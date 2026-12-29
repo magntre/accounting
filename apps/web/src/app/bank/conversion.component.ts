@@ -15,10 +15,11 @@ import { exchangeText, stillWaiting } from './coding-texts.ts';
 import { ConversionStore } from './conversion-state.ts';
 import { apartText, madeRate, movedText, sideText } from './conversion-texts.ts';
 import type { Line } from './entry-state.ts';
+import { SayDirective } from '../../../../../libs/web/src/say.directive.ts';
 
 @Component({
   selector: 'app-conversion',
-  imports: [FinalYearComponent, RouterLink, BookingComponent, NoticeComponent, RateLinkComponent, ChartLinkComponent, AddExchangeComponent],
+  imports: [FinalYearComponent, RouterLink, BookingComponent, NoticeComponent, RateLinkComponent, ChartLinkComponent, AddExchangeComponent, SayDirective],
   template: `
     @let now = store.state();
     @switch (now.kind) {
@@ -59,11 +60,11 @@ import type { Line } from './entry-state.ts';
           <app-rate-link [currencies]="missing" [date]="line().date" />
         }
         @if (now.plan; as plan) {
-          <div class="planned" role="status">
-            <p>{{ moved(plan) }}</p>
-            <p class="muted">{{ made(plan) }}</p>
+          <div class="planned">
+            <p appSay>{{ moved(plan) }}</p>
+            <p class="muted" appSay>{{ made(plan) }}</p>
             @if (plan.rate; as rate) {
-              <p class="muted">{{ valued(rate, plan) }}</p>
+              <p class="muted" appSay>{{ valued(rate, plan) }}</p>
             }
           </div>
           @if (plan.apart; as days) {

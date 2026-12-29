@@ -71,26 +71,27 @@ export class LinesStore {
     return this.#accounts.length ? this.#show(async () => {}) : this.load();
   }
 
-  booked(id: string): void {
+  booked(id: string): Promise<void> {
     const now = this.#state();
-    if (now.kind !== 'ready') return;
+    if (now.kind !== 'ready') return Promise.resolve();
     if (!this.#onlyOpen()) {
       const lines = now.lines.map((line) => (line.id === id ? { ...line, coding: { state: 'pending' as const } } : line));
       this.#state.set({ ...now, lines });
-      return;
+      return Promise.resolve();
     }
     const lines = now.lines.filter((line) => line.id !== id);
     const counts = now.lines.some((line) => line.id === id && line.held) ? { held: less(now.held) } : { open: less(now.open) };
     this.#state.set({ ...now, ...counts, lines });
-    if (!lines.length && now.next !== null) void this.#show(async () => {});
+    return !lines.length && now.next !== null ? this.#show(async () => {}) : Promise.resolve();
   }
 
-  marked(id: string, excluded: string | null): void {
+  marked(id: string, excluded: string | null): Promise<void> {
     const now = this.#state();
-    if (now.kind !== 'ready') return;
+    if (now.kind !== 'ready') return Promise.resolve();
     if (excluded !== null && this.#onlyOpen()) return this.booked(id);
     const lines = now.lines.map((line) => (line.id === id ? { ...line, excluded } : line));
     this.#state.set({ ...now, lines });
+    return Promise.resolve();
   }
 
   counted(id: string): void {

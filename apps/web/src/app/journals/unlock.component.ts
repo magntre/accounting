@@ -6,10 +6,11 @@ import { AuthenticatorStore } from '../settings/authenticator-state.ts';
 import { codeProblem } from '../settings/authenticator-texts.ts';
 import { API } from '../services.ts';
 import { journalSession } from './session.ts';
+import { SayDirective } from '../../../../../libs/web/src/say.directive.ts';
 
 @Component({
   selector: 'app-unlock',
-  imports: [NoticeComponent, RouterLink],
+  imports: [NoticeComponent, RouterLink, SayDirective],
   template: `
     @let now = store.view();
     @let step = store.step();
@@ -27,7 +28,7 @@ import { journalSession } from './session.ts';
         } @else if (!now.state.enrolled) {
           <app-notice>Writing and undoing journals needs a code from an authenticator app. <a routerLink="/account">Set one up under Your account</a>.</app-notice>
         } @else if (now.state.unlockedUntil) {
-          <p class="muted" role="status">Journals are unlocked until {{ time(now.state.unlockedUntil) }}.</p>
+          <p class="muted" appSay>Journals are unlocked until {{ time(now.state.unlockedUntil) }}.</p>
         } @else {
           <form novalidate (submit)="unlock($event, code)" aria-label="Unlock journals">
             <p>Journals are locked. Type the six-digit code from your authenticator app.</p>
