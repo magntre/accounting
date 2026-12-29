@@ -54,7 +54,7 @@ test('dates that fit both orders are asked about, and never guessed', () => {
 test('a bill with GST waits until each tax invoice is answered for', async () => {
   const bills = rows('Bill Number,Supplier,Date,GST,Amount Due\n31,Example Supplier,13/03/2026,15.00,115.00\n32,Example Supplier,13/03/2026,0,20.00\n');
   const choice = { ...forKind(firstItems(bills), 'bill'), account: '400', code: 'standard_purchase', codes: { '["Example Supplier","32"]': 'zero_purchase' } };
-  assert.equal(itemsUnfinished(bills, choice, nzd, true), 'Say whether you hold the tax invoice for 31.');
+  assert.equal(itemsUnfinished(bills, choice, nzd, true), 'Say whether you hold the tax invoice for 31 (Example Supplier).');
   const given = answered(choice, ['["Example Supplier","31"]'], 'not_held');
   assert.equal(itemsUnfinished(bills, given, nzd, true), null);
   assert.deepEqual(answered(given, ['["Example Supplier","31"]'], '').held, {});
@@ -79,7 +79,7 @@ test('what cannot be read is said with its row', () => {
   assert.match(problem(',Example Customer,13/03/2026,,10.00')!, /^Row 2: it has an amount and no number\./);
   assert.match(problem('7,Example Customer,soon,,10.00')!, /^Row 2: the date cannot be read\./);
   assert.match(problem('7,Example Customer,13/03/2026,,ten')!, /^Row 2: the amount cannot be read\./);
-  assert.match(problem('7,Example Customer,13/03/2026,,10.00\n7,Example Customer,14/03/2026,,10.00')!, /^Row 3: 7 has another date/);
+  assert.match(problem('7,Example Customer,13/03/2026,,10.00\n7,Example Customer,14/03/2026,,10.00')!, /^Row 3: 7 \(Example Customer\) has another date/);
   assert.match(problem(',,,,0.00')!, /^No invoice or bill/);
   assert.match(unread(null)!, /could not be read/);
 });
@@ -134,7 +134,7 @@ test('a list too long to be read whole is refused, never cut short', () => {
 
 test('an amount repeated on the rows of one invoice is asked about, never added up', () => {
   const file = rows('Number,Customer,Date,Amount Due,GST\n7,A,13/03/2026,115.00,15.00\n7,A,13/03/2026,115.00,15.00\n');
-  assert.match(readItems(file, firstItems(file), nzd).problem!, /^Row 3: 7 already has a row with this amount/);
+  assert.match(readItems(file, firstItems(file), nzd).problem!, /^Row 3: 7 \(A\) already has a row with this amount/);
 });
 
 test('a row with only a GST figure is refused, not dropped', () => {
@@ -164,4 +164,9 @@ test('the unpaid amount is chosen only from a heading that says it is unpaid', (
   for (const heading of ['Total', 'Amount', 'Invoice total', 'GST Due', 'Due Date', 'Overdue days', 'Balance excl GST', 'Total GST Due', 'Balance ex. tax', 'Net balance', 'Days due', 'Due']) assert.equal(gross(heading), '', heading);
   const both = firstItems(rows('Number,Customer,Date,Due,Balance\n7,A,13/03/2026,20/04/2026,115.00\n'));
   assert.deepEqual([both.gross, both.due], ['Balance', 'Due']);
+});
+
+test('a credit among their rows stops the file with the way on, before anything else is asked', () => {
+  const file = rows('Number,Customer,Date,Amount Due\n7,Example Customer,13/03/2026,10.00\n8,Example Ltd,13/03/2026,10.00\n8,Example Ltd,13/03/2026,-125.00\n');
+  assert.match(itemsUnfinished(file, firstItems(file), nzd, true)!, /^Row 4 is a credit of 115\.00: Example Ltd paid too much/);
 });

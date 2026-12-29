@@ -26,6 +26,7 @@ export const actions = [
   'feed_unbound',
   'bank_account_added',
   'bank_mapping_changed',
+  'bank_owing_set',
   'coded',
   'journal_booked',
   'undone',

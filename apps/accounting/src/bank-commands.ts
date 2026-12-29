@@ -1,4 +1,4 @@
-import { addBankAccount, bankAccounts, changeMapping, type BankAccount } from './bank/accounts.ts';
+import { addBankAccount, bankAccounts, changeMapping, setCanOwe, type BankAccount } from './bank/accounts.ts';
 import { bindFeed } from './bank/feed-import.ts';
 import { decideHeld } from './bank/held.ts';
 import { importStatement, markLine, removeUpload, storedLines, type Sorted } from './bank/lines.ts';
@@ -20,6 +20,7 @@ async function named(database: Database, tenant: string, code: string): Promise<
 const add: Command = {
   required: ['tenant', 'account', 'label'],
   optional: ['currency', 'first-date', 'kind'],
+  flags: ['can-owe'],
   writes: true,
   act: async ({ database }, values, output, host) => {
     const mapping = judgeMapping(await host.input(mappingBytes));
@@ -31,6 +32,7 @@ const add: Command = {
       firstDate: values['first-date'],
       kind: values.kind,
       mapping,
+      canOwe: values['can-owe'] === 'true',
     }, { operator: values.by ?? 'operator' });
     if ('refused' in result) return refuse(result, output);
     output.say(`the bank account is added: lines from ${result.firstDate}`);
@@ -52,12 +54,26 @@ const mapping: Command = {
   },
 };
 
+const owing: Command = {
+  required: ['tenant', 'account'],
+  flags: ['off'],
+  writes: true,
+  act: async ({ database }, { tenant, account, off, by }, output) => {
+    const found = await named(database, tenant!, account!);
+    if ('refused' in found) return refuse(found, output);
+    const problem = await setCanOwe(database, tenant!, found.id, off === undefined, { operator: by ?? 'operator' });
+    if (problem) return refuse(problem, output);
+    output.say(off === undefined ? 'the account can owe money' : 'the account is no longer marked as one that can owe money');
+    return exit.done;
+  },
+};
+
 const list: Command = {
   required: ['tenant'],
   act: async ({ database }, { tenant }, { say }) => {
     const accounts = await bankAccounts(database, tenant!);
-    for (const { code, currency, firstDate, kind, label } of accounts) {
-      say([code, currency, `from ${firstDate}`, kind ?? '-', label].join(' '));
+    for (const { code, currency, firstDate, kind, label, canOwe } of accounts) {
+      say([code, currency, `from ${firstDate}`, kind ?? '-', label, ...(canOwe ? ['(can owe money)'] : [])].join(' '));
     }
     if (!accounts.length) say('there are no bank accounts');
     return exit.done;
@@ -189,6 +205,7 @@ function decide(required: string[], done: string): Command {
 export const bankCommands: Record<string, Command> = {
   'bank add': add,
   'bank mapping': mapping,
+  'bank owing': owing,
   'bank feed': feed,
   'bank list': list,
   'bank import': importFile,
