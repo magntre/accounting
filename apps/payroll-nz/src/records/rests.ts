@@ -8,12 +8,15 @@ export type ApprovedPay = {
   readonly to: CalendarDate;
   readonly payDate: CalendarDate;
   readonly sawEnd: boolean;
+  readonly replaced: boolean;
 };
 
 export async function approvedPays(client: PoolClient, tenant: string, person: string): Promise<readonly ApprovedPay[]> {
   const { rows } = await client.query<ApprovedPay>(
     `SELECT y.employment_id AS "employmentId", r.period_from::text AS "from", r.period_to::text AS "to", r.pay_date::text AS "payDate",
-       coalesce(r.calculated_at > m.ends_recorded_at, true) AS "sawEnd"
+       coalesce(r.calculated_at > m.ends_recorded_at, true) AS "sawEnd",
+       EXISTS (SELECT FROM pay_runs n JOIN pay_run_approvals w ON w.tenant_id = n.tenant_id AND w.run_id = n.id
+         WHERE n.tenant_id = r.tenant_id AND n.replaces = r.id) AS replaced
      FROM pay_run_pays y
      JOIN employments m ON m.tenant_id = y.tenant_id AND m.id = y.employment_id
      JOIN pay_runs r ON r.tenant_id = y.tenant_id AND r.id = y.run_id
@@ -31,6 +34,11 @@ export function restsOnBirth(pays: readonly ApprovedPay[], was: CalendarDate, no
   const differsOn = (ages: readonly number[], from: CalendarDate, to: CalendarDate) =>
     ages.some((age) => addYears(first, age) <= to && addYears(last, age) > from);
   return pays.find(({ from, to, payDate }) => differsOn(agesReadInPeriod, from, to) || differsOn(agesReadOnPayDate, payDate, payDate));
+}
+
+export function paidPast(pays: readonly ApprovedPay[], employmentId: string, ends: string) {
+  const past = pays.filter((pay) => pay.employmentId === employmentId && !pay.sawEnd && !pay.replaced && pay.to > ends);
+  return [...new Map(past.map(({ from, to }) => [`${from} ${to}`, { from, to }])).values()];
 }
 
 export function restsOnEnd(pays: readonly ApprovedPay[], employmentId: string, was: CalendarDate): ApprovedPay | undefined {

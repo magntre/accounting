@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { again, answeredSo, leaveOutOf, toggled, belowMinimum, calculationOf, changedSaid, money, paidWithoutOvertime, payProblem, reasonSaid, bringUpToDate, changeSaid, correctionNote, settlingSaid, keptSaid, keptOnSlip, standingOf, toPayElsewhere, worked, filedSaid, marksOn, paidSaid, type Summary, unworkedSaid, saidNotPaidApart } from './runs.ts';
+import { again, answeredSo, leaveOutOf, toggled, belowMinimum, calculationOf, changedSaid, money, paidWithoutOvertime, payProblem, reasonSaid, bringUpToDate, changeSaid, correctionNote, settlingSaid, keptSaid, keptOnSlip, standingOf, toPayElsewhere, worked, filedSaid, marksOn, paidSaid, type Summary, unworkedSaid, saidNotPaidApart, pastLastDaySaid } from './runs.ts';
 
 const asked = { frequency: 'weekly', from: '2027-03-01', payDate: '2027-03-10', anniversaryDayInPeriod: false };
 
@@ -166,4 +166,12 @@ test('a person with no hours is asked about in words that fit someone who did no
   assert.equal(said({ none: true, leave: ['2027-03-02', '2027-03-03'] }).found, 'No hours are entered for them in this period, only leave on 2027-03-02 and 2027-03-03.');
   const kit = { ...sam, employmentId: 'k' };
   assert.deepEqual(saidNotPaidApart([sam, kit], [sam]), [kit]);
+});
+
+test('pay past a last day is told by name with both days', () => {
+  const person = { employmentId: 'm1', employee: 'E1', name: 'Aroha', role: 'Cook', lastDay: '2027-03-03' };
+  assert.equal(
+    pastLastDaySaid(person, '2027-03-07', (date) => `<${date}>`),
+    'Aroha (Cook): the last day on record is now <2027-03-03>, and this run pays them as if they worked on to <2027-03-07>. Check whether that day is wrong, or pay goes out after they left.',
+  );
 });

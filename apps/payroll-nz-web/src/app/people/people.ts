@@ -10,7 +10,6 @@ export type Held = { state: 'given-and-valid'; lastDigits: string; reference: st
 export type NewPerson = { code: string; name: string; born: string; ird: Held; bank: Held };
 export type NewRole = { code: string; role: string; start: string; end: null };
 export type End = { code: string; role: string; start: string; end: string | null; endReason: string | null };
-export type Paid = { from: string; to: string };
 
 export type Fields = Readonly<Record<string, string>>;
 
@@ -53,10 +52,10 @@ export function endOf(code: string, { role, start }: Role, fields: Fields): End 
 
 export const noEnd = (code: string, { role, start }: Role): End => ({ code, role, start, end: null, endReason: null });
 
-export function paidAfterSaid(end: string, paid: readonly Paid[], year: number): string {
-  if (!paid.length) return '';
+export function paidAfterSaid({ end, paidAfter: paid }: Role, year: number): string {
+  if (end === null || !paid.length) return '';
   const periods = paid.map(({ from, to }) => `${formatDay(from, year)} to ${formatDay(to, year)}`);
-  return `The last day is saved. Approved pay already covers days after ${formatDay(end, year)}: ${periods.join(', ')}. Check whether that day is wrong, or pay went out after they left.`;
+  return `Approved pay already covers days after ${formatDay(end, year)}: ${periods.join(', ')}. Check whether that day is wrong, or pay went out after they left.`;
 }
 
 const columns: Readonly<Record<string, string>> = {

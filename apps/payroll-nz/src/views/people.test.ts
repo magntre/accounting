@@ -24,7 +24,7 @@ test('the list holds no born date, number or pay', () => {
 });
 
 test('a person says what is still missing before they can be paid', () => {
-  const missing = (all: Held) => personPage(all, 'E1', '2027-01-04')!.missing;
+  const missing = (all: Held) => personPage(all, 'E1', '2027-01-04', new Map())!.missing;
   assert.deepEqual(missing(held), ['declaration', 'terms']);
   assert.deepEqual(missing({ ...held, employments: [] }), ['employment', 'declaration', 'terms']);
   const ready = { ...held, people: [{ ...person, declared: true }], withTerms: new Set(['m1']) };
@@ -32,5 +32,7 @@ test('a person says what is still missing before they can be paid', () => {
   assert.deepEqual(missing({ ...ready, employments: [{ ...cook, ends: parseDate('2025-01-01') }], withTerms: new Set() }), []);
   const lastDay = { ...ready, employments: [{ ...cook, ends: parseDate('2027-01-04') }], withTerms: new Set<string>() };
   assert.deepEqual(missing(lastDay), ['terms']);
-  assert.equal(personPage(held, 'E9', '2027-01-04'), undefined);
+  assert.equal(personPage(held, 'E9', '2027-01-04', new Map()), undefined);
+  const after = [{ from: '2027-01-04', to: '2027-01-10' }];
+  assert.deepEqual(personPage(held, 'E1', '2027-01-04', new Map([['m1', after]]))!.employments[0]!.paidAfter, after);
 });

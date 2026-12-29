@@ -35,7 +35,8 @@ names and roles. An owner can also:
   the day and why they left. To put it right, press **Correct the last day**: change
   it, or press **They have not left: remove it**. A day that final pay rests on
   cannot be changed. If approved pay covers days after the last day, the page
-  names them, so you can check the date and what was paid.
+  names them for as long as that is so, and a pay run worked out before the last
+  day was recorded says it too, so you can check the date and what was paid.
 
 A person's page says what is still missing before they can be paid. Their tax
 and KiwiSaver declaration and pay terms are still added by CSV import, by the

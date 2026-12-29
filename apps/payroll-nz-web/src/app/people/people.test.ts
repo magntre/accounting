@@ -41,11 +41,11 @@ test('a day in a refusal is written as the page writes days', () => {
 });
 
 test('a last day may be the first day, and nothing is said when no pay follows it', () => {
-  const role = { role: 'Cook', start: '2026-01-05', end: null, endReason: null };
+  const role = { role: 'Cook', start: '2026-01-05', end: null, endReason: null, paidAfter: [] };
   assert.deepEqual(endOf('E1', role, { end: role.start, endReason: ' resigned ' }), { code: 'E1', role: 'Cook', start: role.start, end: role.start, endReason: 'resigned' });
-  assert.equal(paidAfterSaid(role.start, [], 2026), '');
+  assert.equal(paidAfterSaid({ ...role, end: role.start, paidAfter: [] }, 2026), '');
   assert.equal(
-    paidAfterSaid('2026-03-04', [{ from: '2026-03-02', to: '2026-03-08' }], 2025),
-    'The last day is saved. Approved pay already covers days after 4 Mar 2026: 2 Mar 2026 to 8 Mar 2026. Check whether that day is wrong, or pay went out after they left.',
+    paidAfterSaid({ ...role, end: '2026-03-04', paidAfter: [{ from: '2026-03-02', to: '2026-03-08' }] }, 2025),
+    'Approved pay already covers days after 4 Mar 2026: 2 Mar 2026 to 8 Mar 2026. Check whether that day is wrong, or pay went out after they left.',
   );
 });

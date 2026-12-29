@@ -1,6 +1,6 @@
 import type { Entry, Week } from './hours/hours.ts';
 import type { Entry as Leave, Period } from './leave/leave.ts';
-import type { End, NewPerson, NewRole, Paid, People, Person } from './people/people.ts';
+import type { End, NewPerson, NewRole, People, Person } from './people/people.ts';
 import type { Answer, Asked, Found } from './working-day/working-day.ts';
 import type { Recording, TakingBack, ToRecord } from './runs/paid.ts';
 import type { Calculation, MarkKind, OverpaymentAnswer, Run, Runs } from './runs/runs.ts';
@@ -84,10 +84,8 @@ export class Api extends BrowserApi {
     await this.post('/api/people/changes', person);
   }
 
-  async recordEnd(end: End): Promise<readonly Paid[]> {
-    const body = (await this.post('/api/people/ends', end)) as { paidAfter?: readonly Paid[] } | undefined;
-    if (!Array.isArray(body?.paidAfter)) throw badAnswer();
-    return body.paidAfter;
+  async recordEnd(end: End): Promise<void> {
+    await this.post('/api/people/ends', end);
   }
 
   async runs(before?: string): Promise<Runs> {

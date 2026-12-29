@@ -106,6 +106,20 @@ export function listRuns(
   });
 }
 
+export type AfterLastDay = { readonly employmentId: string; readonly lastDay: string };
+
+async function afterLastDayIn(client: PoolClient, tenant: string, run: string) {
+  const { rows } = await client.query<AfterLastDay>(
+    `SELECT y.employment_id AS "employmentId", m.ends::text AS "lastDay"
+     FROM pay_run_pays y
+     JOIN employments m ON m.tenant_id = y.tenant_id AND m.id = y.employment_id
+     JOIN pay_runs r ON r.tenant_id = y.tenant_id AND r.id = y.run_id
+     WHERE y.tenant_id = $1 AND y.run_id = $2 AND m.ends < r.period_to AND r.calculated_at <= m.ends_recorded_at`,
+    [tenant, run],
+  );
+  return rows;
+}
+
 export function readRun(
   database: Database,
   actor: Actor,
@@ -117,6 +131,7 @@ export function readRun(
       readonly unworked: readonly Unworked[];
       readonly corrected: readonly StoredPay[];
       readonly overpayments: readonly Overpayment[];
+      readonly afterLastDay: readonly AfterLastDay[];
       readonly employerName: string | null;
       readonly idInUse: boolean;
       readonly notYetBooked: boolean;
@@ -152,6 +167,7 @@ export function readRun(
       unworked: run.approvedBy === null ? await unworkedNow(client, actor.tenant, run, inRun) : [],
       corrected: run.corrects === null ? [] : await paysAsPaid<Paid>(client, actor.tenant, run.corrects),
       overpayments: await overpaymentsOf(client, actor.tenant, id),
+      afterLastDay: run.replaced ? [] : await afterLastDayIn(client, actor.tenant, id),
       employerName,
       idInUse: state === 'NOT_SAVED' && reason === 'ID_IN_USE',
       notYetBooked: state === 'SAVED' || state === 'HELD',

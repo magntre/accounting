@@ -810,9 +810,7 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   assert.equal(refusal(await approveRun(server, two!, again, [], [], [], [...unticked, randomUUID()])), 'unconfirmed_hours');
   assert.equal(await approveRun(server, two!, again, [], [], [], unticked), undefined);
   assert.equal(refusal(await approveRun(server, two!, again)), 'not_waiting');
-  const after = (role: string, ends: string) => paidAfter(server, tenant, 'E1', role, '2027-01-04', ends);
-  assert.deepEqual(await after('Cook', '2027-03-06'), [{ from: '2027-03-01', to: '2027-03-07' }]);
-  assert.deepEqual([await after('Cook', '2027-03-07'), await after('Driver', '2027-03-06')], [[], []]);
+  const after = async () => [...(await paidAfter(server, tenant, 'E1')).values()].flat();
   const changed = async (of: string) => {
     const shown = await readRun(server, one!, of);
     assert.ok('run' in shown);
@@ -826,15 +824,24 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   };
   const born = /\d{4}-\d{2}-\d{2}/;
   const was = born.exec((await listEmployees(server, tenant))[1]!)![0];
-  assert.match(JSON.stringify(await correcting(listEmployees, importEmployees, born, '2011-06-01')), /cannot be corrected: the approved pay run for 2027-03-01/);
+  assert.match(JSON.stringify(await correcting(listEmployees, importEmployees, born, '2011-06-01')), /cannot be corrected yet, as the approved pay run for 2027-03-01/);
   assert.deepEqual(await correcting(listEmployees, importEmployees, born, '1970-01-02'), { added: 0, changed: 1, unchanged: 0 });
   await correcting(listEmployees, importEmployees, born, was);
   const running = 'Cook,2027-01-04,none,none';
   const wrongEnd = 'Cook,2027-01-04,2027-03-03,moved';
+  assert.deepEqual(await after(), []);
   await correcting(listEmployments, importEmployments, running, wrongEnd);
+  assert.deepEqual(await after(), [{ from: '2027-03-01', to: '2027-03-07' }]);
+  const lastDays = async (of: string) => {
+    const shown = await readRun(server, one!, of);
+    assert.ok('run' in shown);
+    return shown.afterLastDay;
+  };
+  assert.deepEqual([await lastDays(again), await lastDays(run)], [[{ employmentId, lastDay: '2027-03-03' }], []]);
   assert.deepEqual(await correcting(listEmployments, importEmployments, wrongEnd, running), { added: 0, ended: 1, unchanged: 0 }, 'approved before the end was recorded');
   await correcting(listEmployments, importEmployments, running, wrongEnd);
   await all(server, tenant, "UPDATE employments SET ends_recorded_at = '2020-01-01' WHERE ends IS NOT NULL");
+  assert.deepEqual([await after(), await lastDays(again)], [[], []], 'worked out after the end was recorded');
   assert.match(JSON.stringify(await correcting(listEmployments, importEmployments, wrongEnd, running)), /cannot be corrected: the approved pay run for 2027-03-01/);
   await all(server, tenant, 'UPDATE employments SET ends_recorded_at = clock_timestamp() WHERE ends IS NOT NULL');
   await correcting(listEmployments, importEmployments, wrongEnd, running);

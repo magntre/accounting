@@ -38,7 +38,7 @@ const run: StoredRun = {
   changed: [],
 };
 
-const unmarked = { marks: { paidOn: null, filedOn: null }, earlier: { paid: null, filed: null } };
+const unmarked = { afterLastDay: [], marks: { paidOn: null, filedOn: null }, earlier: { paid: null, filed: null } };
 
 test('a run waiting for another owner is offered for approval, a replaced or own one is not', () => {
   const [waiting, own, replaced, approved] = runsPage(viewing, {

@@ -65,16 +65,14 @@ test('pay runs are taken only whole, and a calculation only with the new run nam
 
 test('changes and last days are sent as the server reads them, and a refusal is kept', async () => {
   const sent: [string, unknown][] = [];
-  const paidAfter = [{ from: '2026-03-02', to: '2026-03-08' }];
   const refusal = { code: 'refused', requestId: 'r', details: [{ column: 'born', code: 'a run rests on it' }] };
   const api = new Api(async (path, init) => {
     sent.push([path, JSON.parse(String(init.body))]);
-    return path.endsWith('ends') ? Response.json({ paidAfter }) : Response.json({ error: refusal }, { status: 400 });
+    return path.endsWith('ends') ? new Response(null, { status: 204 }) : Response.json({ error: refusal }, { status: 400 });
   });
   const end = { code: 'E1', role: 'Cook', start: '2026-01-05', end: '2026-03-04', endReason: 'resigned' };
   const person = { code: 'E1', name: 'Invented, Person', born: '1990-01-01', ird: { state: 'not-given' as const }, bank: { state: 'not-given' as const } };
-  assert.deepEqual(await api.recordEnd(end), paidAfter);
+  await api.recordEnd(end);
   await assert.rejects(api.changePerson(person), { details: refusal.details });
   assert.deepEqual(sent, [['/api/people/ends', end], ['/api/people/changes', person]]);
-  await assert.rejects(answering({}).recordEnd(end), { code: 'bad_answer' });
 });

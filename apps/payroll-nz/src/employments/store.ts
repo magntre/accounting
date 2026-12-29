@@ -3,7 +3,7 @@ import type { PoolClient } from 'pg';
 import type { Database } from '../../../../libs/database/src/database.ts';
 import { csvLine } from '../records/cells.ts';
 import { importing, type Refused } from '../records/import.ts';
-import { approvedPays, restsOnEnd, runNamed } from '../records/rests.ts';
+import { approvedPays, paidPast, restsOnEnd, runNamed } from '../records/rests.ts';
 import { employmentColumns, readEmployments } from './file.ts';
 import { planEmployments, type Person, type Stored, type Write } from './plan.ts';
 
@@ -30,17 +30,16 @@ async function endsRefused(client: PoolClient, tenant: string, writes: readonly 
   return refused;
 }
 
-export function paidAfter(database: Database, tenant: string, code: string, role: string, starts: string, ends: string) {
+export function paidAfter(database: Database, tenant: string, code: string) {
   return database.withTenant(tenant, async (client) => {
-    const { rows } = await client.query<{ id: string; person: string }>(
-      `SELECT m.id, m.employee_id AS person FROM employments m JOIN employees e ON e.tenant_id = m.tenant_id AND e.id = m.employee_id
-       WHERE m.tenant_id = $1 AND e.code = $2 AND m.role = $3 AND m.starts = $4`,
-      [tenant, code, role, starts],
+    const { rows } = await client.query<{ id: string; person: string; ends: string }>(
+      `SELECT m.id, m.employee_id AS person, m.ends::text AS ends FROM employments m
+       JOIN employees e ON e.tenant_id = m.tenant_id AND e.id = m.employee_id
+       WHERE m.tenant_id = $1 AND e.code = $2 AND m.ends IS NOT NULL`,
+      [tenant, code],
     );
-    const known = rows[0];
-    if (!known) return [];
-    const pays = await approvedPays(client, tenant, known.person);
-    return pays.filter((pay) => pay.employmentId === known.id && pay.to > ends).map(({ from, to }) => ({ from, to }));
+    const pays = rows[0] ? await approvedPays(client, tenant, rows[0].person) : [];
+    return new Map(rows.map(({ id, ends }) => [id, paidPast(pays, id, ends)]));
   });
 }
 
