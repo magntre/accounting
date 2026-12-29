@@ -98,6 +98,7 @@ test('an item more than two years old is counted only once a reason is chosen, b
   await page.getByRole('radio', { name: 'We forgot it, or made a clear mistake' }).press('Space');
   await page.getByRole('button', { name: 'Choose for each item' }).press('Enter');
   await page.getByRole('button', { name: 'Choose one for all of these' }).press('Enter');
+  await expect(page.getByRole('button', { name: 'Choose for each item' })).toBeVisible();
   await expect(page.getByRole('radio', { name: 'We forgot it, or made a clear mistake' })).toBeChecked();
   await expect.poll(() => asked.at(-1)).toEqual([{ periodEnd: '2023-10-31', reasons: { x: 'mistake', y: 'mistake' } }]);
 });
