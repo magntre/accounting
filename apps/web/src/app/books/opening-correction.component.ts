@@ -344,7 +344,8 @@ export class OpeningCorrectionComponent {
   protected async check(event: Event): Promise<void> {
     event.preventDefault();
     await this.store.check(this.date(), this.lines());
-    this.#focus('.outcome');
+    const { kind } = this.store.step();
+    if (kind === 'planned' || kind === 'failed') this.#focus('.outcome');
   }
 
   protected async save(event: Event, reason: string, code: HTMLInputElement): Promise<void> {
