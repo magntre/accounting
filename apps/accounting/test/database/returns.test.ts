@@ -1156,6 +1156,12 @@ test('a deposit counts its GST when received, and using it in a later period cou
   const deposit = await saveCoding(server, mine, line, parts, recorder, { contact: { name: 'A Buyer' } });
   assert.ok('id' in deposit, JSON.stringify(deposit));
   await bookAll();
+  const deposits = async () => {
+    const found = await taxAccountCheck(server, ledger, mine, '2099-12-31');
+    assert.ok(!('refused' in found), JSON.stringify(found));
+    return found.pending?.deposits?.amount;
+  };
+  assert.equal(await deposits(), '1500');
   const first = await previewed('2024-09-30');
   assert.equal(first.boxes['5'].amount, '11500');
   const filed = await fileReturn(server, async () => {}, mine, { previewId: first.id, filedOn: '2025-04-20' }, recorder, {});
@@ -1185,6 +1191,7 @@ test('a deposit counts its GST when received, and using it in a later period cou
   const otherDay = await useHeld(server, null, mine, document, { ...use, date: '2024-10-21' }, recorder);
   assert.equal(code(otherDay!), 'payment_exists');
   await bookAll();
+  assert.equal(await deposits(), undefined);
   const second = await previewed('2025-03-31');
   const about = `Money held, used on invoice ${approved.number}`;
   assert.deepEqual(second.lines.map(({ description, gross }) => [description, gross.amount]).sort(), [
@@ -1199,5 +1206,6 @@ test('a deposit counts its GST when received, and using it in a later period cou
   assert.ok(takenBack && 'id' in takenBack, JSON.stringify(takenBack));
   assert.equal(code((await again())!), 'outstanding', 'the money stays used until the books have the reversal');
   await bookAll();
+  assert.equal(await deposits(), '1500');
   assert.equal(code((await again())!), 'done');
 });

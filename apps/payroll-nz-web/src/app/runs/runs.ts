@@ -34,6 +34,22 @@ const stillLeftOut = ({ employmentId, note, paidElsewhere }: Summary['leftOut'][
 
 export const toPayElsewhere = (leftOut: Summary['leftOut']) => leftOut.some((one) => !one.paidElsewhere && !one.takenBack && !one.recorded);
 
+export function pastLastDaySaid(
+  { name, role, lastDay }: Run['afterLastDay'][number],
+  { from, to, approvedBy, correction, changed }: Pick<Summary, 'from' | 'to' | 'approvedBy' | 'correction' | 'changed'>,
+  day: (date: string) => string,
+): string {
+  const who = `${name} (${role}):`;
+  if (approvedBy === null) {
+    const told = changed.some((one) => one.name === name && one.role === role);
+    return `${who} the last day, ${day(lastDay)}, was recorded after this run was calculated.${told ? '' : ' Calculate it again before you approve it.'}`;
+  }
+  const approved = `${who} the pay for ${day(from)} to ${day(to)} was approved before the last day, ${day(lastDay)}, was recorded`;
+  if (from > lastDay) return `${approved}, and is for days after it. If the day is wrong, correct it. If it is right, this pay cannot be taken back here yet.`;
+  const next = correction === null ? ' If the day is right, calculate a correction.' : '';
+  return `${approved}, so it has no final pay, such as holiday pay owed.${next}`;
+}
+
 export type Elsewhere = Readonly<Record<string, boolean>>;
 
 export const answeredSo = (elsewhere: Elsewhere, so: boolean) => Object.keys(elsewhere).filter((id) => elsewhere[id] === so);

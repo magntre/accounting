@@ -64,7 +64,8 @@ export function peopleRoutes(database: Database): Record<string, Route> {
       needs: 'people.manage',
       act: async (request, response, { tenant }) => {
         const today = await database.withTenant(tenant, (client) => todayFor(client, tenant));
-        const person = personPage(await readPeople(database, tenant), text(asked(request, 'code')), today!);
+        const code = text(asked(request, 'code'));
+        const person = personPage(await readPeople(database, tenant), code, today!, await paidAfter(database, tenant, code));
         if (!person) throw new ApiError('not_found');
         json(response, person);
       },
@@ -98,9 +99,8 @@ export function peopleRoutes(database: Database): Record<string, Route> {
       act: async (request, response, session) => {
         const csv = await endAsked(database, session, request.body);
         saved(await importEmployments(database, session.tenant, session.name, csv, { expect: 'known', correct: true }));
-        const { code, role, start, end } = fields(request.body);
-        const paid = end === null ? [] : await paidAfter(database, session.tenant, text(code), text(role).trim(), text(start), text(end));
-        json(response, { paidAfter: paid });
+        response.statusCode = 204;
+        response.end();
       },
     },
   };

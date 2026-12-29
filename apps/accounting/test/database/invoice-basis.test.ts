@@ -15,7 +15,7 @@ import { addCredit, planCredit } from '../../src/documents/credits.ts';
 import { planBadDebt, recoverDebt, writeOffDebt } from '../../src/documents/bad-debt.ts';
 import { documentDetail } from '../../src/documents/pages.ts';
 import { undoCredit } from '../../src/documents/credit-undo.ts';
-import { createInvoiceDraft, readInvoiceFields } from '../../src/documents/invoice-drafts.ts';
+import { changeInvoiceDraft, createInvoiceDraft, readInvoiceFields } from '../../src/documents/invoice-drafts.ts';
 import { servedMethods } from '../../../../libs/platform-target/src/method-table.ts';
 import type { DeliveryRequest } from '../../src/invoices/delivery.ts';
 import { listHeld, releaseHeld } from '../../src/invoices/held.ts';
@@ -545,4 +545,36 @@ test('every live tax due holds its day, whatever made it, until it is undone', a
   await reverse(bill);
   await booked();
   assert.equal(await reached(), earlier);
+});
+
+test('an invoice in US dollars with money received first makes its GST due on that day, at that day’s rate', async () => {
+  await rows(`INSERT INTO accounts (tenant_id, id, code, name, type, role) SELECT '${tenant}', gen_random_uuid(), code, code, type, role
+    FROM (VALUES ('630', 'asset', 'fx_clearing'), ('498', 'expense', 'fx_result')) AS given (code, type, role)`);
+  await rows(`INSERT INTO rates (tenant_id, operator, currency, rate_date, number, quoted, quote, source)
+    VALUES ('${tenant}', 'Olive', 'USD', '2028-07-19', 1, 1.6, 'home_per_foreign', 'typed')`);
+  const id = randomUUID();
+  const lines = [{ account: '200', amount: '23000', taxCode: 'standard_sale', tax: '3000' }];
+  const sale = readInvoiceFields({ customer: 'Example Ltd', date: '2028-08-05', moneyFrom: '2028-07-19', currency: 'USD', lines })!;
+  const later = { ...context, now: new Date('2028-09-01T00:00:00Z') };
+  await createInvoiceDraft(server, tenant, id, { ...sale, moneyFrom: '2028-07-18' }, later);
+  const other = await createInvoiceDraft(server, tenant, id, sale, later);
+  assert.ok('refused' in other, JSON.stringify(other));
+  const changed = await changeInvoiceDraft(server, tenant, id, 1, sale, later);
+  assert.ok('draft' in changed && changed.draft.moneyFrom === '2028-07-19', JSON.stringify(changed));
+  const locked = await planInvoice(server, tenant, { id, revision: 2 }, { maxAgeDays: 4, lockedThrough: '2028-08-31' });
+  assert.ok('moved' in locked && locked.moved?.gst?.periodEnd === '2028-07-31', JSON.stringify(locked));
+  assert.ok('id' in (await approveInvoice(server, null, tenant, { id, revision: 2 }, later)));
+  assert.deepEqual(
+    await rows(`SELECT DISTINCT d.due_date::text AS date, d.home_tax::int AS tax FROM tax_dues d
+      JOIN tax_rows t ON t.tenant_id = d.tenant_id AND t.id = d.tax_row_id WHERE t.document_id = '${id}'`),
+    [{ date: '2028-07-19', tax: 4800 }],
+  );
+
+  await rows(`INSERT INTO rates (tenant_id, operator, currency, rate_date, number, quoted, quote, source)
+    VALUES ('${tenant}', 'Olive', 'USD', '2029-03-20', 1, 1.6, 'home_per_foreign', 'typed')`);
+  const across = randomUUID();
+  await createInvoiceDraft(server, tenant, across, { ...sale, date: '2029-04-05', moneyFrom: '2029-03-20' }, later);
+  const plan = await planInvoice(server, tenant, { id: across, revision: 1 }, { maxAgeDays: 4, lockedThrough: '2029-04-30' });
+  assert.ok('moved' in plan && plan.moved, JSON.stringify(plan));
+  assert.deepEqual([plan.moved.years, plan.moved.gst?.periodEnd], [undefined, '2029-03-31']);
 });

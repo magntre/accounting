@@ -275,14 +275,14 @@ test('an owner adds and puts right people on the page, and a clerk sees only who
   const injected = await post('/api/people', { ...starter, code: 'P3', name: `One\rP4,Two,1990-01-01,not-given,none,none,not-given,none,none` });
   assert.deepEqual(injected.body.error.details, [{ column: 'name', code: 'starts like a spreadsheet formula or holds a control character' }]);
   const ended = await post('/api/people/ends', { ...job, end: '2025-05-30', endReason: 'resigned' });
-  assert.deepEqual([ended.status, ended.body.paidAfter], [200, []]);
+  assert.deepEqual(ended.status, 204);
   assert.equal((await post('/api/people/ends', { ...job, start: '2025-03-04', end: null })).status, 404);
   const columns = 'employee,role,start,end,end_reason,continues_role,continues_start';
   await importEmployments(server, tenant, 'operator', `${columns}\nP1,Chef,2025-06-02,none,none,Baker,1999-03-01`);
   const chef = { code: 'P1', role: 'Chef', start: '2025-06-02' };
   for (const end of [{ end: '2025-06-20', endReason: 'resigned' }, { end: null }]) {
     const answer = await post('/api/people/ends', { ...chef, ...end });
-    assert.deepEqual([answer.status, answer.body.paidAfter], [200, []], JSON.stringify(answer.body));
+    assert.equal(answer.status, 204, JSON.stringify(answer.body));
   }
 
   const seen = (await ask('/api/people', { cookie: clerk })).body.people.find((one: any) => one.code === 'P1');

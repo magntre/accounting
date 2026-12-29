@@ -291,3 +291,53 @@ test('a line the bank withdrew or changed is read with its mark', async () => {
   assert.deepEqual(state.kind === 'ready' && state.lines, marked);
   assert.deepEqual([plain, ...marked].map(codable), [true, false, true]);
 });
+
+test('with nothing left to code, the account with the most lines is named, of those listed here', async () => {
+  const figures = [{ id: 'one', label: 'one', toCode: 0, held: 0 }, { id: 'two', label: 'two', toCode: 6, held: 0 }, { id: 'hidden', label: 'hidden', toCode: 9, held: 0 }];
+  let fail = false;
+  const answer = (path: string) => {
+    if (path === '/api/menu/figures') return fail ? undefined : { bankAccounts: figures };
+    if (path.includes('/lines')) return { lines: [], next: null, open: 0, held: 0, newer: false };
+    return served(path);
+  };
+  const { lines } = store(answer);
+  await lines.showOnlyOpen(true);
+  assert.deepEqual(ready(lines).elsewhere, { id: 'two', label: 'two', toCode: 6 });
+  await lines.showOnlyOpen(false);
+  assert.equal(ready(lines).elsewhere, undefined);
+  fail = true;
+  await lines.showOnlyOpen(true);
+  assert.deepEqual([ready(lines).kind, ready(lines).elsewhere], ['ready', undefined]);
+  fail = false;
+  figures.splice(0, 3, { id: 'one', label: 'one', toCode: 8, held: 0 }, { id: 'two', label: 'two', toCode: 0, held: 2 });
+  await lines.showOnlyOpen(true);
+  assert.equal(ready(lines).elsewhere, undefined);
+});
+
+test('the other account is named once the last line here is coded', async () => {
+  const { lines } = store((path) => {
+    if (path === '/api/menu/figures') return { bankAccounts: [{ id: 'two', label: 'two', toCode: 1, held: 0 }] };
+    return path.includes('/lines') ? { lines: [line('a')], next: null, open: 1, held: 0, newer: false } : served(path);
+  });
+  await lines.showOnlyOpen(true);
+  assert.equal(ready(lines).elsewhere, undefined);
+  await lines.booked('a');
+  assert.deepEqual(ready(lines).elsewhere, { id: 'two', label: 'two', toCode: 1 });
+});
+
+
+test('figures that answer after the account was changed name nothing there', async () => {
+  let change: (() => Promise<void>) | undefined;
+  const { lines } = store((path) => {
+    if (path === '/api/menu/figures') {
+      void change?.();
+      change = undefined;
+      return { bankAccounts: [{ id: 'two', label: 'two', toCode: 6, held: 0 }] };
+    }
+    return path.includes('/lines') ? { lines: [], next: null, open: 0, held: 0, newer: false } : served(path);
+  });
+  await lines.showOnlyOpen(true);
+  change = () => lines.showOnlyOpen(false);
+  await lines.showOnlyOpen(true);
+  assert.equal(ready(lines).elsewhere, undefined);
+});

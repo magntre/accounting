@@ -1,3 +1,4 @@
+import type { Corrected } from '../../../../../libs/api/src/routes.ts';
 import { signal } from '@angular/core';
 import { unanswered, type Api, type ApiError } from '../api.ts';
 import { bookOpening, chart, checkOpening, failure, readFile, readOpening, settleOpeningGst, takeBackOpeningGst, type Account, type OpeningEntry, type OpeningGstMoved, type OpeningGstView, type OpeningPlan } from './books-api.ts';
@@ -7,7 +8,7 @@ import { mayEnter } from './opening-texts.ts';
 export type EntryState =
   | { readonly kind: 'loading' }
   | { readonly kind: 'failed'; readonly error: ApiError }
-  | { readonly kind: 'ready'; readonly entry: OpeningEntry | null; readonly sends: boolean; readonly names: ReadonlyMap<string, string>; readonly accounts: readonly Account[]; readonly gst: OpeningGstView | null; readonly moved: OpeningGstMoved | null };
+  | { readonly kind: 'ready'; readonly entry: OpeningEntry | null; readonly sends: boolean; readonly names: ReadonlyMap<string, string>; readonly accounts: readonly Account[]; readonly gst: OpeningGstView | null; readonly moved: OpeningGstMoved | null; readonly corrected: readonly Corrected[] };
 
 export type BookingState =
   | { readonly kind: 'idle' }
@@ -118,9 +119,9 @@ export class OpeningStore {
   async #read(): Promise<void> {
     const read = ++this.#reads;
     try {
-      const [{ opening: entry, sends, gst = null, moved = null }, accounts] = await Promise.all([readOpening(this.#api), chart(this.#api)]);
+      const [{ opening: entry, sends, gst = null, moved = null, corrected = [] }, accounts] = await Promise.all([readOpening(this.#api), chart(this.#api)]);
       if (read !== this.#reads) return;
-      this.#entry.set({ kind: 'ready', entry, sends, gst, moved, accounts, names: new Map(accounts.map(({ code, name }) => [code, name])) });
+      this.#entry.set({ kind: 'ready', entry, sends, gst, moved, corrected, accounts, names: new Map(accounts.map(({ code, name }) => [code, name])) });
       this.#settled();
     } catch (error) {
       if (read === this.#reads) this.#entry.set({ kind: 'failed', error: failure(error) });

@@ -17,7 +17,9 @@ export function peoplePage(held: Held) {
   };
 }
 
-export function personPage(held: Held, code: string, today: string) {
+type Period = { readonly from: string; readonly to: string; readonly run: string; readonly correction: string | null };
+
+export function personPage(held: Held, code: string, today: string, paidAfter: ReadonlyMap<string, readonly Period[]>) {
   const person = held.people.find((one) => one.code === code);
   if (!person) return undefined;
   const employments = employmentsOf(held, person);
@@ -33,7 +35,7 @@ export function personPage(held: Held, code: string, today: string) {
     born: person.born,
     ird: { state: person.ird, lastDigits: person.irdLastDigits, reference: person.irdReference },
     bank: { state: person.bank, lastDigits: person.bankLastDigits, reference: person.bankReference },
-    employments: employments.map(({ role, start, end, endReason }) => ({ role, start, end, endReason })),
+    employments: employments.map(({ id, role, start, end, endReason }) => ({ role, start, end, endReason, paidAfter: paidAfter.get(id) ?? [] })),
     missing,
   };
 }

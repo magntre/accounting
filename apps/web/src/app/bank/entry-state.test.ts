@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { Api, ApiError } from '../api.ts';
 import { codingProblems, changedText, earlierText, differenceText, exchangeText, paidAbroadText, preparedPaidText, settledText, taxedText } from './coding-texts.ts';
 import type { CodingChoices } from './coding-api.ts';
-import { EntryStore, firstAsked, offered, takesShare, transferHints, payeeName, earlierFocus, fromEarlier, leftByChange, type EntryState, type Typed } from './entry-state.ts';
+import { EntryStore, firstAsked, offered, soleOffer, takesShare, transferHints, payeeName, earlierFocus, fromEarlier, leftByChange, type EntryState, type Typed } from './entry-state.ts';
 import { found, options } from './find.ts';
 import { codingChoices } from './coding-api.ts';
 
@@ -529,6 +529,27 @@ test('one suggestion at a time: a document, then a waiting side, then an earlier
   assert.deepEqual(transferHints(alone, line, [part]), { waiting: [], coded });
   assert.deepEqual(transferHints({ ...alone, alike }, line, [part]), none);
   assert.deepEqual(transferHints(alone, line, [{ ...part, again: { date: alike.date, text: alike.text } }]), none);
+});
+
+test('an offer is the one to start on only when it is the only one on an untouched form', () => {
+  const side = { line: 'w', account: '120', date: '2026-03-10' };
+  const known: CodingChoices = { ...choices, accounts: [{ code: '400', name: 'Power', type: 'expense', role: null }], last: null, transfers: { accounts: [], waiting: [], coded: [] } };
+  const line = { id: 'l', amount: -500n, currency: 'NZD', decimals: 2, text: 'Coast Power MAR', date: '2026-03-12' };
+  const part = { find: '', pays: undefined, tax: '', reason: '', supplyInfo: '' as const, amount: '', settles: '', payout: '', taken: '', fee: '', feeAccount: '' };
+  const alike = { account: '400', date: '2026-02-12', text: 'Coast Power FEB' };
+  const bill = { id: 'b', kind: 'bill' as const, number: 'B-1', party: 'Coast Power', date: '2026-03-01', outstanding: { amount: '500', currency: 'NZD' } };
+  const billed = [{ id: 'i', number: 'B-9', account: '400', total: { amount: '-500', currency: 'NZD' } }];
+  const waiting = (...sides: (typeof side)[]) => ({ accounts: [], waiting: sides, coded: [] });
+  assert.equal(soleOffer(known, line, [part]), undefined);
+  assert.equal(soleOffer({ ...known, documents: [bill] }, line, [part]), 'match');
+  assert.equal(soleOffer({ ...known, alike }, line, [part]), 'earlier');
+  assert.equal(soleOffer({ ...known, transfers: waiting(side) }, line, [part]), 'move');
+  assert.equal(soleOffer({ ...known, transfers: waiting(side, { ...side, line: 'x' }) }, line, [part]), undefined);
+  const numbered = { ...line, text: 'Coast Power B-9' };
+  assert.equal(soleOffer({ ...known, billed } as CodingChoices, numbered, [part]), undefined);
+  assert.equal(soleOffer({ ...known, alike, billed } as CodingChoices, numbered, [part]), undefined);
+  assert.equal(soleOffer({ ...known, alike }, line, [{ ...part, find: 'x' }]), undefined);
+  assert.equal(soleOffer({ ...known, documents: [bill] }, line, [part, part]), undefined);
 });
 
 test('a share typed in the first of two parts becomes the amount to the cent, and the last part takes the rest', async () => {

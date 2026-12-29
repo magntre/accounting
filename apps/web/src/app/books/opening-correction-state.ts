@@ -2,7 +2,7 @@ import { signal } from '@angular/core';
 import { ApiError, unanswered, type Api } from '../api.ts';
 import { chart, failure, type Account } from './books-api.ts';
 import { correctable, planCorrection, saveCorrection, type OpeningCorrection, type OpeningCorrectionPlan } from './opening-correction-api.ts';
-import { correctionFile, type Line } from './opening-correction.ts';
+import { aboutCode, correctionFile, type Line } from './opening-correction.ts';
 
 export type Booked =
   | { readonly kind: 'loading' }
@@ -13,7 +13,7 @@ type Sent = { readonly date: string; readonly csv: string; readonly codes: reado
 
 export type Step =
   | { readonly kind: 'editing' | 'checking' | 'done' }
-  | { readonly kind: 'planned'; readonly sent: Sent; readonly plan: OpeningCorrectionPlan }
+  | { readonly kind: 'planned'; readonly sent: Sent; readonly plan: OpeningCorrectionPlan; readonly refused?: ApiError }
   | { readonly kind: 'failed'; readonly step: 'check' | 'save'; readonly error: ApiError; readonly codes: readonly string[] };
 
 const editing: Step = { kind: 'editing' };
@@ -73,7 +73,9 @@ export class CorrectionStore {
     } catch (error) {
       const refused = failure(error);
       const done = unanswered(refused) && (await this.#holds(date, csv));
-      this.#step.set(done ? { kind: 'done' } : { kind: 'failed', step: 'save', error: refused, codes });
+      if (done) this.#step.set({ kind: 'done' });
+      else if (aboutCode(refused)) this.#step.set({ ...step, refused });
+      else this.#step.set({ kind: 'failed', step: 'save', error: refused, codes });
     } finally {
       this.#busy.set(false);
     }

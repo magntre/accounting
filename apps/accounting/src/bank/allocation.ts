@@ -12,7 +12,7 @@ export type OpenDocument = {
   kind: Kind;
   number: string;
   currency: string;
-  date: Day;
+  supplied: Day;
   paid: bigint;
   released?: bigint;
   unsettledGst?: boolean;

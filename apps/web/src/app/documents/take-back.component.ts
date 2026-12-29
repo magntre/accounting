@@ -15,7 +15,7 @@ import { FinalYearComponent } from '../final-year.ts';
   template: `
     @if (asking()) {
       @if (held()) {
-        <p>Take back this use of {{ amount() }} of money held? The invoice is owed again, the money is held again, and the books get a reversing entry.</p>
+        <p>Take back the {{ amount() }} used from money held? The invoice is owed again, the money is held again, and the books get a reversing entry.</p>
       } @else if (setOff()) {
         <p>Take back this set-off of {{ amount() }}? It is undone on both bills, and the books get a reversing entry.</p>
       } @else if (kind() === 'sales') {

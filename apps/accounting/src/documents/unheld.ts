@@ -8,6 +8,9 @@ export const notHeld = (of: 'invoice' | 'bill') =>
 const approvedFrom = (drafts: 'bill_drafts' | 'invoice_drafts', d: string) => `EXISTS (SELECT FROM ${drafts} a
     WHERE a.tenant_id = ${d}.tenant_id AND a.id = ${d}.id AND a.approved_at IS NOT NULL)`;
 
+export const suppliedOn = (d: string) => `coalesce((SELECT i.money_from FROM invoice_drafts i
+    WHERE i.tenant_id = ${d}.tenant_id AND i.id = ${d}.id AND ${d}.kind = 'invoice'), ${d}.document_date)`;
+
 export const typedInvoice = (d: string) => approvedFrom('invoice_drafts', d);
 
 export const ownKey = (d: string) => `'acc:' || CASE ${d}.kind WHEN 'bill' THEN 'bill/' ELSE 'inv/' END || ${d}.id || '/1'`;

@@ -94,7 +94,7 @@ export function whatOf(subject: Omit<Subject, 'document'>): string {
   const { kind, reversal, line, journal, run, paidOn, from, to, number, party, ofBill, gstMove } = subject;
   const name = gstMove ? 'Move of GST on unpaid invoices and bills' : (names[kind] ?? kind);
   const credit = `Credit note on ${ofBill ? 'bill' : 'invoice'}`;
-  const about = { payment: 'Payment for invoice', credit, paid_other: 'Payment of bill', set_off: 'Set-off on bill', refund: 'Refund of invoice', held_use: 'Money held used on invoice' }[kind] ?? name;
+  const about = { payment: 'Payment for invoice', credit, paid_other: 'Payment of bill', set_off: 'Set-off on bill', refund: 'Refund of invoice', held_use: 'Money held, used on invoice' }[kind] ?? name;
   const invoice = number === null ? name : `${about} ${number || 'with no number'}, ${party}`;
   const what = line
     ? `${names.bank}: ${line}`

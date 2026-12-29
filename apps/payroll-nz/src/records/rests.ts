@@ -8,12 +8,15 @@ export type ApprovedPay = {
   readonly to: CalendarDate;
   readonly payDate: CalendarDate;
   readonly sawEnd: boolean;
+  readonly replaced: boolean;
 };
 
 export async function approvedPays(client: PoolClient, tenant: string, person: string): Promise<readonly ApprovedPay[]> {
   const { rows } = await client.query<ApprovedPay>(
     `SELECT y.employment_id AS "employmentId", r.period_from::text AS "from", r.period_to::text AS "to", r.pay_date::text AS "payDate",
-       coalesce(r.calculated_at > m.ends_recorded_at, true) AS "sawEnd"
+       coalesce(r.calculated_at > m.ends_recorded_at, true) AS "sawEnd",
+       EXISTS (SELECT FROM pay_runs n JOIN pay_run_approvals w ON w.tenant_id = n.tenant_id AND w.run_id = n.id
+         WHERE n.tenant_id = r.tenant_id AND n.replaces = r.id) AS replaced
      FROM pay_run_pays y
      JOIN employments m ON m.tenant_id = y.tenant_id AND m.id = y.employment_id
      JOIN pay_runs r ON r.tenant_id = y.tenant_id AND r.id = y.run_id

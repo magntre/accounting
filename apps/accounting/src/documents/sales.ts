@@ -28,7 +28,7 @@ export type Reach = { has: boolean; sender: boolean; given: boolean };
 
 type Stop = Refusal & { code: InvoiceApprovalRefusal };
 
-function judgeHeader({ customer, date, dueDate, currency, lines }: InvoiceDraftFields, context: SaleContext): Stop[] {
+function judgeHeader({ customer, date, dueDate, currency, lines, moneyFrom }: InvoiceDraftFields, context: SaleContext): Stop[] {
   const problems: Stop[] = [];
   const bad = (column: string, code: InvoiceApprovalRefusal, message: string, value?: string) =>
     void problems.push({ code, column, message, ...(value && { value }) });
@@ -38,9 +38,15 @@ function judgeHeader({ customer, date, dueDate, currency, lines }: InvoiceDraftF
     bad('date', 'before_opening', `an invoice is dated after the opening date ${context.openingDate}: an unpaid older one is an open item`);
   }
   if (date && dueDate && dueDate < date) bad('dueDate', 'due_date', 'a due date is not before the date');
+  if (moneyFrom) {
+    const early = (message: string) => bad('moneyFrom', 'money_from', message);
+    if (!currency || currency === context.currency) early('only an invoice in another currency takes the day money was first received');
+    else if (date && moneyFrom >= date) early('money was first received before the invoice date, or leave that day empty');
+    else if (context.openingDate && moneyFrom <= context.openingDate) early(`money received by the opening date ${context.openingDate} belongs to an open item`);
+  }
   if (currency && currency !== context.currency && currency !== context.foreign?.currency) {
     if (!foreignCurrencies.includes(currency)) bad('currency', 'not-built', 'an invoice in this currency is not built');
-    else if (date) bad('currency', 'no_rate', `there is no exchange rate for ${currency} on ${date}`, currency);
+    else if (date) bad('currency', 'no_rate', `there is no exchange rate for ${currency} on ${moneyFrom ?? date}`, currency);
   }
   if (!lines.length) bad('lines', 'lines', 'an invoice has at least one line');
   return problems;
