@@ -8,7 +8,7 @@ import { periodHolding } from '../tax/return-preview.ts';
 import { addSetting } from '../tax/stored-settings.ts';
 import { finalThrough } from '../reports/year-end-kept.ts';
 import { monthOn, yearEnd } from '../reports/years.ts';
-import { joinedChanges, lastTaxed, registration, type Dated, type Registration } from '../tax/settings.ts';
+import { joinedChanges, lastTaxed, registration, taxUsed, type Dated, type Registration } from '../tax/settings.ts';
 import { record } from '../users/events.ts';
 import { unfitTax } from './balance-date.ts';
 import { addBalanceDate, startsBalanceDate } from './balance-dates.ts';
@@ -90,6 +90,19 @@ async function tooLate(client: PoolClient, tenant: string, lastDay: string): Pro
 }
 
 const laterTax = () => refused({ code: 'tax_later', message: 'a later change of filing period is recorded: take it back first' });
+
+async function changesKept(client: PoolClient, tenant: string, { history }: Books): Promise<Refused | undefined> {
+  const booked = history.length > 1 && (await lastTaxed(client, tenant));
+  if (!booked || history.at(-1)!.startsOn > booked) return undefined;
+  return refused({ code: 'tax_changes_kept', message: `the GST periods were changed later and tax is booked or filed up to ${booked}`, value: booked });
+}
+
+async function stays(client: PoolClient, tenant: string, found: Books, from: string, month: number): Promise<Refused | undefined> {
+  const needsTax = unfit(found, from, month);
+  if (!needsTax || found.history.length > 1) return needsTax && ((await changesKept(client, tenant, found)) ?? needsTax);
+  const code = (await taxUsed(client, tenant, found.id!)) ? 'tax_registration_kept' : 'tax_registration';
+  return refused({ code, message: 'the GST registration was recorded with periods that do not end on the old balance date' });
+}
 
 const span = ({ start, end }: { start: string; end: string }) => ({ start, end });
 
@@ -245,9 +258,10 @@ export function takeBackBalanceDate(
     const history = together ? found.history.filter(({ startsOn }) => startsOn < together.takesOver) : found.history;
     const held =
       (await dependsOn(client, tenant, found, from)) ??
-      (together && found.history.at(-1)!.startsOn !== together.takesOver ? laterTax() : undefined) ??
-      (together ? await tooLate(client, tenant, addDays(together.takesOver, -1)) : undefined) ??
-      unfit({ ...found, history }, from, before!.balanceMonth);
+      (together && found.history.at(-1)!.startsOn !== together.takesOver ? ((await changesKept(client, tenant, found)) ?? laterTax()) : undefined) ??
+      (together
+        ? ((await tooLate(client, tenant, addDays(together.takesOver, -1))) ?? unfit({ ...found, history }, from, before!.balanceMonth))
+        : await stays(client, tenant, found, from, before!.balanceMonth));
     if (held) return held;
     await addBalanceDate(client, tenant, from, before!.balanceMonth);
     await record(client, { tenant, at: now, by, action: 'balance_date_taken_back', subject: tenant });

@@ -16,6 +16,8 @@ const spoken = (month: number) => (month === 2 ? 'the end of February' : dayOfMo
 
 const laterTax = 'A later change to your GST periods is recorded. Take it back on the GST page first.';
 
+const registeredUnfit = 'Your GST registration was recorded with periods that do not end on the old balance date.';
+
 const takingBack: Record<string, (day: string) => string> = {
   year_final: (day) => `The year to ${day} is marked final. Take the mark back first.`,
   books_closed: (day) => `The books are closed up to ${day}. Reopen them first.`,
@@ -23,6 +25,9 @@ const takingBack: Record<string, (day: string) => string> = {
   history_imported: (day) => `Imported history covers days on or after ${day}. Withdraw it first.`,
   tax_periods: () => 'Your GST periods do not end on the old balance date. If you changed them after it, take that change back on the GST page first.',
   tax_later: () => laterTax,
+  tax_changes_kept: (day) => `Your GST periods were changed later, and tax is booked or a return is filed on them up to ${day}. This change stays.`,
+  tax_registration: () => `${registeredUnfit} This change stays, unless the registration itself was wrong.`,
+  tax_registration_kept: () => `${registeredUnfit} This change stays.`,
   tax_booked: (day) => `Tax is booked or a GST return is filed up to ${day}. This change stays.`,
   balance_last: () => 'The balance date has changed since. Reload the page.',
 };
@@ -89,6 +94,7 @@ export class BalanceDateStore {
   readonly #saved = signal(false);
   readonly #saving = signal(false);
   readonly #refused = signal('');
+  readonly #registrationRefused = signal(false);
   readonly #joining = signal(false);
   readonly #filing = signal(0);
   readonly #confirmed = signal(false);
@@ -102,6 +108,7 @@ export class BalanceDateStore {
   readonly saved = this.#saved.asReadonly();
   readonly saving = this.#saving.asReadonly();
   readonly refused = this.#refused.asReadonly();
+  readonly registrationRefused = this.#registrationRefused.asReadonly();
   readonly joining = this.#joining.asReadonly();
   readonly filing = this.#filing.asReadonly();
   readonly confirmed = this.#confirmed.asReadonly();
@@ -152,6 +159,7 @@ export class BalanceDateStore {
     this.#approved.set(false);
     this.#saved.set(false);
     this.#refused.set('');
+    this.#registrationRefused.set(false);
     this.#ungroup();
     await this.#plan();
   }
@@ -214,12 +222,15 @@ export class BalanceDateStore {
     this.#saving.set(true);
     this.#saved.set(false);
     this.#refused.set('');
+    this.#registrationRefused.set(false);
     try {
       await this.#api.post(`/${route}`, body);
       await this.load();
       this.#saved.set(true);
     } catch (error) {
-      this.#refused.set(words(failure(error)));
+      const refusal = failure(error);
+      this.#refused.set(words(refusal));
+      this.#registrationRefused.set(refusal.details[0]?.code === 'tax_registration');
     } finally {
       this.#saving.set(false);
     }

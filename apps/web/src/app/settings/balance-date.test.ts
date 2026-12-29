@@ -86,6 +86,22 @@ test('a take back that something depends on says what to undo first', async () =
   assert.equal(store.refused(), 'The books are closed up to 31 May 2026. Reopen them first.');
 });
 
+test('a take back with no way on says so, and points to GST only where the registration can be taken back', async () => {
+  const registered = 'Your GST registration was recorded with periods that do not end on the old balance date.';
+  for (const [code, said, link] of [
+    ['tax_changes_kept', 'Your GST periods were changed later, and tax is booked or a return is filed on them up to 30 Sep 2027. This change stays.', false],
+    ['tax_registration', `${registered} This change stays, unless the registration itself was wrong.`, true],
+    ['tax_registration_kept', `${registered} This change stays.`, false],
+  ] as const) {
+    const { store } = page({ ...booked, last: { from: '2026-04-01', was: 3, withPeriods: false } }, () =>
+      Response.json({ error: { code: 'refused', details: [{ code, value: '2027-09-30' }] } }, { status: 400 }),
+    );
+    await store.load();
+    await store.takeBack();
+    assert.deepEqual([store.refused(), store.registrationRefused()], [said, link]);
+  }
+});
+
 test('periods that do not end on the new date are changed with it, after the dates are shown and confirmed', async () => {
   const gst = {
     last: { start: '2026-04-01', end: '2026-06-30', due: '2026-07-28' },
