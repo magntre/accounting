@@ -102,6 +102,9 @@ function homeRow(fields: Fields, account: Account, home: string): Judged {
 }
 
 function amountRow(fields: Fields, account: Account, home: string): Judged {
+  if (account.role === 'money_held') {
+    return no('code', 'not-built', 'money held for customers is brought in customer by customer, which is not built yet');
+  }
   if (!fields.currency || fields.currency === home) return homeRow(fields, account, home);
   const sides = (['debit', 'credit'] as const).filter((side) => fields[side] && parseAmount(fields[side], home) !== 0n);
   if (sides.length > 1) return no('credit', 'both_sides', oneSide);

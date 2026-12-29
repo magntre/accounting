@@ -46,6 +46,9 @@ beside a line saying how many are shown, and printing includes them all. A forei
 difference, and can stay on the list with the small amount that is left. At most
 10,000 are listed, the oldest first. The figure above the list counts them all.
 
+GST on a deposit taken before its invoice has been counted already, so the
+page says how much and leaves it out of the difference.
+
 ## Other things you may see
 
 - **Booked after the books were closed**: entries dated on or before your date but booked later,

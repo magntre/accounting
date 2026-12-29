@@ -69,6 +69,17 @@ it was booked, and the general part of accounting knows no country.
   adjustment, and the invoice's own dues stay as booked. Where it was not (the
   payments basis), the write-off takes the tax from tax pending and adds no due:
   there is nothing to claim back (GSTA 1985 s 26(1AB)).
+- Money taken from a customer before there is an invoice is held on the
+  account with the role `money_held` and kept by contact, and the person says
+  what it is: there is no default. A deposit on an agreed sale is a payment for
+  that sale (GSTA 1985 s 9(1)), so on the payments basis it takes the sale's
+  code on the day it is received: a tax row and a due, and its tax goes from the
+  account with the role `tax_pending` to the one with the role `tax`. Money paid
+  too much, by mistake or with nothing agreed is outside GST until it is used.
+  That is our own reading, not confirmed by Inland Revenue: the Act says nothing
+  about an overpayment that we found. A taxed deposit on the invoice and hybrid
+  bases is refused until its invoice is made, and a voucher is refused until it
+  is built.
 - Codes, rates by date, rounding and periods are the country module's. General
   code stores what the module returns as strings and amounts, and never
   recomputes an amount that is stored.

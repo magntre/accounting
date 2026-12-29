@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { refusalSentence } from './sentences.ts';
 
-const sources = ['../bank/parts.ts', '../bank/coding.ts', '../bank/transfers.ts', '../bank/allocation.ts', '../bank/annotation.ts', '../bank/conversion.ts', '../bank/conversion-screen.ts', './proposals.ts'];
+const sources = ['../bank/parts.ts', '../bank/coding.ts', '../bank/transfers.ts', '../bank/allocation.ts', '../bank/annotation.ts', '../bank/conversion.ts', '../bank/conversion-screen.ts', '../bank/money-held.ts', './proposals.ts'];
 const taxRaised = /\bno\('([a-zA-Z_-]+)'/g;
 const raised = /(?:code: |bad\([^,()]+, |problem\((?:'[^']*', )?)'([a-zA-Z_-]+)'/g;
 

@@ -899,3 +899,60 @@ test('periods changed from the day of registration keep every booked entry in on
   assert.equal((await offered()).last, null);
   assert.equal((await inTenant("SELECT FROM events WHERE action = 'tax_period_taken_back'")).length, 1);
 });
+
+test('money held is kept with its contact, and the account check counts a deposit its GST until it is undone', async () => {
+  mine = randomUUID();
+  await opened();
+  for (const [account, role] of [['250', 'money_held'], ['830', 'tax_pending']]) {
+    await inTenant("UPDATE accounts SET role = NULL WHERE role = '" + role + "'");
+    await inTenant(`INSERT INTO accounts (tenant_id, id, code, name, type, role)
+      VALUES ('${mine}', '${randomUUID()}', '${account}', 'x', 'liability', '${role}')`);
+  }
+  await inTenant("UPDATE accounts SET ledger_account_id = code WHERE code IN ('820', '830')");
+  const line = randomUUID();
+  await inTenant(`INSERT INTO bank_lines (tenant_id, id, bank_account_id, upload_id)
+    VALUES ('${mine}', '${line}', '${bank}', '${upload}')`);
+  await inTenant(`INSERT INTO bank_line_versions (tenant_id, line_id, bank_account_id, number, line_date, amount, currency,
+      description) VALUES ('${mine}', '${line}', '${bank}', 1, '2024-05-01', 16500, 'NZD', 'x')`);
+  const parts = [
+    { account: '250', amount: '115.00', held: 'deposit', tax: 'standard_sale' },
+    { account: '250', amount: '50.00', held: 'money' },
+  ];
+  const unnamed = await saveCoding(server, mine, line, parts, recorder);
+  assert.equal(code(unnamed), 'contact_needed');
+  const saved = await saveCoding(server, mine, line, parts, recorder, { contact: { name: 'A Buyer' } });
+  assert.ok('id' in saved, JSON.stringify(saved));
+  await book(saved.id);
+  assert.deepEqual(
+    await inTenant(`SELECT h.kind, h.amount::int AS amount, c.name FROM money_held h
+      JOIN bank_matches m ON m.tenant_id = h.tenant_id AND m.id = h.match_id
+      JOIN contacts c ON c.tenant_id = m.tenant_id AND c.id = m.contact_id ORDER BY h.position`),
+    [{ kind: 'deposit', amount: 11500, name: 'A Buyer' }, { kind: 'money', amount: 5000, name: 'A Buyer' }],
+  );
+  const pending = async () => {
+    const found = await taxAccountCheck(server, ledger, mine, '2024-12-31');
+    assert.ok(!('refused' in found), JSON.stringify(found));
+    return [found.pending?.ledger.amount, found.pending?.deposits?.amount, found.pending?.difference.amount];
+  };
+  assert.deepEqual(await inTenant('SELECT FROM money_held', theirs), []);
+  await assert.rejects(inTenant('UPDATE money_held SET amount = 1'), /permission denied/);
+  await assert.rejects(inTenant('DELETE FROM money_held'), /permission denied/);
+  assert.deepEqual(await pending(), ['-1500', '1500', '0']);
+  const sameDay = await taxAccountCheck(server, ledger, mine, '2024-05-01');
+  assert.ok(!('refused' in sameDay) && sameDay.pending, JSON.stringify(sameDay));
+  assert.equal(sameDay.pending.deposits?.amount, '1500');
+  const before = await taxAccountCheck(server, ledger, mine, '2024-04-30');
+  assert.ok(!('refused' in before) && before.pending, JSON.stringify(before));
+  assert.equal(before.pending.deposits, undefined);
+
+  const [{ key }] = await inTenant(`SELECT external_id AS key FROM postings WHERE id = '${saved.id}'`);
+  const user = randomUUID();
+  await inTenant(`INSERT INTO users (tenant_id, id, name) VALUES ('${mine}', '${user}', 'Sam')`);
+  const undone = await submitUndo(server, { tenant: mine, user, line, key });
+  assert.ok(undone && 'undo' in undone, JSON.stringify(undone));
+  const [reversal] = await inTenant(`SELECT id FROM postings WHERE reverses_posting_id = '${saved.id}'`);
+  await book(reversal.id);
+  const after = await taxAccountCheck(server, ledger, mine, '2099-12-31');
+  assert.ok(!('refused' in after) && after.pending, JSON.stringify(after));
+  assert.deepEqual([after.pending.ledger.amount, after.pending.deposits, after.pending.difference.amount], ['0', undefined, '0']);
+});

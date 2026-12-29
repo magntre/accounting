@@ -555,6 +555,7 @@ export type CodingPart =
       fee?: string;
       feeAccount?: string;
       other?: string;
+      held?: 'deposit' | 'money';
     }
   | { document: string; amount: string; settles?: string };
 
@@ -799,6 +800,7 @@ export type TaxAccountCheck = {
   pending: {
     ledger: Money;
     documents: Money;
+    deposits?: Money;
     difference: Money;
     by: { id: string; kind: 'invoice' | 'bill'; number: string; party: string; date: string; amount: Money }[];
     unlisted: number;

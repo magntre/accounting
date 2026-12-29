@@ -24,6 +24,7 @@ const rows: Row[] = [
   ['2100', 'Money you owe suppliers', 'liability', role('payable')],
   ['2200', 'GST', 'liability', role('tax')],
   ['2210', 'GST on unpaid invoices and bills', 'liability', role('tax_pending')],
+  ['2220', 'Money held for customers', 'liability', role('money_held', 'other_current_liabilities')],
   ['2300', 'Wage deductions to pay to Inland Revenue', 'liability', 'other_current_liabilities'],
   ['2310', 'Pay owed to staff', 'liability', 'other_current_liabilities'],
   ['2400', 'Income tax paid to Inland Revenue', 'liability', 'tax_payable', 'company'],

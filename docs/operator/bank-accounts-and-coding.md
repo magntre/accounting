@@ -170,6 +170,30 @@ it names your other bank account, as below. The account with the role `sales` is
 income account, for a sale that has no invoice: an invoice a billing system sent
 is already booked there, so code its payment to the gateway's clearing account.
 
+### Money held for customers
+
+Money a customer paid before there is an invoice for it goes to the account with
+the role `money_held`. The part says in `held` what it is, and the coding names
+the customer as its `contact`, with `--contact NAME` on the command line:
+
+```json
+[{ "account": "2220", "amount": "115.00", "held": "deposit", "tax": "standard_sale" }]
+```
+
+`deposit` is a deposit on a sale you have agreed. It takes the GST code of that
+sale, one part for each code where the sale has several. Its GST counts on the
+date of the line: it goes from the account with the role `tax_pending` to the one
+with the role `tax`, and `tax_pending` shows it until the deposit is used on an
+invoice. On the invoice and hybrid bases a taxed or zero-rated deposit is
+refused: make the invoice first. `money` is money paid too much, paid by mistake
+or paid with nothing agreed yet. It is outside GST and takes no other code. A
+`voucher`, a voucher or prepaid right to buy, is not built yet, and neither is
+using held money on an invoice, paying it back or bringing it in with the
+opening balances. Undoing the coding takes the held money and its GST back.
+A part with no `held`, or one that is not one of these, is refused with
+`held_kind`, and a coding of held money with no contact with `contact_needed`.
+A `--contact` name that no contact has yet adds that contact.
+
 ### Money between your own accounts
 
 For money moved to or from another of your bank accounts, name that account's

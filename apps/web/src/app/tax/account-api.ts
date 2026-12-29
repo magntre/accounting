@@ -15,6 +15,7 @@ const isCheck = (body: Partial<TaxAccountCheck>, date: string) =>
   isList(body.returns, (row) => typeof row?.period?.start === 'string' && typeof row.period.end === 'string' && isMoney(row.toPay) && isMoney(row.difference) && (row.settled === null || typeof row.settled?.date === 'string')) &&
   (body.pending === null ||
     ([body.pending?.ledger, body.pending?.documents, body.pending?.difference].every(isMoney) &&
+      (body.pending?.deposits === undefined || isMoney(body.pending.deposits)) &&
       Number.isSafeInteger(body.pending?.unlisted) &&
       isList(body.pending?.by, (row) => typeof row?.id === 'string' && (row.kind === 'invoice' || row.kind === 'bill') && typeof row.number === 'string' && typeof row.party === 'string' && typeof row.date === 'string' && isMoney(row.amount)))) &&
   (!body.bookedLater || (isList(body.bookedLater.entries, (row) => isMoney(row?.amount)) && isList(body.bookedLater.totals, isMoney))) &&
