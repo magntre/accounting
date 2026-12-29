@@ -90,12 +90,15 @@ You do not have to retype a trial balance from the old system. Save it as CSV,
 choose it under **Balances file (CSV)**, and say which columns to read:
 
 - the row with the headings, so that title rows above it are skipped
+- the account name, if the file has one. A code your chart also has, under
+  another name, is listed for you to check.
 - the account code, and either a debit and a credit column or one amount column,
   where a minus or brackets mean a credit
 - the total row, if there is one. It is not booked, and the rows read must add up
   to it.
 - an account of yours for each code that is not in your chart. No account is
-  made for you.
+  made for you. Two old accounts may go to one of yours: their amounts are
+  added together.
 
 The page shows what it has read before anything is checked. A row with no amount
 is left out. An account that holds US dollars or euros cannot come in this way,

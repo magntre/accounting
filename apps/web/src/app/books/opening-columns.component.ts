@@ -4,10 +4,10 @@ import { headings, type FileRow } from '../bank/file-columns.ts';
 import { formatFigure } from '../../../../../libs/web/src/format.ts';
 import type { Account } from './books-api.ts';
 import { mostWords } from './chart-file.ts';
-import { chosenAt, matched, readBalances, unknownCodes, type Choice, type Money } from './opening-file.ts';
+import { chosenAt, listed, matched, otherNames, readBalances, unknownCodes, type Choice, type Money } from './opening-file.ts';
 import { typedAccounts } from './opening-typed.ts';
 
-type Column = 'code' | 'amount' | 'debit' | 'credit' | 'totalColumn';
+type Column = 'code' | 'name' | 'amount' | 'debit' | 'credit' | 'totalColumn';
 
 const shown = 500;
 
@@ -50,7 +50,7 @@ const shown = 500;
         <legend>Codes that are not in the chart of accounts</legend>
         @for (theirs of unknown(); track theirs) {
           <label>
-            {{ theirs }}
+            {{ theirs }} {{ namedAs(theirs) }}
             <select (change)="match(theirs, value($event))">
               <option value="" [selected]="!matchOf(theirs)">Choose an account</option>
               @for (account of choices(); track account.code) {
@@ -61,23 +61,41 @@ const shown = 500;
         }
       </fieldset>
     }
-    @if (view.balances.length) {
+    @if (others().length) {
+      <fieldset>
+        <legend>Same code, another name: check these</legend>
+        @for (other of others(); track other.theirs) {
+          <label>
+            {{ other.theirs }}: your file says {{ other.name }}, your chart says {{ other.ours }}
+            <select (change)="match(other.theirs, value($event))">
+              <option value="" [selected]="!matchOf(other.theirs)">Choose an account</option>
+              @for (account of choices(); track account.code) {
+                <option [value]="account.code" [selected]="matchOf(other.theirs) === account.code">{{ account.code }} {{ account.name }}</option>
+              }
+            </select>
+          </label>
+        }
+      </fieldset>
+    }
+    @if (view.entries.length) {
       <div class="sample" tabindex="0" role="region" aria-label="Balances as read">
         <table class="rows">
-          <caption class="muted">{{ view.balances.length }} read from the file</caption>
+          <caption class="muted">{{ view.entries.length }} read from the file</caption>
           <thead>
             <tr>
               <th scope="col">Row</th>
-              <th scope="col">Code</th>
+              <th scope="col">In your file</th>
+              <th scope="col">Goes to</th>
               <th scope="col" class="amount">Debit</th>
               <th scope="col" class="amount">Credit</th>
             </tr>
           </thead>
           <tbody>
-            @for (balance of view.balances.slice(0, shown); track balance.row) {
+            @for (balance of view.entries.slice(0, shown); track balance.row) {
               <tr>
                 <td>{{ balance.row }}</td>
-                <td>{{ balance.code || 'Not chosen' }}</td>
+                <td>{{ balance.theirs }} {{ balance.name }}</td>
+                <td>{{ ours(balance.code) }}</td>
                 <td class="amount">{{ figure(balance.debit) }}</td>
                 <td class="amount">{{ figure(balance.credit) }}</td>
               </tr>
@@ -85,6 +103,9 @@ const shown = 500;
           </tbody>
         </table>
       </div>
+    }
+    @for (sum of view.added; track sum.row) {
+      <p class="muted">Rows {{ listed(sum.rows) }} are added together in {{ ours(sum.code) }}.</p>
     }
     @if (view.totals.length === 1) {
       <p class="muted">Total row: row {{ view.totals[0] }}.</p>
@@ -126,8 +147,9 @@ export class OpeningColumnsComponent {
   readonly choice = model.required<Choice>();
   protected readonly mostWords = mostWords;
   protected readonly shown = shown;
-  protected readonly columns = computed((): readonly { key: Column; label: string }[] => [
+  protected readonly columns = computed((): readonly { key: Column; label: string; none?: string }[] => [
     { key: 'code', label: 'Account code column' },
+    { key: 'name', label: 'Account name column, if any', none: 'No name column' },
     ...(this.choice().sides
       ? ([
           { key: 'debit', label: 'Debit column' },
@@ -138,6 +160,10 @@ export class OpeningColumnsComponent {
   protected readonly names = computed(() => headings(this.rows()[this.choice().at]!));
   protected readonly unknown = computed(() => unknownCodes(this.rows(), this.choice(), this.accounts(), this.money()));
   protected readonly read = computed(() => readBalances(this.rows(), this.choice(), this.accounts(), this.money()));
+  protected readonly others = computed(() => otherNames(this.read().entries, this.accounts()));
+  protected readonly listed = listed;
+  private readonly entries = computed(() => new Map(this.read().entries.map((entry) => [entry.theirs, entry])));
+  private readonly named = computed(() => new Map(this.accounts().map(({ code, name }) => [code, name])));
   protected readonly choices = computed(() => {
     const { held, earned } = typedAccounts(this.accounts());
     return [...held, ...earned];
@@ -152,7 +178,16 @@ export class OpeningColumnsComponent {
   }
 
   protected matchOf(theirs: string): string {
-    return matched(theirs, this.choice());
+    return this.entries().get(theirs)?.code ?? matched(theirs, this.choice());
+  }
+
+  protected ours(code: string): string {
+    const name = this.named().get(code);
+    return name ? `${code} ${name}` : code || 'Not chosen';
+  }
+
+  protected namedAs(theirs: string): string {
+    return this.entries().get(theirs)?.name ?? '';
   }
 
   protected headingsOn(at: number): void {

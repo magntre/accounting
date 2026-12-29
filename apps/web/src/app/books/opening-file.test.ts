@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test as it } from 'node:test';
 import { fileRows } from '../bank/file-columns.ts';
-import { firstChoice, isOurFile, ourFile, readBalances, theirProblem, unfinished, unknownCodes, type Choice } from './opening-file.ts';
+import { firstChoice, isOurFile, listed, otherNames, ourFile, readBalances, theirProblem, unfinished, unknownCodes, type Choice } from './opening-file.ts';
 
 const money = { currency: 'NZD', decimals: 2 };
 const accounts = ['1000', '2000', '4000'].map((code) => ({ code, name: `Account ${code}`, type: 'asset' }));
@@ -152,6 +152,31 @@ describe('a trial balance with its own headings', () => {
     assert.equal(written, 'code,debit,credit\n"1000","9007199254740993",""\n');
     const part = rows('Code,Debit,Credit', '1000,1.5,');
     assert.match(unfinished(part, firstChoice(part), accounts, whole)!, /^Row 2: the amount cannot be read/);
+  });
+
+  it('lists a code both charts have under another name, and takes the account chosen', () => {
+    const file = rows('Code,Account name,Debit,Credit', '1000,account-1000!,10.00,', '4000,Consulting,,10.00');
+    const read = readBalances(file, firstChoice(file), accounts, money);
+    assert.deepEqual(otherNames(read.entries, accounts).map(({ theirs, name }) => [theirs, name]), [['4000', 'Consulting']]);
+    const moved = { ...firstChoice(file), accounts: { '4000': '2000' } };
+    assert.deepEqual(readBalances(file, moved, accounts, money).balances.map(({ code }) => code), ['1000', '2000']);
+    assert.equal(unfinished(file, { ...moved, accounts: { '4000': '' } }, accounts, money), 'Choose an account for each row.');
+  });
+
+  it('adds two old accounts that go to one of ours, and names both rows in a refusal', () => {
+    const file = rows('Code,Debit,Credit', '1000,100.00,', 'S1,,30.00', '2000,,70.00');
+    const read = readBalances(file, { ...firstChoice(file), accounts: { S1: '1000' } }, accounts, money);
+    assert.deepEqual(read.balances.map(({ rows: from, code, debit, credit }) => [from, code, debit, credit]), [
+      [[2, 3], '1000', 7000n, 0n],
+      [[4], '2000', 0n, 7000n],
+    ]);
+    assert.match(theirProblem({ code: 'unknown_account', row: 2 }, read.balances), /^Rows 2 and 3: /);
+    assert.equal(listed([5, 6, 9]), '5, 6 and 9');
+  });
+
+  it('leaves a code that is in the file twice for the server to refuse', () => {
+    const file = rows('Code,Debit,Credit', '1000,100.00,', '1000,5.00,');
+    assert.equal(readBalances(file, firstChoice(file), accounts, money).balances.length, 2);
   });
 
   it('names a refusal by the row in their file', () => {

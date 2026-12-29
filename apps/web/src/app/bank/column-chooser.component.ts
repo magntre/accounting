@@ -1,7 +1,7 @@
 import { Component, computed, input, output } from '@angular/core';
 import { headingRows, headings, type FileRow } from './file-columns.ts';
 
-export type ColumnAsked<Key extends string> = { readonly key: Key; readonly label: string };
+export type ColumnAsked<Key extends string> = { readonly key: Key; readonly label: string; readonly none?: string };
 
 @Component({
   selector: 'app-column-chooser',
@@ -20,7 +20,7 @@ export type ColumnAsked<Key extends string> = { readonly key: Key; readonly labe
         <label>
           {{ column.label }}
           <select (change)="picked.emit({ key: column.key, column: value($event) })">
-            <option value="">Choose one</option>
+            <option value="">{{ column.none ?? 'Choose one' }}</option>
             @for (name of names(); track name) {
               <option [value]="name" [selected]="name === now[column.key]">{{ name }}</option>
             }
