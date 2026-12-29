@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fileRows } from '../bank/file-columns.ts';
 import { answered, picked, forKind, isOurItems, itemsAt, firstItems, itemsFile, itemsUnfinished, orderAsked, readItems, unread, unregistered } from './unpaid-file.ts';
-import { otherCurrency } from './opening-file.ts';
+import { amountRead, homeWritten, otherCurrency } from './opening-file.ts';
 
 const rows = (text: string) => fileRows(new TextEncoder().encode(text))!;
 const nzd = { currency: 'NZD', decimals: 2 };
@@ -145,4 +145,23 @@ test('a row with only a GST figure is refused, not dropped', () => {
 test('any currency sign but the home dollar is foreign', () => {
   for (const sign of ['€', '£', '¥', '₹', '₩', 'US$', 'A$', 'R$', 'MX$', 'NT$', 'TW$', 'FJ$', 'EC$']) assert.ok(otherCurrency(`Amount ${sign}`, nzd), sign);
   for (const name of ['Amount $', 'NZ$', 'NZD$', 'Amount$', 'Dr$', 'GST$', 'Due$']) assert.equal(otherCurrency(name, nzd), undefined, name);
+  const aud = { currency: 'AUD', decimals: 2 };
+  for (const name of ['Amount $', 'A$', 'AU$', 'AUD$']) assert.equal(otherCurrency(name, aud), undefined, name);
+  for (const sign of ['NZ$', 'US$', '€']) assert.equal(otherCurrency(`Amount ${sign}`, aud), sign);
+});
+
+test('a dollar sign is stripped only for books whose money is a dollar', () => {
+  const read = (written: string, currency: string) => amountRead(written, { currency, decimals: 2 });
+  assert.deepEqual(['$115.00', '-$15.00', '($5.00)'].map((written) => read(written, 'AUD')), [11500n, -1500n, -500n]);
+  assert.equal(read('$115.00', 'EUR'), undefined);
+  const home = ['AUD', 'A$', '$', 'NZD', 'NZ$'].map((written) => homeWritten(written, { currency: 'AUD', decimals: 2 }));
+  assert.deepEqual(home, [true, true, true, false, false]);
+});
+
+test('the unpaid amount is chosen only from a heading that says it is unpaid', () => {
+  const gross = (heading: string) => firstItems(rows(`Number,Customer,Date,${heading}\n7,A,13/03/2026,115.00\n`)).gross;
+  for (const heading of ['Amount Due', 'Balance', 'Outstanding (inc GST)', 'Still owing', 'Unpaid amount']) assert.equal(gross(heading), heading, heading);
+  for (const heading of ['Total', 'Amount', 'Invoice total', 'GST Due', 'Due Date', 'Overdue days', 'Balance excl GST', 'Total GST Due', 'Balance ex. tax', 'Net balance', 'Days due', 'Due']) assert.equal(gross(heading), '', heading);
+  const both = firstItems(rows('Number,Customer,Date,Due,Balance\n7,A,13/03/2026,20/04/2026,115.00\n'));
+  assert.deepEqual([both.gross, both.due], ['Balance', 'Due']);
 });

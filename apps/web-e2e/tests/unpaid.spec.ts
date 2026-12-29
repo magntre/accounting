@@ -94,3 +94,47 @@ test('one typed by hand is checked, saved and the form cleared, and typed text i
   await expect(page.getByRole('status').filter({ hasText: 'Nothing was posted to the ledger.' })).toContainText('Saved 1 invoice or bill. Nothing was posted to the ledger.');
   await expect(form.getByLabel('Its number')).toHaveValue('');
 });
+
+test('an old system list is read by columns, asking what it cannot tell', async ({ page }) => {
+  await page.route('**/api/session', (route) => route.fulfill({ json: { ...owner, permissions: [...owner.permissions, 'journals.read'] } }));
+  await page.route('**/api/opening/items', (route) => route.fulfill({ json: { items: [] } }));
+  const bills = { ...choices, accounts: [{ code: '400', name: 'Purchases', type: 'expense', role: null }], taxCodes: [{ code: 'standard_purchase', label: 'Purchase with GST', direction: 'purchase', supplyInfo: true, reasons: [] }, { code: 'zero_purchase', label: 'Purchase without GST', direction: 'purchase', supplyInfo: false, reasons: [] }] };
+  await page.route('**/api/journals/choices*', (route) => route.fulfill({ json: bills }));
+  const sent: string[] = [];
+  const nzd = (amount: string) => ({ amount, currency: 'NZD' });
+  const sides = [{ side: 'payable', file: nzd('33500'), opening: nzd('30000'), difference: nzd('3500') }];
+  await page.route('**/api/opening/items?dryRun=true', (route) => {
+    sent.push(route.request().postData() ?? '');
+    return route.fulfill({ json: { ...compared, added: 2, sides } });
+  });
+
+  await page.goto('/settings/unpaid');
+  const file = 'Bill Number,Supplier,Date,Due Date,GST,Amount Due\n31,Example Supplier,03/04/2026,,15.00,115.00\n32,Sample Ltd,05/04/2026,,0,220.00\n';
+  await page.getByLabel('Invoices and bills file (CSV)').setInputFiles({ name: 'bills.csv', mimeType: 'text/csv', buffer: Buffer.from(file) });
+  await page.getByLabel('It lists').selectOption('bill');
+  await expect(page.getByText('Say how the dates are written: 03/04/2026 can be read two ways.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Check file' })).toBeDisabled();
+  const shot = async (name: string) => {
+    if (process.env['CI']) return;
+    for (const [width, height] of [[1280, 800], [390, 844]] as const) {
+      await page.setViewportSize({ width, height });
+      await page.screenshot({ path: `/results/shots/unpaid-theirs-${name}-${width}.png`, fullPage: true });
+    }
+    await page.setViewportSize({ width: 1280, height: 800 });
+  };
+  await shot('asking');
+  await page.getByRole('radio', { name: /is 3 Apr 2026/ }).check();
+  await page.getByLabel('Expense account for all of them').selectOption('400');
+  await page.getByLabel('GST code to start each with').selectOption('standard_purchase');
+  await page.getByLabel('GST code for 32').selectOption('zero_purchase');
+  await expect(page.getByText('Say whether you hold the tax invoice for 31.')).toBeVisible();
+  await expect(page.getByLabel('Tax invoice held for 31')).toHaveValue('');
+  await page.getByRole('button', { name: 'Yes, for all of these' }).click();
+  expect(await accessibilityFaults(page)).toEqual([]);
+  await page.getByRole('button', { name: 'Check file' }).click();
+  await expect(page.getByText('For what you owe, this is 35.00 more than the opening balances have. You can still save.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Save 2 invoices and bills' })).toBeEnabled();
+  expect(sent[0]).toContain('"bill","31","Example Supplier","2026-04-03","400","standard_purchase","115.00","15.00","held",""');
+  expect(sent[0]).toContain('"bill","32","Sample Ltd","2026-04-05","400","zero_purchase","220.00","","",""');
+  await shot('checked');
+});

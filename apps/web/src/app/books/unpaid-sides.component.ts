@@ -31,6 +31,9 @@ import { sideRows, sideWords } from './unpaid-texts.ts';
     }
   `,
   styles: `
+    p {
+      margin-top: var(--s2);
+    }
     .money {
       text-align: right;
       font-variant-numeric: tabular-nums;

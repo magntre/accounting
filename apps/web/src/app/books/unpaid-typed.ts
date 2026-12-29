@@ -84,6 +84,7 @@ const typedWords: Readonly<Record<string, string>> = {
   account: 'Choose an account.',
   supply_info: 'Say whether you hold the tax invoice.',
   number: 'Enter the invoice or bill number, at most 50 characters.',
+  tax_above: 'The GST is more than this amount can hold. Enter the GST inside what is still unpaid, not the GST on the whole invoice or bill.',
   tax_amount: 'The GST does not fit the code. Enter the GST the invoice or bill shows, or none for a code without GST.',
 };
 
