@@ -71,15 +71,15 @@ const rows = `WITH ${log} SELECT x.at, x.what, x.by, x.name, x.amount::text AS a
     JOIN postings p ON p.tenant_id = i.tenant_id AND p.id = i.posting_id
     WHERE i.tenant_id = $1 AND i.document_id = $2 AND p.${stands}
     UNION ALL
-    SELECT c.created_at, 'credited', e.by, c.number,
-      (SELECT sum(l.gross) FROM credit_lines l WHERE l.tenant_id = $1 AND l.credit_id = c.id), 1
+    SELECT c.created_at, CASE c.kind WHEN 'bad_debt' THEN 'debt_written_off' WHEN 'recovery' THEN 'debt_recovered' ELSE 'credited' END, e.by, c.number,
+      (SELECT abs(sum(l.gross)) FROM credit_lines l WHERE l.tenant_id = $1 AND l.credit_id = c.id), 1
     FROM credit_notes c
     JOIN postings p ON p.tenant_id = c.tenant_id AND p.id = c.posting_id AND p.${stands}
     ${found(['credit_noted', 'debt_written_off', 'debt_recovered'], 'c.id', 'ORDER BY e.seq')}
     WHERE c.tenant_id = $1 AND c.document_id = $2
     UNION ALL
-    SELECT r.created_at, 'credit_undone', e.by, c.number,
-      (SELECT sum(l.gross) FROM credit_lines l WHERE l.tenant_id = $1 AND l.credit_id = c.id), 4
+    SELECT r.created_at, CASE c.kind WHEN 'bad_debt' THEN 'debt_write_off_undone' WHEN 'recovery' THEN 'debt_recovery_undone' ELSE 'credit_undone' END, e.by, c.number,
+      (SELECT abs(sum(l.gross)) FROM credit_lines l WHERE l.tenant_id = $1 AND l.credit_id = c.id), 4
     FROM credit_notes c
     JOIN postings r ON r.tenant_id = c.tenant_id AND r.reverses_posting_id = c.posting_id AND r.${stands}
     ${found('undone', 'c.id', 'ORDER BY e.seq DESC')}

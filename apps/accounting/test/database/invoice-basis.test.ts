@@ -437,7 +437,7 @@ test('a bad debt written off is claimed in box 13 and leaves the sales alone, an
     [{ code: '400', side: 'debit', amount: 10000 }, { code: '820', side: 'debit', amount: 1500 }, { code: '610', side: 'credit', amount: 11500 }],
   );
   const { history } = (await documentDetail(server, tenant, 'invoice', id, () => true))!;
-  assert.deepEqual(history.filter(({ what }) => what === 'credited').map(({ by }) => by), ['Olive']);
+  assert.deepEqual(history.filter(({ what }) => what === 'debt_written_off').map(({ by, amount }) => [by, amount!.amount]), [['Olive', '11500']]);
   const [{ posting }] = await rows(`UPDATE postings SET state = 'refused', refusal = 'NO_ACCOUNT'
     WHERE id = (SELECT posting_id FROM credit_notes WHERE id = '${asked.id}') RETURNING id AS posting`);
   const user = randomUUID();
@@ -480,6 +480,18 @@ test('a bad debt written off is claimed in box 13 and leaves the sales alone, an
   await booked();
   assert.deepEqual(await undoCredit(server, null, tenant, 'invoice', { document: id, credit: again }, context), { id: again });
   assert.deepEqual(await boxes(), before);
+  assert.deepEqual(
+    await rows(`SELECT DISTINCT r.due_date = o.due_date AS kept FROM credit_notes c
+      JOIN postings p ON p.reverses_posting_id = c.posting_id JOIN tax_dues r ON r.posting_id = p.id
+      JOIN tax_dues o ON o.posting_id = c.posting_id AND o.tax_row_id = r.tax_row_id WHERE c.id = '${again}'`),
+    [{ kept: true }],
+  );
+  await booked();
+  const after = (await documentDetail(server, tenant, 'invoice', id, () => true))!.history;
+  assert.deepEqual(
+    after.filter(({ what }) => what.startsWith('debt_') || what.startsWith('credit')).map(({ what, amount }) => [what, amount!.amount]),
+    [['debt_written_off', '11500'], ['debt_recovered', '5750'], ['debt_recovery_undone', '5750'], ['debt_write_off_undone', '11500']],
+  );
 });
 
 test('every live tax due holds its day, whatever made it, until it is undone', async () => {

@@ -127,13 +127,13 @@ const creditWords: Record<string, string> = {
   conflicted: words.conflicted!,
 };
 
-export function notUndone(error: ApiError, year: number, credits: readonly { id: string; number: string }[]) {
+export function notUndone(error: ApiError, year: number, credits: readonly { id: string; number: string }[], debt = false) {
   const [first] = error.details;
   const later = first?.code === 'later_credit' && credits.find(({ id }) => id === first.value);
   return stopped(error, year, {
-    done: 'The credit note was not undone.',
-    locked: 'The books are closed on the day of this credit note. The reversal',
-    unsure: 'It may not have been undone. Press the button again: it is only undone once.',
+    done: debt ? 'The write-off was not taken back.' : 'The credit note was not undone.',
+    locked: `The books are closed on the day of this ${debt ? 'write-off' : 'credit note'}. The reversal`,
+    unsure: `It may not have been ${debt ? 'taken back' : 'undone'}. Press the button again: it is only ${debt ? 'taken back' : 'undone'} once.`,
   }, later ? { later_credit: `Undo credit note ${later.number} first: it was entered after this one.` } : creditWords);
 }
 
@@ -340,8 +340,8 @@ export class RefundStore extends PaidOtherStore {
 }
 
 export class UndoCreditStore extends Sends {
-  send(document: string, credit: string, year: number, kind: Kind, credits: readonly { id: string; number: string }[]): Promise<'done' | 'here'> {
-    return this.attempt((bookOn) => undoCreditNote(this.api, kind, document, credit, bookOn), (error) => notUndone(error, year, credits));
+  send(document: string, credit: string, year: number, kind: Kind, credits: readonly { id: string; number: string }[], debt = false): Promise<'done' | 'here'> {
+    return this.attempt((bookOn) => undoCreditNote(this.api, kind, document, credit, bookOn), (error) => notUndone(error, year, credits, debt));
   }
 }
 

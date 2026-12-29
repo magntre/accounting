@@ -32,6 +32,7 @@ test('each warning is given the day the booking lands on', () => {
     'bank/entry.component.ts': 'now.plan?.moved?.bookedOn ?? line().date',
     'books/opening.component.ts': 'asAt()',
     'books/unpaid-typed.component.ts': 'item.date',
+    'documents/bad-debt.component.ts': 'bookedOn()',
     'documents/bill-form.component.ts': 'text.date',
     'documents/credit-note.component.ts': 'bookedOn()',
     'documents/invoice-form.component.ts': 'text.date',
