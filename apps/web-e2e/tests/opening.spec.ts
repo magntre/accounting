@@ -80,9 +80,11 @@ test('a trial balance is read by its own headings and shown before it is sent', 
   await expect(page.getByText('Total row: row 9.')).toBeVisible();
   await expect(page.getByRole('region', { name: 'Balances as read' })).toContainText('12,500.00');
   expect(sent).toBe('');
+  await expect(page.getByRole('region', { name: 'Balances as read' }).getByRole('columnheader', { name: 'Goes to' })).toBeVisible();
   await page.screenshot({ path: '/results/shots/trial-balance-laptop.png', fullPage: true, animations: 'disabled' });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: '/results/shots/trial-balance-phone.png', fullPage: true, animations: 'disabled' });
+  await expect(page.getByRole('region', { name: 'Balances as read' }).getByRole('columnheader', { name: 'Goes to' })).toBeHidden();
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.getByRole('button', { name: 'Check file' }).press('Enter');
   await expect(page.getByRole('button', { name: 'Book opening balances' })).toBeVisible();

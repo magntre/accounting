@@ -190,6 +190,10 @@ select {
   font-size: var(--body);
 }
 
+label:not(.check) > select {
+  max-width: 44rem;
+}
+
 @media (max-width: 700px) {
   .bar label:not(.check) {
     flex: 1 1 100%;

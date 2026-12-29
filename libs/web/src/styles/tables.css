@@ -62,4 +62,49 @@
   .rows td {
     padding: var(--s2) var(--s1);
   }
+
+  .rows.stack thead {
+    display: none;
+  }
+
+  .rows.stack tbody,
+  .rows.stack tr,
+  .rows.stack th {
+    display: block;
+  }
+
+  .rows.stack tr {
+    border-bottom: 1px solid var(--line);
+    padding: var(--s2) 0;
+  }
+
+  .rows.stack th,
+  .rows.stack td {
+    border: 0;
+    padding: var(--s1) 0;
+  }
+
+  .rows.stack td {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--s3);
+  }
+
+  .rows.stack td:empty {
+    display: none;
+  }
+
+  .rows.stack td::before {
+    content: attr(data-label);
+    flex: none;
+    color: var(--ink-2);
+  }
+
+  .rows.stack td:not([data-label]) {
+    font-weight: var(--strong);
+  }
+
+  .rows.stack td:not([data-label])::before {
+    content: none;
+  }
 }

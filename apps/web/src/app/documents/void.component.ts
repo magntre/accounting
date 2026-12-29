@@ -33,7 +33,7 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
         </div>
       </form>
     } @else {
-      <button type="button" class="quiet" data-ask (click)="ask(true)">{{ label(kind(), kept()) }}</button>
+      <button type="button" data-ask (click)="ask(true)">{{ label(kind(), kept()) }}</button>
     }
   `,
   styles: `

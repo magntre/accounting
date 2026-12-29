@@ -88,7 +88,7 @@ import { FinalYearComponent } from '../final-year.ts';
       @if (side().offer) {
         <p>{{ side().offer }}</p>
       }
-      <button type="button" class="quiet" data-ask (click)="ask(true)">{{ side().ask }}</button>
+      <button type="button" data-ask (click)="ask(true)">{{ side().ask }}</button>
     }
   `,
   styles: `

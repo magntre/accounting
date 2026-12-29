@@ -83,7 +83,7 @@ import { FinalYearComponent } from '../final-year.ts';
         </div>
       </form>
     } @else {
-      <button type="button" class="quiet" data-ask (click)="ask(true)">Paid another way</button>
+      <button type="button" data-ask (click)="ask(true)">Paid another way</button>
     }
   `,
   styles: `

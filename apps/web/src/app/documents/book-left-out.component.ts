@@ -21,7 +21,7 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
         <button type="button" class="quiet" data-keep [disabled]="store.sending()" (click)="ask(false)">Leave it out</button>
       </div>
     } @else {
-      <button type="button" class="quiet" data-ask (click)="ask(true)">Book it after all</button>
+      <button type="button" data-ask (click)="ask(true)">Book it after all</button>
     }
   `,
   styles: `

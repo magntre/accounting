@@ -111,25 +111,25 @@ const shown = 500;
     }
     @if (view.entries.length) {
       <div class="sample" tabindex="0" role="region" aria-label="Balances as read">
-        <table class="rows">
+        <table class="rows stack" role="table">
           <caption class="muted">{{ view.entries.length }} read from the file</caption>
-          <thead>
-            <tr>
-              <th scope="col">Row</th>
-              <th scope="col">In your file</th>
-              <th scope="col">Goes to</th>
-              <th scope="col" class="amount">Debit</th>
-              <th scope="col" class="amount">Credit</th>
+          <thead role="rowgroup">
+            <tr role="row">
+              <th role="columnheader" scope="col">Row</th>
+              <th role="columnheader" scope="col">In your file</th>
+              <th role="columnheader" scope="col">Goes to</th>
+              <th role="columnheader" scope="col" class="amount">Debit</th>
+              <th role="columnheader" scope="col" class="amount">Credit</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup">
             @for (balance of view.entries.slice(0, shown); track balance.row) {
-              <tr>
-                <td>{{ balance.row }}</td>
-                <td>{{ balance.theirs }} {{ balance.name }}</td>
-                <td>{{ ours(balance.code) }}</td>
-                <td class="amount">{{ figure(balance.debit) }}</td>
-                <td class="amount">{{ figure(balance.credit) }}</td>
+              <tr role="row">
+                <td role="cell" data-label="Row">{{ balance.row }}</td>
+                <td role="cell">{{ balance.theirs }} {{ balance.name }}</td>
+                <td role="cell" data-label="Goes to">{{ ours(balance.code) }}</td>
+                <td role="cell" class="amount" data-label="Debit">{{ figure(balance.debit) }}</td>
+                <td role="cell" class="amount" data-label="Credit">{{ figure(balance.credit) }}</td>
               </tr>
             }
           </tbody>

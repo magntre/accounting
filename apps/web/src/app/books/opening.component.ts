@@ -140,7 +140,7 @@ import { lookAgain } from '../look-again.ts';
                 <p>{{ words.none }}</p>
               }
               <p>{{ words.move }}</p>
-              <table class="rows choices" role="table">
+              <table class="rows stack" role="table">
                 <thead role="rowgroup">
                   <tr role="row"><th role="columnheader" scope="col">Account</th><th role="columnheader" scope="col" class="amount">Now</th><th role="columnheader" scope="col" class="amount">If yes</th><th role="columnheader" scope="col" class="amount">If no</th></tr>
                 </thead>
@@ -235,33 +235,6 @@ import { lookAgain } from '../look-again.ts';
     }
     .rows {
       align-self: stretch;
-    }
-    @media (max-width: 700px) {
-      .choices thead {
-        display: none;
-      }
-      .choices tbody,
-      .choices tr,
-      .choices th {
-        display: block;
-      }
-      .choices tr {
-        border-bottom: 1px solid var(--line);
-        padding: var(--s2) 0;
-      }
-      .choices th,
-      .choices td {
-        border: 0;
-        padding: var(--s1) 0;
-      }
-      .choices td {
-        display: flex;
-        justify-content: space-between;
-      }
-      .choices td::before {
-        content: attr(data-label);
-        color: var(--ink-2);
-      }
     }
   `,
 })
