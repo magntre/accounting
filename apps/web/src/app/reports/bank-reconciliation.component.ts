@@ -11,6 +11,7 @@ import { reconciledProblem, reconciliationView, statementGiven, statementTyped }
 import { ReportStore } from './report-state.ts';
 import { dayAsked, lastMonthEnd, reportProblem, today, worthRetrying } from './report-texts.ts';
 import { bankReconciliation, bankReconciliationExport, markBankReconciled, takeBackBankReconciled, type ReconciledAsked, type ReconciliationAsked } from './reports-api.ts';
+import { ANNOUNCER } from '../../../../../libs/web/src/announcer.ts';
 
 @Component({
   selector: 'app-bank-reconciliation',
@@ -203,6 +204,7 @@ export class BankReconciliationComponent implements OnChanges {
   readonly date = input<string>();
   readonly statement = input<string>();
   readonly #api = inject(API);
+  readonly #announcer = inject(ANNOUNCER);
   readonly #router = inject(Router);
   readonly #session = inject(SESSION);
   protected readonly store = new ReportStore((asked: ReconciliationAsked) => bankReconciliation(this.#api, asked));
@@ -266,7 +268,9 @@ export class BankReconciliationComponent implements OnChanges {
   }
 
   protected record(asked: ReconciledAsked): void {
-    void this.#send(() => markBankReconciled(this.#api, asked));
+    void this.#send(() => markBankReconciled(this.#api, asked)).then(() => {
+      if (!this.refusal()) this.#announcer.say(this.shown()?.reconciled?.said ?? '');
+    });
   }
 
   protected takeBack(id: string): void {

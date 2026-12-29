@@ -8,10 +8,11 @@ import { API, SESSION } from '../services.ts';
 import { NoAuthenticatorComponent } from '../settings/no-authenticator.component.ts';
 import { allowMore, connections, keep, type AssistantScope } from './assistants-api.ts';
 import { consentProblem, hostOf, newSince } from './assistants-texts.ts';
+import { SayDirective } from '../../../../../libs/web/src/say.directive.ts';
 
 @Component({
   selector: 'app-allow-more',
-  imports: [NoAuthenticatorComponent, NoticeComponent, PageComponent],
+  imports: [NoAuthenticatorComponent, NoticeComponent, PageComponent, SayDirective],
   template: `
     <app-page heading="Allow more?">
       @if (problem(); as words) {
@@ -39,7 +40,7 @@ import { consentProblem, hostOf, newSince } from './assistants-texts.ts';
           </p>
         </form>
       } @else {
-        <p role="status">There is nothing more to allow for this connection.</p>
+        <p appSay>There is nothing more to allow for this connection.</p>
       }
     </app-page>
   `,
