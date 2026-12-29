@@ -47,3 +47,9 @@ test('dates are real days, and today is the day in the time zone named', () => {
   assert.equal(today('Pacific/Auckland', new Date('2026-04-01T12:30:00Z')), '2026-04-02');
   assert.deepEqual(['2028-02-29', '2026-02-29', '1899-12-31', '2026-4-1'].map(isDate), [true, false, false, false]);
 });
+
+test('only an account in another currency is marked as one that can owe money', () => {
+  assert.deepEqual(codes({ currency: 'USD', canOwe: true }), []);
+  assert.deepEqual(codes({ canOwe: true }), ['can_owe']);
+  assert.deepEqual(codes({ currency: 'NZD', canOwe: true }), ['can_owe']);
+});

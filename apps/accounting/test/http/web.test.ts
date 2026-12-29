@@ -311,6 +311,7 @@ test('every route is listed with its permission', () => {
     ['POST /api/bank/accounts', 'bank.accounts.add'],
     ['GET /api/bank/accounts/:id/mapping', 'bank.read'],
     ['POST /api/bank/accounts/:id/mapping', 'bank.accounts.change'],
+    ['POST /api/bank/accounts/:id/owing', 'bank.accounts.change'],
     ['GET /api/bank/accounts/:id/uploads', 'bank.read'],
     ['POST /api/bank/uploads/:upload/remove', 'bank.file.remove'],
     ['POST /api/bank/lines/:line/excluded', 'bank.lines.exclude'],
@@ -498,6 +499,14 @@ test('adding and changing an account take texts only', async () => {
   for (const [asked, [route, body]] of bodies.entries()) {
     const own = { ...json, cookie: `__Host-session=${`account${asked}`.padEnd(43, '_')}` };
     assert.deepEqual(codeOf(await send('POST', `/api/accounts/${route}`, own, body)), [400, 'bad_request'], body);
+  }
+});
+
+test('the mark of an account that can owe money is a yes or no', async () => {
+  const bodies = [['', '{"code":"100","label":"Card","canOwe":"yes"}'], ['/one/owing', '{"canOwe":"true"}'], ['/one/owing', '{}']];
+  for (const [asked, [route, body]] of bodies.entries()) {
+    const own = { ...json, cookie: `__Host-session=${`owing${asked}`.padEnd(43, '_')}` };
+    assert.deepEqual(codeOf(await send('POST', `/api/bank/accounts${route}`, own, body)), [400, 'bad_request'], body);
   }
 });
 
