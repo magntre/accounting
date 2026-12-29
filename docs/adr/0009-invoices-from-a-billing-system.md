@@ -1,6 +1,6 @@
 # 0009. Invoices from a billing system
 
-Status: accepted, 2026-12-25, amended 2026-12-28
+Status: accepted, 2026-12-25, amended 2026-12-29
 
 ## Context
 
@@ -29,6 +29,11 @@ and their payments. The contract is `magntre.invoices.v1`, whose page is
   tax to `tax`. On the invoice basis, which the settings do not offer yet, the
   invoice credits `tax` with it at once and a payment moves none; a payment dated
   before the invoice makes the GST count in the return from that date.
+  Where books start on the invoice basis, an invoice or bill that was already
+  owed at the start had its GST returned in the old books: it has no due for that
+  GST when paid, a credit takes it back, and it belongs in the opening balance of
+  `tax`. An invoice the billing system sends from before the books, released onto
+  their first open day, credits its GST to `opening_balances`, not to `tax`.
 - An invoice in EUR or USD keeps its amounts in that currency. Its sales and tax
   are converted at the rate of its time of supply, the earlier of its date and any
   payment delivered with it when it is booked ([0007](0007-exchange-rates.md)). The role `fx_clearing` holds the
@@ -49,9 +54,10 @@ and their payments. The contract is `magntre.invoices.v1`, whose page is
   item, is held: the books do not know whether the old system counted the sale.
   An owner may book it on the first day after both the opening date and the last
   close, with only the payments dated after the opening date. The sale then counts
-  from that day. It stays held when part was paid earlier, or when its GST is not
-  on the payments basis, so no GST belongs before the books. One paid in full up
-  to the opening date is kept and not booked.
+  from that day. It stays held when part was paid earlier, or when it has GST and
+  the basis for its date is neither payments nor invoice; on the invoice basis
+  that GST counts as returned before the books. One paid in full up to the
+  opening date is kept and not booked.
 - A release takes an item over in the same way, whatever name is on it: old
   systems spell a customer differently. It is refused, not booked and not taken
   over, while open items have the sale's number and not exactly one of them has

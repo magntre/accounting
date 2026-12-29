@@ -23,6 +23,14 @@ import { markExternal } from '../../src/tax/filing.ts';
 import { returnAsItStands } from '../../src/tax/returns.ts';
 import { setTax } from '../../src/tax/settings.ts';
 import { testDatabase } from '../made-up-books/books.ts';
+import { saveOpening, planOpening } from '../../src/books/opening-balances.ts';
+import { addItems } from '../../src/documents/add-items.ts';
+import { openList } from '../../src/documents/open-items.ts';
+import { patient } from '../../src/outbox/attempt.ts';
+import { deliverPending } from '../../src/outbox/deliver.ts';
+import { postingStore } from '../../src/outbox/store.ts';
+import { taxAccountCheck } from '../../src/tax/account-check.ts';
+import { memoryLedger } from '../memory-ledger.ts';
 
 const tenant = randomUUID();
 const context = { by: { operator: 'Olive' }, now: new Date('2026-12-01T00:00:00Z'), maxAgeDays: 4 };
@@ -170,7 +178,7 @@ test('on the invoice basis a credit note moves its GST on the GST account only, 
 
 const nzd = (amount: string) => ({ amount, currency: 'NZD' });
 
-async function send(id: string, date: string, paid: string | undefined, description = 'Consulting') {
+async function send(id: string, date: string, paid: string | undefined, description = 'Consulting', of = tenant) {
   const request: DeliveryRequest = {
     contact: { source_id: 'c1', changed_at: '2026-10-01T00:00:00Z', name: 'Example Ltd', email: '', country: 'NZ', address_lines: [], tax_number: '' },
     invoice: {
@@ -181,7 +189,7 @@ async function send(id: string, date: string, paid: string | undefined, descript
     credit_notes: [], applied_credits: [], refunds: [], sent_at: `${date}T00:00:00Z`,
   };
   const receive = servedMethods([invoiceService(server, () => {}, 4, () => context.now)], invoiceMethods)[1]!.handler;
-  const answer = (await receive(request, { tenant, sub: 'billing' } as never, () => {})) as { outcome: string; held_reason?: string };
+  const answer = (await receive(request, { tenant: of, sub: 'billing' } as never, () => {})) as { outcome: string; held_reason?: string };
   return answer.held_reason || answer.outcome.replace('INVOICE_OUTCOME_', '');
 }
 
@@ -264,4 +272,107 @@ test('an invoice the billing system sends counts once, on the earlier of its dat
       [{ tax: -1500 }],
     );
   }
+});
+
+test('opening items on the invoice basis had their GST returned in the old books, and the account check ties to the cent over a year', async () => {
+  const other = randomUUID();
+  const ofTheFirst = () => rows('SELECT tax::int FROM tax_dues ORDER BY tax');
+  const untouched = await ofTheFirst();
+  const run = (text: string) => server.withTenant(other, async (client) => (await client.query(text)).rows);
+  await run(`INSERT INTO books VALUES ('${other}', 'ledger', 'NZ', 'NZD', 'Pacific/Auckland')`);
+  await run(`INSERT INTO accounts (tenant_id, id, code, name, type, role) SELECT '${other}', gen_random_uuid(), code, code, type, role
+    FROM (VALUES ('100', 'asset', NULL), ('900', 'equity', 'opening_balances'), ('200', 'income', 'sales'), ('400', 'expense', NULL), ('610', 'asset', 'receivable'), ('800', 'liability', 'payable'), ('820', 'liability', 'tax'), ('620', 'asset', 'gateway_clearing'))
+      AS given (code, type, role)`);
+  await run(`INSERT INTO gateways (tenant_id, gateway, currency, account_id, set_by, set_at)
+    SELECT tenant_id, 'card', 'NZD', id, 'test', now() FROM accounts WHERE code = '620'`);
+  await run(`INSERT INTO balance_dates (tenant_id, starts_on, month) VALUES ('${other}', '1900-01-01', 3)`);
+  const later = randomUUID();
+  assert.equal(await setTax(server, other, { from: '2025-04-01', basis: 'invoice', filingMonths: '2', cycleEndMonth: '3' }, context), true);
+  const balances = Buffer.from('code,debit,credit\n610,230.00,\n800,,115.00\n820,,15.00\n900,,100.00');
+  const opening = await planOpening(server, other, { date: '2026-03-31', bytes: balances, now: context.now });
+  assert.ok(!('refused' in opening));
+  assert.equal(typeof (await saveOpening(server, other, opening, { operator: 'Olive' })), 'string');
+  const items = Buffer.from(`kind,number,party,date,account,code,gross,tax,supply_info
+invoice,OLD-1,Example Ltd,2026-03-31,200,standard_sale,230.00,30.00,
+bill,OLD-2,Example Supplier,2026-03-05,400,standard_purchase,115.00,15.00,held`);
+  const user = randomUUID();
+  await run(`INSERT INTO users (tenant_id, id, name) VALUES ('${other}', '${user}', 'Sam')`);
+  const added = await addItems(server, other, { bytes: items, dryRun: false, user, now: context.now });
+  assert.ok('added' in added && added.added === 2 && !added.gstDiffers && !added.gstToMove, JSON.stringify(added));
+
+  const listed = await openList(server, other);
+  assert.ok(!('refused' in listed));
+  assert.equal(listed.compared?.totals.taxPending, 0n);
+
+  const bank = await addBankAccount(server, other, { code: '100', label: 'Bank', firstDate: '2026-04-01', mapping: { date: { column: 'Date', format: 'DD/MM/YYYY' }, amount: 'Amount', description: ['Payee'], skip: 0 } }, { operator: 'Olive' });
+  assert.ok(!('refused' in bank), JSON.stringify(bank));
+  const [account] = await bankAccounts(server, other, '100');
+  const lines = [{ row: 1, date: '2026-04-10', amount: 11500n, description: 'part' }, { row: 2, date: '2026-04-11', amount: -5750n, description: 'half' }];
+  assert.ok(!('refused' in (await importStatement(server, other, account!, { file: Buffer.from('y'), lines, add: [], save: true, by: { operator: 'Olive' } }))));
+  const documentId = async (number: string) => (await run(`SELECT id FROM documents WHERE number = '${number}'`))[0].id as string;
+  const [sold, bought] = [await documentId('OLD-1'), await documentId('OLD-2')];
+  const who = { by: { operator: 'Olive' }, now: context.now, maxAgeDays: 4 };
+  for (const [line, document, amount] of [[0, sold, '115.00'], [1, bought, '-57.50']] as const) {
+    const stored = await storedLines(server, other, account!.id);
+    const paid = stored.find(({ description }) => description === lines[line]!.description)!;
+    const saved = await saveCoding(server, other, paid.id, [{ document, amount }], who);
+    assert.ok('id' in saved, JSON.stringify(saved));
+  }
+  assert.deepEqual(await run('SELECT tax::int FROM tax_dues'), []);
+  const ledger = memoryLedger();
+  const book = async () => {
+    const delivery = { tenant: other, store: postingStore(server, other), ledger: () => ({ ...ledger, getEntry: async () => assert.fail('nothing is read back') }), clock: patient };
+    for (let sent = await deliverPending(delivery); sent.length; sent = await deliverPending(delivery)) {
+      assert.ok(sent.every(({ state }) => state === 'booked'), JSON.stringify(sent));
+    }
+  };
+  const note = { id: randomUUID(), number: 'CN-1', date: '2026-05-01', reason: 'returned', lines: [{ line: 1, gross: '2300' }] };
+  assert.equal(await addCredit(server, other, 'invoice', sold, note, context), 'saved');
+  assert.equal(await addCredit(server, other, 'bill', bought, { ...note, id: randomUUID(), number: 'CN-2' }, context), 'saved');
+  assert.deepEqual(await run('SELECT tax::int FROM tax_dues ORDER BY tax'), [{ tax: -300 }, { tax: 300 }]);
+  await book();
+  assert.equal(await addCredit(server, other, 'invoice', sold, { ...note, id: randomUUID(), number: 'CN-3', lines: [{ line: 1, gross: '9200' }] }, context), 'saved');
+  assert.equal(await addCredit(server, other, 'bill', bought, { ...note, id: randomUUID(), number: 'CN-4' }, context), 'saved');
+  assert.deepEqual(await run('SELECT tax::int FROM tax_dues ORDER BY tax'), [{ tax: -1200 }, { tax: -300 }, { tax: 300 }, { tax: 300 }]);
+  await book();
+  assert.equal(await addCredit(server, other, 'bill', bought, { ...note, id: randomUUID(), number: 'CN-5', lines: [{ line: 1, gross: '6900' }] }, context), 'saved');
+  assert.deepEqual(await run(`SELECT sum(d.tax)::int AS tax FROM tax_dues d JOIN tax_rows t ON t.id = d.tax_row_id WHERE t.document_id = '${bought}'`), [{ tax: 1500 }]);
+
+  for (const [index, date] of ['2026-06-15', '2026-09-30', '2027-02-28'].entries()) {
+    const id = randomUUID();
+    const sale = readInvoiceFields({ customer: 'Example Ltd', date, lines: [{ account: '200', amount: '10001', taxCode: 'standard_sale', tax: '1305' }] })!;
+    await createInvoiceDraft(server, other, id, sale, context);
+    assert.ok('id' in (await approveInvoice(server, null, other, { id, revision: 1 }, context)), `invoice ${index}`);
+  }
+  const bill = readFields({ supplier: 'Example Supplier', number: 'NEW-1', date: '2026-07-20', currency: 'NZD', lines: [{ account: '400', amount: '23000', taxCode: 'standard_purchase', tax: '3000' }] })!;
+  await createDraft(server, other, later, bill, context);
+  assert.deepEqual(await approveDraft(server, null, other, { id: later, revision: 1, supplyInfo: 'held' }, context), { id: later });
+  assert.equal(await send('OLD-9', '2026-03-10', undefined, 'Consulting', other), 'BEFORE_OPENING_UNMATCHED');
+  const held = (await listHeld(server, other)).invoices.find(({ invoiceId }) => invoiceId === 'OLD-9')!;
+  const released = await releaseHeld(server, other, 'OLD-9', held.content, 'not entered', { by: 'test', now: context.now }, 4, { bookOn: '2026-04-01' });
+  assert.ok('outcome' in released && released.outcome === 'ACCEPTED', JSON.stringify(released));
+  assert.deepEqual(await run(`SELECT d.tax::int FROM tax_dues d JOIN tax_rows t ON t.id = d.tax_row_id JOIN documents c ON c.id = t.document_id WHERE c.number = 'OLD-9'`), []);
+
+  await book();
+  const found = await taxAccountCheck(server, ledger, other, '2027-03-31');
+  assert.ok(!('refused' in found), JSON.stringify(found));
+  assert.deepEqual(
+    [found.opening.amount, found.dues.amount, found.balance.amount, found.coded.amount, found.others, found.movements, found.pending],
+    ['1500', '915', '2415', '0', [], [], null],
+  );
+  assert.deepEqual(await ofTheFirst(), untouched);
+  const [{ key }] = await run(`SELECT external_id AS key FROM postings WHERE kind = 'opening'`);
+  const original = await planReversal(server, other, key);
+  assert.ok(!('refused' in original), JSON.stringify(original));
+  assert.equal(typeof (await saveReversal(server, other, original)), 'string');
+  await book();
+  const undone = await taxAccountCheck(server, ledger, other, '2027-03-31');
+  assert.ok(!('refused' in undone) && undone.pending === null, JSON.stringify(undone));
+
+  const early = randomUUID();
+  await createDraft(server, other, early, readFields({ supplier: 'Example Supplier', number: 'EARLY-1', date: '2026-03-20', currency: 'NZD', lines: [{ account: '400', amount: '34500', taxCode: 'standard_purchase', tax: '4500' }] })!, context);
+  assert.deepEqual(await approveDraft(server, null, other, { id: early, revision: 1, supplyInfo: 'held' }, context), { id: early });
+  await book();
+  assert.equal(await addCredit(server, other, 'bill', early, { ...note, id: randomUUID(), number: 'CN-6' }, context), 'saved');
+  assert.deepEqual(await run(`SELECT d.tax::int FROM tax_dues d JOIN tax_rows t ON t.id = d.tax_row_id WHERE t.document_id = '${early}' ORDER BY d.tax`), [{ tax: 300 }, { tax: 4500 }]);
 });

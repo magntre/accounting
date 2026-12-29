@@ -6,6 +6,7 @@ import { closedThrough } from '../books/closes.ts';
 import { insertOpening, lockPostings, openingDate, type OpeningLine } from '../books/opening-balances.ts';
 import type { Database } from '../database/database.ts';
 import { refused, type Refused } from '../refusal.ts';
+import { invoiceBasisAtTheStart } from './tax-day.ts';
 import { missingRoles, noRole } from '../tax/missing-role.ts';
 import type { Actor } from '../users/events.ts';
 import { postingsByKey } from '../outbox/by-key.ts';
@@ -28,7 +29,7 @@ const itemsAtTheStart = (which: string) => `documents d
 
 async function unsettledOpeningGst(client: PoolClient, tenant: string): Promise<OpeningGst | undefined> {
   const date = await openingDate(client, tenant);
-  if (!date) return undefined;
+  if (!date || (await invoiceBasisAtTheStart(client, tenant))) return undefined;
   const { rows } = await client.query<{ currency: string; taxed: boolean; carried: string; held: string; tax: string; taxOpened: boolean; balancing: string }>(
     `SELECT k.home_currency AS currency, items.carried::text AS carried, opening.held::text AS held,
        opening.tax::text AS tax, opening.tax_opened AS "taxOpened", opening.balancing::text AS balancing,

@@ -181,8 +181,8 @@ to change an item already imported,
 is removed only after `bank undo`). Dismiss only a sale whose
 payment is in the books some other way. A release with that day
 is refused as `paid_before_opening` when part was paid earlier, and as
-`gst_before_books` when it has GST and the basis for its date is not the payments
-basis. For the first, which the list gives as `PAID_BEFORE_OPENING`, import what is
+`gst_before_books` when it has GST and the basis for its date is neither the
+payments nor the invoice basis. For the first, which the list gives as `PAID_BEFORE_OPENING`, import what is
 still owing as an open item, with the same number and that amount, and release it
 without a day. For the second, dismiss it and ask Inland Revenue, or your
 accountant if you have one, how to book the money. The billing system
