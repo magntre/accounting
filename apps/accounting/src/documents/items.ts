@@ -155,11 +155,12 @@ function judgeTax(read: Read, documentGross: bigint, context: Context, bad: Repo
   const fits = computed.tax
     ? tax !== 0n && (tax > 0n) === (gross > 0n) && size(tax) <= size(gross) && size(compared - computed.tax) <= leewayFor(computed.tax)
     : !tax;
+  const above = computed.tax && (compared > 0n) === (computed.tax > 0n) && size(compared) > size(computed.tax) + leewayFor(computed.tax);
   if (!fits) {
     const message = computed.tax
       ? `this code takes the document's tax, within ${formatAmount(leewayFor(computed.tax), context.currency)} of ${formatAmount(computed.tax, context.currency)}`
       : 'this code takes no tax';
-    return void bad('tax', 'tax_amount', message);
+    return void (above ? bad('tax', 'tax_above', `${message}: give the tax in what is still unpaid`) : bad('tax', 'tax_amount', message));
   }
   return { code: found.code, direction: found.direction, net: gross - tax, tax, gross, ...home(tax) };
 }

@@ -11,8 +11,9 @@ the id in `$MAGNTRE_HOME/tenant`. Tried on commit `4f880071`, 2026-12-26.
 ## Import them
 
 A signed-in owner can do this on **Settings**, **Unpaid invoices and bills**,
-with a file under [our column names](#the-file): check it, then save. The steps
-below do the same from the command line, which also takes your own column names.
+with an old system's list read by its column headings, or a file under
+[our column names](#the-file): check it, then save. The steps below do the same
+from the command line, which also takes your own column names.
 
 1. Write [the file](#the-file), or use one exported elsewhere with
    [its own column names](#your-own-column-names-for-open-items).
@@ -108,9 +109,10 @@ bill,B-31,Example Supplier,2026-03-20,400,standard_purchase,230.00,30.00,held
 - Where the books were registered for GST on the document's date, each line names a
   tax code. A code with tax takes `tax`, which is kept as written. It is refused
   when it differs from the rate's figure by more than 1% of that figure and a cent,
-  or by more than 1.00. A code without tax takes none. Before registration, `code`
-  and `tax` are empty. A code that does not fit is refused as `tax_code`, whose
-  `value` holds the codes that do, separated by spaces.
+  or by more than 1.00. One above the rate's figure by more than that is refused
+  as `tax_above`: give the tax in what was still unpaid. A code without tax takes
+  none. Before registration, `code` and `tax` are empty. A code that does not fit is
+  refused as `tax_code`, whose `value` holds the codes that do, separated by spaces.
 - Amounts are in the home currency of the books, unless the row says
   [another currency](#documents-in-another-currency).
 - A file has at most 1000 rows and 256 KiB.

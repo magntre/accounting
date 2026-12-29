@@ -29,6 +29,7 @@ const words: Words = {
   'unknown-tax-code': 'This is not a tax code for this kind of document on that day.',
   'not-registered': 'You were not registered for GST on this date, so leave code and tax empty.',
   tax_amount: "The tax does not fit the code. Write the document's own tax, or none for a code without tax.",
+  tax_above: 'The GST is more than this amount can hold. Give the GST inside what is still unpaid, not the GST on the whole invoice or bill. If it is partly paid, change the GST in the file to that part, or type this one by hand.',
   supply_info: 'For a bill line with tax write held or not_held: do you hold its tax invoice? Leave it empty on other rows.',
   two_dates: 'The rows of one document have the same date and due date.',
   two_currencies: 'The rows of one document have the same currency.',

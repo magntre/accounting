@@ -74,7 +74,7 @@ export function itemsAt(rows: readonly FileRow[], at: number, before?: ItemChoic
     number: column(names, before?.number, /^((invoice|bill|document) )?(number|no\.?|#)$/i, /invoice|bill|reference|number/i),
     party: column(names, before?.party, /^(customer|supplier|contact|name)( name)?$/i, /customer|supplier|contact|name/i),
     date: column(names, before?.date, /^((invoice|bill|issue) )?date$/i, /issued|date/i),
-    gross: column(names, before?.gross, /^(amount due|balance|outstanding|owing|unpaid)$/i, /due$|balance|outstanding|owing|unpaid|total|amount/i),
+    gross: column(names, before?.gross, /^(amount due|balance|outstanding|owing|unpaid)$/i, /^(?!due$)(?!.*\b(date|days|ex|excl|excluding|net|before)\b)(?!(?!.*\binc).*\b(gst|tax)\b).*(unpaid|\bdue\b|balance|outstanding|owing)/i),
     tax: column(names, before?.tax, /^(gst|tax)( amount)?$/i, /gst|tax amount/i),
     due: column(names, before?.due, /^due( date)?$/i, /due date/i),
     totalColumn: kept ? before.totalColumn : (total?.name ?? ''),
