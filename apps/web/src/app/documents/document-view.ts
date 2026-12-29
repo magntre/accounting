@@ -128,11 +128,10 @@ function settledWords({ paid, credited, total }: DocumentDetail, full: (value: D
   return `Nothing left to pay: ${full(paid)} paid, ${full(credited)} credited.`;
 }
 
-function carriedInWords({ carriedIn }: DocumentDetail) {
-  if (!carriedIn) return null;
-  const kept = carriedIn.kept && keptWords[carriedIn.kept];
-  return { said: `Loaded with your opening balances. ${kept ?? 'To remove it, go to Settings,'}`, link: !kept };
-}
+const keptOn = { paid: 'A payment is recorded on it, so it cannot be removed unless you undo that.', credited: keptWords.credited };
+
+const carriedInWords = ({ carriedIn }: DocumentDetail) =>
+  carriedIn ? `Your opening balances. ${carriedIn.kept ? keptOn[carriedIn.kept] : 'To remove it, go to Settings,'}` : '';
 
 export function documentView(document: DocumentDetail, kind: Kind, books: Books & { readonly timeZone: string }) {
   const side = sides[kind];
@@ -166,7 +165,7 @@ export function documentView(document: DocumentDetail, kind: Kind, books: Books 
     due: owing > 0n && !voided ? `${row.due}.` : '',
     late: row.late && !voided,
     leftOut: leftOutBy ? `Left out on ${day(today(books.timeZone, new Date(leftOutBy.at)))} by ${leftOutBy.name}: ${leftOutBy.note}` : '',
-    carriedIn: carriedInWords(document),
+    removal: document.carriedIn?.kept === null,
     voided: voided ? { reason: voided.reason, ...reversals[reversalOf(voided.booking)] } : null,
     sold: side.sold,
     currency: document.currency,
@@ -228,10 +227,10 @@ export function documentView(document: DocumentDetail, kind: Kind, books: Books 
       [`${pageWords[kind].one} date`, day(document.date)],
       ['Booked on', !document.bookedOn ? '' : `${day(document.bookedOn)}, the first open day`],
       ['Due', document.dueDate === null ? 'No due date' : day(document.dueDate)],
+      ['Came from', document.sent ? 'Another system' : carriedInWords(document)],
       ['Reference', document.reference],
       ['Note', document.note],
       ['In the books', voided ? '' : document.leftOut ? 'No' : inBooks[document.booking.state]],
-      ['Came from', document.sent ? 'Another system' : ''],
     ].flatMap(([label, value]) => (value ? [{ label: label!, value }] : [])),
   };
 }

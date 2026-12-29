@@ -474,9 +474,13 @@ test('a payment the ledger refused without a reason to name does not say so twic
 });
 
 test('a carried-in document says where it is removed, or what keeps it', () => {
-  const said = (carriedIn: DocumentDetail['carriedIn']) => documentView({ ...detail, carriedIn }, 'sales', { ...books, timeZone: 'Pacific/Auckland' }).carriedIn;
-  assert.deepEqual(said({ kept: null }), { said: 'Loaded with your opening balances. To remove it, go to Settings,', link: true });
-  assert.deepEqual(said({ kept: 'paid' }), { said: 'Loaded with your opening balances. A payment is recorded on it. Undo that to remove it.', link: false });
-  assert.deepEqual(said({ kept: 'credited' }), { said: 'Loaded with your opening balances. A credit note is on it, so it stays.', link: false });
-  assert.equal(said(undefined), null);
+  const said = (carriedIn: DocumentDetail['carriedIn'], sent = false) => {
+    const view = documentView({ ...detail, carriedIn, sent }, 'sales', { ...books, timeZone: 'Pacific/Auckland' });
+    return [view.about.find(({ label }) => label === 'Came from')?.value, view.removal];
+  };
+  assert.deepEqual(said({ kept: null }), ['Your opening balances. To remove it, go to Settings,', true]);
+  assert.deepEqual(said({ kept: 'paid' }), ['Your opening balances. A payment is recorded on it, so it cannot be removed unless you undo that.', false]);
+  assert.deepEqual(said({ kept: 'credited' }), ['Your opening balances. A credit note is on it, so it stays.', false]);
+  assert.deepEqual(said(undefined), [undefined, false]);
+  assert.deepEqual(said(undefined, true), ['Another system', false]);
 });

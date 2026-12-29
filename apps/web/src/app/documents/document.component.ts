@@ -74,14 +74,6 @@ import { lookAgain } from '../look-again.ts';
         @if (document.value()?.raisedHere && !shown.voided) {
           <app-notice>This invoice cannot be printed here yet.</app-notice>
         }
-        @if (shown.carriedIn; as carried) {
-          <app-notice>
-            {{ carried.said }}
-            @if (carried.link) {
-              <a routerLink="/settings/unpaid">Unpaid invoices and bills</a>.
-            }
-          </app-notice>
-        }
         @if (shown.voided; as voided) {
           <app-notice>
             Why it is void: {{ voided.reason }}
@@ -237,7 +229,12 @@ import { lookAgain } from '../look-again.ts';
             <dl class="about">
               @for (fact of shown.about; track fact.label) {
                 <dt class="muted">{{ fact.label }}</dt>
-                <dd>{{ fact.value }}</dd>
+                <dd>
+                  {{ fact.value }}
+                  @if (shown.removal && fact.label === 'Came from') {
+                    <a routerLink="/settings/unpaid">Unpaid invoices and bills</a>.
+                  }
+                </dd>
               }
               @if (shown.taxInvoice; as held) {
                 <dt class="muted">Tax invoice</dt>
