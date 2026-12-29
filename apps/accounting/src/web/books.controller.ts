@@ -1,6 +1,7 @@
 import { Body, Controller, Get, HttpCode, Inject, Post, Query, Req } from '@nestjs/common';
 import { accountRoles, isAccountRole } from '../../../../libs/api/src/account-roles.ts';
-import { isGstSource, routes, type AccountAdded, type AccountChanged, type AccountOffer, type AccountRoleChosen, type AccountRoles, type Accounts, type AccountUsed, type BusinessName, type Imported, type Opening, type OpeningPlan, type StarterAdded, type WaitingPostings } from '../../../../libs/api/src/routes.ts';
+import { isGstSource, routes, type AccountAdded, type AccountChanged, type AccountOffer, type AccountRoleChosen, type AccountRoles, type Accounts, type AccountUsed, type BusinessName, type BalanceDateChoice, type BalanceDatePlan, type Imported, type Opening, type OpeningPlan, type StarterAdded, type WaitingPostings } from '../../../../libs/api/src/routes.ts';
+import { approveBalanceDate, balanceDateChoice, chooseBalanceDate, planBalanceDate, takeBackBalanceDate } from '../books/balance-date-choice.ts';
 import { importAccounts } from '../books/import-accounts.ts';
 import { addStarterChart, isStarterKind } from '../books/starter-chart.ts';
 import { setBooksName } from '../books/name.ts';
@@ -12,6 +13,7 @@ import { openingGstMoved, takeBackOpeningGst } from '../documents/opening-gst-ba
 import { openingGstView, saveOpeningGst } from '../documents/opening-gst.ts';
 import type { Reads } from '../reports/trial-balance.ts';
 import { Database } from '../database/database.ts';
+import { isDate } from '../dates.ts';
 import { refused } from '../refusal.ts';
 import { chosenRoles, setRole, usedCodes } from '../tax/roles.ts';
 import { overdueMinutes, overduePostings } from '../outbox/store.ts';
@@ -19,7 +21,7 @@ import { ApiError, rejected } from './errors.ts';
 import { Needs } from './needs.ts';
 import { ledgerReads, requestedLate } from './late.ts';
 import { input, Offered } from './offered.ts';
-import { bookOpening, changeAccountRoles, importChart, readAccounts, readOpening, readPostings, renameBooks } from './permissions.ts';
+import { bookOpening, changeAccountRoles, importChart, readAccounts, readOpening, readPostings, renameBooks, changeBalanceDate } from './permissions.ts';
 import type { SignedInRequest } from './session.controller.ts';
 
 export const sendPending = Symbol('send pending postings');
@@ -35,6 +37,14 @@ export function flag(value: unknown = 'false'): boolean {
 export function file(body: unknown): Buffer {
   if (!Buffer.isBuffer(body)) throw new ApiError('unsupported_media_type');
   return body;
+}
+
+export function askedBalanceDate(body: unknown): { month: number; lastEnd: string | undefined; approved: boolean } {
+  const { month, lastEnd, approved = false } = (body ?? {}) as Record<string, unknown>;
+  if (typeof month !== 'number' || typeof approved !== 'boolean' || (lastEnd !== undefined && (typeof lastEnd !== 'string' || !isDate(lastEnd)))) {
+    throw new ApiError('bad_request');
+  }
+  return { month, lastEnd, approved };
 }
 
 function texts<Key extends string>(body: unknown, ...keys: Key[]): Record<Key, string> {
@@ -70,6 +80,52 @@ export class BooksController {
     const renamed = await setBooksName(this.#database, request.session!.tenant, name, { by: { user: request.session!.user }, now: new Date() });
     if ('refused' in renamed) throw rejected(renamed);
     return { name };
+  }
+
+  @Get(routes.balanceDate)
+  @Needs(changeBalanceDate)
+  async balanceDate(@Req() request: SignedInRequest): Promise<BalanceDateChoice> {
+    const found = await balanceDateChoice(this.#database, request.session!.tenant, new Date());
+    if ('refused' in found) throw rejected(found);
+    return found;
+  }
+
+  @Post(routes.balanceDatePlan)
+  @HttpCode(200)
+  @Needs(changeBalanceDate)
+  async balanceDatePlan(@Req() request: SignedInRequest, @Body() body: unknown): Promise<BalanceDatePlan> {
+    const planned = await planBalanceDate(this.#database, request.session!.tenant, askedBalanceDate(body), new Date());
+    if ('refused' in planned) throw rejected(planned);
+    return planned;
+  }
+
+  @Post(routes.balanceDate)
+  @HttpCode(200)
+  @Needs(changeBalanceDate)
+  async chooseBalanceDate(@Req() request: SignedInRequest, @Body() body: unknown): Promise<BalanceDatePlan> {
+    const { tenant, user } = request.session!;
+    const done = await chooseBalanceDate(this.#database, tenant, askedBalanceDate(body), { by: { user }, now: new Date() });
+    if ('refused' in done) throw rejected(done);
+    return done;
+  }
+
+  @Post(routes.balanceDateApproval)
+  @HttpCode(200)
+  @Needs(changeBalanceDate)
+  async approveBalanceDate(@Req() request: SignedInRequest): Promise<Record<string, never>> {
+    const { tenant, user } = request.session!;
+    await approveBalanceDate(this.#database, tenant, { by: { user }, now: new Date() });
+    return {};
+  }
+
+  @Post(routes.balanceDateTakeBack)
+  @HttpCode(200)
+  @Needs(changeBalanceDate)
+  async takeBackBalanceDate(@Req() request: SignedInRequest, @Body() body: unknown): Promise<Record<string, never>> {
+    const { tenant, user } = request.session!;
+    const refusal = await takeBackBalanceDate(this.#database, tenant, texts(body, 'from').from, { by: { user }, now: new Date() });
+    if (refusal) throw rejected(refusal);
+    return {};
   }
 
   @Get(routes.accounts)

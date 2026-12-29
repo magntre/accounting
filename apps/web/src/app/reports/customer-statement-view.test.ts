@@ -61,6 +61,16 @@ test('no statement is made while an invoice is in doubt', () => {
   assert.deepEqual([view.tables, view.nothing], [[], '']);
 });
 
+test('a total that differs from the books is said, only for a currency on this statement', () => {
+  const control = (currency: string, difference: string) =>
+    ({ currency, decimals: 2, ledger: money('0', currency), documents: money('0', currency), difference: money(difference, currency) });
+  const found = (...controls: ReturnType<typeof control>[]) => customerStatementView(report(side([document('INV-1')], { control: controls })), 'Kowhai Cafe');
+  assert.equal(found(control('NZD', '0'), control('AUD', '500')).check, '');
+  const differing = found(control('NZD', '-500'));
+  assert.equal(differing.check, 'What all customers owe in NZD does not match the books. See why on Owed by age before you send this.');
+  assert.equal(differing.tables.length, 1);
+});
+
 test('a name with nothing open is said so, and neither a refused booking nor a read that moved makes one', () => {
   const none = customerStatementView(report(side([document('INV-1')])), 'Tui Motors');
   assert.equal(none.nothing, 'No open invoice is listed under Tui Motors at this day.');

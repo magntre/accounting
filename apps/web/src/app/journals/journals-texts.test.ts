@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ApiError } from '../api.ts';
 import type { Journal } from './journals-api.ts';
-import { problems, stateWords, total, undoRefused } from './journals-texts.ts';
+import { problems, stateWords, total, undoRefused, writeAgain } from './journals-texts.ts';
 import { movedWords } from '../moved-words.ts';
 
 const nzd = (amount: string) => ({ amount, currency: 'NZD' });
@@ -84,4 +84,9 @@ test('the words before a late booking give the true date, the day booked, the ye
     movedWords({ ...booked, gst: { periodEnd: '2026-03-31', filed: true, whenPaid: true } })[1],
     'GST: the return for the period ending 31 Mar 2026 is recorded as filed and does not change; this GST counts when money is paid, not on this date.',
   );
+});
+
+test('another date is asked for only when the books are closed for the date', () => {
+  assert.equal(writeAgain('PERIOD_LOCKED through 2026-06-30'), 'Write it again with another date');
+  assert.deepEqual([writeAgain('UNKNOWN_ACCOUNT'), writeAgain(null)], ['Write it again', 'Write it again']);
 });

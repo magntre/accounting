@@ -1,7 +1,8 @@
 import { Component, computed, input, linkedSignal, signal } from '@angular/core';
+import { dateFormats } from '../../../../../libs/api/src/bank-text.ts';
 import { largestFile } from '../books/books-api.ts';
 import type { BankMapping } from './accounts-api.ts';
-import { columnsAt, fileRows, headingAt, headingRows, headings, isLine, isUtf8, mostColumns, rowsRead, signsMixed, type FileRow } from './file-columns.ts';
+import { columnsAt, fileRows, headingAt, headingRows, headings, isLine, isUtf8, mostColumns, rowsRead, signsMixed, unreadFile, type FileRow } from './file-columns.ts';
 
 @Component({
   selector: 'app-mapping-fields',
@@ -81,9 +82,10 @@ import { columnsAt, fileRows, headingAt, headingRows, headings, isLine, isUtf8, 
       </label>
       <label>
         Dates are written
-        <select name="format" (change)="set({ date: { column: now.date.column, format: value($event) === 'YYYY-MM-DD' ? 'YYYY-MM-DD' : 'DD/MM/YYYY' } })">
-          <option value="DD/MM/YYYY" [selected]="now.date.format !== 'YYYY-MM-DD'">DD/MM/YYYY or DD/MM/YY</option>
-          <option value="YYYY-MM-DD" [selected]="now.date.format === 'YYYY-MM-DD'">YYYY-MM-DD</option>
+        <select name="format" (change)="set({ date: { column: now.date.column, format: dateFormat(value($event)) } })">
+          <option value="DD/MM/YYYY" [selected]="now.date.format === 'DD/MM/YYYY'">Day, month, year: 29/12/2026 or 29/12/26</option>
+          <option value="MM/DD/YYYY" [selected]="now.date.format === 'MM/DD/YYYY'">Month, day, year: 12/29/2026</option>
+          <option value="YYYY-MM-DD" [selected]="now.date.format === 'YYYY-MM-DD'">Year, month, day: 2026-12-29 or 2026/12/29</option>
         </select>
       </label>
       @if (two(); as pair) {
@@ -258,6 +260,15 @@ export class MappingFieldsComponent {
   #other: BankMapping['amount'] | undefined;
   protected readonly widest = mostColumns;
   protected readonly size = largestFile / 1024;
+
+  refusalOf(mapping: BankMapping): string | null {
+    const rows = this.rows();
+    return rows && unreadFile(rows, this.at(), mapping);
+  }
+
+  protected dateFormat(value: string): BankMapping['date']['format'] {
+    return dateFormats.find((format) => format === value) ?? 'DD/MM/YYYY';
+  }
 
   protected value(event: Event): string {
     return (event.target as HTMLInputElement).value;

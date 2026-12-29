@@ -2,11 +2,12 @@ import { Component, computed, inject } from '@angular/core';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { API, SESSION } from '../services.ts';
+import { BalanceDateComponent } from './balance-date.component.ts';
 import { BusinessNameStore } from './business-state.ts';
 
 @Component({
   selector: 'app-business',
-  imports: [NoticeComponent, PageComponent],
+  imports: [BalanceDateComponent, NoticeComponent, PageComponent],
   host: { '(window:beforeunload)': 'unload($event)' },
   template: `
     @let saving = store.saving();
@@ -22,6 +23,7 @@ import { BusinessNameStore } from './business-state.ts';
         }
         <p><button class="go" type="submit" [disabled]="saving.kind === 'saving'">Save</button></p>
       </form>
+      <app-balance-date />
       @if (set(); as set) {
         <h2>Set when the books were set up</h2>
         <dl>

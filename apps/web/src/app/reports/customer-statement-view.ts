@@ -45,6 +45,9 @@ export function customerStatementView(report: Owed, customer: string) {
     ...(report.oneMoment ? [] : ['Bookings were made while this was read. Press Show to read it again.']),
     ...(refused ? [refused] : []),
   ];
+  const differs = report.receivable.control
+    .filter(({ currency, difference }) => difference.amount !== '0' && documents.some((document) => document.currency === currency))
+    .map(({ currency }) => currency);
   return {
     customer,
     day: `As at the end of ${formatDay(report.date, 0)}`,
@@ -55,5 +58,6 @@ export function customerStatementView(report: Owed, customer: string) {
       : customer ? `No open invoice is listed under ${customer} at this day.`
       : 'Choose a customer with Statement on Owed by age.',
     tables: reasons.length ? [] : tables(documents),
+    check: differs.length && !reasons.length ? `What all customers owe in ${differs.join(', ')} does not match the books. See why on Owed by age before you send this.` : '',
   };
 }

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { columnsAt, fileRows, headingAt, headingRows, headings, isUtf8, rowsRead, signsMixed } from './file-columns.ts';
+import { columnsAt, fileRows, headingAt, headingRows, headings, isUtf8, rowsRead, signsMixed, unreadFile } from './file-columns.ts';
+import { dateFormatOf } from '../../../../../libs/api/src/bank-text.ts';
 import { mappingOf } from './accounts-texts.ts';
 
 const bytes = (text: string) => new TextEncoder().encode(text);
@@ -101,4 +102,38 @@ test('money in and money out columns are guessed, and the first rows are shown a
   assert.deepEqual(rowsRead(yearFirst, 0, columnsAt(yearFirst, 0, undefined)).map(({ day }) => day), ['1 Apr 2026', 'Not a date']);
   assert.deepEqual(rowsRead(rows, 0, { ...picked, amount: 'Balance' }).map(({ amount }) => amount).slice(0, 1), ['+5']);
   assert.deepEqual(rowsRead(rows, 0, { ...picked, amount: { in: 'Credit', out: '' } }), []);
+});
+
+test('the order of a date is taken from the file only where the file shows it', () => {
+  assert.equal(dateFormatOf(['2026/04/01', '2026.4.2']), 'YYYY-MM-DD');
+  assert.equal(dateFormatOf(['01-02-2026', '02-13-2026']), 'MM/DD/YYYY');
+  assert.equal(dateFormatOf(['01.02.2026', '13.02.2026'], 'MM/DD/YYYY'), 'DD/MM/YYYY');
+  assert.equal(dateFormatOf(['01/02/2026'], 'MM/DD/YYYY'), 'MM/DD/YYYY');
+  assert.equal(dateFormatOf(['01/02/26']), 'DD/MM/YYYY');
+  assert.equal(dateFormatOf(['no date'], 'YYYY-MM-DD'), 'YYYY-MM-DD');
+  assert.equal(dateFormatOf(['01/02/2026'], 'YYYY-MM-DD'), 'DD/MM/YYYY');
+});
+
+test('a file the chosen columns cannot read is named by its row, far down too', () => {
+  const rows = fileRows(bytes(`Date,Amount\n${'2026/04/01,1.00\n'.repeat(20)}2026/04/01,x\n`))!;
+  const picked = columnsAt(rows, 0, undefined);
+  assert.equal(picked.date.format, 'YYYY-MM-DD');
+  assert.match(unreadFile(rows, 0, picked)!, /^Row 22 of the file: the amount is not read/);
+  assert.match(unreadFile(rows, 0, { ...picked, date: { column: 'Date', format: 'DD/MM/YYYY' } })!, /^Row 2 of the file: the date is not read/);
+  assert.equal(unreadFile(fileRows(bytes('Date,Amount\n2026/04/01,1.00\n'))!, 0, picked), null);
+});
+
+test('a date with a month name is read, as the books read it', () => {
+  const rows = fileRows(bytes('Date,Amount\n29 Dec 2026,1.00\n1-sept-2026,2.00\n'))!;
+  const picked = columnsAt(rows, 0, { skip: 0, date: { column: 'Date', format: 'DD/MM/YYYY' }, amount: 'Amount', description: [] });
+  assert.deepEqual(rowsRead(rows, 0, picked).map(({ day }) => day), ['29 Dec 2026', '1 Sep 2026']);
+  assert.equal(unreadFile(rows, 0, picked), null);
+});
+
+test('a date before 1900 and money out signed two ways are refused, as the books refuse them', () => {
+  const old = fileRows(bytes('Date,Amount\n1899-12-31,1.00\n'))!;
+  assert.match(unreadFile(old, 0, columnsAt(old, 0, undefined))!, /the date is not read/);
+  const mixed = fileRows(bytes('Date,In,Out\n2026-04-01,,1.00\n2026-04-02,,-2.00\n'))!;
+  const picked = columnsAt(mixed, 0, { skip: 0, date: { column: 'Date', format: 'YYYY-MM-DD' }, amount: { in: 'In', out: 'Out' }, description: [] });
+  assert.match(unreadFile(mixed, 0, picked)!, /^Money out has a minus/);
 });

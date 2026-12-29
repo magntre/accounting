@@ -94,6 +94,9 @@ import { owed } from './reports-api.ts';
             }
           }
           @if (view.tables.length) {
+            @if (view.check) {
+              <p class="wrong no-print">{{ view.check }}</p>
+            }
             <p class="muted">A payment made shortly before this was printed may not show here yet.</p>
             <p class="muted no-print">Money received that is not yet matched to an invoice is not taken off. Look at your bank lines before you send this.</p>
             <p class="actions no-print"><button type="button" (click)="print()">Print</button></p>

@@ -6,6 +6,7 @@ and saved with **Download CSV**, which a spreadsheet can open.
 | Report | What it tells you |
 |---|---|
 | Profit and loss | Income less expenses between two dates |
+| Cash in and out | Where the money went each month, and what was left |
 | Balance sheet | What the business has and owes, on one day |
 | Trial balance | Every account's balance on one day, debits against credits |
 | Owed by age | Who owes you and whom you owe, by how late |
@@ -51,7 +52,8 @@ No statement is made while one of their invoices, or a payment on it, is not in
 the books, or while the books have refused any booking: the page says which, so
 that you can sort it out first. Money received
 that is not yet matched to an invoice is not taken off, so look at your bank
-lines before you send it. Two customers with exactly the same name
+lines before you send it. The page also says when what all customers owe does not
+match the books: see why on **Owed by age** first. Two customers with exactly the same name
 are one customer on this page, as on **Owed by age**.
 
 ## Year-end figures
@@ -133,7 +135,8 @@ still taken. The page then says whether any box has changed since, and for each
 that has, what it held then, what it holds now and which accounts moved. It
 also names a box whose figure is the same but whose accounts have changed, as
 when money was moved from one of them to another.
-**Download CSV** beside a version gives the figures as they were.
+**Download CSV** beside a version gives the figures as they were, and says on
+each line when and by whom they were marked final.
 
 You cannot mark a year final before it has ended, while an account with figures
 has no report line, or while a booking up to the end of the year is not in the
@@ -213,6 +216,16 @@ exchange rate of the day with its own date and source, what it is worth at that
 rate, and the gain or loss between the two. Nothing is booked and no tax is
 worked out. A currency with no rate for the day or the few days before it stops
 the whole report. [Add the rate](exchange-rates.md), or choose another day.
+
+## Cash in and out
+
+Under Reports, Cash in and out shows the money in your bank accounts, credit cards included: what there was
+at the start of each month, where money came from, where it went, and what was left at the end. Each line is
+the account on the other side of a bank transaction; press its name to see all the entries of that account.
+Those include entries where no money moved, such as an invoice not yet paid, so their sum can differ from the
+figure here. Money moved between your own accounts is not listed. A paid invoice or bill is listed under money owed to you or by you, not
+under its sales or expense account. Money held in another currency is not in the figures, and the page names
+the currency. An imported year has no entries, so it cannot be shown.
 
 ## Sales and spending by name
 

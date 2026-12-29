@@ -180,6 +180,12 @@ other currencies** where the page asks for them, when coding a bank line or
 approving a bill or an invoice, or under Settings, Chart of accounts, in
 **Accounts the books need**. Then carry on where you were.
 
+If your chart already has an account whose name says it is meant for one of
+these, the page offers it: press **Use** with its code and name, or **Add a new
+one instead**. Nothing is chosen until you press. A note says when the offered
+account already has entries. Where choosing it could not be changed afterwards,
+the page asks first.
+
 ## Money between your own accounts
 
 Money moved from one of your bank accounts to another, such as paying the

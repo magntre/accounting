@@ -29,9 +29,13 @@ function judged(...rows: string[]) {
 }
 
 function asGiven(...rows: string[]) {
+  return under(context, ...rows);
+}
+
+function under(given: Context, ...rows: string[]) {
   const file = readCsv(Buffer.from([openItemsFile.header.join(), ...rows].join('\n')), openItemsFile);
   assert.ok('rows' in file);
-  return judgeItems(file.rows, context);
+  return judgeItems(file.rows, given);
 }
 
 function codes(...rows: string[]) {
@@ -80,6 +84,23 @@ test('a bill line with tax says whether its tax invoice is held, and nothing els
     assert.ok('refused' in result, row);
     assert.equal(result.refused[0].code, 'supply_info');
   }
+});
+
+test('on the invoice basis a bill is carried in only with its tax invoice held', () => {
+  const invoiceBasis: Context = {
+    ...context,
+    settingsAt: (day) => {
+      const settings = context.settingsAt(day);
+      return settings && !('refused' in settings) ? { ...settings, basis: 'invoice' } : settings;
+    },
+  };
+  const taxed = (given: string) => under(invoiceBasis, `bill,1,Someone,2026-03-01,400,standard_purchase,115.00,15.00,${given}`);
+  const carried = taxed('held');
+  assert.ok(!('refused' in carried));
+  assert.equal(carried[0].lines[0].supplyInfo, 'held');
+  const result = taxed('not_held');
+  assert.ok('refused' in result);
+  assert.deepEqual(result.refused.map(({ code, column }) => [code, column]), [['not-built', 'supply_info']]);
 });
 
 test('a document dated before registration has no code and no tax', () => {

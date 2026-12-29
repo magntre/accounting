@@ -99,7 +99,6 @@ export type Employed = {
   readonly holidayPayAgreedOn?: CalendarDate | null;
   readonly hasUnpaidLeave?: boolean;
   readonly taken?: readonly Taken[];
-  readonly notPaidHere?: readonly { readonly from: CalendarDate; readonly to: CalendarDate }[];
   readonly earned?: readonly CalendarDate[];
 };
 
@@ -152,11 +151,6 @@ const notice = (rate: string): DeductionNotice['deduct'] => {
 
 export type Paid = CalculatedPay & { readonly withoutOvertime?: readonly CalendarDate[] };
 
-function looksBack(employed: Employed, request: RunRequest) {
-  const takesLeave = inPeriod(employed.leave, request).some(({ kind, seconds }) => kind !== 'unpaid' && kind !== 'public-holiday' && seconds !== 0n);
-  return takesLeave || [...employed.answers].some(([date, { average }]) => average && date >= request.from && date <= request.to);
-}
-
 type PayWorkedOut = { readonly pay: Paid; readonly alternativeDates: readonly CalendarDate[] };
 
 const waiting = 'has hours or leave waiting for approval';
@@ -174,10 +168,6 @@ function payOf(employed: Employed, request: RunRequest, facts: RunFacts, paidBef
   if (unrated) return `has overtime on ${unrated.date} and the terms of that day give no overtime rate. If a rate was agreed, ask whoever set up your payroll to add employment terms with it, from a later date than those on record and no later than that day; if the time was not overtime, correct the hours`;
   const paying = { request, today, switchesOn };
   const ends = employed.ends && employed.ends <= to ? employed.ends : undefined;
-  const unknown = employed.notPaidHere?.[0];
-  if (unknown && (ends || looksBack(employed, request))) {
-    return `was left out of the pay run for ${unknown.from} to ${unknown.to}, so what they were paid for it is not on record, and leave, average daily pay and final pay cannot be worked out without it. This person cannot be paid here yet`;
-  }
   const holidays = holidaysOf(employed, paying);
   if (typeof holidays === 'string') return holidays;
   const stray = leave.find(({ kind, date, seconds }) => kind === 'public-holiday' && seconds !== 0n && !holidays.dates.has(date));

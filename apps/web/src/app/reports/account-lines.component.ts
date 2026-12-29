@@ -29,6 +29,8 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
           <a routerLink="/reports/owed-by-age" [queryParams]="{ date: asOf() ?? to() }"><span aria-hidden="true">‹</span> Owed by age</a>
         } @else if (back() === 'bank-reconciliation') {
           <a routerLink="/reports/bank-reconciliation" [queryParams]="{ account: bank(), date: asOf() ?? to(), statement: statement() }"><span aria-hidden="true">‹</span> Bank reconciliation</a>
+        } @else if (back() === 'cash-months') {
+          <a routerLink="/reports/cash-months" [queryParams]="{ from: since(), to: asOf() ?? to() }"><span aria-hidden="true">‹</span> Cash in and out</a>
         } @else if (since()) {
           <a routerLink="/reports/profit" [queryParams]="{ from: since(), to: asOf() ?? to(), compare: compare() }"><span aria-hidden="true">‹</span> Profit and loss</a>
         } @else {

@@ -20,7 +20,7 @@ export const offered: readonly { scope: AssistantScope; label: string; reads: st
   {
     scope: 'books.prepare',
     label: 'Prepare bookings for you to confirm',
-    reads: 'It can propose how a bank line is coded, with the open invoices and bills and the GST codes. Nothing is booked until you confirm it under Bank, Waiting for you. Needs the bank lines tick.',
+    reads: 'It can propose how a bank line is coded, with the open invoices and bills and the GST codes, or one booking for money moved between your own accounts in two currencies. Nothing is booked until you confirm it under Bank, Waiting for you. Needs the bank lines tick.',
     ticked: false,
   },
 ];

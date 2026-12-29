@@ -69,7 +69,7 @@ const words: Words = {
   bad_name: 'Give a name of 1 to 100 characters.',
   bad_type: 'Use asset, liability, equity, income or expense.',
   type_changed: 'This account already has another type, and a file cannot change it.',
-  bad_header: 'The first row must be code,name,type.',
+  bad_header: 'The file’s headings were not found. Choose it again.',
 };
 
 const badFields: Readonly<Record<string, string>> = {

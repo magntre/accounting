@@ -266,3 +266,10 @@ test('on the invoice basis a payment dated before the invoice moves no GST eithe
   ]);
   assert.deepEqual(shown(payments[0]!.entry), ['debit clearing 50000', 'credit receivable 50000']);
 });
+
+test('GST returned in the old books goes against the opening balances and makes no due', () => {
+  const onInvoice: Books = { ...books, settings: { ...books.settings!, basis: 'invoice' }, returnedGstAccount: 'opening' };
+  const { invoice, issued } = booked({}, onInvoice);
+  assert.deepEqual(shown(invoice), ['debit receivable 145000', 'credit sales 130000', 'credit opening 15000']);
+  assert.deepEqual(issued, []);
+});

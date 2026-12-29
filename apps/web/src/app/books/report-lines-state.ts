@@ -14,10 +14,12 @@ export type LineSave =
 
 export const without = (account: Held) => !account.chosen && !account.given;
 
+export const unsettled = (account: Held) => without(account) || account.fromName;
+
 export const stored = (account: Held) => (account.chosen ? account.line : '');
 
 export const offered = (account: Held) =>
-  !without(account) ? null : account.suggested ? { verb: 'Use', line: account.suggested } : { verb: 'Keep', line: account.line };
+  account.fromName ? { verb: 'Keep it', line: account.line } : !without(account) ? null : account.suggested ? { verb: 'Use', line: account.suggested } : { verb: 'Keep', line: account.line };
 
 export class ReportLinesStore {
   readonly #api: Api;
@@ -44,7 +46,7 @@ export class ReportLinesStore {
     const account = now.accounts.find((each) => each.code === code);
     if (!account) return;
     const picks = new Map(this.#picks());
-    if (line === stored(account)) picks.delete(code);
+    if (line === stored(account) && !account.fromName) picks.delete(code);
     else picks.set(code, line);
     this.#picks.set(picks);
     this.#save.set({ kind: 'idle' });
@@ -70,7 +72,7 @@ export class ReportLinesStore {
     }
     await this.#read();
     const held = this.#shown();
-    const books = new Map(held.kind === 'ready' ? held.accounts.map((account) => [account.code, stored(account)]) : []);
+    const books = new Map(held.kind === 'ready' ? held.accounts.map((account) => [account.code, account.fromName ? undefined : stored(account)]) : []);
     const left = wanted.slice(sent).filter(({ code, line }) => books.get(code) !== line);
     this.#picks.set(new Map(left.map(({ code, line }) => [code, line])));
     this.#save.set(refused && left.length ? { kind: 'failed', code: wanted[sent].code, error: refused } : { kind: 'saved', count: wanted.length });
@@ -79,7 +81,7 @@ export class ReportLinesStore {
   async #read(): Promise<void> {
     try {
       const read = await readReportLines(this.#api);
-      const first = (this.#first ??= new Set(read.accounts.filter(without).map(({ code }) => code)));
+      const first = (this.#first ??= new Set(read.accounts.filter(unsettled).map(({ code }) => code)));
       const accounts = read.accounts.toSorted((one, other) => Number(first.has(other.code)) - Number(first.has(one.code)));
       this.#shown.set({ kind: 'ready', lines: read.lines, banked: read.banked, accounts });
     } catch (error) {

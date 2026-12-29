@@ -23,7 +23,7 @@ import { notHeld, notInBooks } from './unheld.ts';
 import { record, type Actor } from '../users/events.ts';
 import { creditsHeld } from './credited.ts';
 import { latestSupply, supplyInfoNow } from '../tax/supply.ts';
-import { dueSinceIssue } from './tax-day.ts';
+import { dueSinceIssue, returnedBefore } from './tax-day.ts';
 
 export type CreditableLine = { account: string; code: string; tax: bigint; gross: bigint; creditedTax: bigint; creditedGross: bigint; dueGross: bigint; dueTax: bigint; unheld: boolean; written: boolean; pending: boolean; home?: Home };
 export type Home = Record<'tax' | 'gross' | 'creditedTax' | 'creditedGross' | 'dueGross' | 'dueTax', bigint>;
@@ -283,11 +283,12 @@ const collected = `payment_not_refused(i)
     WHERE r.tenant_id = i.tenant_id AND r.reverses_posting_id = i.posting_id AND r.state = 'booked')`;
 
 export async function standing(client: PoolClient, tenant: string, document: string, of: Credited): Promise<Creditable | Refused | undefined> {
-  const { rows } = await client.query<Record<'currency' | 'home' | 'date' | 'paid' | 'fromBank' | 'fromSender' | 'unvalued', string> & Record<'openingDay' | 'unbooked' | 'dueSinceIssue', boolean>>(
+  const { rows } = await client.query<Record<'currency' | 'home' | 'date' | 'paid' | 'fromBank' | 'fromSender' | 'unvalued', string> & Record<'openingDay' | 'unbooked' | 'dueSinceIssue' | 'returned', boolean>>(
     `SELECT d.currency, b.home_currency AS home, d.document_date::text AS date,
        ${atTheStart} AS "openingDay",
        ${notInBooks('d')} AS unbooked,
        ${dueSinceIssue('d')} AS "dueSinceIssue",
+       ${returnedBefore('d')} AS returned,
        (SELECT coalesce(sum(a.home_released), 0) FROM allocations a
           JOIN bank_matches m ON m.tenant_id = a.tenant_id AND m.id = a.match_id AND m.released_at IS NULL
           WHERE a.tenant_id = d.tenant_id AND a.document_id = d.id)::text AS "fromBank",
@@ -340,9 +341,10 @@ export async function standing(client: PoolClient, tenant: string, document: str
      WHERE l.tenant_id = $1 AND l.document_id = $2 ORDER BY l.position`,
     [tenant, document],
   );
-  const { currency, home, date, paid, fromBank, fromSender, unvalued, openingDay, dueSinceIssue: sinceIssue } = rows[0]!;
+  const { currency, home, date, paid, fromBank, fromSender, unvalued, openingDay, dueSinceIssue: sinceIssue, returned } = rows[0]!;
   const opened = await openingDate(client, tenant);
   const whole = (column: 'gross' | 'homeGross') => total(lines.rows.map((line) => BigInt(line[column] ?? '0')));
+  const before = (amount: string) => (returned ? BigInt(amount) : 0n);
   const released = BigInt(fromBank) + BigInt(fromSender) + carriedShare(whole('homeGross'), BigInt(unvalued), whole('gross') || 1n);
   return {
     released,
@@ -360,8 +362,10 @@ export async function standing(client: PoolClient, tenant: string, document: str
       gross: BigInt(line.gross),
       creditedTax: BigInt(line.creditedTax),
       creditedGross: BigInt(line.creditedGross),
-      dueGross: of === 'bill' ? clamped(BigInt(line.dueGross), BigInt(line.gross) - BigInt(line.creditedGross)) : BigInt(line.dueGross),
-      dueTax: BigInt(line.dueTax),
+      dueGross: of === 'bill'
+        ? clamped(BigInt(line.dueGross) + before(line.gross), BigInt(line.gross) - BigInt(line.creditedGross))
+        : BigInt(line.dueGross) + before(line.gross),
+      dueTax: BigInt(line.dueTax) + before(line.tax),
       unheld: line.unheld,
       written: line.written,
       pending: line.pending,
@@ -372,9 +376,9 @@ export async function standing(client: PoolClient, tenant: string, document: str
           creditedTax: BigInt(line.homeCreditedTax),
           creditedGross: BigInt(line.homeCreditedGross),
           dueGross: of === 'bill'
-            ? clamped(BigInt(line.homeDueGross), BigInt(line.homeGross) - BigInt(line.homeCreditedGross))
-            : BigInt(line.homeDueGross),
-          dueTax: BigInt(line.homeDueTax),
+            ? clamped(BigInt(line.homeDueGross) + before(line.homeGross), BigInt(line.homeGross) - BigInt(line.homeCreditedGross))
+            : BigInt(line.homeDueGross) + before(line.homeGross),
+          dueTax: BigInt(line.homeDueTax) + before(line.homeTax!),
         },
       }),
     })),
