@@ -101,6 +101,10 @@ These books hold GST in two accounts, one for GST on unpaid invoices and bills.
 When the old system has it in one, the page says so: Hold accounts as one fills
 in the two, and Compare shows them together.
 
+With no account chosen for unrealised exchange, the difference on foreign money
+is compared by itself, and the page says so: choose an account for it and match
+the old system's row for it to the same one.
+
 A foreign account may differ only because the two systems used another rate.
 
 Bookings that have not reached the ledger yet are not counted, and the answer
