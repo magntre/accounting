@@ -5,7 +5,7 @@ import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts
 import { API } from '../services.ts';
 import { LeaveOutComponent } from './leave-out.component.ts';
 import { RunStore } from './runs-state.ts';
-import { belowMinimum, bringUpToDate, changedSaid, changeSaid, money, settlingSaid, answersToGive, keptSaid, keptOnSlip, paidWithoutOvertime, standingOf, worked, reasonSaid, correctionNote, marksOn, paidSaid, filedSaid, toPayElsewhere, unworkedSaid, type MarkKind, type Elsewhere, type OverpaymentAnswer, type Run, type Runs, type Ticked } from './runs.ts';
+import { belowMinimum, bringUpToDate, changedSaid, changeSaid, money, settlingSaid, answersToGive, keptSaid, keptOnSlip, paidWithoutOvertime, standingOf, worked, reasonSaid, correctionNote, marksOn, paidSaid, filedSaid, toPayElsewhere, unworkedSaid, saidNotPaidApart, type MarkKind, type Elsewhere, type OverpaymentAnswer, type Run, type Runs, type Ticked } from './runs.ts';
 
 @Component({
   selector: 'app-run',
@@ -117,9 +117,10 @@ import { belowMinimum, bringUpToDate, changedSaid, changeSaid, money, settlingSa
             </fieldset>
           }
         }
-        @if (now.view.withoutHours.length) {
+        @let apart = saidNotPaidApart(now.view.withoutHours, now.view.unworked);
+        @if (apart.length) {
           <p>No hours, so not paid:
-            @for (person of now.view.withoutHours; track person.employmentId) {
+            @for (person of apart; track person.employmentId) {
               {{ person.name }} ({{ person.role }}){{ $last ? '.' : ', ' }}
             }
           </p>
@@ -128,7 +129,7 @@ import { belowMinimum, bringUpToDate, changedSaid, changeSaid, money, settlingSa
           <h2>No hours entered</h2>
           <p>Check these against what happened. If someone did work, enter the hours under <a routerLink="/hours">Hours</a> and choose “Calculate again”.</p>
           @for (person of now.view.unworked; track person.employmentId) {
-            @let said = unworkedSaid(person, run, dayOf);
+            @let said = unworkedSaid(person, run, dayOf, now.view.withoutHours);
             <div>
               <p><strong>{{ person.name }}</strong> ({{ person.role }}). {{ said.found }}</p>
               @if (run.mayApprove) {
@@ -412,6 +413,7 @@ export class RunComponent {
   protected readonly confirmed = signal<readonly string[]>([]);
   protected readonly hoursConfirmed = signal<readonly string[]>([]);
   protected readonly unworkedSaid = unworkedSaid;
+  protected readonly saidNotPaidApart = saidNotPaidApart;
   readonly #router = inject(Router);
   readonly #year = new Date().getFullYear();
 

@@ -62,11 +62,12 @@ cycle for one period, from hours that are approved.
 1. Press **Calculate a run**, choose the pay cycle, the first day of the period
    and the pay date, and press **Calculate**. The period must have ended.
 2. Check the run that opens: each person's payslip, and anyone left out because
-   they have no hours. **No hours entered** names each person with no hours in
-   the period, and anyone with a day their terms say they work that has neither
-   hours nor leave, leaving out public holidays and days answered under **Would
-   the day have been worked?** as not worked. If they did work, enter the
-   hours and press **Calculate again**. If they did not, tick them.
+   they have no hours. **No hours entered** names anyone with a day their terms
+   say they work that has neither hours nor leave, leaving out public holidays
+   and days answered under **Would the day have been worked?** as not worked.
+   Where their terms set no days, it names anyone with no hours in the period,
+   and says which days have leave. If they did work, enter the hours and press
+   **Calculate again**. If they did not, tick them.
 3. Another owner presses **Approve this run**. If you are the only owner, you
    approve it yourself.
 

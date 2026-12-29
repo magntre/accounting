@@ -98,7 +98,7 @@ export function runPage(viewing: Viewing, { run, pays, unworked, corrected, over
       withoutOvertime: pay.withoutOvertime ?? [],
     })),
     withoutHours: inOrder(run.withoutHours, (id) => id).map(person),
-    unworked: inOrder(unworked, ({ employmentId }) => employmentId).map(({ employmentId, none, days }) => ({ ...person(employmentId), none, days })),
+    unworked: inOrder(unworked, ({ employmentId }) => employmentId).map(({ employmentId, ...found }) => ({ ...person(employmentId), ...found })),
     takenIn: inOrder(run.takenIn, (id) => id).map(person),
     differences:
       run.corrects === null
