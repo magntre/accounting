@@ -21,6 +21,7 @@ const exchange = ['fx_clearing', 'fx_result'];
 export function partsBooked({ amount, currency, home, lines, rows, documents, transfer }: Booked): EarlierPart[] | undefined {
   if (documents.some((document) => document.currency !== home || currency !== home)) return undefined;
   if (rows.some(({ tax, gross }) => tax === gross)) return undefined;
+  if (transfer && currency !== home) return undefined;
   if (lines.some(({ role, currency: of }) => role === 'gateway_clearing' && of !== home)) return undefined;
   const own = lines.slice(1).filter(({ role, currency: of }) => of === home && !exchange.includes(role ?? ''));
   const parts: EarlierPart[] = [];

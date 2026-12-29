@@ -31,7 +31,7 @@ export type CodedPart = {
 };
 export type DocumentPart = { document: string; amount: string; settles?: string; account?: undefined; tax?: undefined };
 export type Part = CodedPart | DocumentPart;
-export type Account = { id: string; code: string; role: string | null; bank: boolean; stopped?: boolean };
+export type Account = { id: string; code: string; role: string | null; bank: boolean; stopped?: boolean; type?: string };
 export type Side = 'debit' | 'credit';
 export type EntryPart = { account: string; side: Side; amount: bigint; currency?: string };
 export type SupplyInfo = 'held' | 'not_held';

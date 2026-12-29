@@ -227,7 +227,8 @@ the books have the reversal.
 ### Money between your own accounts
 
 For money moved to or from another of your bank accounts, name that account's
-code, in one part that is the whole line:
+code, in one part that is the whole line (between accounts in a foreign currency
+a bank fee may be a second part, below):
 
 ```json
 [{ "account": "120", "amount": "-500.00" }]
@@ -237,9 +238,18 @@ It is booked against the account with the role `transfers`, never straight to
 the other bank account, so each side is coded from its own line and nothing is
 booked twice. No tax code is needed: where the books are registered it is
 outside GST, and only `outside` is accepted if one is sent. Both accounts are in
-the books' home currency; accounts in different currencies are a
+one currency; accounts in different currencies are a
 [conversion](#exchange-rates), booked with `bank convert` or in the browser from
 either line, where the person chooses the other one.
+
+Between two accounts in one foreign currency the money takes its value in the
+home currency along, so nothing is gained or lost. Code the side that left first:
+the arriving line is refused with `side_not_coded` until then. The value waits on
+the `transfers` account and the arriving side takes exactly that. A bank fee is a
+second part on an expense account, `-15.00` beside `1000.00` for a line of 985.00,
+and is valued at the same rate. On the arriving line the transfer part is what
+left, and comes first. The side that left is not taken back while the arriving side is coded
+(`answered`). Money that arrives in two parts is not built yet.
 
 A side links to the other one when exactly one waits for it: the same two
 accounts, the same amount the other way, at most five days apart. When several
