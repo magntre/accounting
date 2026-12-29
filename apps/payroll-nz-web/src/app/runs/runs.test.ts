@@ -13,9 +13,9 @@ test('a run is asked for with its first day and pay date', () => {
 test('calculating again names the run it replaces and keeps its period', () => {
   const run = { id: 'r', frequency: 'weekly', from: '2027-03-01', payDate: '2027-03-10', leftOut: [] as Summary['leftOut'] } as Summary;
   assert.deepEqual(again(run), { ...asked, replaces: 'r' });
-  const leftOut = [{ employmentId: 'a', reason: 'r', note: 'away', employee: 'E1', name: 'Mere', role: 'Cook', paidElsewhere: false, takenBack: false }];
+  const leftOut = [{ employmentId: 'a', reason: 'r', note: 'away', employee: 'E1', name: 'Mere', role: 'Cook', paidElsewhere: false, takenBack: false, recorded: false }];
   assert.deepEqual(again({ ...run, leftOut }).leaveOut, [{ employment: 'a', note: 'away' }]);
-  const elsewhere = [{ ...leftOut[0]!, note: null, paidElsewhere: true, takenBack: false }];
+  const elsewhere = [{ ...leftOut[0]!, note: null, paidElsewhere: true, takenBack: false, recorded: false }];
   assert.deepEqual(again({ ...run, leftOut: elsewhere }).leaveOut, [{ employment: 'a', note: '', paidElsewhere: true }]);
   assert.deepEqual(again({ ...run, leftOut: elsewhere, approvedBy: 'Ari' }).leaveOut, [{ employment: 'a', note: '' }], 'a later correction asks again');
 });
@@ -125,7 +125,7 @@ test('an approved run has the two dates to record', () => {
 
 test('who is left out keeps those left out before, and takes only the people who are ticked', () => {
   const cannot = [{ employmentId: 'a', reason: 'r' }, { employmentId: 'b', reason: 'r' }];
-  const already = [{ employmentId: 'c', reason: 'r', note: null, employee: 'E3', name: 'Tama', role: 'Cook', paidElsewhere: false, takenBack: false }];
+  const already = [{ employmentId: 'c', reason: 'r', note: null, employee: 'E3', name: 'Tama', role: 'Cook', paidElsewhere: false, takenBack: false, recorded: false }];
   assert.deepEqual(leaveOutOf(cannot, { a: 'why', gone: '' }, already), [{ employment: 'c', note: '' }, { employment: 'a', note: 'why' }]);
 });
 
@@ -136,7 +136,7 @@ test('ticking a person adds them with no note, and ticking again takes them and 
 
 test('the answer whether someone was paid another way is kept apart, and a yes leaves them out again', () => {
   assert.deepEqual([answeredSo({ a: true, b: false }, true), answeredSo({ a: true, b: false }, false), answeredSo({}, true)], [['a'], ['b'], []]);
-  const already = [{ employmentId: 'c', reason: 'r', note: null, employee: 'E3', name: 'Sam', role: 'Cook', paidElsewhere: true, takenBack: false }];
+  const already = [{ employmentId: 'c', reason: 'r', note: null, employee: 'E3', name: 'Sam', role: 'Cook', paidElsewhere: true, takenBack: false, recorded: false }];
   assert.deepEqual(leaveOutOf([], {}, already, ['a']), [
     { employment: 'c', note: '', paidElsewhere: true },
     { employment: 'a', note: '', paidElsewhere: true },
@@ -144,7 +144,7 @@ test('the answer whether someone was paid another way is kept apart, and a yes l
 });
 
 test('the page says to pay someone another way only while nothing says they were paid, or that the yes was taken back', () => {
-  const left = { employmentId: 'a', reason: 'r', note: null, employee: 'E1', name: 'Sam', role: 'Cook', paidElsewhere: false, takenBack: false };
+  const left = { employmentId: 'a', reason: 'r', note: null, employee: 'E1', name: 'Sam', role: 'Cook', paidElsewhere: false, takenBack: false, recorded: false };
   assert.equal(toPayElsewhere([left]), true);
   assert.equal(toPayElsewhere([{ ...left, paidElsewhere: true }]), false);
   assert.equal(toPayElsewhere([{ ...left, takenBack: true }]), false);

@@ -7,13 +7,13 @@ import type { Session } from '../../../../libs/signin/src/sessions.ts';
 import { ApiError } from '../../../../libs/signin/src/web/errors.ts';
 import type { Role } from '../access/permissions.ts';
 import { periodEnd } from '../runs/assemble.ts';
-import { recordElsewhere, type Recording } from '../runs/elsewhere.ts';
+import { readElsewhere, recordElsewhere, type Recording } from '../runs/elsewhere.ts';
 import { markKinds, markRun, type Mark } from '../runs/marks.ts';
 import type { LeaveKind } from '../runs/past.ts';
 import { isAnswer, type Answered } from '../runs/overpaid.ts';
 import { listRuns, readRun } from '../runs/read.ts';
 import { approveRun, calculateRun, throwAwayCorrection, type Calculation, type LeftOut } from '../runs/store.ts';
-import { runPage, runsPage } from '../views/pay-runs.ts';
+import { runPage, elsewherePage, runsPage } from '../views/pay-runs.ts';
 import { viewingOf } from '../views/store.ts';
 import { asked, date, done, fields, flag, frequency, id } from './asked.ts';
 import { json, type Route } from './routes.ts';
@@ -175,6 +175,13 @@ export function payRunRoutes(database: Database): Record<string, Route> {
         worked(await markRun(database, session, markAsked(request.body)));
         response.statusCode = 204;
         response.end();
+      },
+    },
+    'GET /api/pay-runs/paid-elsewhere': {
+      needs: 'pay.run',
+      act: async (request, response, session) => {
+        const read = done(await readElsewhere(database, session, id(asked(request, 'id')), id(asked(request, 'employment'))));
+        json(response, elsewherePage(await viewing(database, session), read));
       },
     },
     'POST /api/pay-runs/paid-elsewhere': {

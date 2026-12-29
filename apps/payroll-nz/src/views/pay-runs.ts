@@ -2,6 +2,7 @@ import { nzd } from '../../../../libs/payroll-nz/src/run/money.ts';
 import { paidElsewhereReason, takenBackReason } from '../runs/standing.ts';
 import { payslipOf } from '../../../../libs/payroll-nz/src/nz/calc/payslip.ts';
 import { allowed } from '../access/permissions.ts';
+import type { ToRecord } from '../runs/elsewhere.ts';
 import { overpaidBy, type Overpayment, type OverpaymentAnswer } from '../runs/overpaid.ts';
 import type { Earlier, MarkKind, Marks } from '../runs/marks.ts';
 import type { StoredPay, StoredRun } from '../runs/read.ts';
@@ -86,6 +87,7 @@ export function runPage(viewing: Viewing, { run, pays, corrected, overpayments, 
     marks,
     earlier,
     today: viewing.today,
+    mayRecord: allowed(viewing.viewer.role, 'pay.run'),
     pays: inOrder(pays, ({ employmentId }) => employmentId).map(({ employmentId, pay, alternativeDates }) => ({
       ...person(employmentId),
       payslip: payslipOf(pay),
@@ -103,5 +105,19 @@ export function runPage(viewing: Viewing, { run, pays, corrected, overpayments, 
       [...overpaid, ...overpayments],
       ({ employmentId }) => employmentId,
     ).map(({ employmentId, answer, overCents }) => ({ ...person(employmentId), answer, over: nzd(overCents) })),
+  };
+}
+
+export function elsewherePage(viewing: Viewing, { employmentId, current, ...read }: ToRecord) {
+  const { name, role } = viewing.employments.find(({ id }) => id === employmentId)!;
+  return {
+    ...read,
+    employmentId,
+    name,
+    role,
+    current: current && {
+      id: current.id,
+      record: current.record && { ...current.record, lines: current.record.lines.map(({ amountCents, ...line }) => ({ ...line, amount: nzd(amountCents) })) },
+    },
   };
 }
