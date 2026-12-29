@@ -1471,6 +1471,7 @@ export type InvoiceDraftFields = {
   reference: string | null;
   note: string | null;
   lines: InvoiceDraftLine[];
+  moneyFrom?: string;
 };
 
 export type InvoiceDraftRequest = InvoiceDraftFields & { id: string };
@@ -1517,7 +1518,7 @@ export type BillPlan = {
   moved?: Moved;
 };
 
-export const invoiceApprovalRefusals = [...billApprovalRefusals, 'customer', 'buyer_contact', 'email_form', 'address_lines'] as const;
+export const invoiceApprovalRefusals = [...billApprovalRefusals, 'customer', 'buyer_contact', 'email_form', 'address_lines', 'money_from'] as const;
 export type InvoiceApprovalRefusal = (typeof invoiceApprovalRefusals)[number];
 export type InvoicePlan = BillPlan & { number: string };
 export type InvoiceSettings = { addressLines: string[]; email: string; phone: string; website: string; prefix: string; dueDays: number };

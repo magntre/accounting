@@ -20,12 +20,18 @@ function invoiceLine(given: unknown): InvoiceDraftLine | undefined {
 export function readInvoiceFields(given: unknown): InvoiceDraftFields | undefined {
   const found = read(given, header);
   const lines = readLines(given, invoiceLine);
-  return found && lines ? { ...found, lines } : undefined;
+  const early = read(given, { moneyFrom: shapes.date });
+  return found && early && lines ? shown({ ...found, lines, moneyFrom: early.moneyFrom ?? undefined }) : undefined;
 }
 
-const columns = `id, revision, customer, invoice_date::text AS date, due_date::text AS "dueDate", currency, reference, note, lines`;
+export function shown<Draft extends InvoiceDraftFields>({ moneyFrom, ...draft }: Draft) {
+  return { ...draft, ...(moneyFrom && { moneyFrom }) };
+}
 
-const values = ({ customer, date, dueDate, currency, reference, note, lines }: InvoiceDraftFields) => [
+const columns = `id, revision, customer, invoice_date::text AS date, due_date::text AS "dueDate", currency, reference, note, lines,
+  money_from::text AS "moneyFrom"`;
+
+const values = ({ customer, date, dueDate, currency, reference, note, lines, moneyFrom }: InvoiceDraftFields) => [
   customer,
   date,
   dueDate,
@@ -33,6 +39,7 @@ const values = ({ customer, date, dueDate, currency, reference, note, lines }: I
   reference,
   note,
   JSON.stringify(lines),
+  moneyFrom ?? null,
 ];
 
 const fieldsOf = ({ id, revision, ...fields }: InvoiceDraft): InvoiceDraftFields => ({
@@ -45,7 +52,7 @@ async function open(client: PoolClient, tenant: string, id: string, lock = ''): 
     `SELECT ${columns} FROM invoice_drafts WHERE tenant_id = $1 AND id = $2 AND discarded_at IS NULL AND approved_at IS NULL ${lock}`,
     [tenant, id],
   );
-  return rows[0];
+  return rows[0] && shown(rows[0]);
 }
 
 const noted = (client: PoolClient, tenant: string, action: Action, subject: string, { by, now }: Context) =>
@@ -60,8 +67,8 @@ export async function createInvoiceDraft(
 ): Promise<Saved<InvoiceDraft>> {
   return database.withTenant(tenant, async (client) => {
     const { rowCount } = await client.query(
-      `INSERT INTO invoice_drafts (tenant_id, id, customer, invoice_date, due_date, currency, reference, note, lines, created_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT DO NOTHING`,
+      `INSERT INTO invoice_drafts (tenant_id, id, customer, invoice_date, due_date, currency, reference, note, lines, money_from, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) ON CONFLICT DO NOTHING`,
       [tenant, id, ...values(fields), context.now],
     );
     if (rowCount) await noted(client, tenant, 'invoice_drafted', id, context);
@@ -86,7 +93,7 @@ export async function changeInvoiceDraft(
     if (draft.revision !== revision) return { refused: 'changed' };
     await client.query(
       `UPDATE invoice_drafts SET revision = revision + 1, customer = $3, invoice_date = $4, due_date = $5, currency = $6,
-         reference = $7, note = $8, lines = $9
+         reference = $7, note = $8, lines = $9, money_from = $10
        WHERE tenant_id = $1 AND id = $2`,
       [tenant, id, ...values(fields)],
     );
@@ -122,6 +129,6 @@ export async function listInvoiceDrafts(database: Database, tenant: string, afte
       [tenant, after ?? null, most + 1],
     ),
   );
-  const drafts = rows.slice(0, most);
+  const drafts = rows.slice(0, most).map(shown);
   return { drafts, next: rows.length > most ? drafts.at(-1)!.id : null };
 }
