@@ -3,8 +3,8 @@ import { test } from 'node:test';
 import { Api } from '../api.ts';
 import { draftRow, mayApproveInvoices, mayDraftInvoices } from './draft-view.ts';
 import { DraftsStore } from './drafts-state.ts';
-import { invoiceDraftPage, oneInvoiceDraft } from './invoice-drafts-api.ts';
-import { warned } from './approve-texts.ts';
+import { invoiceDraftPage, oneInvoiceDraft, planInvoiceDraft } from './invoice-drafts-api.ts';
+import { owedInBooks, warned } from './approve-texts.ts';
 import { InvoiceApproveStore } from './invoice-approve-state.ts';
 import { dueFrom, InvoiceFormStore, invoiceFields, paidLate, invoiceProblem, type InvoiceText } from './invoice-form-state.ts';
 import { textOf } from './bill-draft.ts';
@@ -413,4 +413,25 @@ test('a draft in US dollars opens with its currency and the day money came', asy
 
 test('a due date more than 93 days after the invoice date is pointed out', () => {
   assert.deepEqual(['2027-03-23', '2027-03-24', ''].map((due) => paidLate('2026-12-20', due)), [false, true, false]);
+});
+
+test('the approve screen of an invoice in another currency says what is owed and what the books count', () => {
+  const usd = (amount: string) => ({ amount, currency: 'USD' });
+  const nzd = (amount: string) => ({ amount, currency: 'NZD' });
+  const plan = { total: usd('115000') };
+  assert.equal(owedInBooks({ ...plan, inBooks: { total: nzd('184000'), tax: nzd('24000') } }, 2), 'Your customer owes USD 1,150.00. The books count it as NZD 1,840.00, of which GST 240.00.');
+  assert.equal(owedInBooks({ ...plan, inBooks: { total: nzd('184000'), tax: nzd('0') } }, 2), 'Your customer owes USD 1,150.00. The books count it as NZD 1,840.00.');
+  assert.equal(owedInBooks(plan, 2), '');
+});
+
+test('a plan keeps the figure for the books, and is refused when that is not money', async () => {
+  const usd = { amount: '115000', currency: 'USD' };
+  const books = { total: { amount: '184000', currency: 'NZD' }, tax: { amount: '24000', currency: 'NZD' } };
+  const answer = (inBooks: object) => {
+    const plan = { number: 'INV-0001', date: '2026-12-01', dueDate: '2026-12-15', total: usd, rate: null, contact: { id: null, name: 'Harbour Cafe', email: '', addressLines: [] }, entry: [], tax: [], warnings: [], inBooks };
+    return planInvoiceDraft({ post: async () => plan } as unknown as Api, 'd1', 1);
+  };
+  assert.deepEqual((await answer(books)).inBooks, books);
+  await assert.rejects(answer({ ...books, total: { amount: 184000, currency: 'NZD' } }));
+  await assert.rejects(answer({ total: books.total }));
 });

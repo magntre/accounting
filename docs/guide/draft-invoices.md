@@ -32,7 +32,8 @@ Choose the **Currency** on the form and write the amounts in it. Your customer
 owes you that currency. The books keep the sale and the GST in your books'
 currency, at the exchange rate of the invoice date, or the latest of the four
 days before it. Add a missing rate under [exchange rates](exchange-rates.md).
-The approval page shows the rate and its day. What your customer pays later is
+The approval page shows the rate and its day, and says what your
+customer owes and what the books count it as. What your customer pays later is
 counted at what arrives, and the difference is an exchange gain or loss; the
 GST does not change.
 

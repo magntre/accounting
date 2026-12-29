@@ -19,6 +19,7 @@ export type TypedSale = {
   lines: BillLine[];
   rate?: Stored;
   total: bigint;
+  inBooks?: { currency: string; total: bigint; tax: bigint };
   entry: Entry;
   taxDue: 'issued' | 'paid';
   showsBuyerContact: boolean;
@@ -107,6 +108,7 @@ export function bookSale(id: string, fields: InvoiceDraftFields, reach: Reach, c
     lines: booked,
     rate: foreign?.rate,
     total,
+    inBooks: foreign && { currency: context.currency, total: homeTotal, tax },
     taxDue: gst.taxDue,
     entry: foreign
       ? entry(typedKey(id), date, [

@@ -1,3 +1,4 @@
+import type { InvoicePlan, Money } from '../../../../../libs/api/src/routes.ts';
 import type { ErrorDetail } from '../../../../../libs/web/src/errors.ts';
 import { apart, calledBy, formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
 import type { ApiError } from '../api.ts';
@@ -126,4 +127,11 @@ export function unplanned(error: ApiError, looked: Looked): Exclude<Preview, { k
 export function taxed({ net, tax }: BillPlan['tax'][number], home: string, decimals: number): string {
   const currency = net.currency === home ? '' : `${net.currency} `;
   return `${currency}${formatFigure(tax.amount, decimals)} tax on ${currency}${formatFigure(net.amount, decimals)}`;
+}
+
+export function owedInBooks({ total, inBooks }: Pick<BillPlan, 'total'> & Pick<InvoicePlan, 'inBooks'>, decimals: number): string {
+  if (!inBooks) return '';
+  const said = (money: Money) => `${money.currency} ${formatFigure(money.amount, decimals)}`;
+  const gst = inBooks.tax.amount === '0' ? '' : `, of which GST ${formatFigure(inBooks.tax.amount, decimals)}`;
+  return `Your customer owes ${said(total)}. The books count it as ${said(inBooks.total)}${gst}.`;
 }
