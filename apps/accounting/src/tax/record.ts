@@ -9,7 +9,7 @@ import { dueCode, onReturn } from './adjustment.ts';
 export type RecordRow = Omit<TaxReturnRecord, 'period' | 'boxes'> &
   { start: Day; end: Day; boxes: Record<string, string> | null };
 
-export type EntryRow = Row & { lateStart: Day | null; lateEnd: Day | null; reason: string | null };
+export type EntryRow = Row & { lateStart: Day | null; lateEnd: Day | null; reason: string | null; reasonBy?: string | null };
 
 const elsewhere = (r: string) => `EXISTS (SELECT FROM tax_returns x WHERE x.tenant_id = ${r}.tenant_id
   AND x.registration_id = ${r}.registration_id AND x.period_end = ${r}.period_end AND x.state = 'external')`;
@@ -31,10 +31,10 @@ export function asReturn(header: RecordRow, entries: readonly EntryRow[]): TaxRe
   const lines: TaxReturn['lines'] = [];
   const late: TaxReturn['late'] = [];
   for (const group of Map.groupBy(entries, ({ lateStart }) => lateStart).values()) {
-    const items = group.map(({ lateStart, lateEnd, reason, ...row }) => ({ ...returnItem(stored(row)), reason }));
+    const items = group.map(({ lateStart, lateEnd, reason, reasonBy, ...row }) => ({ ...returnItem(stored(row)), reason, ...(reasonBy && { reasonBy }) }));
     const [{ lateStart, lateEnd }] = group;
     if (lateStart) late.push({ period: { start: lateStart, end: lateEnd! }, items });
-    else lines.push(...items.map(({ reason, ...item }) => item));
+    else lines.push(...items.map(({ reason, reasonBy, ...item }) => item));
   }
   return { ...asRecord(header), lines, late };
 }
@@ -43,7 +43,7 @@ const entries = `SELECT 0 AS total, d.id, d.posting_id AS posting, p.reverses_po
     ${countedOn}::text AS date, ${dueCode('d', 't')} AS code, NULL AS "supplyInfo", ${onReturn('d', 'home_net')}::text AS net, ${onReturn('d', 'home_tax')}::text AS tax,
     ${onReturn('d', 'home_gross')}::text AS gross, m.line_id AS "bankLineId", l.bank_account_id AS "bankAccountId", coalesce(v.description, j.reason) AS description, c.id AS "documentId", c.kind AS "documentKind",
     c.number, c.party, c.document_date::text AS "documentDate", e.period_start::text AS "lateStart",
-    e.period_end::text AS "lateEnd", i.late_reason AS reason
+    e.period_end::text AS "lateEnd", i.late_reason AS reason, coalesce(u.name, ev.operator) AS "reasonBy"
   FROM tax_returns o
   JOIN tax_returns f ON f.tenant_id = o.tenant_id AND f.registration_id = o.registration_id
     AND f.period_end = o.period_end AND f.version <= o.version AND (f.id = o.id OR (${counts('f')} AND NOT ${elsewhere('o')}))
@@ -59,6 +59,9 @@ const entries = `SELECT 0 AS total, d.id, d.posting_id AS posting, p.reverses_po
   ${supplyJoins}
   LEFT JOIN tax_returns e ON e.tenant_id = f.tenant_id AND e.registration_id = f.registration_id
     AND e.version = 1 AND ${countedOn} < f.period_start AND ${countedOn} BETWEEN e.period_start AND e.period_end
+  LEFT JOIN events ev ON ev.tenant_id = f.tenant_id AND ev.subject = f.id AND ev.action = 'tax_filed'
+    AND ev.reason IS NULL AND i.late_reason IS NOT NULL
+  LEFT JOIN users u ON u.tenant_id = ev.tenant_id AND u.id = ev.user_id
   WHERE o.tenant_id = $1 AND o.id = $2
   ORDER BY ${countedOn}, p.created_at, t.position, d.id`;
 

@@ -61,8 +61,8 @@ the day you got it where you gave one after entering the bill.
 
 The GST is claimed in the return that holds the later of that day and the
 payment. If that return is already recorded as filed, the GST goes into a later
-one, marked **Late**; for a bill more than two years old it is listed below the
-boxes and not counted.
+one, marked **Late**; for a bill more than two years old the page first
+[asks why](gst-return.md#more-than-two-years-old).
 
 ## GST you will not claim
 

@@ -84,11 +84,11 @@ export function lateAdvice<T extends Due>(
   dues: readonly T[],
   original: EarlierReturn | undefined,
   current: Period,
-  reason?: string,
+  reasonFor: (due: T) => string | undefined = () => undefined,
 ): LateAdvice<T>[] | Refused {
   const bad = unfit(dues, original);
   if (bad) return bad;
-  if (reason !== undefined && !lateReasons.includes(reason)) {
+  if (dues.map(reasonFor).some((reason) => reason !== undefined && !lateReasons.includes(reason))) {
     return no('late-reason', `The reason is one of: ${lateReasons.join(', ')}.`);
   }
   const limit = thresholds.findLast(({ from }) => from <= current.start);
@@ -110,6 +110,7 @@ export function lateAdvice<T extends Due>(
     else if (change < 0n && directionOf(due.code) === 'sale') ground = 'correction';
     else if (change < 0n) {
       const earlier = due.documentDate && due.documentDate < due.date ? due.documentDate : due.date;
+      const reason = reasonFor(due);
       if (current.start <= yearsAfter(earlier, 2)) ground = 'within_two_years';
       else if (reason !== undefined) ground = reason;
       else [advice, ground] = ['reason_needed', 'over_two_years'];

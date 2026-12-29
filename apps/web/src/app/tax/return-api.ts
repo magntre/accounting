@@ -1,6 +1,6 @@
 import { ApiError, type Api } from '../api.ts';
 import { isMoved } from '../moved-words.ts';
-import { routes, type Money, type TaxAmendmentAsked, type TaxOutcomePlan, type TaxLateItem, type TaxReturn, type TaxReturnDecision, type TaxReturnFiling, type TaxReturnItem, type TaxReturnPreview, type TaxReturnRecord, type TaxReturns } from '../../../../../libs/api/src/routes.ts';
+import { routes, type Money, type TaxAmendmentAsked, type TaxOutcomePlan, type TaxLateChoice, type TaxLateItem, type TaxReturn, type TaxReturnDecision, type TaxReturnFiling, type TaxReturnItem, type TaxReturnPreview, type TaxReturnRecord, type TaxReturns } from '../../../../../libs/api/src/routes.ts';
 
 export const boxNumbers = ['5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15'] as const;
 
@@ -34,8 +34,9 @@ function isPreview(body: Partial<TaxReturnPreview> | undefined): body is TaxRetu
     isMoney(body.rounding, currency) &&
     isMoved(body.moved) &&
     isItems(body.lines) &&
+    Array.isArray(body.lateReasons) && body.lateReasons.every(isText) &&
     Array.isArray(body.late) &&
-    body.late.every((group) => isText(group?.period?.end) && isItems(group.items) && group.items.every((item) => typeof item.included === 'boolean' && Object.hasOwn(advices, item.advice))) &&
+    body.late.every((group) => isText(group?.period?.end) && isItems(group.items) && group.items.every((item) => typeof item.included === 'boolean' && isText(item.ground) && Object.hasOwn(advices, item.advice))) &&
     isItems(body.unclaimed) &&
     typeof body.unfiled?.count === 'number' &&
     isItems(body.unfiled.items) &&
@@ -50,8 +51,8 @@ function isPreview(body: Partial<TaxReturnPreview> | undefined): body is TaxRetu
   );
 }
 
-export async function returnPreview(api: Api, periodEnd: string | undefined): Promise<TaxReturnPreview> {
-  const body = (await api.post(`/${routes.taxReturnPreview}`, periodEnd === undefined ? {} : { periodEnd })) as Partial<TaxReturnPreview> | undefined;
+export async function returnPreview(api: Api, periodEnd: string | undefined, late: TaxLateChoice[] = []): Promise<TaxReturnPreview> {
+  const body = (await api.post(`/${routes.taxReturnPreview}`, { ...(periodEnd !== undefined && { periodEnd }), ...(late.length > 0 && { late }) })) as Partial<TaxReturnPreview> | undefined;
   if (!isPreview(body) || (periodEnd !== undefined && body.period.end !== periodEnd)) throw new ApiError(502, 'bad_answer', '');
   return body;
 }
@@ -102,7 +103,7 @@ export async function taxReturn(api: Api, id: string, currency: string): Promise
   const listed =
     areItems(lines, currency) &&
     Array.isArray(late) &&
-    late.every((group) => isPeriod(group?.period) && areItems(group.items, currency) && group.items.every((item) => isTextOrNull(item.reason)));
+    late.every((group) => isPeriod(group?.period) && areItems(group.items, currency) && group.items.every((item) => isTextOrNull(item.reason) && (item.reasonBy === undefined || isText(item.reasonBy))));
   if (!listed || !isRecord(body, currency) || body.id !== id) throw new ApiError(502, 'bad_answer', '');
   return body as TaxReturn;
 }
