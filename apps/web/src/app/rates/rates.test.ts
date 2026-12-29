@@ -27,7 +27,7 @@ const days = (store: RatesStore) => {
 };
 
 test('a rate is added as a file of one row, and a big change only when confirmed', async () => {
-  const { sent, store } = server([refusal('rate_change'), answer({ added: 1, corrected: 0, unchanged: 0 })]);
+  const { sent, store } = server([refusal('rate_change'), answer({ added: 1, corrected: 0, replaces: [], unchanged: 0 })]);
   await store.choose('USD');
 
   assert.equal(await store.add(entry), false);
