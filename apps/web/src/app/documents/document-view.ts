@@ -1,3 +1,4 @@
+import { keptWords } from '../books/unpaid-texts.ts';
 import { askServer, closedFor, codeToTell } from '../../../../../libs/api/src/refusals.ts';
 import { refusalWords } from '../journals/journals-texts.ts';
 import { today } from '../reports/report-texts.ts';
@@ -127,6 +128,12 @@ function settledWords({ paid, credited, total }: DocumentDetail, full: (value: D
   return `Nothing left to pay: ${full(paid)} paid, ${full(credited)} credited.`;
 }
 
+function carriedInWords({ carriedIn }: DocumentDetail) {
+  if (!carriedIn) return null;
+  const kept = carriedIn.kept && keptWords[carriedIn.kept];
+  return { said: `Loaded with your opening balances. ${kept ?? 'To remove it, go to Settings,'}`, link: !kept };
+}
+
 export function documentView(document: DocumentDetail, kind: Kind, books: Books & { readonly timeZone: string }) {
   const side = sides[kind];
   const row = documentLine(document, kind, books);
@@ -159,6 +166,7 @@ export function documentView(document: DocumentDetail, kind: Kind, books: Books 
     due: owing > 0n && !voided ? `${row.due}.` : '',
     late: row.late && !voided,
     leftOut: leftOutBy ? `Left out on ${day(today(books.timeZone, new Date(leftOutBy.at)))} by ${leftOutBy.name}: ${leftOutBy.note}` : '',
+    carriedIn: carriedInWords(document),
     voided: voided ? { reason: voided.reason, ...reversals[reversalOf(voided.booking)] } : null,
     sold: side.sold,
     currency: document.currency,

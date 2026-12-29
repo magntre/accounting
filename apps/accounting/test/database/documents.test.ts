@@ -589,13 +589,17 @@ test('a credit note on an open bill comes off the cost and the unpaid GST, and l
     await book();
   };
   const owing = async (number: string) => (await documentDetail(server, fresh, 'bill', ids.get(number)!, () => true))!.owing.amount;
+  const carried = async () => (await documentDetail(server, fresh, 'bill', ids.get('early')!, () => true))!.carriedIn;
+  assert.deepEqual(await carried(), { kept: null });
 
   assert.equal(await credit('early', '2300'), 'saved');
   await book();
+  assert.deepEqual(await carried(), { kept: 'credited' });
   assert.deepEqual(await entries('early'), ['debit 800 2300 NZD', 'credit 400 2000 NZD', 'credit GSTUNPAID 300 NZD']);
   assert.deepEqual([await box(), await owing('early')], [[0n, 0n], '9200']);
   assert.deepEqual(await refusal(credit('early', '11501')), ['credit_opening', '9200']);
   await pay('early', '9200');
+  assert.deepEqual(await carried(), { kept: 'paid' });
   assert.deepEqual([await box(), await owing('early')], [[9200n, 0n], '0']);
 
   await pay('part', '4600');

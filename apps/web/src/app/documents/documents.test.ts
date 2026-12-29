@@ -472,3 +472,11 @@ test('a payment the ledger refused without a reason to name does not say so twic
   assert.equal(said('NO_LINES'), `Why: it has no lines. ${askServer}`);
   assert.equal(said(''), askServer);
 });
+
+test('a carried-in document says where it is removed, or what keeps it', () => {
+  const said = (carriedIn: DocumentDetail['carriedIn']) => documentView({ ...detail, carriedIn }, 'sales', { ...books, timeZone: 'Pacific/Auckland' }).carriedIn;
+  assert.deepEqual(said({ kept: null }), { said: 'Loaded with your opening balances. To remove it, go to Settings,', link: true });
+  assert.deepEqual(said({ kept: 'paid' }), { said: 'Loaded with your opening balances. A payment is recorded on it. Undo that to remove it.', link: false });
+  assert.deepEqual(said({ kept: 'credited' }), { said: 'Loaded with your opening balances. A credit note is on it, so it stays.', link: false });
+  assert.equal(said(undefined), null);
+});

@@ -1574,6 +1574,7 @@ export type DocumentDetail = DocumentRow & {
   voidOn?: string;
   bookAgain?: string;
   raisedHere?: true;
+  carriedIn?: { kept: 'paid' | 'credited' | null };
   leftOutBy?: { at: string; name: string; note: string };
   taxInvoice?: { heldOn: string | null };
   paymentsLeftOut?: { payment: string; amount: Money; date: string; by: string; at: string; note: string }[];

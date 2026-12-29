@@ -74,6 +74,14 @@ import { lookAgain } from '../look-again.ts';
         @if (document.value()?.raisedHere && !shown.voided) {
           <app-notice>This invoice cannot be printed here yet.</app-notice>
         }
+        @if (shown.carriedIn; as carried) {
+          <app-notice>
+            {{ carried.said }}
+            @if (carried.link) {
+              <a routerLink="/settings/unpaid">Unpaid invoices and bills</a>.
+            }
+          </app-notice>
+        }
         @if (shown.voided; as voided) {
           <app-notice>
             Why it is void: {{ voided.reason }}
