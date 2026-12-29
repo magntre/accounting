@@ -232,6 +232,8 @@ function isCashMonths(body: Partial<CashMonths>, { from, to }: CashAsked): boole
     body.accounts.every((account) => typeof account?.name === 'string') &&
     isColumns(body.currency, columns, body.start) &&
     isColumns(body.currency, columns, body.opened) &&
+    isColumns(body.currency, columns, body.between) &&
+    isColumns(body.currency, columns, body.exchanged) &&
     isColumns(body.currency, columns, body.end) &&
     isCashSide(body.moneyIn, body.currency, columns) &&
     isCashSide(body.moneyOut, body.currency, columns)

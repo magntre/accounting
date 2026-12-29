@@ -208,9 +208,16 @@ Under Reports, Cash in and out shows the money in your bank accounts, credit car
 at the start of each month, where money came from, where it went, and what was left at the end. Each line is
 the account on the other side of a bank transaction; press its name to see all the entries of that account.
 Those include entries where no money moved, such as an invoice not yet paid, so their sum can differ from the
-figure here. Money moved between your own accounts is not listed. A paid invoice or bill is listed under money owed to you or by you, not
-under its sales or expense account. Money held in another currency is not in the figures, and the page names
-the currency. An imported year has no entries, so it cannot be shown.
+figure here. Money in is what your accounts received and money out is what they paid. Where one transaction has
+amounts both ways, such as a sale paid out less a fee, all of it is on the side the money went, and the fee is
+shown there with a minus. A paid invoice or bill is listed under money owed to you or by you, not under its
+sales or expense account. A transaction you undo comes off
+where it was; undone in a later month, that month shows it there with a minus.
+
+Money moved between your own accounts is in neither total. It has a row of its own only when it left one
+account in one month and reached the other in a later one, or when it went to or came from an account in
+another currency. Money held in another currency is not in the figures, and the page names the currency. An
+imported year has no entries, so it cannot be shown.
 
 ## Sales and spending by name
 
