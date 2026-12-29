@@ -1,0 +1,64 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { judgeBadDebt } from './bad-debt.ts';
+import type { Creditable, CreditableLine } from './credits.ts';
+
+const line = (gross: bigint, tax: bigint, rest: Partial<CreditableLine> = {}): CreditableLine => ({
+  account: 'sales', code: 'standard_sale', tax, gross, creditedTax: 0n, creditedGross: 0n, dueGross: gross, dueTax: tax, unheld: false, written: false, pending: false, ...rest,
+});
+const invoice = (lines: CreditableLine[], paid = 0n, rest: Partial<Creditable> = {}): Creditable => ({
+  of: 'invoice', currency: 'NZD', home: 'NZD', date: '2026-10-26', paid, released: 0n, openItem: false, dueSinceIssue: true, lines, ...rest,
+});
+const written = (amount: bigint, held: Creditable, date = '2027-03-10') =>
+  judgeBadDebt({ date, amount, account: 'bad' }, held, { today: '2027-04-01' });
+const figures = (result: ReturnType<typeof written>) => {
+  assert.ok(!('refused' in result));
+  return result.map(({ line, account, net, tax, gross }) => [line, account, net, tax, gross]);
+};
+const refusal = (result: ReturnType<typeof written>) => ('refused' in result ? [result.refused[0].code, result.refused[0].value] : result);
+
+test('IR375 page 36: Brent writes off all of a $115 invoice and takes back $15.00', () => {
+  assert.deepEqual(figures(written(11500n, invoice([line(11500n, 1500n)]))), [[1, 'bad', 10000n, 1500n, 11500n]]);
+});
+
+test('IR375 page 36: of $6,005.57 with $602.57 GST the hotel writes off $1,000 and takes back $100.33', () => {
+  assert.deepEqual(figures(written(100000n, invoice([line(600557n, 60257n)], 500557n))), [[1, 'bad', 89967n, 10033n, 100000n]]);
+});
+
+test('a part written off spreads over the lines and never takes back more than the formula', () => {
+  const lines = [line(11500n, 1500n), line(10000n, 0n, { code: 'zero_sale' }), line(-1150n, -150n)];
+  assert.deepEqual(figures(written(10000n, invoice(lines))), [
+    [1, 'bad', 4914n, 737n, 5651n],
+    [2, 'bad', 4914n, 0n, 4914n],
+    [3, 'bad', -491n, -74n, -565n],
+  ]);
+});
+
+test('on the payments basis the split is over what is unpaid and its GST not yet returned', () => {
+  const held = invoice([line(23000n, 3000n, { dueGross: 11500n, dueTax: 1500n })], 11500n, { dueSinceIssue: false });
+  assert.deepEqual(figures(written(5750n, held)), [[1, 'bad', 5000n, 750n, 5750n]]);
+});
+
+test('no more than is owed is written off, after what was paid or credited', () => {
+  const held = invoice([line(23000n, 3000n, { creditedGross: 2300n, creditedTax: 300n })], 11500n);
+  assert.deepEqual(refusal(written(9201n, held)), ['write_off_amount', '9200']);
+  assert.deepEqual(refusal(written(0n, held)), ['write_off_amount', '9200']);
+  assert.deepEqual(refusal(written(-1n, held)), ['write_off_amount', '9200']);
+  assert.deepEqual(refusal(written(1n, invoice([line(11500n, 1500n)], 11500n))), ['write_off_amount', '0']);
+});
+
+test('a write-off is dated from the invoice to today, of a home currency invoice with its payments booked', () => {
+  const held = invoice([line(11500n, 1500n)]);
+  assert.equal(refusal(written(100n, held, '2026-10-25'))[0], 'write_off_date');
+  assert.equal(refusal(written(100n, held, '2027-04-02'))[0], 'write_off_date');
+  assert.equal(refusal(written(100n, invoice(held.lines, 0n, { currency: 'AUD' })))[0], 'not-built');
+  assert.equal(refusal(written(100n, invoice([line(11500n, 1500n, { pending: true })])))[0], 'not_booked');
+});
+
+test('the whole of what is owed is written off from the invoice date to today, and nothing dated in the opened books', () => {
+  const held = invoice([line(11500n, 1500n)], 2300n);
+  assert.deepEqual(figures(written(9200n, held, '2026-10-26')), [[1, 'bad', 8000n, 1200n, 9200n]]);
+  assert.deepEqual(figures(written(9200n, held, '2027-04-01')), [[1, 'bad', 8000n, 1200n, 9200n]]);
+  const opened = judgeBadDebt({ date: '2026-10-31', amount: 100n, account: 'bad' }, held, { today: '2027-04-01', openedOn: '2026-10-31' });
+  assert.equal(refusal(opened)[0], 'write_off_date');
+});

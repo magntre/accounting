@@ -67,7 +67,7 @@ export const actions = [
   'invoice_approved',
   'assistant_allowed',
   'assistant_cancelled',
-  'credit_noted', 'tax_written_off',
+  'credit_noted', 'debt_written_off', 'tax_written_off',
   'contact_added',
   'contact_changed',
   'assistant_withdrawn',

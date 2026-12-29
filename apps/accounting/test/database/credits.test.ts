@@ -12,6 +12,7 @@ import { taxReturnPreview } from '../../src/tax/returns.ts';
 import { markExternal } from '../../src/tax/filing.ts';
 import { addCredit, planCredit } from '../../src/documents/credits.ts';
 import { undoCredit } from '../../src/documents/credit-undo.ts';
+import { writeOffDebt } from '../../src/documents/bad-debt.ts';
 import { refundThroughGateway, undoOtherPayment, undoRefund } from '../../src/documents/paid-other.ts';
 import { setOff } from '../../src/documents/set-off.ts';
 import { listItems, openList, removeItem } from '../../src/documents/open-items.ts';
@@ -789,4 +790,23 @@ test('a set-off in another currency keeps what each bill gives up and books the 
   assert.deepEqual(await inTenant(`SELECT net::int, tax::int, home_net::int, home_tax::int FROM tax_dues
     WHERE posting_id = (SELECT posting_id FROM bank_matches WHERE id = '${asked.id}')`),
     [{ net: 2000, tax: 300, home_net: 3478, home_tax: 522 }]);
+});
+
+test('on the payments basis a bad debt takes its GST off tax pending and claims nothing back', async () => {
+  const [bad, account] = [randomUUID(), randomUUID()];
+  await inTenant(`INSERT INTO accounts (tenant_id, id, code, name, type) VALUES ('${tenant}', '${account}', '470', 'Bad debts', 'expense')`);
+  await inTenant(`INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency)
+    VALUES ('${tenant}', '${bad}', 'invoice', 'INV-BAD', 'Chris', '2026-07-01', 'NZD')`);
+  await inTenant(`INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross)
+    SELECT '${tenant}', '${bad}', 1, id, 10000, 1500, 11500 FROM accounts WHERE code = '200'`);
+  await inTenant(`INSERT INTO tax_rows (tenant_id, id, document_id, registration_id, position, direction, code,
+      supply_info, currency, net, tax, gross, home_net, home_tax, home_gross)
+    SELECT tenant_id, '${randomUUID()}', '${bad}', id, 1, 'sale', 'standard_sale', 'unknown', 'NZD',
+      10000, 1500, 11500, 10000, 1500, 11500 FROM tax_registrations`);
+  const asked = { id: randomUUID(), date: '2026-07-15', amount: 11500n, account, reason: 'gave up hope of payment' };
+  assert.equal(await writeOffDebt(server, tenant, bad, asked, context), 'saved');
+  const written = await inTenant(`SELECT a.code, l.side, l.amount::int, (SELECT count(*)::int FROM tax_dues d WHERE d.posting_id = c.posting_id) AS dues
+    FROM credit_notes c JOIN posting_lines l ON l.posting_id = c.posting_id JOIN accounts a ON a.id = l.account_id
+    WHERE c.id = '${asked.id}' ORDER BY l.position`);
+  assert.deepEqual(written.map(({ code, side, amount, dues }) => `${side} ${code} ${amount} ${dues}`), ['debit 470 10000 0', 'debit 830 1500 0', 'credit 610 11500 0']);
 });

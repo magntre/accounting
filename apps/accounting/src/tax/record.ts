@@ -4,7 +4,7 @@ import type { Day } from '../countries/tax.ts';
 import type { Database } from '../database/database.ts';
 import { countedOn, counts, supplyJoins } from './filed.ts';
 import { returnItem, stored, type Row } from './returns.ts';
-import { dueCode } from './adjustment.ts';
+import { dueCode, onReturn } from './adjustment.ts';
 
 export type RecordRow = Omit<TaxReturnRecord, 'period' | 'boxes'> &
   { start: Day; end: Day; boxes: Record<string, string> | null };
@@ -40,8 +40,8 @@ export function asReturn(header: RecordRow, entries: readonly EntryRow[]): TaxRe
 }
 
 const entries = `SELECT 0 AS total, d.id, d.posting_id AS posting, p.reverses_posting_id AS reverses,
-    ${countedOn}::text AS date, ${dueCode('d', 't')} AS code, NULL AS "supplyInfo", d.home_net::text AS net, d.home_tax::text AS tax,
-    d.home_gross::text AS gross, m.line_id AS "bankLineId", l.bank_account_id AS "bankAccountId", coalesce(v.description, j.reason) AS description, c.id AS "documentId", c.kind AS "documentKind",
+    ${countedOn}::text AS date, ${dueCode('d', 't')} AS code, NULL AS "supplyInfo", ${onReturn('d', 'home_net')}::text AS net, ${onReturn('d', 'home_tax')}::text AS tax,
+    ${onReturn('d', 'home_gross')}::text AS gross, m.line_id AS "bankLineId", l.bank_account_id AS "bankAccountId", coalesce(v.description, j.reason) AS description, c.id AS "documentId", c.kind AS "documentKind",
     c.number, c.party, c.document_date::text AS "documentDate", e.period_start::text AS "lateStart",
     e.period_end::text AS "lateEnd", i.late_reason AS reason
   FROM tax_returns o

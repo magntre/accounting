@@ -12,13 +12,16 @@ import { approveDraft, planApproval } from '../../src/documents/approve.ts';
 import { payOther } from '../../src/documents/paid-other.ts';
 import { createDraft, readFields } from '../../src/documents/drafts.ts';
 import { addCredit, planCredit } from '../../src/documents/credits.ts';
+import { writeOffDebt } from '../../src/documents/bad-debt.ts';
+import { documentDetail } from '../../src/documents/pages.ts';
+import { undoCredit } from '../../src/documents/credit-undo.ts';
 import { createInvoiceDraft, readInvoiceFields } from '../../src/documents/invoice-drafts.ts';
 import { servedMethods } from '../../../../libs/platform-target/src/method-table.ts';
 import type { DeliveryRequest } from '../../src/invoices/delivery.ts';
 import { listHeld, releaseHeld } from '../../src/invoices/held.ts';
 import { invoiceMethods, invoiceService } from '../../src/invoices/service.ts';
 import { holdUnbookedSales } from '../../src/invoices/unbooked.ts';
-import { bookBillAgain, bookInvoiceAgain } from '../../src/menu/again.ts';
+import { bookBillAgain, bookInvoiceAgain, bookCreditAgain } from '../../src/menu/again.ts';
 import { markExternal } from '../../src/tax/filing.ts';
 import { returnAsItStands } from '../../src/tax/returns.ts';
 import { setTax } from '../../src/tax/settings.ts';
@@ -375,4 +378,63 @@ bill,OLD-2,Example Supplier,2026-03-05,400,standard_purchase,115.00,15.00,held`)
   await book();
   assert.equal(await addCredit(server, other, 'bill', early, { ...note, id: randomUUID(), number: 'CN-6' }, context), 'saved');
   assert.deepEqual(await run(`SELECT d.tax::int FROM tax_dues d JOIN tax_rows t ON t.id = d.tax_row_id WHERE t.document_id = '${early}' ORDER BY d.tax`), [{ tax: 300 }, { tax: 4500 }]);
+});
+
+test('a bad debt written off is claimed in box 13 and leaves the sales alone, and undoing it gives it back, IR375 page 36', async () => {
+  const id = randomUUID();
+  const sale = readInvoiceFields({ customer: 'Chris', date: '2026-10-26', lines: [{ account: '200', amount: '11500', taxCode: 'standard_sale', tax: '1500' }] })!;
+  await createInvoiceDraft(server, tenant, id, sale, context);
+  assert.ok('id' in (await approveInvoice(server, null, tenant, { id, revision: 1 }, context)));
+  const booked = () => rows(`UPDATE postings SET state = 'booked', entry_id = 'entry-' || id WHERE state = 'pending'`);
+  const boxes = async () => {
+    await booked();
+    const worked = await returnAsItStands(server, tenant, '2026-11-30', context.now);
+    assert.ok('preview' in worked && 'boxes' in worked.preview.figures);
+    return ['5', '13'].map((box) => BigInt(worked.preview.figures.boxes[box as '5']));
+  };
+  const before = await boxes();
+  const [{ account }] = await rows(`SELECT id AS account FROM accounts WHERE code = '400'`);
+  const asked = { id: randomUUID(), date: '2026-11-30', amount: 11500n, account, reason: 'gave up hope of payment' };
+  const [{ income }] = await rows(`SELECT id AS income FROM accounts WHERE code = '200'`);
+  const unwritten = async (fields: Partial<typeof asked>, when = {}) => {
+    const done = await writeOffDebt(server, tenant, id, { ...asked, ...fields }, { ...context, ...when });
+    return typeof done === 'object' && done.refused[0].code;
+  };
+  assert.equal(await unwritten({ account: income }), 'write_off_account');
+  await rows(`UPDATE accounts SET stopped_at = now() WHERE code = '400'`);
+  assert.equal(await unwritten({}), 'write_off_account');
+  await rows(`UPDATE accounts SET stopped_at = NULL WHERE code = '400'`);
+  assert.equal(await unwritten({}, { lockedThrough: '2026-11-30' }), 'period_locked');
+  assert.equal(await writeOffDebt(server, tenant, id, asked, context), 'saved');
+  assert.equal(await writeOffDebt(server, tenant, id, asked, context), 'unchanged');
+  const refusal = async (fields: Partial<typeof asked>, when = {}, of = tenant) => {
+    const done = await writeOffDebt(server, of, id, { ...asked, ...fields }, { ...context, ...when });
+    return typeof done === 'object' ? done.refused[0].code : done;
+  };
+  assert.equal(await refusal({ amount: 100n }), 'write_off_exists');
+  assert.equal(await refusal({ reason: 'other' }), 'write_off_exists');
+  assert.equal(await refusal({}, {}, randomUUID()), undefined);
+  assert.deepEqual(
+    await rows(`SELECT a.code, l.side, l.amount::int FROM posting_lines l JOIN accounts a ON a.id = l.account_id
+      JOIN credit_notes c ON c.posting_id = l.posting_id WHERE c.id = '${asked.id}' ORDER BY l.position`),
+    [{ code: '400', side: 'debit', amount: 10000 }, { code: '820', side: 'debit', amount: 1500 }, { code: '610', side: 'credit', amount: 11500 }],
+  );
+  const { history } = (await documentDetail(server, tenant, 'invoice', id, () => true))!;
+  assert.deepEqual(history.filter(({ what }) => what === 'credited').map(({ by }) => by), ['Olive']);
+  const [{ posting }] = await rows(`UPDATE postings SET state = 'refused', refusal = 'NO_ACCOUNT'
+    WHERE id = (SELECT posting_id FROM credit_notes WHERE id = '${asked.id}') RETURNING id AS posting`);
+  const user = randomUUID();
+  await rows(`INSERT INTO users (tenant_id, id, name) VALUES ('${tenant}', '${user}', 'Kit')`);
+  assert.equal(await bookCreditAgain(server, 'invoice', { tenant, posting, user, now: context.now, late: {} }), 'booked');
+  const [{ again }] = await rows(`SELECT id AS again FROM credit_notes WHERE document_id = '${id}' AND id <> '${asked.id}'`);
+  assert.deepEqual(await boxes(), [before[0], before[1]! + 1500n]);
+  assert.equal(await refusal({ id: randomUUID() }), 'write_off_amount');
+  const [{ sold }] = await rows(`SELECT p.external_id AS sold FROM postings p JOIN tax_dues d ON d.posting_id = p.id
+    JOIN tax_rows r ON r.id = d.tax_row_id WHERE r.document_id = '${id}' AND p.kind <> 'credit' LIMIT 1`);
+  const undo = await planReversal(server, tenant, sold);
+  const done = 'refused' in undo ? undo : await saveReversal(server, tenant, undo);
+  assert.ok(typeof done === 'object' && 'refused' in done);
+  assert.equal(done.refused[0].message, 'undo the bad debt write-off first: it changed the GST of this');
+  assert.deepEqual(await undoCredit(server, null, tenant, 'invoice', { document: id, credit: again }, context), { id: again });
+  assert.deepEqual(await boxes(), before);
 });
