@@ -77,16 +77,16 @@ test('the difference from the opening balances is said in words and stops nothin
   ];
   const said = (savable: boolean) => ({ sides, savable }) as Parameters<typeof sideWords>[0];
   assert.deepEqual(sideWords(said(true), 2), [
-    'For what you are owed, this is 150.00 more than the opening balances have. If you left a credit out of the file, it is in this: the opening balance already counts it. You can still save.',
+    'For what you are owed, this is 150.00 more than the opening balances have. A credit you left out of the file may explain it: the opening balance already counts it. You can still save.',
     'For what you owe, this is 2.00 less than the opening balances have. You can still save.',
     'For what you owe, this agrees with the opening balances.',
-    'For what you are owed in USD, the amounts agree, but their value is 5.00 NZD more than the opening balances have. If you left a credit out of the file, it is in this: the opening balance already counts it. You can still save.',
+    'For what you are owed in USD, the amounts agree, but their value is 5.00 NZD more than the opening balances have. You can still save.',
     'For what you owe in EUR, this agrees with the opening balances.',
-    'For what you owe in EUR, this is 8.00 more than the opening balances have. If you left a credit out of the file, it is in this: the opening balance already counts it. You can still save.',
+    'For what you owe in EUR, this is 8.00 more than the opening balances have. A credit you left out of the file may explain it: the opening balance already counts it. You can still save.',
   ]);
   const listed = sideWords(said(false), 2);
-  assert.equal(listed[0], 'For what you are owed, this is 150.00 more than the opening balances have. If you left a credit out of the file, it is in this: the opening balance already counts it.');
-  assert.equal(listed[3], 'For what you are owed in USD, the amounts agree, but their value is 5.00 NZD more than the opening balances have. If you left a credit out of the file, it is in this: the opening balance already counts it.');
+  assert.equal(listed[0], 'For what you are owed, this is 150.00 more than the opening balances have. A credit you left out of the file may explain it: the opening balance already counts it.');
+  assert.equal(listed[3], 'For what you are owed in USD, the amounts agree, but their value is 5.00 NZD more than the opening balances have.');
 });
 
 test('a credit in the file is called a credit, with a way on', () => {
@@ -116,7 +116,7 @@ test('one total in home currency with foreign documents beside it is said once, 
 
 test('invoices that come to more than the opening balance point to a credit left out', () => {
   const sides: OpeningItems['sides'] = [{ side: 'receivable', file: nzd('100000'), opening: nzd('88500'), difference: nzd('11500') }];
-  assert.match(sideWords({ sides, savable: true }, 2)[0]!, /115\.00 more .* If you left a credit out of the file/);
+  assert.match(sideWords({ sides, savable: true }, 2)[0]!, /115\.00 more .* A credit you left out of the file may explain it/);
   const none = [{ ...sides[0]!, opening: { amount: '0', currency: 'NZD' } }];
   assert.doesNotMatch(sideWords({ sides: none, savable: true }, 2)[0]!, /credit/);
 });

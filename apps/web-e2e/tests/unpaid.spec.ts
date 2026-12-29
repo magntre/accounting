@@ -132,7 +132,7 @@ test('an old system list is read by columns, asking what it cannot tell', async 
   await page.getByRole('button', { name: 'Yes, for all of these' }).click();
   expect(await accessibilityFaults(page)).toEqual([]);
   await page.getByRole('button', { name: 'Check file' }).click();
-  await expect(page.getByText('For what you owe, this is 35.00 more than the opening balances have. If you left a credit out of the file, it is in this: the opening balance already counts it. You can still save.')).toBeVisible();
+  await expect(page.getByText('For what you owe, this is 35.00 more than the opening balances have. A credit you left out of the file may explain it: the opening balance already counts it. You can still save.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Save 2 invoices and bills' })).toBeEnabled();
   expect(sent[0]).toContain('"bill","31","Example Supplier","2026-04-03","400","standard_purchase","115.00","15.00","held",""');
   expect(sent[0]).toContain('"bill","32","Sample Ltd","2026-04-05","400","zero_purchase","220.00","","",""');

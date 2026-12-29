@@ -137,13 +137,14 @@ export function sideWords({ sides, savable }: Pick<OpeningItems, 'sides'> & { sa
   return sides.map(({ side, file, opening, difference, atHome }) => {
     const owed = side === 'receivable' ? 'what you are owed' : 'what you owe';
     const inCurrency = BigInt(difference.amount);
-    const gap = inCurrency || !atHome ? inCurrency : BigInt(atHome.difference.amount);
+    const valueOnly = atHome && !inCurrency ? atHome : undefined;
+    const gap = valueOnly ? BigInt(valueOnly.difference.amount) : inCurrency;
     const about = `For ${owed}${atHome ? ` in ${file.currency}` : ''}`;
     if (!gap) return `${about}, this agrees with the opening balances.`;
     const size = formatFigure(String(gap < 0n ? -gap : gap), inCurrency && atHome ? 2 : decimals);
-    const figure = atHome && !inCurrency ? `${size} ${atHome.difference.currency}` : size;
-    const said = atHome && !inCurrency ? 'the amounts agree, but their value is' : 'this is';
-    const credit = gap > 0n && BigInt(opening.amount) ? ' If you left a credit out of the file, it is in this: the opening balance already counts it.' : '';
+    const figure = valueOnly ? `${size} ${valueOnly.difference.currency}` : size;
+    const said = valueOnly ? 'the amounts agree, but their value is' : 'this is';
+    const credit = gap > 0n && BigInt(opening.amount) && !valueOnly ? ' A credit you left out of the file may explain it: the opening balance already counts it.' : '';
     return `${about}, ${said} ${figure} ${gap > 0n ? 'more' : 'less'} than the opening balances have.${credit}${savable ? ' You can still save.' : ''}`;
   });
 }
