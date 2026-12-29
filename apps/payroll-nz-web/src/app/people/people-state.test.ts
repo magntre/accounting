@@ -13,7 +13,7 @@ test('a person is added once everything is there, and a refusal keeps the form o
   let refuse = true;
   let asked = 0;
   const api = {
-    people: async () => ({ people: [] }),
+    people: async () => ({ people: [{ code: 'E9', name: 'Held, Person', employments: [] }] }),
     addPerson: async (person: unknown) => {
       asked += 1;
       if (refuse) throw new ApiError(400, 'refused', 'R', [{ column: 'employee', code: 'is already used' }]);
@@ -27,7 +27,9 @@ test('a person is added once everything is there, and a refusal keeps the form o
   assert.equal(await store.add({ ...typed, name: '' }), undefined);
   assert.equal(asked, 0);
   assert.equal(await store.add(typed), undefined);
-  assert.deepEqual(problemOf(store), ['Code: is already used.', true]);
+  assert.deepEqual(problemOf(store), ['This code is already used.', true]);
+  assert.equal(await store.add({ ...typed, code: 'E9' }), undefined);
+  assert.deepEqual([problemOf(store), asked], [['This code is already used by Held, Person.', true], 1]);
   refuse = false;
   assert.equal(await store.add(typed), 'E1');
   assert.equal(sent.length, 1);

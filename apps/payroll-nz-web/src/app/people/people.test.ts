@@ -28,7 +28,9 @@ test('what is left out or mistyped is said before anything is sent', () => {
 });
 
 test('a refusal names the field, and an unknown one gives the reference', () => {
-  assert.equal(peopleProblem({ requestId: 'R', details: [{ column: 'employee', code: 'is already used' }] }), 'Code: is already used.');
-  assert.equal(peopleProblem({ requestId: 'R', details: [{ code: 'set up the employer first' }] }), 'That did not work. Try again. Reference: R');
+  assert.equal(peopleProblem({ requestId: 'R', details: [{ column: 'employee', code: 'is already used' }] }), 'This code is already used.');
+  assert.equal(peopleProblem({ requestId: 'R', details: [{ code: 'set up the employer first' }] }), 'No employer is set up for this payroll yet, so nothing can be saved. The person who runs your server does it, with the payroll command “setup”.');
+  assert.equal(peopleProblem({ requestId: 'R', details: [{ code: 'say who is importing, in at most 100 characters' }] }), 'Say who is importing, in at most 100 characters.');
+  assert.equal(peopleProblem({ requestId: 'R', details: [] }), 'That did not work. Try again. Reference: R');
   assert.equal(roleSaid({ role: 'Cook', start: '2026-01-05', end: '2026-03-01' }, 2026), 'Cook, from 5 Jan to 1 Mar');
 });

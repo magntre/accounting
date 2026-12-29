@@ -95,7 +95,7 @@ import { numbers, roleSaid, type Fields } from './people.ts';
               @if (now.problem) {
                 <app-notice wrong>{{ now.problem }}</app-notice>
               }
-              <p>
+              <p class="actions">
                 <button class="go" type="submit" [disabled]="now.busy">Save</button>
                 <button type="button" (click)="cancel()">Cancel</button>
               </p>
@@ -115,8 +115,16 @@ import { numbers, roleSaid, type Fields } from './people.ts';
       flex-direction: column;
       gap: var(--s2);
     }
-    fieldset:has([value='not-given']:checked) .given {
+    form {
+      max-width: 44rem;
+    }
+    fieldset:not(:has([value='given-and-valid']:checked)) .given {
       display: none;
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--s2);
     }
     label:not(.check) {
       display: flex;

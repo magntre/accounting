@@ -54,11 +54,25 @@ const columns: Readonly<Record<string, string>> = {
   start: 'First day',
 };
 
+const noEmployer =
+  'No employer is set up for this payroll yet, so nothing can be saved. The person who runs your server does it, with the payroll command “setup”.';
+
+const reasonSaid = (reason: string) => (reason === 'set up the employer first' ? noEmployer : `${reason.charAt(0).toUpperCase()}${reason.slice(1)}.`);
+
+export function codeTaken(people: People['people'], code: string): string | undefined {
+  const holder = people.find((person) => person.code === code);
+  return holder && `This code is already used by ${holder.name}.`;
+}
+
 type Failure = { readonly requestId: string; readonly details: readonly { readonly code: string; readonly column?: string }[] };
 
 export function peopleProblem({ requestId, details }: Failure): string {
-  const said = details.flatMap(({ column, code }) => (column && Object.hasOwn(columns, column) ? [`${columns[column]}: ${code}.`] : []));
+  const said = details.flatMap(({ column, code }) => {
+    if (!column || !Object.hasOwn(columns, column)) return [];
+    return [column === 'employee' && code === 'is already used' ? 'This code is already used.' : `${columns[column]}: ${code}.`];
+  });
   if (said.length) return said.join(' ');
+  if (details.length) return details.map(({ code }) => reasonSaid(code)).join(' ');
   return requestId ? `That did not work. Try again. Reference: ${requestId}` : 'That did not work. Try again.';
 }
 

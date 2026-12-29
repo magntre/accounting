@@ -69,7 +69,7 @@ import { fromFile, missingSaid, numbers, roleSaid, type Fields, type Person } fr
             @if (now.problem) {
               <app-notice wrong>{{ now.problem }}</app-notice>
             }
-            <p>
+            <p class="actions">
               <button class="go" type="submit" [disabled]="now.busy">Save the role</button>
               @if (person.employments.length) {
                 <button type="button" (click)="store.open(false)">Cancel</button>
@@ -86,6 +86,12 @@ import { fromFile, missingSaid, numbers, roleSaid, type Fields, type Person } fr
     form {
       display: flex;
       flex-direction: column;
+      gap: var(--s2);
+      max-width: 44rem;
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
       gap: var(--s2);
     }
     label {

@@ -1,6 +1,6 @@
 import type { Api, ApiError } from '../api.ts';
 import { ScreenStore } from '../screen-state.ts';
-import { peopleProblem, personOf, roleOf, type Fields, type People, type Person } from './people.ts';
+import { codeTaken, peopleProblem, personOf, roleOf, type Fields, type People, type Person } from './people.ts';
 
 type Held = { readonly adding: boolean };
 
@@ -36,7 +36,10 @@ export class PeopleStore extends FormStore<People> {
   }
 
   async add(fields: Fields): Promise<string | undefined> {
-    const asked = personOf(fields);
+    const read = personOf(fields);
+    const now = this.state();
+    const taken = typeof read !== 'string' && now.kind === 'ready' ? codeTaken(now.view.people, read.code) : undefined;
+    const asked = taken ?? read;
     const added = await this.keep(asked, (person) => this.#api.addPerson(person), 'leave');
     return added && typeof asked !== 'string' ? asked.code : undefined;
   }
