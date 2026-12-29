@@ -295,8 +295,12 @@ export type ShownPermission = (typeof shownPermissions)[number];
 export type BusinessName = { name: string };
 
 export type BalanceDateWords = { approved: string; ask: string; joined: string };
-export type BalanceDateChoice = { month: number; first: boolean; ends: string[]; lastEnd: string; usual: number; words: BalanceDateWords; last: { from: string; was: number } | null; unapproved: boolean };
-export type BalanceDatePlan = { from: string; year: { from: string; to: string } | null };
+export type BalanceDateChoice = { month: number; first: boolean; ends: string[]; lastEnd: string; usual: number; words: BalanceDateWords; last: { from: string; was: number; withPeriods: boolean } | null; unapproved: boolean };
+export type BalanceDatePlan = {
+  from: string;
+  year: { from: string; to: string } | null;
+  gst?: { last: { start: string; end: string; due: string } | null; periods: { start: string; end: string }[]; due: string } | undefined;
+};
 
 export type SessionView = {
   user: { name: string };
