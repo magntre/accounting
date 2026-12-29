@@ -271,6 +271,81 @@ test('a coding taken back opens at what is missing, or else at what no longer ad
   await expect(page.locator('[data-part="0"] .shared input')).toBeFocused();
 });
 
+async function takingBack(page: Parameters<typeof standIn>[0]) {
+  await standIn(page);
+  const ledger = { waiting: true, reads: 0 };
+  let taken = false;
+  await page.route('**/api/bank/lines/a/coding/undo**', (route) => {
+    taken ||= !route.request().url().includes('dryRun');
+    return route.fulfill({ json: taken ? { undo: { state: 'pending' } } : {} });
+  });
+  await page.route('**/api/bank/lines/a/coding', (route) => {
+    ledger.reads += 1;
+    const coding = { key: 'bank:a:1', state: 'booked', refusal: null, contact: null, note: null, entry: [], undo: taken ? { state: 'pending', refusal: null } : null };
+    return route.fulfill({ json: { coding: ledger.waiting ? coding : null } });
+  });
+  await page.clock.install();
+  await page.goto('/bank/lines?show=all');
+  await page.locator('tbody tr.line').first().click();
+  await page.getByRole('button', { name: 'Take back' }).press('Enter');
+  await expect(page.getByRole('button', { name: 'Check again' })).toBeEnabled();
+  return ledger;
+}
+
+test('a line being taken back is asked about by itself, then left on Check again', async ({ page }) => {
+  const ledger = await takingBack(page);
+  const again = page.getByRole('button', { name: 'Check again' });
+  await expect
+    .poll(
+      async () => {
+        await page.clock.runFor(1000);
+        return ledger.reads;
+      },
+      { intervals: [50], timeout: 10_000 },
+    )
+    .toBe(7);
+  await expect(again).toBeFocused();
+  ledger.waiting = false;
+  await again.press('Enter');
+  await expect(page.getByLabel('Account, invoice or bill')).toBeFocused();
+});
+
+test('a line that reopens while the person is elsewhere does not take the focus', async ({ page }) => {
+  const ledger = await takingBack(page);
+  const elsewhere = page.getByLabel('Only lines still to code');
+  await elsewhere.focus();
+  ledger.waiting = false;
+  await expect
+    .poll(
+      async () => {
+        await page.clock.runFor(1000);
+        return page.getByLabel('Account, invoice or bill').isVisible();
+      },
+      { intervals: [50], timeout: 10_000 },
+    )
+    .toBe(true);
+  await expect(elsewhere).toBeFocused();
+});
+
+test('an account with nothing left points at the one that has, and a lone offer has the focus', async ({ page }) => {
+  await standIn(page);
+  const choices = { registered: false, taxCodes: [], accounts: [{ code: '4000', name: 'Sales', type: 'income', role: null }], documents: [], foreignDocuments: [], last: null, alike: { account: '4000', date: '2026-02-12', text: 'Kowhai Cafe FEB' } };
+  await page.route('**/api/bank/lines/b/choices', (route) => route.fulfill({ json: choices }));
+  await page.goto('/bank/lines?account=1010');
+  await expect(page.getByText('Nothing left to code in Savings account.')).toContainText('Everyday account has 2 lines to code.');
+  await page.getByRole('main').getByRole('link', { name: 'Everyday account' }).press('Enter');
+  await page.locator('tbody tr.line').first().press('Enter');
+  const offer = page.getByRole('button', { name: /^Code it as on/ });
+  await expect(offer).toBeFocused();
+  await offer.press('Enter');
+  await expect(page.getByRole('button', { name: 'Show what will be booked' })).toBeFocused();
+  const transfers = { accounts: [{ code: '1010', name: 'Savings account', currency: 'NZD' }], waiting: [{ line: 'w', account: '1010', date: '2026-03-12' }], coded: [] };
+  await page.route('**/api/bank/lines/b/choices', (route) => route.fulfill({ json: { ...choices, alike: undefined, transfers } }));
+  await page.reload();
+  await page.locator('tbody tr.line').first().press('Enter');
+  await expect(page.getByRole('button', { name: 'Use this transfer' })).toBeFocused();
+});
+
 test('an invoice in US dollars is received into the NZ dollar account with both amounts', async ({ page }) => {
   await standIn(page);
   const invoice = { id: 'u', kind: 'invoice', number: 'INV-0051', party: 'Tern Studio', date: '2026-03-01', outstanding: money('146000', 'USD') };

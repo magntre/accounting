@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Api, ApiError } from '../api.ts';
-import { CodedStore, type CodedState } from './coded-state.ts';
+import { answered, CodedStore, type CodedState } from './coded-state.ts';
 import { undoProblems } from './coding-texts.ts';
 
 type Coded = Extract<CodedState, { kind: 'coded' }>;
@@ -117,4 +117,70 @@ test('money that cannot be taken back or booked is explained in words, not in co
   const refused = (code: string) => undoProblems(new ApiError(409, 'refused', 'r', [{ code }]))[0]!;
   for (const code of ['no_rate', 'no_role', 'unsettled', 'overdrawn', 'too_large', 'spent', 'refunded']) assert.doesNotMatch(refused(code), /the books do not take this/i, code);
   assert.equal(refused('spent'), 'Some of this money has been paid out since. Take those payments back first.');
+});
+
+test('asked again by itself, the coding is never shown as busy, and a lost answer keeps it shown', async () => {
+  const reads: [number, unknown][] = [[200, coding('booked', { state: 'pending', refusal: null })], [503, {}], [200, coding('booked', { state: 'pending', refusal: null })], [200, coding('booked', { state: 'booked', refusal: null })]];
+  const busy: (boolean | undefined)[] = [];
+  const store: CodedStore = new CodedStore(new Api(async () => {
+    const now = store.state();
+    busy.push(now.kind === 'coded' ? now.busy : undefined);
+    const [status, body] = reads.shift()!;
+    return new Response(JSON.stringify(body), { status });
+  }), 'b');
+  await store.load();
+  const shown = store.state() as Coded;
+  assert.equal(await store.askAgain(), false);
+  assert.deepEqual(store.state(), shown);
+  assert.notEqual(store.state(), shown);
+  assert.equal(await store.askAgain(), true);
+  assert.equal((store.state() as Coded).busy, false);
+  assert.equal(await store.askAgain(), true);
+  assert.deepEqual(store.state(), { kind: 'open' });
+  assert.equal(await store.askAgain(), false);
+  assert.deepEqual(busy, [undefined, false, false, false]);
+});
+
+test('asked again by itself, a coding the ledger has refused leaves the line open', async () => {
+  const answers = [coding('pending'), coding('refused')];
+  const store = new CodedStore(new Api(async () => new Response(JSON.stringify(answers.shift()))), 'b');
+  await store.load();
+  assert.equal(await store.askAgain(), true);
+  assert.deepEqual(store.state(), { kind: 'open' });
+});
+
+test('nothing is asked by itself while the coding is being read or changed', async () => {
+  let asked = 0;
+  const store = new CodedStore(new Api(() => (++asked === 1 ? Promise.resolve(new Response(JSON.stringify(coding('pending')))) : new Promise(() => {}))), 'b');
+  await store.load();
+  void store.load();
+  assert.equal(await store.askAgain(), false);
+  assert.equal(asked, 2);
+});
+
+test('a late answer does not replace what was read meanwhile', async () => {
+  const held: ((body: unknown) => void)[] = [];
+  const store = new CodedStore(new Api(() => new Promise((done) => held.push((body) => done(new Response(JSON.stringify(body)))))), 'b');
+  const first = store.load();
+  held[0]!(coding('pending'));
+  await first;
+  const asked = store.askAgain();
+  const pressed = store.load();
+  held[2]!(coding('booked'));
+  await pressed;
+  held[1]!(coding('pending'));
+  assert.equal(await asked, false);
+  assert.equal((store.state() as Coded).coding.state, 'booked');
+});
+
+test('what became of a waiting coding is said, and nothing is said while it still waits', () => {
+  const read = (state: string, undo: object | null = null, gone?: boolean) => ({ ...coding(state, undo).coding, gone }) as unknown as Coded['coding'];
+  const shown = (of: Coded['coding']): CodedState => ({ kind: 'coded', coding: of, problems: [], busy: false });
+  const undoing = read('booked', { state: 'pending' });
+  assert.equal(answered(undoing, { kind: 'open' }), 'Taken back. The line can be coded again.');
+  assert.equal(answered(read('booked', { state: 'pending' }, true), { kind: 'open' }), 'Taken back.');
+  assert.equal(answered(undoing, shown(undoing)), '');
+  assert.equal(answered(read('pending'), shown(read('booked'))), 'Booked.');
+  assert.equal(answered(read('pending'), shown(read('conflicted'))), '');
+  assert.equal(answered(read('booked'), { kind: 'open' }), '');
 });
