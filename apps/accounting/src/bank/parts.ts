@@ -31,7 +31,7 @@ export type CodedPart = {
 };
 export type DocumentPart = { document: string; amount: string; settles?: string; account?: undefined; tax?: undefined };
 export type Part = CodedPart | DocumentPart;
-export type Account = { id: string; code: string; role: string | null; bank: boolean; stopped?: boolean; type?: string };
+export type Account = { id: string; code: string; role: string | null; bank: boolean; canOwe?: boolean; stopped?: boolean; type?: string };
 export type Side = 'debit' | 'credit';
 export type EntryPart = { account: string; side: Side; amount: bigint; currency?: string };
 export type SupplyInfo = 'held' | 'not_held';
@@ -55,6 +55,7 @@ export type Foreign = {
   clearing: string;
   result?: string;
   drawn?: Drawn;
+  settle?: (value: bigint) => bigint;
 };
 export type Drawn = { account: string; currency: string; amount: bigint; value: bigint; below?: boolean };
 export type Payouts = { clearing: string; result?: string; released: Map<number, Covered> };
@@ -520,7 +521,8 @@ export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
   if (share !== undefined && revalued !== undefined) {
     return refused({ code: 'not-built', message: 'paying a document on a line that draws more from a gateway account than arrived is not built yet' });
   }
-  const carried = foreign && (foreign.carried ?? share ?? valued + (revalued ?? 0n));
+  const worth = foreign && (foreign.carried ?? share ?? valued + (revalued ?? 0n));
+  const carried = foreign?.settle ? foreign.settle(worth!) : worth;
   if (foreign && carried !== undefined) {
     const { clearing, result, currency } = foreign;
     const difference = carried - valued;
@@ -532,7 +534,7 @@ export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
       ...(drawn ? entryPart(drawn.account, drawn.amount, 'credit') : []),
       ...entryPart(clearing, line.amount - (drawn?.amount ?? 0n) - settledAbroad, 'credit'),
     ];
-    if (foreign.carried !== undefined || share !== undefined) {
+    if (foreign.carried !== undefined || share !== undefined || carried !== worth) {
       exchange.rows.clear();
       if (parts.length === 1 && paid.length) exchange.rows.set(paid[0]!.position, difference);
       else exchange.line = difference;

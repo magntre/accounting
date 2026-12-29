@@ -1166,3 +1166,61 @@ test('the mark of an account that can owe money is set and taken off again by th
   const home = await setCanOwe(server, mine, inHomeMoney, true, { operator: 'operator' });
   assert.deepEqual(home?.refused.map(({ code }) => code), ['can_owe']);
 });
+
+test('a marked card goes below zero, is repaid from home money and from dollars, and an early repayment can be undone', async () => {
+  const tenant = randomUUID();
+  await inTenant(`INSERT INTO books VALUES ('${tenant}', 'ledger', 'NZ', 'NZD', 'Pacific/Auckland')`, tenant);
+  await inTenant(`INSERT INTO accounts (tenant_id, id, code, name, type, role) VALUES
+    ('${tenant}', gen_random_uuid(), '010', 'Everyday', 'asset', NULL), ('${tenant}', gen_random_uuid(), '190', 'Dollars', 'asset', NULL),
+    ('${tenant}', gen_random_uuid(), '120', 'Card', 'liability', NULL), ('${tenant}', gen_random_uuid(), '200', 'Sales', 'income', NULL),
+    ('${tenant}', gen_random_uuid(), '400', 'Costs', 'expense', NULL), ('${tenant}', gen_random_uuid(), '840', 'Exchange', 'expense', 'fx_result'),
+    ('${tenant}', gen_random_uuid(), '830', 'FX clearing', 'liability', 'fx_clearing'),
+    ('${tenant}', gen_random_uuid(), '850', 'Transfers', 'asset', 'transfers')`, tenant);
+  await inTenant(`INSERT INTO rates (tenant_id, operator, currency, rate_date, number, quoted, quote, source)
+    VALUES ('${tenant}', 'tester', 'USD', '2026-04-10', 1, 0.59, 'foreign_per_home', 'typed'),
+      ('${tenant}', 'tester', 'USD', '2026-05-02', 1, 0.58, 'foreign_per_home', 'typed')`, tenant);
+  const lines = async (code: string, extra: string, ...rows: string[]) => {
+    const add = `bank add --account ${code} --label L --first-date 2026-04-01${extra}`;
+    assert.equal((await command(add, JSON.stringify(mapping), tenant))[0], exit.done);
+    const file = ['Date,Amount,Payee', ...rows].join('\n');
+    assert.equal((await command(`bank import --account ${code} --save`, file, tenant))[0], exit.done);
+    const found = await inTenant(`SELECT v.line_id AS line FROM bank_line_versions v
+      JOIN bank_accounts b ON b.tenant_id = v.tenant_id AND b.id = v.bank_account_id
+      JOIN accounts a ON a.tenant_id = b.tenant_id AND a.id = b.account_id
+      WHERE a.code = '${code}' ORDER BY v.line_date, v.amount`, tenant);
+    return found.map(({ line }) => line as string);
+  };
+  const [paid] = await lines('010', '', '20/04/2026,-862.07,Card');
+  const usd = ' --currency USD';
+  const [sale, moved] = await lines('190', usd, '10/04/2026,300.00,Client', '02/05/2026,-100.00,Card');
+  const [bought, repaid, arrived, again] = await lines('120', `${usd} --can-owe`,
+    '10/04/2026,-200.00,Shop', '20/04/2026,500.00,Repaid', '02/05/2026,-500.00,Shop', '02/05/2026,100.00,Repaid');
+  const who = { by: { operator: 'tester' }, now: new Date(), maxAgeDays: 40 };
+  const settled = async (saved: Awaited<ReturnType<typeof saveCoding>>) => {
+    assert.ok('id' in saved, JSON.stringify(saved));
+    await postingStore(server, tenant).settle(saved.id, { state: 'booked', entryId: saved.id });
+    return saved;
+  };
+  const code = async (line: string, account: string, amount: string) =>
+    settled(await saveCoding(server, tenant, line, [{ account, amount }], who));
+  const card = async () => (await inTenant(`SELECT concat_ws(' ', sum(m.foreign_amount), sum(m.home_amount)) AS held
+    FROM money_movements m JOIN accounts a ON a.tenant_id = m.tenant_id AND a.id = m.account_id WHERE a.code = '120'`, tenant))[0].held;
+  const result = async (id: string) => (await inTenant(`SELECT concat_ws(' ', l.side, l.amount) AS line FROM posting_lines l
+    JOIN accounts a ON a.tenant_id = l.tenant_id AND a.id = l.account_id WHERE l.posting_id = '${id}' AND a.code = '840'`, tenant))
+    .map(({ line }) => line);
+
+  await code(bought, '400', '-200.00');
+  assert.equal(await card(), '-20000 -33898');
+  const repayment = await settled(await saveConversion(server, tenant, { out: paid, in: repaid }, who));
+  assert.deepEqual([await card(), await result(repayment.id)], ['30000 51724', ['debit 585']]);
+  await code(arrived, '400', '-500.00');
+  assert.equal(await card(), '-20000 -34483');
+  await code(sale, '200', '300.00');
+  await code(moved, '120', '-100.00');
+  const transfer = await code(again, '190', '100.00');
+  assert.deepEqual([await card(), await result(transfer.id)], ['-10000 -17242', ['credit 292']]);
+  const original = await planReversal(server, tenant, repayment.key);
+  assert.ok(!('refused' in original), JSON.stringify(original));
+  assert.equal(typeof (await saveReversal(server, tenant, original)), 'string');
+  assert.equal(await card(), '-60000 -102864');
+});
