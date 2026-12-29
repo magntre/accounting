@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { OpeningItems } from './books-api.ts';
 import { reaching } from '../list-page.ts';
-import { found, rowProblem, savedVisible, sideRows } from './unpaid-texts.ts';
+import { found, rowProblem, savedVisible, sideRows, sideWords } from './unpaid-texts.ts';
 
 const counts = (added: number, known: number, contacts: number) => ({ added, known, contacts }) as OpeningItems;
 const nzd = (amount: string) => ({ amount, currency: 'NZD' });
@@ -59,4 +59,24 @@ test('a saved item further down is reached by whole pages, and a jump never hide
   assert.deepEqual([0, 199, 200, 449].map((index) => reaching(200, index)), [200, 200, 400, 600]);
   assert.equal(reaching(600, 10), 600);
   assert.equal(reaching(200, -1), 200);
+});
+
+test('the difference from the opening balances is said in words and stops nothing', () => {
+  const money = (amount: string, currency = 'NZD') => ({ amount, currency });
+  const sides = [
+    { side: 'receivable', file: money('115000'), opening: money('100000'), difference: money('15000') },
+    { side: 'payable', file: money('100'), opening: money('300'), difference: money('-200') },
+    { side: 'payable', file: money('100'), opening: money('100'), difference: money('0') },
+    { side: 'receivable', file: money('10000', 'USD'), opening: money('10000', 'USD'), difference: money('0', 'USD'), atHome: { file: money('16500'), opening: money('16000'), difference: money('500') } },
+    { side: 'payable', file: money('100', 'EUR'), opening: money('100', 'EUR'), difference: money('0', 'EUR'), atHome: { file: money('200'), opening: money('200'), difference: money('0') } },
+    { side: 'payable', file: money('900', 'EUR'), opening: money('100', 'EUR'), difference: money('800', 'EUR'), atHome: { file: money('1800'), opening: money('200'), difference: money('1600') } },
+  ];
+  assert.deepEqual(sideWords({ sides } as OpeningItems, 2), [
+    'For what you are owed, this is 150.00 more than the opening balances have. You can still save.',
+    'For what you owe, this is 2.00 less than the opening balances have. You can still save.',
+    'For what you owe, this agrees with the opening balances.',
+    'For what you are owed in the value of USD, this is 5.00 NZD more than the opening balances have. You can still save.',
+    'For what you owe in EUR, this agrees with the opening balances.',
+    'For what you owe in EUR, this is 8.00 more than the opening balances have. You can still save.',
+  ]);
 });

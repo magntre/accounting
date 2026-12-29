@@ -33,7 +33,8 @@ const ourHeadings = ['code,debit,credit', 'code,debit,credit,currency,home_value
 
 export const isOurFile = (rows: readonly FileRow[]): boolean => rows[0]?.skip === 0 && ourHeadings.includes(rows[0].cells.join());
 
-const totalWord = /^(grand )?totals?:?$/i;
+export const currencyHeading = /currency|denomination|\b(ccy|curr?)\b/i;
+export const totalWord = /^(grand )?totals?:?$/i;
 
 export function chosenAt(rows: readonly FileRow[], at: number, before?: Choice): Choice {
   const row = rows[at]!;
@@ -63,13 +64,16 @@ export function chosenAt(rows: readonly FileRow[], at: number, before?: Choice):
 
 export const firstChoice = (rows: readonly FileRow[], before?: Choice): Choice => chosenAt(rows, headingAt(rows), before);
 
-const homeWritten = (written: string, { currency }: Money) =>
+export const homeWritten = (written: string, { currency }: Money) =>
   /^-?$|\d/.test(written) || [currency, ...(currency === 'NZD' ? ['NZ$', '$'] : [])].includes(written);
 
-const otherCurrency = (heading: string, { currency }: Money) =>
+const foreignSign = /(?!\$)\p{Sc}|\b(?!(?:NZ|NZD|DR|CR|GST|TAX|NET|DUE|AMT|INC|EX|NO)\$)[a-z]{1,3}\$/iu;
+
+export const otherCurrency = (heading: string, { currency }: Money) =>
+  foreignSign.exec(heading)?.[0] ??
   (heading.toUpperCase().match(/\b[A-Z]{3}\b/g) ?? []).find((word) => word !== currency && Intl.supportedValuesOf('currency').includes(word));
 
-function amountRead(written: string, { currency, decimals }: Money): bigint | undefined {
+export function amountRead(written: string, { currency, decimals }: Money): bigint | undefined {
   const text = written.trim();
   if (text === '' || text === '-') return 0n;
   const [, bracketed] = /^\((.*)\)$/.exec(text) ?? [];
@@ -87,7 +91,7 @@ function linesOf(rows: readonly FileRow[], choice: Choice, money: Money) {
   const places = named(choice).map((name) => (name ? heading.indexOf(name) : -1));
   if (places.includes(-1) || new Set(places).size < places.length) return undefined;
   const nameAt = choice.name ? heading.indexOf(choice.name) : -1;
-  const currencies = heading.flatMap((name, at) => (/currency|denomination|\b(ccy|curr?)\b/i.test(name) ? [at] : []));
+  const currencies = heading.flatMap((name, at) => (currencyHeading.test(name) ? [at] : []));
   const marked = choice.totalText.trim().toLowerCase();
   const totalAt = choice.totalColumn && marked ? heading.indexOf(choice.totalColumn) : -1;
   const lines: Line[] = [];

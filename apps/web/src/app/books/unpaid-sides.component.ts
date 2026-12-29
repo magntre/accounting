@@ -1,6 +1,6 @@
 import { Component, input } from '@angular/core';
 import type { OpeningItems } from './books-api.ts';
-import { sideRows } from './unpaid-texts.ts';
+import { sideRows, sideWords } from './unpaid-texts.ts';
 
 @Component({
   selector: 'app-unpaid-sides',
@@ -26,6 +26,9 @@ import { sideRows } from './unpaid-texts.ts';
         }
       </tbody>
     </table>
+    @for (words of sideWords({ sides: sides() }, decimals()); track words) {
+      <p>{{ words }}</p>
+    }
   `,
   styles: `
     .money {
@@ -40,4 +43,5 @@ export class UnpaidSidesComponent {
   readonly caption = input.required<string>();
   readonly heading = input.required<string>();
   protected readonly sideRows = sideRows;
+  protected readonly sideWords = sideWords;
 }
