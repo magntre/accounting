@@ -55,6 +55,12 @@ earlier years' profit. When that is all of a cause's amount there, the cause
 says "as earlier years' profit" after it.
 
 One is named only when it brings every account it touches closer to agreeing.
+When no single one makes its accounts agree, two are named together if both
+at once make every account they touch agree; at least one of the two is not an
+open invoice or bill of yours. If two different pairs would do so for the same
+account, none of them is named. On very large books the search for pairs stops
+short, and what it has not explained is still shown.
+Entries that are alike are named together, with "or" between them.
 They are likely causes, not findings: they are found without the old system's
 entries.
 On the page each cause links to the draft, invoice, bill, journal or bank line
