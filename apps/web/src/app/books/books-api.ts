@@ -6,7 +6,7 @@ export type { Account, Imported, OpeningEntry, OpeningGstMoved, OpeningGstView, 
 
 export const largestFile = 256 * 1024;
 
-const badAnswer = () => new ApiError(502, 'bad_answer', '');
+export const badAnswer = () => new ApiError(502, 'bad_answer', '');
 
 const isAccount = (value: Partial<Account>) => typeof value?.code === 'string' && typeof value.name === 'string' && typeof value.type === 'string';
 
@@ -67,7 +67,7 @@ export function failure(error: unknown): ApiError {
   throw error;
 }
 
-const isMoney = (value: OpeningLine['amount'] | undefined) => typeof value?.currency === 'string' && typeof value.amount === 'string' && /^-?\d+$/.test(value.amount);
+export const isMoney = (value: OpeningLine['amount'] | undefined) => typeof value?.currency === 'string' && typeof value.amount === 'string' && /^-?\d+$/.test(value.amount);
 
 const states: Record<OpeningEntry['state'], true> = { pending: true, booked: true, refused: true, conflicted: true };
 
@@ -81,11 +81,11 @@ const isGst = (gst: Partial<Extract<OpeningGstView, { date: string }> & { needs:
 const isMoved = (moved: Partial<OpeningGstMoved>) => [moved.key, moved.date, moved.from, moved.to].every((text) => typeof text === 'string') && isMoney(moved.amount);
 
 function answered(body: unknown): Opening {
-  const { opening, sends, gst = null, moved } = (body ?? {}) as Partial<Opening>;
-  if (typeof sends !== 'boolean' || (gst && !isGst(gst)) || (moved && !isMoved(moved))) throw badAnswer();
-  if (opening === null) return { opening, sends, gst, moved };
+  const { opening, sends, gst = null, moved, corrected = [] } = (body ?? {}) as Partial<Opening>;
+  if (typeof sends !== 'boolean' || (gst && !isGst(gst)) || (moved && !isMoved(moved)) || !Array.isArray(corrected)) throw badAnswer();
+  if (opening === null) return { opening, sends, gst, moved, corrected };
   if (typeof opening?.date !== 'string' || !Object.hasOwn(states, String(opening.state)) || !areLines(opening.lines)) throw badAnswer();
-  return { opening, sends, gst, moved };
+  return { opening, sends, gst, moved, corrected };
 }
 
 export async function settleOpeningGst(api: Api, difference: string, from: GstSource): Promise<void> {
