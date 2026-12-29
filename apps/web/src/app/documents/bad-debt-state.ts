@@ -19,7 +19,7 @@ export function gstWords({ tax, gstClaimed }: Pick<BadDebtPlan, 'tax' | 'gstClai
 }
 
 const laterClaimed = 'If money comes later, its GST belongs to the period it comes in, and that cannot be recorded on this page yet: do not take the write-off back for it.';
-const laterUnclaimed = 'If money comes later, take the write-off back on the invoice, then match the payment to the invoice as usual.';
+const laterUnclaimed = 'If money comes later, take the write-off back on the invoice, then match the payment to the invoice as usual. If you wrote it off in an earlier financial year, close the books for that year first.';
 
 const relocked = 'What is closed has changed since this was worked out, so nothing was booked. Press the button again to see the day.';
 

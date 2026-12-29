@@ -107,7 +107,7 @@ test('GST is claimed back only where it was counted', () => {
   assert.match(gstWords({ tax: money('1500'), gstClaimed: money('0') }, figure, '10 Aug'), /^No GST comes back: the <1500> of GST in this amount was never counted/);
   assert.equal(
     gstWords({ tax: money('0'), gstClaimed: money('0') }, figure, '10 Aug'),
-    'There is no GST in this amount. If money comes later, take the write-off back on the invoice, then match the payment to the invoice as usual.',
+    'There is no GST in this amount. If money comes later, take the write-off back on the invoice, then match the payment to the invoice as usual. If you wrote it off in an earlier financial year, close the books for that year first.',
   );
   assert.match(gstWords({ tax: money('1500'), gstClaimed: money('1500') }, figure, '10 Aug'), /If money comes later, its GST belongs to the period it comes in, and that cannot be recorded on this page yet: do not take the write-off back for it\.$/);
 });

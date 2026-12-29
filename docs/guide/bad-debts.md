@@ -45,7 +45,12 @@ will be booked** says so before you write one off.
   payment to the invoice as usual. On the payments basis the GST counts in the
   period of the payment. A return already filed does not change. If the books
   are closed for the day of the write-off, the page offers to book the reversing
-  entry on the first open day.
+  entry on the first open day. If you wrote it off in an earlier financial year,
+  [close the books](closing-the-books.md) through the end of that year first, so
+  that the reversing entry falls in the year the money comes: in our reading of
+  section CG 3 of the Income Tax Act 2007, money received for a bad debt you
+  deducted is income of the year you receive it. If only part of the money comes,
+  match it, then write off what is still owed again, on the day you do it.
 - GST claimed back: in our reading of section 26(2) of the Goods and Services
   Tax Act 1985, the GST of money recovered belongs to the period the money comes
   in. Accounting cannot record that on the page yet. Do not take the write-off
