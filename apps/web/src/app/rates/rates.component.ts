@@ -6,6 +6,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { currenciesFor } from '../documents/bill-draft.ts';
 import { journalSession } from '../journals/session.ts';
 import { API } from '../services.ts';
+import { RateLoadComponent } from './rate-load.component.ts';
 import type { NewRate } from './rates-api.ts';
 import { RatesStore } from './rates-state.ts';
 import { written } from './rates-texts.ts';
@@ -13,7 +14,7 @@ import { SayDirective } from '../../../../../libs/web/src/say.directive.ts';
 
 @Component({
   selector: 'app-rates',
-  imports: [NoticeComponent, PageComponent, SayDirective],
+  imports: [NoticeComponent, PageComponent, RateLoadComponent, SayDirective],
   template: `
     @let now = store.shown();
     <app-page heading="Exchange rates">
@@ -54,6 +55,9 @@ import { SayDirective } from '../../../../../libs/web/src/say.directive.ts';
           </p>
         </form>
       }
+      @if (session.may('rates.import')) {
+        <app-rate-load [home]="home" (changed)="store.load()" />
+      }
       @if (store.said()) {
         <p appSay>{{ store.said() }}</p>
       }
@@ -92,6 +96,11 @@ import { SayDirective } from '../../../../../libs/web/src/say.directive.ts';
     </app-page>
   `,
   styles: `
+    app-rate-load {
+      display: block;
+      margin-bottom: var(--s4);
+      max-width: 44rem;
+    }
     form {
       display: grid;
       gap: var(--s3);

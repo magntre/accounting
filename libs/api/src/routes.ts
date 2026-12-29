@@ -1152,7 +1152,9 @@ export type RateView = {
 
 export type Rates = { rates: RateView[]; next: string | null };
 
-export type RatesImported = { added: number; corrected: number; unchanged: number };
+export type RateReplaced = RateView & { was: Pick<RateView, 'quote' | 'rate' | 'source'> };
+
+export type RatesImported = { added: number; corrected: number; replaces: RateReplaced[]; unchanged: number };
 
 export type HeldInvoice = {
   invoiceId: string;

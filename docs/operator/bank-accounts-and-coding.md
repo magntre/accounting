@@ -356,8 +356,8 @@ number printed is kept, not its inverse, with at most 10 digits on each side of 
 point and a digit on both sides of a point. The source is 1 to 200 characters saying
 where it came from.
 
-A file with a mistake is refused whole, naming the rows at fault, the first 20
-mistakes. A currency and date comes once in a file. A rate already held as given is
+A file with a mistake is refused whole, naming the rows at fault: the first 20
+mistakes, or every row when the only trouble is big steps. A currency and date comes once in a file. A rate already held as given is
 left alone; a different one for the same currency and date is added beside it and is
 the one used from then on. What was booked does not change.
 
@@ -371,15 +371,18 @@ which is the rest of the line.
 
 The browser interface's server takes the same file at `POST /api/rates/import`, sent
 as `text/csv`, with `dryRun=true` to check it and `confirm=true` for a change over
-the limit. It answers the counts `added`, `corrected` and `unchanged`, so the same
-file sent again answers everything as unchanged. A refused file names each row and a
+the limit. It answers the counts `added`, `corrected` and `unchanged`, and in
+`replaces` each rate that takes the place of another on its date, with what was held
+in `was` (`quote`, `rate`, `source`). A dry run answers what a load would do at that
+moment, without writing. The same file sent again answers everything as unchanged
+and `replaces` empty, so keep the first answer if you want that list. A refused file names each row and a
 code in `error.details`: `rate_change` is the one `confirm=true` accepts, and every
 other needs the file, the settings or the books put right.
 
 `GET /api/rates?currency=USD` lists the rates of a currency, newest first, 100 dates
 that have a rate at a time. `next`, when it is not null, is the `before` to ask for
 the older ones with. A currency or `before` it cannot read answers 400. The
-[Exchange rates](../guide/exchange-rates.md) page uses both, one rate at a time.
+[Exchange rates](../guide/exchange-rates.md) page reads that list and posts to the import.
 `serve` reads the [rate settings](database-and-settings.md#settings) and does not start on one it
 cannot read.
 

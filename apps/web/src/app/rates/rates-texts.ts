@@ -1,5 +1,5 @@
 import type { ErrorDetail } from '../../../../../libs/api/src/errors.ts';
-import type { ApiError } from '../api.ts';
+import { unanswered, type ApiError } from '../api.ts';
 import type { NewRate, RateView } from './rates-api.ts';
 
 export const written = ({ currency, quote, rate }: Pick<RateView, 'currency' | 'quote' | 'rate'>, home: string) =>
@@ -14,6 +14,34 @@ export function unwritten({ date, rate, source }: NewRate): string {
   if (!date) return 'Write the day.';
   if (!rate) return words['bad_rate']!;
   return source ? '' : words['bad_source']!;
+}
+
+const counted = (count: number, one: string, many: string) => (count === 1 ? one : `${count} ${many}`);
+
+export function wouldLoad({ added, corrected, unchanged }: { added: number; corrected: number; unchanged: number }): string {
+  if (!added) return 'Nothing would change: every rate in the file is already there.';
+  const parts = [`${counted(added, '1 rate', 'rates')} to load`];
+  if (corrected) parts.push(`${counted(corrected, '1 of them replaces', 'of them replace')} a rate that day already has`);
+  const already = unchanged ? ` ${counted(unchanged, '1 is', 'are')} already there.` : '';
+  return `${parts.join(', ')}.${already} Nothing is loaded yet.`;
+}
+
+export const loadLabel = ({ added, corrected }: { added: number; corrected: number }) =>
+  `Load ${counted(added, '1 rate', 'rates')}${corrected ? `, replacing ${corrected}` : ''}`;
+
+export function loaded({ added, corrected }: { added: number; corrected: number }): string {
+  if (!added) return 'Those rates were already there.';
+  const said = `Loaded ${counted(added, '1 rate', 'rates')}.`;
+  return corrected ? `${said} ${corrected} replaced what the day had. What was booked does not change, but reports that value foreign money at those rates do.` : said;
+}
+
+export function notLoaded(step: 'check' | 'load', error: ApiError): string {
+  if (bigChange(error)) return 'Some rates are a big step from the one before. Check these rows.';
+  if (error.details.some(({ row }) => row !== undefined)) return 'Nothing was loaded. Correct the file and choose it again.';
+  if (error.details.some(({ code }) => code === 'no_books')) return words['no_books']!;
+  if (error.status === 403) return 'You are not allowed to add rates.';
+  if (step === 'load' && unanswered(error)) return 'The rates may not have been loaded. Check the file again: the same rate is not added twice.';
+  return 'The file could not be checked. Try again.';
 }
 
 export function added({ added, corrected }: { added: number; corrected: number }): string {
