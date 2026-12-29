@@ -1,5 +1,6 @@
 import { refusalWords } from '../journals/journals-texts.ts';
-import { codeToTell } from '../../../../../libs/api/src/refusals.ts';
+import { codeToTell, refusalReason } from '../../../../../libs/api/src/refusals.ts';
+import { today } from '../reports/report-texts.ts';
 import type { ApiError } from '../api.ts';
 import type { AppliedRate } from '../../../../../libs/api/src/routes.ts';
 import { formatDay, formatFigure, numbered } from '../../../../../libs/web/src/format.ts';
@@ -16,6 +17,18 @@ export const filledText = (from: FilledFrom, thisYear: number) => {
 
 export const againText = (from: { readonly date: string; readonly text: string }, thisYear: number) =>
   `Filled in as coded last time, on ${formatDay(from.date, thisYear)}${from.text && `: ${from.text}`}. Change what differs.`;
+
+type Earlier = NonNullable<CodingChoices['earlier']>;
+
+export function earlierText({ refused, parts }: Earlier, lost: readonly string[], timeZone: string, thisYear: number): string {
+  const day = (date: string) => formatDay(date, thisYear);
+  const tried = refused && `Refused on ${day(today(timeZone, new Date(refused.at)))}: ${refusalReason(refused.refusal, day)}.`;
+  const filled = parts
+    ? `Filled in from the coding ${refused ? 'that was refused' : 'you took back'}.`
+    : `${refused ? 'What was tried' : 'What you took back'} cannot be filled in here: choose it again.`;
+  const empty = lost.length ? `Left empty, as no longer in use: ${lost.join(', ')}.` : '';
+  return [tried, filled, empty, tried && codeToTell(refused?.refusal)].filter(Boolean).join(' ');
+}
 
 export const offerText = (from: { readonly date: string; readonly text: string; readonly account: string }, thisYear: number) =>
   `Code it as on ${formatDay(from.date, thisYear)}: ${from.text}, ${from.account}`;

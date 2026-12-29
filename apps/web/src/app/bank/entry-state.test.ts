@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Api, ApiError } from '../api.ts';
-import { codingProblems, differenceText, exchangeText, paidAbroadText, preparedPaidText, settledText, taxedText } from './coding-texts.ts';
+import { codingProblems, earlierText, differenceText, exchangeText, paidAbroadText, preparedPaidText, settledText, taxedText } from './coding-texts.ts';
 import type { CodingChoices } from './coding-api.ts';
-import { EntryStore, firstAsked, offered, takesShare, transferHints, payeeName, type EntryState, type Typed } from './entry-state.ts';
+import { EntryStore, firstAsked, offered, takesShare, transferHints, payeeName, fromEarlier, type EntryState, type Typed } from './entry-state.ts';
 import { found, options } from './find.ts';
 import { codingChoices } from './coding-api.ts';
 
@@ -673,4 +673,90 @@ test('a refusal with anything else in it is not waited for', async () => {
   entry.change(0, { pays: { account: '4000' } });
   await entry.go();
   assert.equal(ready().waiting, false);
+});
+
+const booked = {
+  ...choices,
+  registered: true,
+  taxCodes: [{ code: 'standard_purchase', direction: 'purchase', label: 'GST on purchases', supplyInfo: true, reasons: [] }],
+  accounts: [{ code: '4000', name: 'Materials' }, { code: '4100', name: 'Tools' }],
+};
+
+test('a coding taken back fills the form as it was, and nothing is booked by that', async () => {
+  const earlier = {
+    payee: 'Vale',
+    note: 'half each',
+    parts: [
+      { account: '4000', name: 'Materials', amount: '-300', tax: 'standard_purchase', supplyInfo: 'held' },
+      { account: '4100', name: 'Tools', amount: '-200', tax: 'standard_purchase' },
+    ],
+  };
+  const { entry, sent, ready } = await opened((path) => (path.endsWith('choices') ? [200, { ...booked, earlier }] : undefined), -500n);
+  const { parts, payee, note } = ready();
+  assert.deepEqual(parts.map((part) => [part.find, part.amount, part.tax, part.supplyInfo]), [['4000 Materials', '3.00', 'standard_purchase', 'held'], ['4100 Tools', '2.00', 'standard_purchase', '']]);
+  assert.deepEqual([payee, note, sent.length], ['Vale', 'half each', 1]);
+  await entry.go();
+  assert.deepEqual(sent.at(-1)?.[1], {
+    parts: [
+      { account: '4000', amount: '-3.00', tax: 'standard_purchase', supplyInfo: 'held' },
+      { account: '4100', amount: '-2.00', tax: 'standard_purchase' },
+    ],
+    contact: { name: 'Vale' },
+    note: 'half each',
+  });
+});
+
+test('what is no longer in use is left empty and named', async () => {
+  const earlier = { payee: null, note: null, parts: [{ account: '4200', name: 'Freight', amount: '-500', tax: 'gone_code' }, { document: 'x', kind: 'bill', number: 'HH-1', amount: '-100' }] };
+  const all = { ...booked, earlier };
+  const found = fromEarlier(all as unknown as CodingChoices, { id: 'b', amount: -600n, currency: 'NZD', decimals: 2, text: '', date: '2026-03-12' })!;
+  assert.deepEqual(found.parts.map((part) => [part.pays, part.tax, part.amount]), [[undefined, '', '5.00'], [undefined, '', '1.00']]);
+  assert.deepEqual(found.lost, ['account 4200 Freight', 'GST code gone_code', 'bill HH-1']);
+  assert.equal(earlierText(earlier, found.lost, 'UTC', 2026), 'Filled in from the coding you took back. Left empty, as no longer in use: account 4200 Freight, GST code gone_code, bill HH-1.');
+});
+
+test('a transfer fills with the side it answered, and a reason no longer offered is named', () => {
+  const all = {
+    ...booked,
+    transfers: { accounts: [{ code: '1010', name: 'Savings', currency: 'NZD' }], waiting: [], coded: [] },
+    earlier: { payee: null, note: null, parts: [{ transfer: '1010', name: 'Savings', amount: '-500', other: 'line-z' }, { account: '4000', name: 'Materials', amount: '-100', tax: 'standard_purchase', reason: 'gone_reason' }] },
+  };
+  const found = fromEarlier(all as unknown as CodingChoices, { id: 'b', amount: -600n, currency: 'NZD', decimals: 2, text: '', date: '2026-03-12' })!;
+  assert.deepEqual(found.parts.map((part) => [part.pays, part.tax, part.reason]), [[{ transfer: '1010', other: 'line-z' }, '', ''], [{ account: '4000' }, 'standard_purchase', '']]);
+  assert.deepEqual(found.lost, ['GST reason gone_reason']);
+});
+
+test('a bill still to pay fills with what is owed on it, and a reason still offered is kept', () => {
+  const bill = { id: 'x', kind: 'bill', number: 'HH-1', party: 'Harbour Hardware', date: '2026-03-01', outstanding: money('100') };
+  const gst = { code: 'standard_purchase', direction: 'purchase', label: 'GST on purchases', supplyInfo: true, reasons: [{ code: 'kept_reason', label: 'Kept' }] };
+  const earlier = { payee: null, note: null, parts: [{ document: 'x', kind: 'bill', number: 'HH-1', amount: '-100' }, { account: '4000', name: 'Materials', amount: '-500', tax: 'standard_purchase', reason: 'kept_reason', supplyInfo: 'not_held' }] };
+  const all = { ...booked, taxCodes: [gst], documents: [bill], earlier };
+  const found = fromEarlier(all as unknown as CodingChoices, { id: 'b', amount: -600n, currency: 'NZD', decimals: 2, text: '', date: '2026-03-12' })!;
+  assert.deepEqual(found.parts.map((part) => [part.pays, part.tax, part.reason, part.supplyInfo]), [[{ document: 'x' }, '', '', ''], [{ account: '4000' }, 'standard_purchase', 'kept_reason', 'not_held']]);
+  assert.deepEqual(found.lost, []);
+});
+
+test('a refused coding says when and why, in the words of Refused bookings', () => {
+  const refused = { at: '2026-03-11T23:30:00.000Z', refusal: 'PERIOD_LOCKED books are locked through 2026-03-31' };
+  assert.equal(
+    earlierText({ refused, payee: null, note: null, parts: [] }, [], 'Pacific/Auckland', 2026),
+    'Refused on 12 Mar: the period is closed, up to 31 Mar. Filled in from the coding that was refused.',
+  );
+});
+
+test('what was typed since wins over the coding taken back', async () => {
+  const typed = new Map<string, Typed>();
+  const earlier = { payee: 'Vale', note: 'half each', parts: [{ account: '4000', name: 'Materials', amount: '-500' }] };
+  const respond = (path: string): [number, unknown] | undefined => (path.endsWith('choices') ? [200, { ...booked, earlier }] : undefined);
+  const first = await opened(respond, -500n, typed);
+  first.entry.describe({ payee: 'Moss', note: '' });
+  const again = await opened(respond, -500n, typed);
+  assert.deepEqual([again.ready().payee, again.ready().note], ['Moss', '']);
+});
+
+test('an earlier coding not as agreed stops the form, and one that cannot be filled in says so', async () => {
+  const earlier = { payee: null, note: null, parts: [{ document: 'x', amount: '-500' }] };
+  const { entry } = await opened((path) => (path.endsWith('choices') ? [200, { ...booked, earlier }] : undefined), -500n);
+  assert.equal(entry.state().kind, 'failed');
+  assert.equal(earlierText({ payee: null, note: null }, [], 'UTC', 2026), 'What you took back cannot be filled in here: choose it again.');
 });

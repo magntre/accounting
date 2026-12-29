@@ -4,13 +4,13 @@ import { formatFigure } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { lookAgain } from '../look-again.ts';
 import { movedDay, movedWords } from '../moved-words.ts';
-import { API } from '../services.ts';
+import { API, SESSION } from '../services.ts';
 import { BookingComponent } from './booking.component.ts';
 import { ConversionComponent } from './conversion.component.ts';
 import type { AppliedRate } from '../../../../../libs/api/src/routes.ts';
 import type { CodingChoices, CodingPlan } from './coding-api.ts';
-import { claimedQuestion, currencyName, differenceText, exchangeText, againText, codedSideText, filledText, offerText, paidAbroadText, settledText, taxedText, stillWaiting, transferPlanText, waitingSideText } from './coding-texts.ts';
-import { EntryStore, firstAsked, offered, payeeName, transferHints, type Line, type Typed, takesShare } from './entry-state.ts';
+import { claimedQuestion, currencyName, differenceText, exchangeText, againText, codedSideText, earlierText, filledText, offerText, paidAbroadText, settledText, taxedText, stillWaiting, transferPlanText, waitingSideText } from './coding-texts.ts';
+import { EntryStore, firstAsked, fromEarlier, offered, payeeName, transferHints, type Line, type Typed, takesShare } from './entry-state.ts';
 import { billedNote, documentsOf, fitting, found, namesOf, options, payWords, transferOptions, type Option } from './find.ts';
 import { comesBack, foreignDecimals, homePayout, paidOutChange, typedAmount, type Entered, type FilledFrom } from './parts-draft.ts';
 import { RateLinkComponent } from '../rates/rate-link.component.ts';
@@ -47,6 +47,9 @@ const firstFields = { pays: '.pays input', tax: '.tax', match: '.match', go: 'bu
           @if (now.kind === 'ready') {
           @let choice = choices();
           <div class="entered">
+          @if (earlier(); as before) {
+            <app-notice>{{ before }}</app-notice>
+          }
           @if (choice.fits.length === 1) {
             <p class="muted">One invoice or bill fits this line: {{ choice.names.get(choice.fits[0]!.id) }}.</p>
             @if (now.parts.length === 1 && !isPaying(now.parts[0]!.pays)) {
@@ -385,12 +388,20 @@ export class EntryComponent implements OnInit {
     const fits = fitting(now.choices, this.line());
     return { fits, options: options(now.choices, fits, this.line()), names: namesOf(now.choices) };
   });
+  protected readonly earlier = computed(() => {
+    const now = this.store.state();
+    if (now.kind !== 'ready' || !now.choices.earlier) return '';
+    const session = this.#session.state();
+    const zone = session.kind === 'signed-in' ? session.session.timeZone : 'UTC';
+    return earlierText(now.choices.earlier, fromEarlier(now.choices, this.line())?.lost ?? [], zone, new Date().getFullYear());
+  });
   protected readonly payWords = payWords;
   protected readonly needsTransfers = pointsToTransfers;
   protected readonly needsExchange = pointsToExchange;
   protected readonly movedWords = movedWords;
   protected readonly movedDay = movedDay;
   readonly #api = inject(API);
+  readonly #session = inject(SESSION);
   readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly #injector = inject(Injector);
   #gaveUp?: Signal<boolean>;
@@ -427,6 +438,7 @@ export class EntryComponent implements OnInit {
 
   #firstField(): keyof typeof firstFields {
     const now = this.store.state();
+    if (now.kind === 'ready' && now.choices.earlier?.parts) return now.parts.every((part) => part.pays) ? 'go' : 'pays';
     const untouched = now.kind === 'ready' && now.parts.length === 1 && !now.parts[0]!.find;
     return untouched && this.choices().fits.length === 1 ? 'match' : firstAsked(now);
   }

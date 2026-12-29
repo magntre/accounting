@@ -537,8 +537,13 @@ test('opening balances are corrected in one step, and only where nothing booked 
   assert.deepEqual(of('acc:opening/2'), [['100', 5000], ['610', 2000], ['830', 161500], ['970', -168500]]);
   for (const { id, state } of entries) if (state === 'pending') await settle(id as string);
   assert.deepEqual((await corrections(server, tenant)).map(({ by, reason }) => [by, reason]), [['Owner', 'the gateway held dollars']]);
-  const again = await planCoding(server, tenant, await lineOf(1316), [{ account: '620', amount: '13.16', currency: 'USD', taken: '10.00' }], 4);
-  assert.ok(!('refused' in again), JSON.stringify(again, plain));
+  const taken = await code(1316, { account: '620', amount: '13.16', currency: 'USD', taken: '10.00' });
+  const back = await planReversal(server, tenant, taken.key);
+  assert.ok(!('refused' in back), JSON.stringify(back, plain));
+  await settle((await saveReversal(server, tenant, back)) as string);
+  const chosen = await codingChoices(server, tenant, await lineOf(1316));
+  assert.ok(chosen && !('refused' in chosen));
+  assert.deepEqual(chosen.earlier, { payee: null, note: null });
 });
 
 test('a conversion codes one line of each account with one posting, and both are freed together', async () => {
