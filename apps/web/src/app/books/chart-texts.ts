@@ -37,6 +37,7 @@ const holding: Readonly<Record<string, (value: string) => string>> = {
   held_bill_draft: () => 'a bill not yet approved names it',
   held_invoice_draft: () => 'an invoice not yet approved names it',
   held_year_end: () => 'a typed year-end line names it',
+  held_asset: () => 'an asset in the register names it',
 };
 
 const freeing: Readonly<Record<string, (value: string) => string>> = {

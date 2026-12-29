@@ -2,7 +2,7 @@ import { formatDay } from '../../../../../libs/web/src/format.ts';
 import type { Money, NewYearEndLine, YearEnd, YearEndLook } from '../../../../../libs/api/src/routes.ts';
 import type { ApiError } from '../api.ts';
 import { typedAmount } from '../bank/parts-draft.ts';
-import { closedNote, dayAsked, figure, reportProblem, standing, unsettledNotes } from './report-texts.ts';
+import { closedNote, dayAsked, figure, reportProblem, standing, uncodedNote, unsettledNotes } from './report-texts.ts';
 import { otherBalances } from './statement.ts';
 
 const looks: Record<YearEndLook['key'], string> = {
@@ -19,6 +19,7 @@ const looks: Record<YearEndLook['key'], string> = {
   not_depreciated: 'No depreciation is booked on this fixed asset in this year, so box 13 holds none for it. Depreciation is booked as a journal.',
   no_closing_value: 'Foreign balances could not be valued at the end of the year.',
   closing_value_later: 'Foreign balances are valued at the end of the year once it has ended.',
+  uncoded: 'Bank lines of this year are not coded yet, so their money is not in these figures.',
 };
 
 const listed = (items: string[]) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`);
@@ -110,8 +111,8 @@ export function yearEndView(report: YearEnd, today: string) {
       off.length ? '' : 'Checked: the net profit of the boxes agrees with the profit and loss, and assets less liabilities agree with equity.',
     ].filter(Boolean),
     look: report.look.map((item) => {
-      const { key, account, why, day: starts } = item;
-      const said = starts ? booksStart(starts, key) : `${looks[key] ?? key}${toCheck(report, item)}`;
+      const { key, account, why, day: starts, lines } = item;
+      const said = lines ? uncodedNote(lines, 'up to the end of this year') : starts ? booksStart(starts, key) : `${looks[key] ?? key}${toCheck(report, item)}`;
       return {
         key: `${key} ${account?.code ?? ''}`,
         code: account?.code ?? '',

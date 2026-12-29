@@ -13,6 +13,8 @@ test.beforeEach(async ({ page }) => {
   await standInBooks(page);
   await standInReports(page);
   await standInTax(page);
+  const van = { id: 'v', name: 'Delivery van', account: { code: '1500', name: 'Vehicles' }, accumulated: { code: '1510', name: 'Vehicle depreciation' }, building: false, bought: '2023-06-02', available: '2023-06-05', cost: { amount: '4200000', currency: 'NZD' }, method: 'diminishing_value', rate: '30', start: { at: '2025-03-31', taxValue: { amount: '2058000', currency: 'NZD' }, boostToDate: { amount: '0', currency: 'NZD' } } };
+  await page.route('**/api/assets', (route) => route.fulfill({ json: { assets: [van] } }));
   const enrolled = { setUp: true, enrolled: true, enrolWithoutCode: false, unlockedUntil: null, waitUntil: null, refusedCodes: null };
   const refused = { posting: 'p', step: 'journal', key: 'invoice:1', date: '2026-02-20', what: 'Journal: Move bond to prepayments', amounts: [{ total: { amount: '23000', currency: 'NZD' }, decimals: 2 }], state: 'refused', reason: 'The period is closed through 28 Feb 2026.', action: 'Book it again, or mark it as dealt with if it is already entered.', canDeal: true };
   const unpaid = { posting: 'q', step: 'payment', key: 'payment:1', date: '2026-02-21', what: 'Payment for invoice INV-1042, Harbour Cafe', amounts: [{ total: { amount: '34500', currency: 'NZD' }, decimals: 2 }], state: 'refused', reason: 'The period is closed through 28 Feb 2026.', action: 'Try to book it.' };
@@ -90,6 +92,7 @@ for (const [name, path, heading, value] of [
   ['settings-business', '/settings/business', 'Your business', 'Time zone'],
   ['settings-chart', '/settings/chart', 'Chart of accounts', 'Everyday account'],
   ['account', '/account', 'Your account', 'Journals are'],
+  ['settings-assets', '/settings/assets', 'Fixed assets', 'Delivery van'],
   ['settings-opening', '/settings/opening', 'Opening balances', 'Everyday account'],
   ['settings-gst', '/settings/gst', 'GST', 'If you are registered and do not say so here, GST is missing from every return.'],
   ['settings-assistants', '/settings/assistants', 'Assistants', 'assistant.example'],

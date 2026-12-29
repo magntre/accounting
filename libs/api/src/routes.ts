@@ -899,10 +899,11 @@ export type YearEndLine = { id: string; box: string; label: string; amount: Mone
 export type NewYearEndLine = { id: string; to: string; box: string; label: string; amount: string; account?: string };
 
 export type YearEndLook = {
-  key: 'no_report_line' | 'general_line' | 'netted' | 'credited' | 'earlier_reversed' | 'other_currency' | 'opened_in_year' | 'opened_with_figures' | 'imported_year' | 'not_depreciated' | 'exceptional' | 'no_closing_value' | 'closing_value_later';
+  key: 'no_report_line' | 'general_line' | 'netted' | 'credited' | 'earlier_reversed' | 'other_currency' | 'opened_in_year' | 'opened_with_figures' | 'imported_year' | 'not_depreciated' | 'exceptional' | 'no_closing_value' | 'closing_value_later' | 'uncoded';
   account: { code: string; name: string } | null;
   day?: string;
   why?: string;
+  lines?: number;
 };
 
 export type YearEnd = {
