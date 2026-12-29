@@ -1,8 +1,8 @@
 import { Body, Controller, Get, HttpCode, Inject, Post, Query, Req } from '@nestjs/common';
 import { routes, type FixedAsset, type FixedAssets, type FixedAssetsImported, type NewFixedAsset } from '../../../../libs/api/src/routes.ts';
-import { asNewAsset } from '../assets/asked.ts';
+import { asAssetUse, asNewAsset } from '../assets/asked.ts';
 import { importAssets } from '../assets/import.ts';
-import { addAsset, fixedAssets, removeAsset } from '../assets/register.ts';
+import { addAsset, fixedAssets, removeAsset, setBusinessUse } from '../assets/register.ts';
 import { Database } from '../database/database.ts';
 import type { Refused } from '../refusal.ts';
 import { file, flag } from './books.controller.ts';
@@ -54,5 +54,13 @@ export class AssetsController {
     const { tenant, user } = request.session!;
     const { id } = (body ?? {}) as Params;
     return answered(await removeAsset(this.#database, tenant, text(id), { by: { user }, now: new Date() }));
+  }
+
+  @Post(routes.assetUses)
+  @HttpCode(200)
+  @Needs(changeAssets)
+  async use(@Req() request: SignedInRequest, @Body() body: unknown): Promise<FixedAsset> {
+    const { tenant, user } = request.session!;
+    return answered(await setBusinessUse(this.#database, tenant, asAssetUse(body), { by: { user }, now: new Date() }));
   }
 }

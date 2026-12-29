@@ -338,6 +338,7 @@ test('every route is listed with its permission', () => {
     ['POST /api/assets', 'assets.update'],
     ['POST /api/assets/import', 'assets.update'],
     ['POST /api/assets/remove', 'assets.update'],
+    ['POST /api/assets/use', 'assets.update'],
     ['GET /api/invoices/held', 'invoices.held.read'],
     ['POST /api/invoices/held/release', 'invoices.held.release'],
     ['POST /api/sales/invoices/:id/left-out/book', 'invoices.held.release'],

@@ -159,6 +159,7 @@ export const routes = {
   assets: 'api/assets',
   assetsImport: 'api/assets/import',
   assetRemovals: 'api/assets/remove',
+  assetUses: 'api/assets/use',
   fxPosition: 'api/fx/position',
   fxPositionExport: 'api/fx/position/export',
   heldInvoices: 'api/invoices/held',
@@ -1860,13 +1861,15 @@ export type NewFixedAsset = {
   cost: string;
   method: AssetMethod;
   rate: string;
-  start: { claimBoost: boolean } | { at: string; taxValue: string; boostToDate: string };
+  start: { claimBoost: boolean } | { at: string; taxValue: string; boostToDate: string; claimedToDate?: string };
 };
 export type FixedAsset = Omit<NewFixedAsset, 'account' | 'accumulated' | 'cost' | 'start'> & {
   account: { code: string; name: string };
   accumulated?: { code: string; name: string };
   cost: Money;
-  start: { claimBoost: boolean } | { at: string; taxValue: Money; boostToDate: Money };
+  start: { claimBoost: boolean } | { at: string; taxValue: Money; boostToDate: Money; claimedToDate?: Money };
+  businessUse?: Record<string, string>;
 };
+export type AssetUse = { id: string; yearEnd: string; share: string };
 export type FixedAssets = { assets: FixedAsset[] };
 export type FixedAssetsImported = { added: number };
