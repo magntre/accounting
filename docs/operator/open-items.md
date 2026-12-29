@@ -111,7 +111,8 @@ bill,B-31,Example Supplier,2026-03-20,400,standard_purchase,230.00,30.00,held
   when it differs from the rate's figure by more than 1% of that figure and a cent,
   or by more than 1.00. One above the rate's figure by more than that is refused
   as `tax_above`: give the tax in what was still unpaid. A code without tax takes
-  none. Before registration, `code` and `tax` are empty.
+  none. Before registration, `code` and `tax` are empty. A code that does not fit is
+  refused as `tax_code`, whose `value` holds the codes that do, separated by spaces.
 - Amounts are in the home currency of the books, unless the row says
   [another currency](#documents-in-another-currency).
 - A file has at most 1000 rows and 256 KiB.

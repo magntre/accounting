@@ -11,7 +11,7 @@ import { marksOf, type Earlier, type Marks } from './marks.ts';
 import { overpaymentsOf, paysAsPaid, type Overpayment } from './overpaid.ts';
 import { runFacts } from './facts.ts';
 import { unworkedIn, type Unworked } from './unworked.ts';
-import { correctionOf, replacedRun, takenBackReason, yesTakenBack } from './standing.ts';
+import { correctionOf, replacedRun, takenBackReason, yesTakenBack, missedEnd } from './standing.ts';
 import { parseDate } from '../../../../libs/payroll-nz/src/run/dates.ts';
 
 export type StoredRun = {
@@ -110,11 +110,10 @@ export type AfterLastDay = { readonly employmentId: string; readonly lastDay: st
 
 async function afterLastDayIn(client: PoolClient, tenant: string, run: string) {
   const { rows } = await client.query<AfterLastDay>(
-    `SELECT y.employment_id AS "employmentId", m.ends::text AS "lastDay"
-     FROM pay_run_pays y
-     JOIN employments m ON m.tenant_id = y.tenant_id AND m.id = y.employment_id
-     JOIN pay_runs r ON r.tenant_id = y.tenant_id AND r.id = y.run_id
-     WHERE y.tenant_id = $1 AND y.run_id = $2 AND m.ends < r.period_to AND r.calculated_at <= m.ends_recorded_at`,
+    `SELECT m.id AS "employmentId", m.ends::text AS "lastDay"
+     FROM pay_runs r
+     JOIN employments m ON m.tenant_id = r.tenant_id AND ${missedEnd('r', 'm')}
+     WHERE r.tenant_id = $1 AND r.id = $2`,
     [tenant, run],
   );
   return rows;

@@ -41,6 +41,10 @@ test('every refusal the server makes for a file of unpaid items has its own word
   assert.ok(codes.length > 25, `${codes.length} codes found`);
   for (const code of [...codes, 'no_books']) assert.notEqual(rowProblem({ code }), 'This could not be accepted.', code);
   assert.match(rowProblem({ code: 'bad_date', row: 2, column: 'due_date' }), /^Row 2, due_date: Write the due date/);
+  assert.equal(
+    rowProblem({ code: 'tax_code', row: 2, column: 'code', value: 'standard_sale exempt' }),
+    'Row 2, code: This is not a tax code for this kind of document on that day. Write one of these: standard_sale (Sale with GST), exempt (Exempt).',
+  );
 });
 
 test('what was saved shows 200 at a time, and all of it in print', () => {

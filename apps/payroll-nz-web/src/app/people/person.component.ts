@@ -76,8 +76,8 @@ import { fromFile, missingSaid, numbers, paidAfterSaid, roleSaid, type Fields, t
         <h2>Roles</h2>
         @for (role of person.employments; track role.role + role.start; let at = $index) {
           <p>{{ said(role) }}</p>
-          @if (afterLastDay(role); as covered) {
-            <app-notice>{{ covered }}</app-notice>
+          @for (covered of afterLastDay(role); track covered.run) {
+            <app-notice>{{ covered.said }} <a routerLink="/pay-run" [queryParams]="{ id: covered.run }">{{ covered.open }}</a></app-notice>
           }
           @if (now.form !== end(at)) {
             <p>
@@ -210,7 +210,7 @@ export class PersonComponent {
     return roleSaid(role, this.#year);
   }
 
-  protected afterLastDay(role: Role): string {
+  protected afterLastDay(role: Role) {
     return paidAfterSaid(role, this.#year);
   }
 

@@ -69,6 +69,8 @@ test('a run names whom it pays and whom it leaves out', () => {
   const shown = runPage(viewing, { run: { ...run, withoutHours: ['e2'] }, pays: paid, corrected: [], unworked: [{ employmentId: 'e2', none: true, days: [], leave: [] }], overpayments: [], employerName: 'Example Ltd', idInUse: true, notYetBooked: true, ...unmarked });
   assert.deepEqual(shown.pays.map(({ name, role, payslip }) => [name, role, payslip.net, payslip.deductions.length]), [['Mere', 'Cook', nzd(20000n), 1], ['Tama', 'Cook', nzd(20000n), 1]]);
   assert.equal(shown.employerName, 'Example Ltd');
+  const ended = runPage(viewing, { run, pays: paid, corrected: [], unworked: [], overpayments: [], employerName: null, idInUse: false, notYetBooked: false, ...unmarked, afterLastDay: [{ employmentId: 'e3', lastDay: '2027-03-03' }] });
+  assert.deepEqual(ended.afterLastDay.map(({ employmentId, name, lastDay }) => [employmentId, name, lastDay]), [['e3', 'Tama', '2027-03-03']]);
   assert.deepEqual(shown.unworked.map(({ employmentId, none, days, leave }) => ({ employmentId, none, days, leave })), [{ employmentId: 'e2', none: true, days: [], leave: [] }]);
   assert.deepEqual([shown.idInUse, shown.notYetBooked], [true, true]);
   assert.deepEqual([shown.marks, shown.earlier, shown.today], [unmarked.marks, unmarked.earlier, viewing.today]);

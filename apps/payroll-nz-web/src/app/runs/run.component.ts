@@ -457,7 +457,7 @@ export class RunComponent {
   }
 
   protected paidPastLastDay(person: Run['afterLastDay'][number], run: Run['run']): string {
-    return pastLastDaySaid(person, run.to, this.dayOf);
+    return pastLastDaySaid(person, run, this.dayOf);
   }
 
   protected answerFor({ overpaid }: Run, employmentId: string) {

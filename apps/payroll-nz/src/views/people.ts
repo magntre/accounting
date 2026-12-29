@@ -17,7 +17,7 @@ export function peoplePage(held: Held) {
   };
 }
 
-type Period = { readonly from: string; readonly to: string };
+type Period = { readonly from: string; readonly to: string; readonly run: string; readonly correction: string | null };
 
 export function personPage(held: Held, code: string, today: string, paidAfter: ReadonlyMap<string, readonly Period[]>) {
   const person = held.people.find((one) => one.code === code);

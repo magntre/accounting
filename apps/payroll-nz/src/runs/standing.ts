@@ -22,3 +22,10 @@ export const yesTakenBack = (left: string, run: string) =>
        AND e.period_from = ${run}.period_from AND e.period_to = ${run}.period_to
        AND e.record IS NULL AND e.recorded_at > ${run}.calculated_at
        AND NOT EXISTS (SELECT FROM pay_elsewhere n WHERE n.tenant_id = e.tenant_id AND n.replaces = e.id)))`;
+
+export const missedEnd = (run: string, employment: string) =>
+  `(${employment}.ends <= ${run}.period_to
+     AND COALESCE((SELECT v.approved_at FROM pay_run_approvals v WHERE v.tenant_id = ${run}.tenant_id AND v.run_id = ${run}.id),
+       ${run}.calculated_at) <= ${employment}.ends_recorded_at
+     AND (EXISTS (SELECT FROM pay_run_pays p WHERE p.tenant_id = ${run}.tenant_id AND p.run_id = ${run}.id AND p.employment_id = ${employment}.id)
+       OR (${employment}.ends >= ${run}.period_from AND ${employment}.id = ANY(${run}.without_hours))))`;

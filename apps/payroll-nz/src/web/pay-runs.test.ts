@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { refused } from '../../../../libs/signin/src/refused.ts';
 import { answersAsked, calculationAsked, markAsked, payRunRoutes, worked } from './pay-runs.ts';
 
-const asked = { frequency: 'fortnightly', from: '2027-03-01', payDate: '2027-03-17', anniversaryDayInPeriod: false };
+const asked = { frequency: 'fortnightly', from: '2027-03-01', payDate: '2027-03-17' };
 
 test('a run is asked for by its cycle and first day, and the last day follows', () => {
   assert.deepEqual(calculationAsked(asked), { ...asked, to: '2027-03-14' });
@@ -11,7 +11,7 @@ test('a run is asked for by its cycle and first day, and the last day follows', 
   assert.equal(calculationAsked({ ...asked, to: '2027-03-30' }).to, '2027-03-14');
   const replaces = '11111111-1111-4111-8111-111111111111';
   assert.equal(calculationAsked({ ...asked, replaces }).replaces, replaces);
-  for (const wrong of [{ frequency: 'daily' }, { frequency: 'constructor' }, { from: 'March' }, { anniversaryDayInPeriod: 'no' }, { replaces: 'r' }]) {
+  for (const wrong of [{ frequency: 'daily' }, { frequency: 'constructor' }, { from: 'March' }, { replaces: 'r' }]) {
     assert.throws(() => calculationAsked({ ...asked, ...wrong }), { code: 'bad_request' });
   }
 });

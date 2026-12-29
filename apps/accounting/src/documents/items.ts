@@ -70,7 +70,7 @@ type Read = {
   gross: bigint;
   value?: bigint;
 };
-type Report = (column: string, code: string, message: string) => void;
+type Report = (column: string, code: string, message: string, value?: string) => void;
 
 function readRow({ row, fields }: CsvRow, { currency, openingDate }: Context, bad: Report): Read | undefined {
   const { kind, date } = fields;
@@ -139,9 +139,11 @@ function judgeTax(read: Read, documentGross: bigint, context: Context, bad: Repo
     if (!fields.code && !tax) return { code: null, direction: null, net: gross, tax, gross, ...home(tax) };
     return void bad('code', 'not-registered', 'not registered for tax on this date, so leave code and tax empty');
   }
-  const found = country.tax.codes(settings).find(({ code }) => code === fields.code);
-  if (!found || (found.direction !== 'none' && found.direction !== sides[kind])) {
-    return void bad('code', 'tax_code', `a ${kind} takes a tax code of a ${sides[kind]} or of neither side`);
+  const fitting = country.tax.codes(settings).filter(({ direction }) => direction === 'none' || direction === sides[kind]);
+  const found = fitting.find(({ code }) => code === fields.code);
+  if (!found) {
+    const codes = fitting.map(({ code }) => code).join(' ');
+    return void bad('code', 'tax_code', `the tax codes of this kind of document are: ${codes}`, codes);
   }
   const money = { minor: value ?? gross, currency: context.currency };
   const computed = country.tax.split(
@@ -172,7 +174,7 @@ export const documentLineProblem = (account: Account | undefined) =>
 
 export function judgeItems(rows: CsvRow[], context: Context): Item[] | Refused {
   const problems: Refusal[] = [];
-  const report = (row: number): Report => (column, code, message) => problems.push({ code, row, column, message });
+  const report = (row: number): Report => (column, code, message, value) => problems.push({ code, row, column, message, ...(value && { value }) });
   const accounts = new Map(context.accounts.map((account) => [account.code, account]));
   const keyOf = ({ kind, number, party }: Read) => JSON.stringify([kind, party, number]);
   const reads = rows.flatMap((row) => readRow(row, context, report(row.row)) ?? []);

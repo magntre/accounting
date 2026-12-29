@@ -107,7 +107,6 @@ import { changedSaid, frequencyNames, leaveOutOf, money, reasonSaid, standingOf,
               Pay date
               <input name="payDate" type="date" />
             </label>
-            <label class="check"><input name="anniversary" type="checkbox" /> A regional anniversary day falls in the period (such a period cannot be calculated here yet)</label>
             @if (now.cannot.length) {
               <app-leave-out [cannot]="now.cannot" [people]="shown.people" [(ticked)]="ticked" />
             }
@@ -174,7 +173,6 @@ export class RunsComponent {
       frequency: typed('frequency'),
       from: typed('from'),
       payDate: typed('payDate'),
-      anniversaryDayInPeriod: fields.has('anniversary'),
     });
     if (made) await this.#router.navigate(['/pay-run'], { queryParams: { id: made } });
   }

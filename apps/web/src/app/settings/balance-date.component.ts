@@ -1,4 +1,5 @@
 import { Component, inject } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { formatDay } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { SayDirective } from '../../../../../libs/web/src/say.directive.ts';
@@ -8,7 +9,7 @@ import { BalanceDateStore, balanceDays, lastChangeWords } from './balance-date-s
 
 @Component({
   selector: 'app-balance-date',
-  imports: [NoticeComponent, SayDirective],
+  imports: [NoticeComponent, RouterLink, SayDirective],
   template: `
     <h2>Balance date</h2>
     <p class="muted">The day your financial year ends.</p>
@@ -80,6 +81,9 @@ import { BalanceDateStore, balanceDays, lastChangeWords } from './balance-date-s
       }
       @if (store.refused()) {
         <app-notice wrong>{{ store.refused() }}</app-notice>
+      }
+      @if (store.registrationRefused()) {
+        <p><a routerLink="/settings/gst">Open GST settings</a></p>
       }
       @if (store.saved()) {
         <p class="muted" appSay>Saved.</p>

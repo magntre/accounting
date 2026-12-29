@@ -36,11 +36,6 @@ export function restsOnBirth(pays: readonly ApprovedPay[], was: CalendarDate, no
   return pays.find(({ from, to, payDate }) => differsOn(agesReadInPeriod, from, to) || differsOn(agesReadOnPayDate, payDate, payDate));
 }
 
-export function paidPast(pays: readonly ApprovedPay[], employmentId: string, ends: string) {
-  const past = pays.filter((pay) => pay.employmentId === employmentId && !pay.sawEnd && !pay.replaced && pay.to > ends);
-  return [...new Map(past.map(({ from, to }) => [`${from} ${to}`, { from, to }])).values()];
-}
-
 export function restsOnEnd(pays: readonly ApprovedPay[], employmentId: string, was: CalendarDate): ApprovedPay | undefined {
   return pays.find((pay) => pay.employmentId === employmentId && pay.sawEnd && pay.to >= was);
 }

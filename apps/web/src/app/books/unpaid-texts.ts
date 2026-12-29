@@ -3,6 +3,7 @@ import { formatFigure } from '../../../../../libs/web/src/format.ts';
 import type { ApiError } from '../api.ts';
 import { shownNote } from '../list-page.ts';
 import { booksNeedSentence } from '../missing-role-texts.ts';
+import { codeLabels } from '../tax/nz-boxes.ts';
 import type { OpeningItems } from './books-api.ts';
 import { describe, fileProblem, type Words } from './file-texts.ts';
 
@@ -41,10 +42,15 @@ const dates: Words = {
   due_date: 'Write the due date as YYYY-MM-DD, not before the date, or leave it empty.',
 };
 
-export const rowProblem = (detail: ErrorDetail) =>
-  detail.code === 'no_role'
-    ? booksNeedSentence(detail.value)
-    : describe(detail, detail.code === 'bad_date' ? { ...words, bad_date: dates[detail.column ?? 'date'] ?? dates['date']! } : words);
+const codesToWrite = (codes: string) => `Write one of these: ${codes.split(' ').map((code) => `${code} (${codeLabels[code] ?? code})`).join(', ')}.`;
+
+export function rowProblem(detail: ErrorDetail): string {
+  const { code, column, value } = detail;
+  if (code === 'no_role') return booksNeedSentence(value);
+  if (code === 'bad_date') return describe(detail, { ...words, bad_date: dates[column ?? 'date'] ?? dates['date']! });
+  const said = describe(detail, words);
+  return code === 'tax_code' && value ? `${said} ${codesToWrite(value)}` : said;
+}
 
 export const problem = (step: 'check' | 'save', error: ApiError) =>
   fileProblem(error, step === 'save', { done: 'saved', unsure: 'We could not tell whether they were saved. Check the file again: what is saved shows as saved already.' });

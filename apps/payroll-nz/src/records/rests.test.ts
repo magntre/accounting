@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parseDate } from '../../../../libs/payroll-nz/src/run/dates.ts';
-import { paidPast, restsOnBirth, restsOnEnd, type ApprovedPay } from './rests.ts';
+import { restsOnBirth, restsOnEnd, type ApprovedPay } from './rests.ts';
 
 const pay: ApprovedPay = {
   employmentId: 'm1',
@@ -35,12 +35,4 @@ test('an end stays once a run worked out with it paid the employment to that day
   assert.equal(rests('2027-03-03'), true);
   assert.equal(rests('2027-03-03', 'm2'), false);
   assert.equal(rests('2027-03-03', 'm1', false), false);
-});
-
-test('pay past a last day is named once, unless it was worked out on that day or has been corrected', () => {
-  const late = { ...pay, sawEnd: false };
-  const period = [{ from: pay.from, to: pay.to }];
-  assert.deepEqual(paidPast([late, late], 'm1', pay.from), period);
-  for (const none of [{ ...late, sawEnd: true }, { ...late, replaced: true }, { ...late, employmentId: 'm2' }]) assert.deepEqual(paidPast([none], 'm1', pay.from), []);
-  assert.deepEqual(paidPast([late], 'm1', pay.to), []);
 });

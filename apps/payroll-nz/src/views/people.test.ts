@@ -33,6 +33,6 @@ test('a person says what is still missing before they can be paid', () => {
   const lastDay = { ...ready, employments: [{ ...cook, ends: parseDate('2027-01-04') }], withTerms: new Set<string>() };
   assert.deepEqual(missing(lastDay), ['terms']);
   assert.equal(personPage(held, 'E9', '2027-01-04', new Map()), undefined);
-  const after = [{ from: '2027-01-04', to: '2027-01-10' }];
+  const after = [{ from: '2027-01-04', to: '2027-01-10', run: 'r1', correction: null }];
   assert.deepEqual(personPage(held, 'E1', '2027-01-04', new Map([['m1', after]]))!.employments[0]!.paidAfter, after);
 });

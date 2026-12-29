@@ -8,7 +8,6 @@ const weekFrom = (from: CalendarDate): RunRequest => ({
   from,
   to: addDays(from, 6),
   payDate: addDays(from, 8),
-  anniversaryDayInPeriod: false,
 });
 
 const june = weekFrom(day('2026-06-15'));
@@ -50,6 +49,7 @@ const steady: Employed = {
       rateCents: 2600n,
       ratePer: 'hour',
       payCycle: 'weekly',
+      holidayRegion: 'auckland',
       workPattern: 'mon=8 tue=8 wed=8 thu=8 fri=8',
       agreedWeek: { daysInHundredths: 500n, daySeconds: 28_800n, ...agreed },
     },
@@ -72,6 +72,7 @@ const varying: Employed = {
       ...steady.terms[0]!,
       dated: day('2024-03-04'),
       rateCents: 2800n,
+      holidayRegion: 'auckland',
       workPattern: 'not-specified',
       agreedWeek: { daysInHundredths: 300n, daySeconds: null, ...agreed },
     },
