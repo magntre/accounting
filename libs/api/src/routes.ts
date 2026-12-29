@@ -154,6 +154,7 @@ export const routes = {
   yearEndVersions: 'api/reports/year-end/versions',
   yearEndTakeBacks: 'api/reports/year-end/versions/take-back',
   assets: 'api/assets',
+  assetsImport: 'api/assets/import',
   assetRemovals: 'api/assets/remove',
   fxPosition: 'api/fx/position',
   fxPositionExport: 'api/fx/position/export',
@@ -1811,3 +1812,4 @@ export type FixedAsset = Omit<NewFixedAsset, 'account' | 'accumulated' | 'cost' 
   start: { claimBoost: boolean } | { at: string; taxValue: Money; boostToDate: Money };
 };
 export type FixedAssets = { assets: FixedAsset[] };
+export type FixedAssetsImported = { added: number };

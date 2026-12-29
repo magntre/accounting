@@ -1,9 +1,11 @@
-import { Body, Controller, Get, HttpCode, Inject, Post, Req } from '@nestjs/common';
-import { routes, type FixedAsset, type FixedAssets, type NewFixedAsset } from '../../../../libs/api/src/routes.ts';
+import { Body, Controller, Get, HttpCode, Inject, Post, Query, Req } from '@nestjs/common';
+import { routes, type FixedAsset, type FixedAssets, type FixedAssetsImported, type NewFixedAsset } from '../../../../libs/api/src/routes.ts';
 import { asNewAsset } from '../assets/asked.ts';
+import { importAssets } from '../assets/import.ts';
 import { addAsset, fixedAssets, removeAsset } from '../assets/register.ts';
 import { Database } from '../database/database.ts';
 import type { Refused } from '../refusal.ts';
+import { file, flag } from './books.controller.ts';
 import { rejected } from './errors.ts';
 import { Needs } from './needs.ts';
 import { changeAssets, readAssets } from './permissions.ts';
@@ -35,6 +37,14 @@ export class AssetsController {
   async add(@Req() request: SignedInRequest, @Body() body: unknown): Promise<FixedAsset> {
     const { tenant, user } = request.session!;
     return answered(await addAsset(this.#database, tenant, asNewAsset(body), { by: { user }, now: new Date() }));
+  }
+
+  @Post(routes.assetsImport)
+  @HttpCode(200)
+  @Needs(changeAssets)
+  async import(@Req() request: SignedInRequest, @Query('dryRun') dryRun: unknown, @Body() body: unknown): Promise<FixedAssetsImported> {
+    const { tenant, user } = request.session!;
+    return answered(await importAssets(this.#database, tenant, file(body), { by: { user }, now: new Date(), dryRun: flag(dryRun) }));
   }
 
   @Post(routes.assetRemovals)
