@@ -776,7 +776,7 @@ export type TaxAccountCheck = {
 export type ReportLineAccounts = {
   lines: { key: string; name: string; type: string; box: string | null }[];
   banked: boolean;
-  accounts: { code: string; name: string; type: string; line: string; chosen: boolean; general: boolean; given: boolean; suggested: string | null }[];
+  accounts: { code: string; name: string; type: string; line: string; chosen: boolean; general: boolean; given: boolean; suggested: string | null; fromName: boolean }[];
 };
 
 export type ReportLineChoice = { code: string; line: string | null };

@@ -352,10 +352,9 @@ export class ReportsController {
     @Query() query: Params,
     @Res({ passthrough: true }) response: Response,
   ): Promise<string> {
-    const found = query.version === undefined
-      ? await this.#yearEndNow(request, query)
-      : answered(await keptFigures(this.#database, request.session!.tenant, text(query.version)));
-    return download(response, 'year-end.csv', yearEndCsv(found));
+    if (query.version === undefined) return download(response, 'year-end.csv', yearEndCsv(await this.#yearEndNow(request, query)));
+    const { figures, marked } = answered(await keptFigures(this.#database, request.session!.tenant, text(query.version)));
+    return download(response, 'year-end.csv', yearEndCsv(figures, marked));
   }
 
   @Get(routes.fxPosition)

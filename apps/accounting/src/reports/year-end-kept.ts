@@ -88,9 +88,19 @@ async function figuresOf(client: PoolClient, tenant: string, id: string): Promis
 
 const missing = () => refused({ code: 'no_version', message: 'there is no such kept version' });
 
-export async function keptFigures(database: Database, tenant: string, id: string): Promise<YearEnd | Refused> {
+export type Marked = { day: string; by: string; takenBack: boolean };
+
+export async function keptFigures(database: Database, tenant: string, id: string): Promise<{ figures: YearEnd; marked: Marked } | Refused> {
   if (!uuid.test(id)) return missing();
-  return (await database.withTenant(tenant, (client) => figuresOf(client, tenant, id))) ?? missing();
+  const { rows } = await database.withTenant(tenant, (client) => client.query<Row & { figures: YearEnd; zone: string }>(
+    `SELECT v.figures, k.time_zone AS zone, ${versionColumns} ${versionRows}
+     JOIN books k ON k.tenant_id = v.tenant_id
+     WHERE v.tenant_id = $1 AND v.id = $2`,
+    [tenant, id],
+  ));
+  const found = rows.at(0);
+  if (!found) return missing();
+  return { figures: found.figures, marked: { day: today(found.zone, found.at), by: found.by, takenBack: found.takenAt !== null } };
 }
 
 async function sentBefore(client: PoolClient, tenant: string, { id, to }: NewYearEndVersion, note: string | null) {
