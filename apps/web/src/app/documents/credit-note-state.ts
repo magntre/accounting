@@ -70,16 +70,19 @@ const words: Record<Kind, Record<string, string>> = {
   },
 };
 
-export function closingWords({ closing, tax }: CreditPlan, home: string, decimals: number, day: (date: string) => string): string {
+export function closingWords({ closing, tax }: CreditPlan, kind: Kind, home: string, decimals: number, day: (date: string) => string): string {
   if (!closing) return '';
   const { periodEnd, filed, box } = closing;
   const amount = BigInt(closing.tax.amount);
   const size = `${formatFigure(String(amount < 0n ? -amount : amount), decimals)}${tax.currency === home ? '' : ` ${home}`}`;
   if (!box) return `${size} of GST moves to the GST account as rounding. Your return does not change.`;
-  const what = amount ? `counts GST of ${size} ${amount > 0n ? 'more' : 'less'}` : 'changes an amount on your GST return by rounding';
-  if (!periodEnd) return `Booking this also ${what}.`;
-  if (filed) return `Booking this also ${what}. The return to ${day(periodEnd)} is recorded, so it goes in a later return as a late item.`;
-  return `Booking this also ${what}, in the period to ${day(periodEnd)}.`;
+  const more = amount > 0n ? 'more' : 'less';
+  const counted = kind === 'purchases' ? `claims ${size} ${more} GST` : `counts GST of ${size} ${more}`;
+  const what = amount ? counted : 'changes an amount on your GST return';
+  const same = amount ? '' : ' The GST stays the same.';
+  if (!periodEnd) return `Booking this also ${what}.${same}`;
+  if (filed) return `Booking this also ${what}.${same} The return to ${day(periodEnd)} is recorded, so ${amount ? 'it' : 'the change'} goes in a later return as a late item.`;
+  return `Booking this also ${what}, in the period to ${day(periodEnd)}.${same}`;
 }
 
 export const writtenOffSteps = 'On the bill, choose “Undo write-off”, enter this credit note, then write off what is left.';

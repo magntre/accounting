@@ -128,12 +128,14 @@ function settledWords({ paid, credited, total }: DocumentDetail, full: (value: D
   return `Nothing left to pay: ${full(paid)} paid, ${full(credited)} credited.`;
 }
 
-function closedWith({ tax, box }: NonNullable<DocumentDetail['credits'][number]['closing']>, foreign: boolean, home: string): string {
+function closedWith({ tax, box }: NonNullable<DocumentDetail['credits'][number]['closing']>, kind: Kind, foreign: boolean, home: string): string {
   const amount = BigInt(tax.amount);
   const named = money({ ...tax, amount: String(amount < 0n ? -amount : amount) }, 2, foreign ? '' : home);
   if (!box) return `${named} of GST moved to the GST account as rounding.`;
-  if (!amount) return 'With it, an amount on your GST return changed by rounding.';
-  return `With it, GST of ${named} ${amount > 0n ? 'more' : 'less'} was counted on your GST return.`;
+  if (!amount) return 'With it, an amount on your GST return changed. The GST stayed the same.';
+  const more = amount > 0n ? 'more' : 'less';
+  if (kind === 'purchases') return `With it, ${named} ${more} GST was claimed on your GST return.`;
+  return `With it, GST of ${named} ${more} was counted on your GST return.`;
 }
 
 const keptOn = { paid: 'A payment is recorded on it, so it cannot be removed unless you undo that.', credited: keptWords.credited };
@@ -211,7 +213,7 @@ export function documentView(document: DocumentDetail, kind: Kind, books: Books 
       reason: credit.reason,
       amount: figure(credit.amount),
       tax: taxItems(credit.writeOffs, books.currency, day),
-      closing: credit.closing ? closedWith(credit.closing, document.currency !== books.currency, books.currency) : '',
+      closing: credit.closing ? closedWith(credit.closing, kind, document.currency !== books.currency, books.currency) : '',
       undo: credit.booked === 'booked' && !credit.undoing ? credit.id : undefined,
       undoOn: credit.received ?? credit.date,
       ...(credit.undoing ? { state: reversals.pending.state, wrong: false } : credits[credit.booked]),

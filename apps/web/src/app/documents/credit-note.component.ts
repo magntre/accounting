@@ -235,7 +235,7 @@ export class CreditNoteComponent {
   });
 
   protected closing(plan: CreditPlan, decimals: number): string {
-    return closingWords(plan, this.now().currency, decimals, movedDay);
+    return closingWords(plan, this.kind, this.now().currency, decimals, movedDay);
   }
 
   protected figure(amount: string): string {

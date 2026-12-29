@@ -77,8 +77,8 @@ goes in a later one. A recorded return is never changed.
 
 The page says which it is before you book:
 
-- an amount on your GST return changes: it says by how much the GST changes and
-  in which period;
+- an amount on your GST return changes: it says by how much the GST changes, or
+  that it stays the same, and in which period;
 - only the tax differs by rounding: the cent moves to the GST account, your
   return does not change, and the [GST account check](gst-account-check.md)
   lists it under **Rounding from credit notes**.

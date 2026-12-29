@@ -241,6 +241,7 @@ test('a whole line is credited on a part paid invoice, the books left to count w
   const untaxed = (code: string) => line({ code, tax: 0n, gross: 100000n, dueGross: 50000n });
   const untaxedPair = invoice({ paid: 100000n, lines: [untaxed('zero_sale'), untaxed('exempt')] });
   assert.deepEqual(closingRows(untaxedPair, [{ line: 2, gross: 100000n }]), [[1, 0n, 50000n], [2, 0n, -50000n]]);
+  assert.deepEqual(closingGst(closed(untaxedPair, [{ line: 2, gross: 100000n }]), untaxedPair.lines), { tax: 0n, box: true });
 });
 
 test('the credits under one tax code never pass what the document holds under it, discounts included', () => {
