@@ -44,9 +44,16 @@ names and roles. An owner can also:
   recorded has no final pay, such as holiday pay owed. While that is so, the
   person's page and the run say it for a run whose period holds the last day or
   ends on it, and for a run of days after it. If the period holds the day,
-  calculate a correction of the run. A correction cannot take a pay back yet, so
-  pay for days after the last day stays as it is: check the day first. A run not
-  approved yet only has to be calculated again.
+  calculate a correction of the run. A run not approved yet only has to be
+  calculated again.
+- **Paid for days after the last day.** Check the day first. A correction of
+  that run shows the pay as nothing and asks what happened to the money. It is
+  refused while hours or leave are still recorded after the last day, and names
+  the days. To take such a day off the record, choose “Change” on the Hours or
+  Leave page and enter 0 hours, or correct the last day. Taking paid leave off
+  gives the balance back. If the last day falls in the period of an earlier run, correct
+  that run first, so the final pay is in it. Leave paid or earned after the last
+  day is not counted against the final pay.
 
 A person's page says what is still missing before they can be paid. Their tax
 and KiwiSaver declaration and pay terms are still added by CSV import, by the

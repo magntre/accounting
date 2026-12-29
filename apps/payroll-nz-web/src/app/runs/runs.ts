@@ -45,7 +45,7 @@ export function pastLastDaySaid(
     return `${who} the last day, ${day(lastDay)}, was recorded after this run was calculated.${told ? '' : ' Calculate it again before you approve it.'}`;
   }
   const approved = `${who} the pay for ${day(from)} to ${day(to)} was approved before the last day, ${day(lastDay)}, was recorded`;
-  if (from > lastDay) return `${approved}, and is for days after it. If the day is wrong, correct it. If it is right, this pay cannot be taken back here yet.`;
+  if (from > lastDay) return `${approved}, and is for days after it. If the day is wrong, correct it. If it is right, ${correction === null ? 'calculate a correction: a' : 'the'} correction shows this pay as nothing.`;
   const next = correction === null ? ' If the day is right, calculate a correction.' : '';
   return `${approved}, so it has no final pay, such as holiday pay owed.${next}`;
 }
@@ -166,7 +166,7 @@ const refusals: Readonly<Record<string, string>> = {
   unknown_run: 'There is no such run.',
   not_current: 'This run has been replaced, or a correction of it is waiting. Look again.',
   other_period: 'A run is replaced by one for the same pay cycle and period.',
-  would_drop: 'Someone the old run pays is not in the new one, and a run cannot take a pay back yet. The old run stands.',
+  would_drop: 'Someone the old run pays is not in the new one. The old run stands.',
   not_approved: 'Only an approved run can be marked. Look again.',
   future_date: 'Choose today or an earlier day.',
   unanswered: 'Say for each person paid too much what has happened to the money.',

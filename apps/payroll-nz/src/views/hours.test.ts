@@ -62,11 +62,20 @@ test('a row holds an employment’s week, and hours go in only where the rules w
 });
 
 test('an employment has a row in a week it touches by a day', () => {
-  const rows = (starts: string, ends: string) => page({ employments: [{ ...chef, starts: day(starts), ends: day(ends) }] }).rows.length;
+  const rows = (starts: string, ends: string) =>
+    hoursPage({ ...viewing, employments: [{ ...chef, starts: day(starts), ends: day(ends) }], day: day('2027-05-09'), records: [] }).rows.length;
   assert.equal(rows('2027-04-01', '2027-05-03'), 1);
   assert.equal(rows('2027-05-09', '2027-05-31'), 1);
   assert.equal(rows('2027-04-01', '2027-05-02'), 0);
   assert.equal(rows('2027-05-10', '2027-05-31'), 0);
+});
+
+test('hours left after a last day keep their row and may be changed, until they are taken off', () => {
+  const ended = [{ ...chef, starts: day('2027-04-01'), ends: day('2027-05-02') }];
+  const shown = (hours: typeof records) => hoursPage({ ...viewing, employments: ended, day: day('2027-05-09'), records: hours });
+  assert.deepEqual(shown(records).rows[0]!.cells.map(({ mayEnter }) => mayEnter), [false, false, true, true, false, false, false]);
+  const none = records.map((one) => ({ ...one, ordinarySeconds: 0n, overtimeSeconds: 0n }));
+  assert.equal(shown(none).rows.length, 0);
 });
 
 test('an owner approves what waits, their own entry only when nobody else can', () => {

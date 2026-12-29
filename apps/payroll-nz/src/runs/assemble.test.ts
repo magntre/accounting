@@ -7,6 +7,7 @@ import { assembleRun, type Employed, type RunFacts, type RunRequest } from './as
 import { paidElsewhereReason } from './standing.ts';
 import { daysWithoutOvertime } from './day-pay.ts';
 import { takenBy } from './paid-leave.ts';
+import { unworkedIn } from './unworked.ts';
 import { anniversaryProblem, holidayDates, unansweredHoliday } from './holidays.ts';
 import type { PaidElsewhere } from './past.ts';
 
@@ -264,7 +265,7 @@ test('terms that change within the period apply from the day they are dated', ()
 });
 
 test('employment on the first or last day counts, later terms do not, and a period over new year sees both years', () => {
-  assert.match(refusal({ ends: week.from }), /hours or leave after/);
+  assert.match(refusal({ ends: week.from }), /hours or leave on 2027-03-02, 2027-03-03, after their last day, 2027-03-01\./);
   assert.match(refusal({ starts: week.to, hours: [], terms: [{ ...cook.terms[0]!, ratePer: 'year' }] }), /not paid by the hour/);
   assert.ok('pays' in run({ terms: [...cook.terms, { ...cook.terms[0]!, dated: day('2027-03-08'), payCycle: 'monthly' }] }));
   const newYear = run({ ...sinceLastYear, hours: [] }, { from: day('2026-12-29'), to: day('2027-01-04'), payDate: day('2027-01-05') }, { today: day('2027-01-05'), switchesOn: undefined });
@@ -279,6 +280,30 @@ test('the first terms of someone who starts within the period are not a change w
   for (const dated of ['2027-03-02', '2027-03-03']) assert.ok('pays' in starter(dated), dated);
   const later = starter('2027-03-04');
   assert.match('refused' in later ? later.refused.join() : '', /no terms of employment on record for the start/);
+});
+
+test('a correction takes in someone who left before the period with nothing, unless days are still entered after it', () => {
+  const gone = { ...cook, ends: day('2027-02-26') };
+  const stayed: Employed = { ...cook, id: 'e2', employee: 'E02' };
+  const removed = cook.hours.map((one) => ({ ...one, ordinarySeconds: 0n }));
+  const assembled = (change: Partial<Employed>, paidBefore: readonly string[]) =>
+    assembleRun(week, { today: day('2027-03-08'), switchesOn: day('2027-03-01'), employments: [{ ...gone, ...change }, stayed] }, paidBefore);
+  const result = assembled({ hours: removed, terms: [{ ...cook.terms[0]!, payCycle: 'monthly' }] }, ['e1']);
+  assert.ok('pays' in result, JSON.stringify('refused' in result && result.refused));
+  assert.deepEqual(result.pays.map(({ employmentId, pay, hoursIds }) => [employmentId, pay.gross.minor, pay.net.minor, hoursIds.length]), [
+    ['e1', 0n, 0n, 3],
+    ['e2', 72_000n, 57_360n, 3],
+  ]);
+  const facts = { today: day('2027-03-08'), switchesOn: day('2027-03-01'), employments: [{ ...gone, hours: removed }] };
+  assert.deepEqual(unworkedIn(facts, week, ['e1']), []);
+  const unpaidBefore = assembled({ hours: removed }, []);
+  assert.ok('pays' in unpaidBefore);
+  assert.deepEqual(unpaidBefore.pays.map(({ employmentId }) => employmentId), ['e2']);
+  for (const paidBefore of [['e1'], []]) {
+    const entered = assembled({ hours: removed, leave: [{ id: 'l', date: day('2027-03-04'), kind: 'sick', approved: true, seconds: 28_800n }] }, paidBefore);
+    assert.equal('refused' in entered, paidBefore.length > 0);
+    if ('refused' in entered) assert.match(entered.refused.join(), /hours or leave on 2027-03-04, after their last day, 2027-02-26\./);
+  }
 });
 
 test('a day of paid leave is paid at the rate of the terms in force on it', () => {

@@ -52,7 +52,8 @@ test('a last day may be the first day, and nothing is said when no pay follows i
   for (const end of ['2026-03-02', '2026-03-04', '2026-03-08']) {
     assert.equal(ended(end, paid).said, `${approved} so it has no final pay, such as holiday pay owed. ${next}`);
   }
-  assert.equal(ended('2026-03-01', paid).said, `${approved} and is for days after it. If the day is wrong, correct it. If it is right, this pay cannot be taken back here yet.`);
+  assert.equal(ended('2026-03-01', paid).said, `${approved} and is for days after it. If the day is wrong, correct it. If it is right, calculate a correction of that pay run: it shows this pay as nothing.`);
+  assert.equal(ended('2026-03-01', { ...paid, correction: 'r2' }).said, `${approved} and is for days after it. If the day is wrong, correct it. If it is right, the correction waiting for approval shows this pay as nothing.`);
   assert.deepEqual(ended('2026-03-04', { ...paid, correction: 'r2' }), {
     run: 'r2',
     said: `${approved} so it has no final pay, such as holiday pay owed. A correction of that pay run is waiting for approval.`,
