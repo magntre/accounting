@@ -48,7 +48,11 @@ the top of **Lines to code** leads there.
    reads the same, so check it. A name you type yourself stays.
 6. Press **Show what will be booked**. Read the two sides of the entry.
 7. Press **Book**. The next line to code opens: the one below, or, when there is
-   none below, the nearest one above.
+   none below, the nearest one above. Above the list, one line says what you
+   just did, such as **Booked: Harbour Hardware, 46.00, to 6200 Repairs.** It
+   reads **Being booked** until the ledger has the entry, and **Not booked** if
+   the ledger refuses it. The name on it opens that line again. The next line
+   you book takes its place, and it is gone when you leave the page.
 
 What you type on a line is kept while you close it, open another line or read
 the list again. It is not saved: booking the line, or going to another page,

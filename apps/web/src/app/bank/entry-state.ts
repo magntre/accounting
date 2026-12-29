@@ -28,7 +28,9 @@ export type Typed = Pick<Extract<EntryState, { kind: 'ready' }>, 'parts' | 'paye
 
 export type Line = { readonly id: string; readonly amount: bigint; readonly currency: string; readonly decimals: number; readonly text: string; readonly date: string };
 
-export type Outcome = 'booked' | 'stays' | { readonly gone: string };
+export type Made = { readonly payee: string; readonly to: string; readonly state: 'pending' | 'booked' };
+
+export type Outcome = { readonly booked: Made } | 'stays' | { readonly gone: string };
 
 const cleared = { problems: [], unrated: undefined, waiting: false };
 
@@ -202,6 +204,20 @@ export function payeeName({ payee, parts, choices }: Pick<Extract<EntryState, { 
   return new Set(paid).size === 1 ? paid[0]! : '';
 }
 
+export function paidInto(choices: CodingChoices, parts: readonly Entered[]): string {
+  const [part] = parts;
+  if (parts.length > 1) return `${parts.length} ${parts.every(({ pays }) => pays && 'account' in pays) ? 'accounts' : 'parts'}`;
+  const pays = part?.pays;
+  if (!pays) return '';
+  if ('document' in pays) {
+    const paid = documentsOf(choices).find(({ id }) => id === pays.document);
+    return paid ? `${paid.kind} ${paid.number}` : '';
+  }
+  const code = 'transfer' in pays ? pays.transfer : pays.account;
+  const named = ('transfer' in pays ? choices.transfers?.accounts : choices.accounts)?.find((each) => each.code === code);
+  return named ? `${named.code} ${named.name}` : code;
+}
+
 function failure(error: unknown): ApiError {
   if (error instanceof ApiError) return error;
   throw error;
@@ -310,9 +326,9 @@ export class EntryStore {
     this.#state.set({ ...now, ...cleared, busy: true });
     try {
       if (now.plan) {
-        await saveCoding(this.#api, id, parts, about, now.plan.plan, now.plan.moved?.bookedOn);
+        const state = await saveCoding(this.#api, id, parts, about, now.plan.plan, now.plan.moved?.bookedOn);
         this.#typed.delete(id);
-        return 'booked';
+        return { booked: { payee: about.contact?.name ?? this.#line.text, to: paidInto(now.choices, now.parts), state } };
       }
       const plan = await codingPlan(this.#api, id, parts, about);
       this.#state.set({ ...now, ...cleared, plan, busy: false });
