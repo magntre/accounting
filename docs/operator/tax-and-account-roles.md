@@ -45,7 +45,8 @@ nothing. They refuse `not_registered`, `books_closed` and `tax_booked`. A change
 also refuses `tax_confirm`, `date`, `tax_same` for the periods already filed,
 `tax_from` for a start that is not offered, and `filing-months`, `month` or
 `not-built` for periods that cannot be worked. A take-back refuses `tax_last`
-for anything but the last change.
+for anything but the last change, and `tax_joined` for a change saved together
+with a balance date: taking back the balance date undoes both.
 
 `POST /api/tax/filing-period/next` (`tax.registration.record`) records nothing.
 It takes what a change takes, refuses what a change refuses, and answers

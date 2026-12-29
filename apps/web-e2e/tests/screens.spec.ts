@@ -32,7 +32,7 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/api/payroll/runs/2026-09', (route) => route.fulfill({ json: { ...run, bookedDate: '2026-02-27', reversedDate: null, lines: totals, entry, replaces: earlier, replacedBy: [] } }));
   await page.route('**/api/session/authenticator', (route) => route.fulfill({ json: enrolled }));
   const words = { approved: 'Inland Revenue has approved this balance date.', ask: 'Ask Inland Revenue before you file with it.', joined: 'Inland Revenue may join two years in one return, so you may need the figures of both.' };
-  await page.route('**/api/balance-date', (route) => route.fulfill({ json: { month: 3, first: false, ends: ['2026-03-31', '2027-03-31'], lastEnd: '2026-03-31', usual: 3, words, last: { from: '2025-04-01', was: 6 }, unapproved: true } }));
+  await page.route('**/api/balance-date', (route) => route.fulfill({ json: { month: 3, first: false, ends: ['2026-03-31', '2027-03-31'], lastEnd: '2026-03-31', usual: 3, words, last: { from: '2025-04-01', was: 6, withPeriods: false }, unapproved: true } }));
   await page.route('**/api/balance-date/plan', (route) => route.fulfill({ json: { from: '2026-04-01', year: { from: '2026-04-01', to: '2026-06-30' } } }));
   const money = (amount: string) => ({ amount, currency: 'NZD' });
   const owed: DocumentRow = { id: 'a', number: 'INV-1042', party: 'Harbour Cafe', date: '2026-07-01', dueDate: '2026-07-20', sent: false, currency: 'NZD', decimals: 2, total: money('23000'), paid: money('0'), credited: money('0'), owing: money('23000'), notBooked: money('11500') };

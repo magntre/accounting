@@ -21,7 +21,7 @@ import { ApiError, rejected } from './errors.ts';
 import { Needs } from './needs.ts';
 import { ledgerReads, requestedLate } from './late.ts';
 import { input, Offered } from './offered.ts';
-import { bookOpening, changeAccountRoles, importChart, readAccounts, readOpening, readPostings, renameBooks, changeBalanceDate } from './permissions.ts';
+import { allowed, bookOpening, changeAccountRoles, importChart, readAccounts, readOpening, readPostings, recordTaxRegistration, renameBooks, changeBalanceDate } from './permissions.ts';
 import type { SignedInRequest } from './session.controller.ts';
 
 export const sendPending = Symbol('send pending postings');
@@ -39,12 +39,20 @@ export function file(body: unknown): Buffer {
   return body;
 }
 
-export function askedBalanceDate(body: unknown): { month: number; lastEnd: string | undefined; approved: boolean } {
-  const { month, lastEnd, approved = false } = (body ?? {}) as Record<string, unknown>;
+function askedGst(gst: unknown): { filingMonths: number; confirmed: boolean } | undefined {
+  if (gst === undefined) return undefined;
+  const { filingMonths, confirmed = false } = (gst ?? {}) as Record<string, unknown>;
+  if (typeof filingMonths !== 'number' || typeof confirmed !== 'boolean') throw new ApiError('bad_request');
+  return { filingMonths, confirmed };
+}
+
+export function askedBalanceDate(body: unknown): { month: number; lastEnd: string | undefined; approved: boolean; gst?: ReturnType<typeof askedGst> } {
+  const { month, lastEnd, approved = false, gst } = (body ?? {}) as Record<string, unknown>;
   if (typeof month !== 'number' || typeof approved !== 'boolean' || (lastEnd !== undefined && (typeof lastEnd !== 'string' || !isDate(lastEnd)))) {
     throw new ApiError('bad_request');
   }
-  return { month, lastEnd, approved };
+  const tax = askedGst(gst);
+  return { month, lastEnd, approved, ...(tax && { gst: tax }) };
 }
 
 function texts<Key extends string>(body: unknown, ...keys: Key[]): Record<Key, string> {
@@ -103,8 +111,10 @@ export class BooksController {
   @HttpCode(200)
   @Needs(changeBalanceDate)
   async chooseBalanceDate(@Req() request: SignedInRequest, @Body() body: unknown): Promise<BalanceDatePlan> {
-    const { tenant, user } = request.session!;
-    const done = await chooseBalanceDate(this.#database, tenant, askedBalanceDate(body), { by: { user }, now: new Date() });
+    const { tenant, user, role } = request.session!;
+    const asked = askedBalanceDate(body);
+    if (asked.gst && !allowed(role, recordTaxRegistration)) throw new ApiError('forbidden');
+    const done = await chooseBalanceDate(this.#database, tenant, asked, { by: { user }, now: new Date() });
     if ('refused' in done) throw rejected(done);
     return done;
   }
@@ -122,7 +132,8 @@ export class BooksController {
   @HttpCode(200)
   @Needs(changeBalanceDate)
   async takeBackBalanceDate(@Req() request: SignedInRequest, @Body() body: unknown): Promise<Record<string, never>> {
-    const { tenant, user } = request.session!;
+    const { tenant, user, role } = request.session!;
+    if (!allowed(role, recordTaxRegistration)) throw new ApiError('forbidden');
     const refusal = await takeBackBalanceDate(this.#database, tenant, texts(body, 'from').from, { by: { user }, now: new Date() });
     if (refusal) throw rejected(refusal);
     return {};

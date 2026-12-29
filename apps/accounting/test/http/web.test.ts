@@ -507,7 +507,7 @@ test('the name of the session’s business is changed by its user, and a blank o
 
 test('a balance date takes a month as a number, a day for the year end and a yes or no for approval', async () => {
   const { askedBalanceDate } = await built('web/books.controller.js');
-  for (const body of [{}, { month: '6' }, { month: 6, approved: 'true' }, { month: 6, lastEnd: '' }, { month: 6, lastEnd: '2026-02-30' }]) {
+  for (const body of [{}, { month: '6' }, { month: 6, approved: 'true' }, { month: 6, lastEnd: '' }, { month: 6, lastEnd: '2026-02-30' }, { month: 6, gst: { filingMonths: '2' } }, { month: 6, gst: { filingMonths: 2, confirmed: 'true' } }]) {
     assert.throws(() => askedBalanceDate(body), { code: 'bad_request' }, JSON.stringify(body));
   }
   assert.deepEqual(askedBalanceDate({ month: 6 }), { month: 6, lastEnd: undefined, approved: false });

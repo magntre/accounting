@@ -94,10 +94,15 @@ An owner can also choose the balance date in the browser, under **Settings**,
 **Your business**. While nothing is booked it holds for all dates and can be
 chosen again. After that it applies from the day after a year end the owner
 picks, and needs the approval of Inland Revenue. The page refuses what the
-command would only warn about: a date the GST periods do not fit. It also
+command would only warn about: a date the GST periods do not fit. For such a
+date it offers to change how often GST is filed in the same step, once Inland
+Revenue has confirmed it: the old periods run to the new balance date, the last
+one cut short there if need be, and the new ones start the next day. It also
 refuses a year marked final, typed year-end lines, imported history and closed
 days on or after the start.
 
 There the owner can also take back the last change, while nothing depends on it
-in those same ways: the years are then as if it had not been made. Where a first
+in those same ways: the years are then as if it had not been made. A change
+saved together with the GST periods is taken back with them, while no tax is
+booked or filed from the new balance date on. Where a first
 choice went on without Inland Revenue's approval, the page records it later.

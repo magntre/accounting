@@ -3,6 +3,7 @@ import { formatDay } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { SayDirective } from '../../../../../libs/web/src/say.directive.ts';
 import { API } from '../services.ts';
+import { frequencies } from '../tax/registration-texts.ts';
 import { BalanceDateStore, balanceDays, lastChangeWords } from './balance-date-state.ts';
 
 @Component({
@@ -40,9 +41,27 @@ import { BalanceDateStore, balanceDays, lastChangeWords } from './balance-date-s
         @if (preview.kind === 'refused') {
           <app-notice wrong>{{ preview.words }}</app-notice>
         }
+        @if (store.joining()) {
+          <label>How often you file GST from then
+            <select #often name="filingMonths" [disabled]="store.saving()" (change)="store.pickFiling(+often.value)">
+              <option value="0" [selected]="!store.filing()">Choose one</option>
+              @for (each of frequencies; track each.months) {
+                <option [value]="each.months" [selected]="'' + store.filing() === each.months">{{ each.label }}</option>
+              }
+            </select>
+          </label>
+        }
         @if (preview.kind === 'planned' && preview.words) {
           <p appSay>{{ preview.words }}</p>
           <p class="muted">{{ choice.words.joined }}</p>
+        }
+        @if (preview.kind === 'planned' && preview.gst?.length) {
+          <div appSay>
+            @for (line of preview.gst; track line) {
+              <p>{{ line }}</p>
+            }
+          </div>
+          <label class="check"><input #confirmed type="checkbox" name="confirmed" [checked]="store.confirmed()" (change)="store.confirm(confirmed.checked)" /> Inland Revenue has confirmed this change.</label>
         }
         @if (store.asksApproval() && preview.kind !== 'refused') {
           <label class="check"><input #tick type="checkbox" name="approved" [checked]="store.approved()" (change)="store.approve(tick.checked)" /> {{ choice.words.approved }}</label>
@@ -88,6 +107,7 @@ import { BalanceDateStore, balanceDays, lastChangeWords } from './balance-date-s
 })
 export class BalanceDateComponent {
   protected readonly days = balanceDays;
+  protected readonly frequencies = frequencies;
   protected readonly store = new BalanceDateStore(inject(API));
   protected readonly shown = (day: string) => formatDay(day, 0);
   protected readonly changed = lastChangeWords;
