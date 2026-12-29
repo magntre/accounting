@@ -81,6 +81,9 @@ test('a run names who is not in it, on the list and on its page, and who a later
   const leftOut = [{ employmentId: 'e2', reason: 'E1 as Baker: is not paid by the hour', note: null }];
   const [listed] = runsPage(viewing, { runs: [{ ...run, leftOut }], next: null }).runs;
   assert.deepEqual(listed!.leftOut.map(({ name, role, note }) => [name, role, note]), [['Mere', 'Baker', null]]);
+  assert.equal(listed!.leftOut[0]!.paidElsewhere, false);
+  const elsewhere = [{ employmentId: 'e2', reason: 'was paid for this period another way', note: null }];
+  assert.equal(runsPage(viewing, { runs: [{ ...run, leftOut: elsewhere }], next: null }).runs[0]!.leftOut[0]!.paidElsewhere, true);
   const shown = runPage(viewing, { run: { ...run, replaces: 'a', takenIn: ['e3'] }, pays: [], corrected: [], overpayments: [], employerName: null, idInUse: false, notYetBooked: false, ...unmarked });
   assert.deepEqual(shown.takenIn.map(({ name }) => name), ['Tama']);
 });

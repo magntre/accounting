@@ -19,6 +19,9 @@ test('a run is asked for by its cycle and first day, and the last day follows', 
 test('people to leave out are named by their employment, each with a short note or none', () => {
   const employment = '11111111-1111-4111-8111-111111111111';
   const left = (note?: unknown) => calculationAsked({ ...asked, leaveOut: [{ employment, note }] }).leaveOut;
+  const so = (paidElsewhere: unknown) => calculationAsked({ ...asked, leaveOut: [{ employment, paidElsewhere }] }).leaveOut;
+  assert.deepEqual(so(true), [{ employmentId: employment, note: null, paidElsewhere: true }]);
+  assert.throws(() => so('yes'), { code: 'bad_request' });
   assert.deepEqual([left(), left('  '), left(' away ')].map((all) => all![0]!.note), [null, null, 'away']);
   for (const wrong of ['all', [{ employment: 'kiri' }], [{ employment, note: 7 }], [{ employment, note: 'x'.repeat(201) }]]) {
     assert.throws(() => calculationAsked({ ...asked, leaveOut: wrong }), { code: 'bad_request' });

@@ -12,6 +12,7 @@ export const actions = [
   'tax_amendment_accepted',
   'tax_amendment_declined',
   'balance_date_set',
+  'balance_date_unapproved',
   'books_named',
   'role_set',
   'account_stopped',

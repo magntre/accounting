@@ -126,6 +126,8 @@ export const routes = {
   owedSummary: 'api/reports/owed/summary',
   partyTotals: 'api/reports/party-totals',
   partyTotalsExport: 'api/reports/party-totals/export',
+  cashMonths: 'api/reports/cash-months',
+  cashMonthsExport: 'api/reports/cash-months/export',
   bankReconciliation: 'api/reports/bank-reconciliation',
   bankReconciliationExport: 'api/reports/bank-reconciliation/export',
   compare: 'api/reports/compare',
@@ -173,6 +175,8 @@ export const routes = {
   taxReturnOutcomePlan: 'api/tax/returns/:id/outcome/plan',
   accountRoles: 'api/accounts/roles',
   businessName: 'api/business-name',
+  balanceDate: 'api/balance-date',
+  balanceDatePlan: 'api/balance-date/plan',
   payrollAccounts: 'api/payroll/accounts',
   payrollUnbooked: 'api/payroll/runs/unbooked',
   payrollRuns: 'api/payroll/runs',
@@ -202,6 +206,7 @@ export const shownPermissions = [
   'sales.invoices.settings.update',
   'sales.invoices.void',
   'books.name.update',
+  'books.balance_date.update',
   'reports.lines.read',
   'reports.lines.update',
   'invoices.held.read',
@@ -240,6 +245,8 @@ export const shownPermissions = [
   'reports.owed.export',
   'reports.party_totals.read',
   'reports.party_totals.export',
+  'reports.cash_months.read',
+  'reports.cash_months.export',
   'reports.bank_reconciliation.read',
   'reports.bank_reconciliation.export',
   'reports.compare.read',
@@ -268,6 +275,10 @@ export const shownPermissions = [
 export type ShownPermission = (typeof shownPermissions)[number];
 
 export type BusinessName = { name: string };
+
+export type BalanceDateWords = { approved: string; ask: string; joined: string };
+export type BalanceDateChoice = { month: number; first: boolean; ends: string[]; lastEnd: string; usual: number; words: BalanceDateWords };
+export type BalanceDatePlan = { from: string; year: { from: string; to: string } | null };
 
 export type SessionView = {
   user: { name: string };
@@ -780,7 +791,7 @@ export type TaxAccountCheck = {
 export type ReportLineAccounts = {
   lines: { key: string; name: string; type: string; box: string | null }[];
   banked: boolean;
-  accounts: { code: string; name: string; type: string; line: string; chosen: boolean; general: boolean; given: boolean; suggested: string | null }[];
+  accounts: { code: string; name: string; type: string; line: string; chosen: boolean; general: boolean; given: boolean; suggested: string | null; fromName: boolean }[];
 };
 
 export type ReportLineChoice = { code: string; line: string | null };
@@ -1015,6 +1026,29 @@ export type PartyTotals = {
   sales: PartyTotalsSide;
   spending: PartyTotalsSide;
   unconverted: string[];
+  unsettled: Unsettled;
+  final: boolean;
+  closedThrough: string | null;
+};
+
+export type CashRow = { code: string; name: string; months: Money[]; total: Money };
+
+export type CashSide = { rows: CashRow[]; total: { months: Money[]; total: Money } };
+
+export type CashMonths = {
+  from: string;
+  to: string;
+  currency: string;
+  decimals: number | null;
+  months: { from: string; to: string }[];
+  accounts: { code: string; name: string }[];
+  start: Money[];
+  opened: Money[];
+  moneyIn: CashSide;
+  moneyOut: CashSide;
+  end: Money[];
+  unconverted: string[];
+  changedWhileReading: boolean;
   unsettled: Unsettled;
   final: boolean;
   closedThrough: string | null;

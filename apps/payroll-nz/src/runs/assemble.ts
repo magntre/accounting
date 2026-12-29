@@ -238,6 +238,8 @@ function payOf(employed: Employed, request: RunRequest, facts: RunFacts, paidBef
   return { pay: noted(pay), alternativeDates: holidays.alternative };
 }
 
+export const paidElsewhereReason = 'was paid for this period another way';
+
 const paidOn = ({ starts, ends }: Employed, { from, to }: RunRequest) => starts <= to && (!ends || ends >= from);
 
 export function assembleRun(
@@ -245,6 +247,7 @@ export function assembleRun(
   facts: RunFacts,
   paidBefore: readonly string[] = [],
   leaveOut: readonly string[] = [],
+  elsewhere: readonly string[] = [],
 ): Assembled | { readonly refused: readonly string[]; readonly cannot: readonly { readonly employmentId: string; readonly message: string }[] } {
   const period = refusedPeriod(request, facts);
   if (period) return { refused: [period], cannot: [] };
@@ -255,6 +258,10 @@ export function assembleRun(
   const withoutHours: string[] = [];
   const noHours: string[] = [];
   for (const employed of facts.employments.filter((one) => paidOn(one, request))) {
+    if (elsewhere.includes(employed.id)) {
+      leftOut.push({ employmentId: employed.id, reason: paidElsewhereReason });
+      continue;
+    }
     const known = employed.terms.filter(({ dated }) => dated <= request.to).sort((one, other) => one.dated.localeCompare(other.dated));
     const opening = employed.starts > request.from ? employed.starts : request.from;
     const changes = known.filter(({ dated }) => dated > opening);

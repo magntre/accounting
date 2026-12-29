@@ -5,6 +5,7 @@ import { lockPostings } from '../books/opening-balances.ts';
 import { formatAmount } from '../money.ts';
 import { dayAfter, isDate } from '../dates.ts';
 import { refused, refusedAll, type Refused } from '../refusal.ts';
+import { balanceDates } from '../books/balance-dates.ts';
 import { yearStart, monthOn, type BalanceMonth } from '../reports/years.ts';
 import { record } from '../users/events.ts';
 import type { Kind, Mapping } from './mapping.ts';
@@ -58,11 +59,7 @@ async function yearOf(client: PoolClient, tenant: string, end: string): Promise<
     [tenant],
   );
   if (!books.rows.length) return refused({ code: 'no_books', message: 'the books are not set up' });
-  const history = await client.query<BalanceMonth>(
-    'SELECT starts_on::text AS "startsOn", month AS "balanceMonth" FROM balance_dates WHERE tenant_id = $1 ORDER BY starts_on',
-    [tenant],
-  );
-  const year = yearEnding(end, history.rows);
+  const year = yearEnding(end, await balanceDates(client, tenant));
   if (!year) return refused({ code: 'not_balance_date', message: 'the year ends on a balance date of the books' });
   const opening = await client.query<{ date: string }>(
     `SELECT p.posting_date::text AS date FROM postings p

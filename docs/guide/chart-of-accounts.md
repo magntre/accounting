@@ -77,7 +77,8 @@ and again for accounts you add.
    that one. Elsewhere a **Keep** button picks the line it is counted in now.
    After either, the cursor moves to the next account, so you can go down the
    list with **Enter**. For another line, choose it in the list beside the
-   account.
+   account. An account you added whose line was only proposed from its name
+   says **Taken from its name**: press **Keep it** if that is right.
 3. Press **Save**. Nothing is saved before that.
 
 An account whose line comes from what it is, such as a bank account or GST,

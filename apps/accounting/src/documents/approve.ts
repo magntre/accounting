@@ -15,6 +15,7 @@ import { post } from '../invoices/record.ts';
 import { foreignCurrencies } from '../money.ts';
 import { refused, refusedAll, type Refusal, type Refused } from '../refusal.ts';
 import { registration, settingsOn } from '../tax/settings.ts';
+import { invoiceBasisAtTheStart } from './tax-day.ts';
 import { missingRoles, noRole } from '../tax/missing-role.ts';
 import { record } from '../users/events.ts';
 import { bookBill, type Bill, type BillContext, type ForeignBill } from './approval.ts';
@@ -54,8 +55,9 @@ export async function billBooks(client: PoolClient, tenant: string) {
   const accounts = await accountsOf(client, tenant);
   const payable = accounts.find(({ role }) => role === 'payable')?.id;
   const taxPending = accounts.find(({ role }) => role === 'tax_pending')?.id;
-  if (!payable || !taxPending) {
-    const missing = missingRoles((role) => accounts.some((account) => account.role === role), 'payable', 'tax_pending');
+  const needsUnpaid = !(await invoiceBasisAtTheStart(client, tenant));
+  if (!payable || (needsUnpaid && !taxPending)) {
+    const missing = missingRoles((role) => accounts.some((account) => account.role === role), 'payable', ...(needsUnpaid ? ['tax_pending' as const] : []));
     return refused<BillApprovalRefusal>({ ...noRole(...missing), code: 'no_chart' });
   }
   const context: Omit<BillContext, 'foreign'> = {

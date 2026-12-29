@@ -2,7 +2,7 @@ import { Body, Controller, Get, HttpCode, Inject, Post, Query, Req, Res, Streama
 import {
   routes,
   type AccountLinesPage,
-  type BalanceSheet, type FinalYears, type BankReconciliation, type FxPosition, type PartyTotals,
+  type BalanceSheet, type FinalYears, type BankReconciliation, type FxPosition, type PartyTotals, type CashMonths,
   type Owed,
   type OwedSummary,
   type ProfitAndLoss,
@@ -19,10 +19,11 @@ import {
 import { Database } from '../database/database.ts';
 import type { RateSettings } from '../fx/settings.ts';
 import type { Refused } from '../refusal.ts';
-import { accountLinesCsv, balanceSheetCsv, bankReconciliationCsv, fxPositionCsv, generalLedgerCsv, owedCsv, partyTotalsCsv, profitAndLossCsv, trialBalanceCsv, yearEndCsv } from '../reports/export.ts';
+import { accountLinesCsv, balanceSheetCsv, bankReconciliationCsv, fxPositionCsv, generalLedgerCsv, owedCsv, partyTotalsCsv, cashMonthsCsv, profitAndLossCsv, trialBalanceCsv, yearEndCsv } from '../reports/export.ts';
 import { balanceSheet } from '../reports/balance-sheet.ts';
 import { bankReconciliation } from '../reports/reconciliation.ts';
 import { partyTotals } from '../reports/party-totals.ts';
+import { cashMonths } from '../reports/cash-months.ts';
 import { fxPosition } from '../reports/fx-position.ts';
 import { generalLedger, type GeneralLedger } from '../reports/general-ledger.ts';
 import { owed } from '../reports/owed.ts';
@@ -46,6 +47,7 @@ import {
   exportBalanceSheet,
   exportBankReconciliation,
   exportPartyTotals,
+  exportCashMonths,
   exportYearEnd,
   finaliseYearEnd,
   exportFxPosition,
@@ -57,6 +59,7 @@ import {
   readBalanceSheet,
   readBankReconciliation,
   readPartyTotals,
+  readCashMonths,
   readYearEnd,
   readFxPosition,
   readProfitAndLoss,
@@ -352,10 +355,9 @@ export class ReportsController {
     @Query() query: Params,
     @Res({ passthrough: true }) response: Response,
   ): Promise<string> {
-    const found = query.version === undefined
-      ? await this.#yearEndNow(request, query)
-      : answered(await keptFigures(this.#database, request.session!.tenant, text(query.version)));
-    return download(response, 'year-end.csv', yearEndCsv(found));
+    if (query.version === undefined) return download(response, 'year-end.csv', yearEndCsv(await this.#yearEndNow(request, query)));
+    const { figures, marked } = answered(await keptFigures(this.#database, request.session!.tenant, text(query.version)));
+    return download(response, 'year-end.csv', yearEndCsv(figures, marked));
   }
 
   @Get(routes.fxPosition)
@@ -431,6 +433,45 @@ export class ReportsController {
     try {
       const found = await this.#partyTotals(request.session!.tenant, query, () => response.destroyed);
       return streamed(response, 'sales-and-spending.csv', inOnePart(partyTotalsCsv(found)), free);
+    } catch (error) {
+      free();
+      throw response.destroyed ? new ApiError('bad_request', { details: [{ code: 'abandoned' }] }) : error;
+    }
+  }
+
+  @Get(routes.cashMonths)
+  @Needs(readCashMonths)
+  async cashMonths(
+    @Req() request: SignedInRequest,
+    @Query() query: Params,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<CashMonths> {
+    const free = this.#place(request.session!.tenant, response);
+    try {
+      return await this.#cashMonths(request.session!.tenant, query, () => response.destroyed);
+    } catch (error) {
+      throw response.destroyed ? new ApiError('bad_request', { details: [{ code: 'abandoned' }] }) : error;
+    } finally {
+      free();
+    }
+  }
+
+  #cashMonths(tenant: string, query: Params, abandoned: () => boolean): Promise<CashMonths> {
+    const range = query.from === undefined && query.to === undefined ? null : asRange(query);
+    return this.#read((ledger) => cashMonths(this.#database, ledger, tenant, { range, now: new Date(), abandoned }));
+  }
+
+  @Get(routes.cashMonthsExport)
+  @Needs(exportCashMonths)
+  async cashMonthsExport(
+    @Req() request: SignedInRequest,
+    @Query() query: Params,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<StreamableFile> {
+    const free = this.#place(request.session!.tenant, response);
+    try {
+      const found = await this.#cashMonths(request.session!.tenant, query, () => response.destroyed);
+      return streamed(response, 'cash-in-and-out.csv', inOnePart(cashMonthsCsv(found)), free);
     } catch (error) {
       free();
       throw response.destroyed ? new ApiError('bad_request', { details: [{ code: 'abandoned' }] }) : error;

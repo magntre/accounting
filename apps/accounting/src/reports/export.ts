@@ -1,8 +1,9 @@
-import type { BalanceSheet, BankReconciliation, Figure, FxPosition, Money, Owed, PartyTotals, ProfitAndLoss, ReconciliationCause, ReconciliationWhy, TrialBalance, Unsettled, YearEnd } from '../../../../libs/api/src/routes.ts';
+import type { BalanceSheet, BankReconciliation, CashMonths, Figure, FxPosition, Money, Owed, PartyTotals, ProfitAndLoss, ReconciliationCause, ReconciliationWhy, TrialBalance, Unsettled, YearEnd } from '../../../../libs/api/src/routes.ts';
 import { writeCsv, type Cell } from '../csv.ts';
 import { formatAmount, knownCurrency } from '../money.ts';
 import type { GeneralLedger, GeneralLedgerLine } from './general-ledger.ts';
 import { ages } from './owed.ts';
+import type { Marked } from './year-end-kept.ts';
 
 type Noted = { unsettled: Unsettled; final: boolean; closedThrough: string | null };
 
@@ -139,6 +140,28 @@ export function partyTotalsCsv(report: PartyTotals): string {
       ...rows.map(({ name, period, year }) => [side, name ?? 'no name', currency, amount(period), amount(year), note]),
       [`total: ${side}`, '', currency, amount(total.period), amount(total.year), note],
     ]),
+  );
+}
+
+export function cashMonthsCsv(report: CashMonths): string {
+  const { months, currency, unconverted, moneyIn, moneyOut } = report;
+  const other = unconverted.length ? `amounts in ${unconverted.join(' and ')} are not counted` : '';
+  const moved = report.changedWhileReading ? 'the end figure differs from the ledger balance: export again' : '';
+  const note = [other, moved, notes(report, report.to, false)].filter(Boolean).join('; ');
+  const line = (row: string, code: string, name: string, figures: Money[], total: Money | null) =>
+    [row, code, name, currency, ...figures.map(amount), amount(total), note];
+  const sides = ([['money in', moneyIn], ['money out', moneyOut]] as const).flatMap(([side, { rows, total }]) => [
+    ...rows.map(({ code, name, months: figures, total: all }) => line(side, code, name, figures, all)),
+    line(`total: ${side}`, '', '', total.months, total.total),
+  ]);
+  return writeCsv(
+    ['row', 'code', 'name', 'currency', ...months.map(({ from, to }) => `${from} to ${to}`), 'total', 'note'],
+    [
+      line('at the start', '', '', report.start, null),
+      line('opening balances', '', '', report.opened, null),
+      ...sides,
+      line('at the end', '', '', report.end, null),
+    ],
   );
 }
 
@@ -391,7 +414,7 @@ const toLookAt = {
 
 const amountText = ({ amount, currency }: Money) => `${formatAmount(BigInt(amount), currency)} ${currency}`;
 
-export function yearEndCsv(report: YearEnd): string {
+export function yearEndCsv(report: YearEnd, marked?: Marked): string {
   const { boxes, checks, unconverted, currency, to, oneMoment, changedWhileReading } = report;
   const imported = report.imported?.amount;
   const why = imported ? 'an import can be withdrawn' : undefined;
@@ -401,7 +424,8 @@ export function yearEndCsv(report: YearEnd): string {
   const note = [
     ...failed,
     unconverted.length ? 'some foreign amounts are not in the boxes' : '',
-    notes(report, to, oneMoment, why),
+    marked ? `figures as marked final on ${marked.day} by ${marked.by}${marked.takenBack ? ', since taken back' : ''}` : '',
+    notes(marked && !marked.takenBack ? { ...report, final: true } : report, to, oneMoment, why),
     changedWhileReading ? 'the books changed while they were read' : '',
     imported ? 'holds figures from an imported file, not proved against the books' : '',
   ].filter(Boolean).join('; ');

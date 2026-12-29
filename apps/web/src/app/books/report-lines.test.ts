@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Api, ApiError } from '../api.ts';
 import { offered, ReportLinesStore } from './report-lines-state.ts';
-import { emptyLabel, lineProblem, saveLabel, withoutWords } from './report-lines-texts.ts';
+import { emptyLabel, lineProblem, offerLabel, saveLabel, withoutWords } from './report-lines-texts.ts';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
@@ -12,7 +12,7 @@ const lines = [
   { key: 'bank', name: 'Cash and deposits', type: 'asset', box: '31' },
 ];
 
-const account = (code: string, more: object = {}) => ({ code, name: code, type: 'expense', line: 'other_expenses', chosen: false, general: false, given: false, suggested: null, ...more });
+const account = (code: string, more: object = {}) => ({ code, name: code, type: 'expense', line: 'other_expenses', chosen: false, general: false, given: false, suggested: null, fromName: false, ...more });
 
 function books(refuse: Record<string, number> = {}, unread = false, unanswered = '') {
   const accounts = [account('100', { type: 'asset', line: 'bank', given: true }), account('400', { chosen: true }), account('500'), account('600')];
@@ -97,4 +97,20 @@ test('the lines are said in words', () => {
   assert.match(lineProblem('500', new ApiError(504, 'bad_answer', '')), /could not tell/);
   assert.match(lineProblem('500', new ApiError(403, 'forbidden', '')), /not allowed/);
   assert.match(lineProblem('500', new ApiError(422, 'refused', '')), /account 500 was not saved/);
+});
+
+test('a line that only came from the name is waited on until it is kept', async () => {
+  const fromName = account('700', { chosen: true, fromName: true });
+  assert.deepEqual(offered(fromName), { verb: 'Keep it', line: 'other_expenses' });
+  assert.equal(offerLabel(fromName, offered(fromName)!, lines), 'Keep it');
+  assert.equal(offerLabel(account('600'), offered(account('600'))!, lines), 'Keep Other expenses, box 24');
+  const { store, accounts, sent } = books();
+  accounts.push(fromName);
+  await store.load();
+  const shown = store.shown();
+  assert.equal(shown.kind === 'ready' && shown.accounts.findIndex(({ code }) => code === '700') < shown.accounts.findIndex(({ code }) => code === '400'), true);
+  store.pick('700', 'other_expenses');
+  assert.equal(store.picks().get('700'), 'other_expenses');
+  await store.save();
+  assert.deepEqual(sent, [['700', 'other_expenses']]);
 });

@@ -1,5 +1,5 @@
 import { largestAmount } from '../../../../../libs/api/src/errors.ts';
-import { refusalReason } from '../../../../../libs/api/src/refusals.ts';
+import { closedFor, refusalReason } from '../../../../../libs/api/src/refusals.ts';
 import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
 import type { ApiError } from '../api.ts';
 import type { Journal } from './journals-api.ts';
@@ -11,6 +11,8 @@ export function total({ lines }: Journal, decimals: number): string {
 }
 
 export const refusalWords = (refusal: string) => refusalReason(refusal, (date) => formatDay(date, 0));
+
+export const writeAgain = (refusal: string | null) => (closedFor(refusal) ? 'Write it again with another date' : 'Write it again');
 
 export function undoRefused(refusal: string): string {
   const why = refusal ? ` (${refusalWords(refusal)})` : '';

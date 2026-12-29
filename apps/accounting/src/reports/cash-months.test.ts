@@ -1,0 +1,152 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import type { Database } from '../database/database.ts';
+import { asTheLedger } from '../../test/ledger-refusals.ts';
+import { buildCashMonths, cashMonths, type CashLine } from './cash-months.ts';
+import { cashMonthsCsv } from './export.ts';
+import type { Reads } from './trial-balance.ts';
+
+const chart = ['bank', 'card', 'sales', 'gst', 'power', 'drawings'].map((id, at) =>
+  ({ id, code: String(100 + at), name: id, type: 'x', ledgerAccount: `l-${id}` }));
+const cash = new Set(['bank', 'card']);
+const months = [{ from: '2025-04-01', to: '2025-04-30' }, { from: '2025-05-01', to: '2025-05-31' }];
+
+const entry = (entryId: string, date: string, legs: Record<string, number>, currency = 'NZD'): CashLine[] =>
+  Object.entries(legs).map(([account, cents]) => (
+    { account, date, entryId, side: cents > 0 ? 'SIDE_DEBIT' : 'SIDE_CREDIT', amount: String(Math.abs(cents)), currency }));
+
+const lines = [
+  ...entry('sale', '2025-04-10', { bank: 115_000, sales: -100_000, gst: -15_000 }),
+  ...entry('power', '2025-04-20', { card: -23_000, power: 20_000, gst: 3_000 }),
+  ...entry('card-paid', '2025-05-02', { bank: -23_000, card: 23_000 }),
+  ...entry('refund', '2025-05-05', { bank: 2_300, power: -2_000, gst: -300 }),
+  ...entry('took', '2025-05-30', { bank: -50_000, drawings: 50_000 }),
+  ...entry('accrued', '2025-05-31', { power: 9_900, gst: -9_900 }),
+  ...entry('loaded', '2025-05-01', { card: 1_000, power: -1_000 }),
+  ...entry('abroad', '2025-05-09', { bank: -700, power: 700 }, 'USD'),
+];
+
+const balance = (account: string, debits: number, credits: number, currency = 'NZD') =>
+  ({ account_id: `l-${account}`, external_id: '', currency, debits: String(debits), credits: String(credits) });
+
+const before = { rows: [balance('bank', 80_000, 30_000), balance('card', 0, 4_000), balance('sales', 0, 70_000)] };
+
+const built = buildCashMonths(lines, chart, cash, new Set(['loaded']), before, 'NZD', months);
+
+const amounts = (found: { amount: string }[]) => found.map(({ amount }) => amount);
+const shown = ({ rows, total }: typeof built.moneyIn) => [
+  ...rows.map(({ name, months: found, total: all }) => [name, ...amounts(found), all.amount]),
+  ['total', ...amounts(total.months), total.total.amount],
+];
+
+test('each month starts with the cash the last one ended with, and money moved between cash accounts is in neither side', () => {
+  assert.deepEqual(amounts(built.start), ['46000', '138000']);
+  assert.deepEqual(amounts(built.opened), ['0', '1000']);
+  assert.deepEqual(shown(built.moneyIn), [
+    ['sales', '100000', '0', '100000'],
+    ['gst', '12000', '300', '12300'],
+    ['total', '112000', '300', '112300'],
+  ]);
+  assert.deepEqual(shown(built.moneyOut), [
+    ['drawings', '0', '50000', '50000'],
+    ['power', '20000', '-2000', '18000'],
+    ['total', '20000', '48000', '68000'],
+  ]);
+  assert.deepEqual(amounts(built.end), ['138000', '91300']);
+  assert.deepEqual(built.unconverted, ['USD']);
+  assert.deepEqual(built.accounts.map(({ name }) => name), ['bank', 'card']);
+});
+
+test('the file has a column for each month and a total', () => {
+  const file = cashMonthsCsv({
+    from: '2025-04-01', to: '2025-05-31', currency: 'NZD', decimals: 2, months, ...built, changedWhileReading: false,
+    unsettled: { count: 0, postings: [] }, final: true, closedThrough: null,
+  });
+  const rows = file.split('\r\n');
+  const note = '"amounts in USD are not counted; accounts of the chart only, read one by one and not at one moment"';
+  assert.equal(rows[0], 'row,code,name,currency,2025-04-01 to 2025-04-30,2025-05-01 to 2025-05-31,total,note');
+  assert.equal(rows[1], `at the start,,,NZD,460.00,1380.00,,${note}`);
+  assert.equal(rows[3], `money in,102,sales,NZD,1000.00,0.00,1000.00,${note}`);
+  assert.deepEqual(rows.slice(1, -1).map((row) => row.split(',').slice(0, 1).concat(row.split(',').slice(4, 7)).join()), [
+    'at the start,460.00,1380.00,',
+    'opening balances,0.00,10.00,',
+    'money in,1000.00,0.00,1000.00',
+    'money in,120.00,3.00,123.00',
+    'total: money in,1120.00,3.00,1123.00',
+    'money out,0.00,500.00,500.00',
+    'money out,200.00,-20.00,180.00',
+    'total: money out,200.00,480.00,680.00',
+    'at the end,1380.00,913.00,',
+  ]);
+});
+
+function database({ imported = false, opening = [] as object[], loaded = [] as object[], booked = 1400, final = true, history = [{ startsOn: '2000-01-01', balanceMonth: 3 }] }) {
+  const answers: [RegExp, object[]][] = [
+    [/^SELECT country/, [{ country: 'NZ' }]],
+    [/^SELECT starts_on/, history],
+    [/^SELECT time_zone/, [{ timeZone: 'Pacific/Auckland' }]],
+    [/^SELECT ledger_id/, [{ ledgerId: 'ledger', currency: 'NZD' }]],
+    [/^SELECT a\.id, a\.code/, chart],
+    [/^SELECT FROM history_imports/, imported ? [{}] : []],
+    [/^SELECT account_id/, [{ id: 'bank' }]],
+    [/^SELECT p\.entry_id/, loaded],
+    [/^SELECT p\.posting_date/, opening],
+    [/^SELECT (r\.id|external_id)/, []],
+  ];
+  const query = async (text: string) => {
+    const rows = answers.find(([asked]) => asked.test(text))![1];
+    return { rows, rowCount: rows.length };
+  };
+  return { withTenant: async (_: string, work: (client: object) => unknown) => work({ query }) } as unknown as Database;
+}
+
+async function asked(range: { from: string; to: string } | null, given: Parameters<typeof database>[0] = {}) {
+  const read: string[] = [];
+  const ledger = asTheLedger({
+    getBalance: async (_: string, __: string, account: string, date: string) => {
+      read.push(`balance ${account} ${date}`);
+      const [debits, settled] = date < '2025-04-01' ? [500, given.final ?? true] : [given.booked ?? 1400, true];
+      return { totals: [{ currency: 'NZD', debits: String(debits), credits: '0' }], final: settled, locked_through: '' };
+    },
+    listAccountLines: async (_: string, __: string, account: string, { from_date: from, to_date: to }: { from_date: string; to_date: string }) => {
+      read.push(`lines ${from} ${to}`);
+      const line = (side: string) => ({ entry_id: 'e', entry_external_id: 'x', posting_date: '2025-05-10', side, amount: '900', currency: 'NZD' });
+      const found = account === 'l-bank' ? [line('SIDE_DEBIT')] : account === 'l-sales' ? [line('SIDE_CREDIT')] : [];
+      return { lines: found, next_page_token: '', final: true };
+    },
+  }) as unknown as Reads;
+  const report = await cashMonths(database(given), ledger, 'tenant', { range, now: new Date('2025-06-01T00:00:00Z') });
+  return { report, read };
+}
+
+test('no dates means the financial year so far, from the balance of the day before it', async () => {
+  const { report, read } = await asked(null);
+  assert.ok(!('refused' in report), JSON.stringify(report));
+  assert.deepEqual([report.from, report.to, report.months.length], ['2025-04-01', '2025-06-01', 3]);
+  assert.deepEqual(amounts(report.end), ['500', '1400', '1400']);
+  assert.deepEqual([read[0], read[1], read.at(-1)], ['balance l-bank 2025-03-31', 'lines 2025-04-01 2025-06-01', 'balance l-bank 2025-06-01']);
+  assert.deepEqual([report.changedWhileReading, report.final], [false, true]);
+});
+
+test('opening balances come in apart from money in, and an end the ledger does not agree with is said', async () => {
+  const { report } = await asked(null, { loaded: [{ id: 'e' }], booked: 1500, final: false });
+  assert.ok(!('refused' in report), JSON.stringify(report));
+  assert.deepEqual(amounts(report.opened), ['0', '900', '0']);
+  assert.deepEqual(amounts(report.moneyIn.total.months), ['0', '0', '0']);
+  assert.deepEqual([report.changedWhileReading, report.final], [true, false]);
+});
+
+test('what cannot be followed is refused by name before the ledger is read', async () => {
+  const year = { from: '2025-04-01', to: '2026-03-31' };
+  const refusals = await Promise.all([
+    asked({ from: '2025-04-01', to: '2026-04-30' }),
+    asked(year, { imported: true }),
+    asked(year, { opening: [{ date: '2026-04-01', profit: false }] }),
+    asked(null, { history: [] }),
+  ]);
+  assert.deepEqual(
+    refusals.map(({ report, read }) => ['refused' in report && report.refused[0]!.code, read.length]),
+    [['too_many_months', 0], ['imported_year', 0], ['before_opening', 0], ['no_balance_date', 0]],
+  );
+});

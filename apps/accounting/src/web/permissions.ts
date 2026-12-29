@@ -52,6 +52,7 @@ export const approveSalesDrafts = 'sales.drafts.approve';
 export const readInvoiceSettings = 'sales.invoices.settings.read';
 export const changeInvoiceSettings = 'sales.invoices.settings.update';
 export const renameBooks = 'books.name.update';
+export const changeBalanceDate = 'books.balance_date.update';
 export const readPurchases = 'purchases.read';
 export const writeDrafts = 'purchases.drafts.write';
 export const approveDrafts = 'purchases.drafts.approve';
@@ -67,6 +68,8 @@ export const exportOwed = 'reports.owed.export';
 export const readOwedSummary = 'reports.owed.summary.read';
 export const readPartyTotals = 'reports.party_totals.read';
 export const exportPartyTotals = 'reports.party_totals.export';
+export const readCashMonths = 'reports.cash_months.read';
+export const exportCashMonths = 'reports.cash_months.export';
 export const readBankReconciliation = 'reports.bank_reconciliation.read';
 export const exportBankReconciliation = 'reports.bank_reconciliation.export';
 export const readComparison = 'reports.compare.read';
@@ -166,6 +169,7 @@ const owner = [
   readInvoiceSettings,
   changeInvoiceSettings,
   renameBooks,
+  changeBalanceDate,
   approveSalesDrafts,
   readPurchases,
   writeDrafts,
@@ -182,6 +186,8 @@ const owner = [
   readOwedSummary,
   readPartyTotals,
   exportPartyTotals,
+  readCashMonths,
+  exportCashMonths,
   readBankReconciliation,
   exportBankReconciliation,
   readComparison,

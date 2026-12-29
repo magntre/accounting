@@ -59,7 +59,7 @@ export function closedNote(report: Closing & { final?: boolean }, end?: string):
   return report.closedThrough && !inTitle ? closedWords(report.closedThrough) : '';
 }
 
-const hopeless = ['date', 'range', 'before_opening', 'opening_split', 'no_balance_date', 'no_books', 'no_account', 'too_large', 'too_many_months', 'too_large_for_months', 'no_months_in_imported_year', 'no_role', 'not_year_end'];
+const hopeless = ['date', 'range', 'before_opening', 'opening_split', 'no_balance_date', 'no_books', 'no_account', 'too_large', 'too_many_months', 'too_large_for_months', 'no_months_in_imported_year', 'imported_year', 'no_role', 'not_year_end'];
 
 export function worthRetrying(error: ApiError): boolean {
   return error.status !== 403 && error.code !== 'reports_not_set_up' && !error.details.some(({ code }) => hopeless.includes(code));
@@ -102,6 +102,7 @@ export function reportProblem(error: ApiError, chosen = true): string {
   if (!chosen && error.details.some(({ code }) => code === 'no_balance_date')) return 'The books have no balance date yet, so the current financial year is not known. Choose From and To, then press Show.';
   const known = Object.entries(reportFaults).find(([given]) => error.details.some(({ code }) => code === given));
   if (known) return known[1];
+  if (error.status === 429) return 'The server is busy with another report. Wait a moment, then try again.';
   if (error.status === 403) return 'You are not allowed to see this report.';
   if (error.code === 'reports_not_set_up') return 'Reports are not set up on this server.';
   if (error.status === 503) return 'The ledger did not answer in time. Try again.';

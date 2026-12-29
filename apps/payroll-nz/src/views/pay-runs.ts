@@ -1,4 +1,5 @@
 import { nzd } from '../../../../libs/payroll-nz/src/run/money.ts';
+import { paidElsewhereReason } from '../runs/assemble.ts';
 import { payslipOf } from '../../../../libs/payroll-nz/src/nz/calc/payslip.ts';
 import { allowed } from '../access/permissions.ts';
 import { overpaidBy, type Overpayment, type OverpaymentAnswer } from '../runs/overpaid.ts';
@@ -20,7 +21,9 @@ function summary(viewing: Viewing, run: StoredRun) {
     mayApprove: who.mayApprove && !run.replaced,
     changed: changedPeople(viewing, changed),
     leftOut: viewing.employments.flatMap(({ id, employee, name, role }) =>
-      leftOut.filter((one) => one.employmentId === id).map((one) => ({ ...one, employee, name, role })),
+      leftOut
+        .filter((one) => one.employmentId === id)
+        .map((one) => ({ ...one, employee, name, role, paidElsewhere: one.reason === paidElsewhereReason })),
     ),
   };
 }

@@ -27,6 +27,17 @@ export function placed(account: Placed & { name: string }, country: ReportLines)
   return { line: lineOf(account, country), chosen, general: chosen && general(account, country), given, suggested: hint?.[0] ?? null };
 }
 
+type Named = { name: string; type: string; reportLine: string | null; added: boolean; lineSet: boolean };
+
+export function nameOnly({ name, type, reportLine, added, lineSet }: Named, country: ReportLines): boolean {
+  return added && !lineSet && reportLine !== null && placed({ name, type, role: null, bank: false, reportLine: null }, country).suggested === reportLine;
+}
+
+export const lineHistory = `SELECT subject, bool_or(action = 'account_added') AS added, bool_or(action = 'report_line_set') AS "lineSet"
+  FROM events WHERE tenant_id = $1 AND action IN ('account_added', 'report_line_set') GROUP BY subject`;
+
+type History = { subject: string; added: boolean; lineSet: boolean };
+
 export const askedAbout = (account: Placed & { unused: boolean }, country: ReportLines) =>
   !account.unused && (account.role !== 'opening_balances' || (account.reportLine !== null && !general(account, country)));
 
@@ -66,8 +77,12 @@ export async function reportLineAccounts(database: Database, tenant: string): Pr
   const held = await countryLines(database, tenant);
   if ('refused' in held) return held;
   const accounts = await database.withTenant(tenant, async (client) => {
-    const { rows } = await client.query<Placed & { code: string; name: string; unused: boolean }>(accountsWithLines, [tenant]);
-    return rows.filter((row) => askedAbout(row, held));
+    const { rows } = await client.query<Placed & { id: string; code: string; name: string; unused: boolean }>(accountsWithLines, [tenant]);
+    const history = await client.query<History>(lineHistory, [tenant]);
+    const of = new Map(history.rows.map((found) => [found.subject, found]));
+    return rows
+      .filter((row) => askedAbout(row, held))
+      .map((row) => ({ ...row, fromName: nameOnly({ ...row, added: of.get(row.id)?.added ?? false, lineSet: of.get(row.id)?.lineSet ?? false }, held) }));
   });
   return {
     lines: held.lines.map(({ key, name, type, box }) => ({ key, name, type, box: box ?? null })),
@@ -77,6 +92,7 @@ export async function reportLineAccounts(database: Database, tenant: string): Pr
       name: account.name,
       type: account.type,
       ...placed(account, held),
+      fromName: account.fromName,
     })),
   };
 }
@@ -90,8 +106,8 @@ export async function setReportLine(
   const held = await countryLines(database, tenant);
   if ('refused' in held) return held;
   return database.withTenant(tenant, async (client) => {
-    const { rows } = await client.query<{ id: string; type: string; reportLine: string | null }>(
-      'SELECT id, type, report_line AS "reportLine" FROM accounts WHERE tenant_id = $1 AND code = $2 FOR UPDATE',
+    const { rows } = await client.query<{ id: string; name: string; type: string; reportLine: string | null }>(
+      'SELECT id, name, type, report_line AS "reportLine" FROM accounts WHERE tenant_id = $1 AND code = $2 FOR UPDATE',
       [tenant, code],
     );
     const account = rows.at(0);
@@ -99,8 +115,11 @@ export async function setReportLine(
     if (line !== null && !held.lines.some(({ key, type }) => key === line && type === account.type)) {
       return refused({ code: 'report_line', message: `there is no such report line for an account of type ${account.type}` });
     }
-    if (account.reportLine === line) return { changed: false };
-    await client.query('UPDATE accounts SET report_line = $3 WHERE tenant_id = $1 AND id = $2', [tenant, account.id, line]);
+    if (account.reportLine === line) {
+      const history = await client.query<History>(`SELECT * FROM (${lineHistory}) h WHERE subject = $2`, [tenant, account.id]);
+      const { added, lineSet } = history.rows.at(0) ?? { added: false, lineSet: false };
+      if (!nameOnly({ ...account, added, lineSet }, held)) return { changed: false };
+    } else await client.query('UPDATE accounts SET report_line = $3 WHERE tenant_id = $1 AND id = $2', [tenant, account.id, line]);
     const event = { tenant, at: now, by, action: 'report_line_set' } as const;
     await record(client, { ...event, subject: account.id, reason: line ?? 'default' });
     return { changed: true };

@@ -9,14 +9,14 @@ import { notAllowed, type Actor } from '../access/actor.ts';
 import { locked, othersMayApprove } from '../days/store.ts';
 import { keepJournal } from '../journal/store.ts';
 import { refusedOwnEntry } from '../days/rules.ts';
-import { assembleRun, type Assembled, type RunRequest } from './assemble.ts';
+import { assembleRun, paidElsewhereReason, type Assembled, type RunRequest } from './assemble.ts';
 import { runFacts } from './facts.ts';
 import { refusedCover, type Earlier } from './rules.ts';
 import { answersFor, figuresOf, overpaidBy, paysAsPaid, type Answered } from './overpaid.ts';
 import { draftCorrection, replacedRun } from './standing.ts';
 import { readBack, written } from './stored.ts';
 
-export type LeftOut = { readonly employmentId: string; readonly note: string | null };
+export type LeftOut = { readonly employmentId: string; readonly note: string | null; readonly paidElsewhere?: boolean };
 
 export type Calculation = RunRequest & { readonly replaces?: string; readonly leaveOut?: readonly LeftOut[] };
 
@@ -31,10 +31,11 @@ async function assembled(
   on?: CalendarDate,
   corrected?: string,
   leaveOut: readonly string[] = [],
+  elsewhere: readonly string[] = [],
 ): Promise<(Assembled & { readonly on: CalendarDate }) | Refused> {
   const facts = await runFacts(client, tenant, request.from, request.to, on);
   const before = corrected === undefined ? [] : await paysAsPaid(client, tenant, corrected);
-  const run = assembleRun(request, facts, before.map(({ employmentId }) => employmentId), leaveOut);
+  const run = assembleRun(request, facts, before.map(({ employmentId }) => employmentId), leaveOut, elsewhere);
   if (!('refused' in run)) return { ...run, on: facts.today };
   const named = new Set(run.cannot.map(({ message }) => message));
   const refused = [
@@ -55,6 +56,15 @@ async function earlierRuns(client: PoolClient, tenant: string, { from, to, repla
     [tenant, from, to, replaces ?? null],
   );
   return rows;
+}
+
+async function leftOutOf(client: PoolClient, tenant: string, run: string | undefined): Promise<string[]> {
+  if (run === undefined) return [];
+  const { rows } = await client.query<{ employmentId: string }>(
+    'SELECT employment_id AS "employmentId" FROM pay_run_left_out WHERE tenant_id = $1 AND run_id = $2',
+    [tenant, run],
+  );
+  return rows.map(({ employmentId }) => employmentId);
 }
 
 async function correctedBy(client: PoolClient, tenant: string, id: string | undefined): Promise<string | undefined> {
@@ -104,7 +114,12 @@ export function calculateRun(database: Database, actor: Actor, request: Calculat
     if (notMine) return notMine;
     const replaces = await correctedBy(client, tenant, request.replaces);
     const notes = new Map((request.leaveOut ?? []).map(({ employmentId, note }) => [employmentId, note]));
-    const run = await assembled(client, tenant, request, on, replaces, [...notes.keys()]);
+    const elsewhere = (request.leaveOut ?? []).filter((one) => one.paidElsewhere).map(({ employmentId }) => employmentId);
+    const before = await leftOutOf(client, tenant, replaces);
+    if (elsewhere.some((employment) => !before.includes(employment))) {
+      return refused('not_left_out', 'only someone the corrected run left out can stay out as paid another way');
+    }
+    const run = await assembled(client, tenant, request, on, replaces, [...notes.keys()], elsewhere);
     if ('refused' in run) return run;
     const paid = run.pays.map(({ employmentId }) => employmentId);
     const asked = { ...request, ...(replaces !== undefined && { replaces }) };
@@ -170,6 +185,7 @@ export function approveRun(
   id: string,
   answered: readonly Answered[] = [],
   confirmed: readonly string[] = [],
+  notElsewhere: readonly string[] = [],
 ): Promise<Refused | undefined> {
   const { tenant, user } = actor;
   return database.withTenant(tenant, async (client) => {
@@ -199,13 +215,20 @@ export function approveRun(
     if (!isDeepStrictEqual(new Set(confirmed), new Set(leftOut))) {
       return refused('unconfirmed', 'confirm by name each person who is left out of this run');
     }
+    const takenIn = (await leftOutOf(client, tenant, replaces ?? undefined)).filter((employment) =>
+      stored.pays.some(({ employmentId }) => employmentId === employment),
+    );
+    if (!isDeepStrictEqual(new Set(notElsewhere), new Set(takenIn))) {
+      return refused('unasked', 'say for each person this correction takes in whether they were paid for the period another way');
+    }
+    const elsewhere = stored.leftOut.filter(({ reason }) => reason === paidElsewhereReason).map(({ employmentId }) => employmentId);
     const now = await assembled(client, tenant, {
       frequency,
       from: parseDate(from),
       to: parseDate(to),
       payDate: parseDate(payDate),
       anniversaryDayInPeriod: false,
-    }, parseDate(calculatedOn), replaces ?? undefined, leftOut);
+    }, parseDate(calculatedOn), replaces ?? undefined, leftOut, elsewhere);
     if ('refused' in now || !isDeepStrictEqual(comparable(now), comparable(stored))) {
       return refused('changed', 'the records have changed since this was calculated: calculate it again');
     }

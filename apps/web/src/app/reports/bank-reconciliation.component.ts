@@ -105,7 +105,7 @@ import { bankReconciliation, bankReconciliationExport, type ReconciliationAsked 
               @for (item of group.items; track item.key) {
                 <tr role="row">
                   <td role="cell" class="day">{{ item.date }}</td>
-                  <td role="cell" class="details">{{ item.description }} <span class="muted">{{ item.other }}</span></td>
+                  <td role="cell" class="details"><a [routerLink]="item.way.path" [queryParams]="item.way.query">{{ item.description }}</a> <span class="muted">{{ item.other }}</span></td>
                   <td role="cell" class="amount">{{ item.amount }}</td>
                 </tr>
               }
@@ -152,6 +152,9 @@ import { bankReconciliation, bankReconciliationExport, type ReconciliationAsked 
     }
     .day {
       white-space: nowrap;
+    }
+    .details .muted {
+      display: block;
     }
     .left {
       font-weight: var(--strong);

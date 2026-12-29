@@ -9,6 +9,7 @@ import { isTenant as isUuid, type Database } from '../database/database.ts';
 import { contactById, contactFromName, contactNamed, lockContacts, sameName, tidyName } from '../invoices/contacts.ts';
 import { post } from '../invoices/record.ts';
 import { refused, type Refused } from '../refusal.ts';
+import { invoiceBasisAtTheStart } from './tax-day.ts';
 import { missingRoles, noRole } from '../tax/missing-role.ts';
 import { registration, settingsOn } from '../tax/settings.ts';
 import { record, type Actor } from '../users/events.ts';
@@ -35,8 +36,9 @@ async function saleBooks(client: PoolClient, tenant: string) {
   const accounts = await accountsOf(client, tenant);
   const receivable = accounts.find(({ role }) => role === 'receivable')?.id;
   const taxPending = accounts.find(({ role }) => role === 'tax_pending')?.id;
-  if (!receivable || !taxPending) {
-    const missing = missingRoles((role) => accounts.some((account) => account.role === role), 'receivable', 'tax_pending');
+  const needsUnpaid = !(await invoiceBasisAtTheStart(client, tenant));
+  if (!receivable || (needsUnpaid && !taxPending)) {
+    const missing = missingRoles((role) => accounts.some((account) => account.role === role), 'receivable', ...(needsUnpaid ? ['tax_pending' as const] : []));
     return refused<InvoiceApprovalRefusal>({ ...noRole(...missing), code: 'no_chart' });
   }
   const context: SaleContext = {

@@ -12,6 +12,11 @@ export const newZealand: Country = {
   code: 'NZ',
   homeCurrencies: ['NZD'],
   balanceMonth: 3,
+  balanceDateWords: {
+    approved: 'Inland Revenue has approved this balance date.',
+    ask: 'Ask Inland Revenue before you file with it.',
+    joined: 'Inland Revenue may join two years in one return, so you may need the figures of both.',
+  },
   rateRanges: { USD: '1-3', EUR: '1.2-3' },
   invoices: { invoiceMustShow, creditMustShow },
   reportLines,
