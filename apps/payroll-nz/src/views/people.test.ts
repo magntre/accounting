@@ -26,7 +26,7 @@ test('the list holds no born date, number or pay', () => {
 test('a person says what is still missing before they can be paid', () => {
   const missing = (all: Held) => personPage(all, 'E1', '2027-01-04')!.missing;
   assert.deepEqual(missing(held), ['declaration', 'terms']);
-  assert.deepEqual(missing({ ...held, employments: [] }), ['employment', 'declaration']);
+  assert.deepEqual(missing({ ...held, employments: [] }), ['employment', 'declaration', 'terms']);
   const ready = { ...held, people: [{ ...person, declared: true }], withTerms: new Set(['m1']) };
   assert.deepEqual(missing(ready), []);
   assert.deepEqual(missing({ ...ready, employments: [{ ...cook, ends: parseDate('2025-01-01') }], withTerms: new Set() }), []);

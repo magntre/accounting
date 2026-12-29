@@ -1,5 +1,6 @@
 import type { Entry, Week } from './hours/hours.ts';
 import type { Entry as Leave, Period } from './leave/leave.ts';
+import type { NewPerson, NewRole, People, Person } from './people/people.ts';
 import type { Answer, Asked, Found } from './working-day/working-day.ts';
 import type { Recording, TakingBack, ToRecord } from './runs/paid.ts';
 import type { Calculation, MarkKind, OverpaymentAnswer, Run, Runs } from './runs/runs.ts';
@@ -57,6 +58,26 @@ export class Api extends BrowserApi {
 
   async answerWorkingDay(answer: Answer): Promise<void> {
     await this.post('/api/working-days', answer);
+  }
+
+  async people(): Promise<People> {
+    const body = (await this.call('GET', '/api/people')) as Partial<People> | undefined;
+    if (!Array.isArray(body?.people)) throw badAnswer();
+    return body as People;
+  }
+
+  async person(code: string): Promise<Person> {
+    const body = (await this.call('GET', `/api/people/person?${new URLSearchParams({ code })}`)) as Partial<Person> | undefined;
+    if (typeof body?.code !== 'string' || !Array.isArray(body.employments) || !Array.isArray(body.missing)) throw badAnswer();
+    return body as Person;
+  }
+
+  async addPerson(person: NewPerson): Promise<void> {
+    await this.post('/api/people', person);
+  }
+
+  async addEmployment(role: NewRole): Promise<void> {
+    await this.post('/api/people/employments', role);
   }
 
   async runs(before?: string): Promise<Runs> {

@@ -3,8 +3,8 @@
 Magntre Payroll is separate from the accounting part: it has its own address,
 its own users and its own sign-in. It runs without accounting.
 
-**It is not released yet.** So far its pages keep hours and leave and work out
-pay runs for simple hourly pay.
+**It is not released yet.** So far its pages keep people, hours and leave and
+work out pay runs for simple hourly pay.
 
 ## Signing in
 
@@ -17,6 +17,22 @@ one-time code. It works once, and by default only for 30 minutes.
 4. Sign in at the provider. It brings you back to Payroll.
 
 After that, leave the code empty.
+
+## People
+
+**People** lists everyone on record with their roles. A clerk sees only codes,
+names and roles. An owner can also:
+
+- **Add a person.** Give them a short code of your own, their name and date of
+  birth, and say whether they have given their IRD number and their bank
+  account. Of each number only the last digits are stored, with a note of where
+  you keep the full one.
+- **Add a role.** Press the person's name, then type the role and the first day.
+
+A person's page says what is still missing before they can be paid. Their tax
+and KiwiSaver declaration and pay terms are still added by CSV import, by the
+person who runs your server. So are changes to a person's details and the end of
+a role, until there are pages for them.
 
 ## Hours
 
