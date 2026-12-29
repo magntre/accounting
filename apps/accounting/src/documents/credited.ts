@@ -17,7 +17,7 @@ export const creditedOn = (document: string) => `(SELECT coalesce(sum(c.gross), 
 export const creditedLine = (column: 'net' | 'tax' | 'gross' | 'home_net' | 'home_tax' | 'home_gross', line: string) => `(SELECT coalesce(sum(c.${column}), 0) FROM (${creditsOf}) c
   WHERE c.tenant_id = ${line}.tenant_id AND c.document_id = ${line}.document_id AND c.position = ${line}.position)`;
 
-export type CreditKind = 'credit' | 'bad_debt';
+export type CreditKind = 'credit' | 'bad_debt' | 'recovery';
 
 export const closingOn = (posting: string) => `(SELECT json_build_object('tax', sum(g.tax)::text, 'box', bool_or(g.gross <> 0),
     'currency', (SELECT home_currency FROM books k WHERE k.tenant_id = ${posting}.tenant_id))

@@ -78,6 +78,11 @@ it was booked, and the general part of accounting knows no country.
   adjustment, and the invoice's own dues stay as booked. Where it was not (the
   payments basis), the write-off takes the tax from tax pending and adds no due:
   there is nothing to claim back (GSTA 1985 s 26(1AB)).
+- Money recovered after a write-off is a credit of its own kind that names the
+  write-off and takes back part of it, so the invoice is owed that much again.
+  Where the write-off claimed tax, the recovered share of it, rounded to the
+  nearest cent, is a due of the day of the recovery, shown as a debit
+  adjustment.
 - Codes, rates by date, rounding and periods are the country module's. General
   code stores what the module returns as strings and amounts, and never
   recomputes an amount that is stored.

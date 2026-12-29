@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { datesOf, filledFrom, recordingOf, summaryOf, takingBack, type Fields, type ToRecord } from './paid.ts';
+import { datesOf, filledFrom, offWithoutLeave, recordingOf, startOf, summaryOf, takingBack, type Fields, type ToRecord } from './paid.ts';
 
 const view = {
   employmentId: 'e',
@@ -120,4 +120,28 @@ test('what was answered about a line is filled in again and sent the same', () =
   const lines = sent.lines.map((line) => ({ ...line, amount: { minor: line.amount.replace('.', ''), currency: 'NZD' } }));
   const current = { id: 'old', record: { ...sent, lines } } as never;
   assert.deepEqual(recordingOf('r', { ...view, current }, filledFrom({ ...view, current }), 2, (date) => date), { ...sent, replaces: 'old' });
+});
+
+test('the form starts over only when what is on record or entered has changed', () => {
+  const record = { paidOn: '2027-05-01', lines: [], days: [], leave: [], publicHolidays: [], anniversaryDay: null };
+  const on = (id: string, paidOn: string) => startOf({ ...view, current: { id, record: { ...record, paidOn } } }).key;
+  assert.equal(on('a', '2027-05-01'), on('a', '2027-05-01'));
+  assert.notEqual(on('a', '2027-05-01'), on('b', '2027-05-01'));
+  assert.notEqual(on('a', '2027-05-01'), on('a', '2027-05-02'));
+  assert.notEqual(startOf({ ...view, onRecord: [] }).key, startOf(view).key);
+});
+
+test('a holiday answered as not worked with no paid leave on its date is pointed out', () => {
+  const off: Fields = { 'holiday 2027-04-26': 'off', anniversaryFell: 'yes', anniversaryDate: '2027-04-29', anniversaryAnswer: 'off' };
+  assert.deepEqual(offWithoutLeave(view, off), { holidays: ['2027-04-26'], anniversary: '2027-04-29' });
+  const paid = { ...off, 'paid-leave 2027-04-26': '8', 'paid-leave 2027-04-29': '8' };
+  assert.deepEqual(offWithoutLeave(view, paid), { holidays: [], anniversary: undefined });
+  assert.deepEqual(offWithoutLeave(view, { 'holiday 2027-04-26': 'owed' }), { holidays: [], anniversary: undefined });
+  assert.equal(offWithoutLeave(view, { ...off, anniversaryDate: '2027-05-02' }).anniversary, '2027-05-02');
+  assert.equal(offWithoutLeave({ ...view, holidays: [] }, off).anniversary, '2027-04-29');
+  assert.equal(offWithoutLeave({ ...view, holidays: [] }, { ...off, anniversaryDate: view.from }).anniversary, view.from);
+  assert.equal(offWithoutLeave(view, { ...off, 'paid-leave 2027-04-26': ' ' }).holidays.length, 1);
+  assert.equal(offWithoutLeave(view, { ...off, anniversaryDate: '2027-05-09' }).anniversary, undefined);
+  assert.equal(offWithoutLeave(view, { ...off, anniversaryDate: '2027-04-26' }).anniversary, undefined);
+  assert.equal(offWithoutLeave(view, { ...off, anniversaryFell: 'no' }).anniversary, undefined);
 });

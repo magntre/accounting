@@ -55,7 +55,7 @@ const calculated: ReadonlySet<string> = new Set(['7', '8', '10', '12', '14']);
                   </label>
                 }
               </details>
-              <button type="submit" class="go">Compare the return</button>
+              <button type="submit" class="go" [disabled]="step.kind === 'comparing'">Compare the return</button>
             </fieldset>
           </form>
         }
