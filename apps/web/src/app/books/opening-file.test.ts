@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test as it } from 'node:test';
 import { fileRows } from '../bank/file-columns.ts';
-import { firstChoice, isOurFile, listed, otherNames, ourFile, readBalances, theirProblem, unfinished, unknownCodes, type Choice } from './opening-file.ts';
+import { farFrom, firstChoice, impliedRate, knownRate, rateWords, isOurFile, listed, otherNames, ourFile, readBalances, theirProblem, unfinished, unknownCodes, type Choice } from './opening-file.ts';
 
 const money = { currency: 'NZD', decimals: 2 };
 const accounts = ['1000', '2000', '4000'].map((code) => ({ code, name: `Account ${code}`, type: 'asset' }));
@@ -97,7 +97,7 @@ describe('a trial balance with its own headings', () => {
   it('does not read another currency as our own', () => {
     const file = (currency: string) => rows('Code,Currency code,Debit,Credit', `1000,${currency},100.00,`);
     const read = (currency: string) => unfinished(file(currency), firstChoice(file(currency)), accounts, money);
-    assert.match(read('usd')!, /^Row 2 is in USD, and these columns are read as NZD/);
+    assert.match(read('usd')!, /^Row 2 is in USD, and it goes to 1000, which is not a USD bank account/);
     assert.match(read('US$')!, /^Row 2 is in US\$/);
     assert.equal(read('NZD'), null);
     assert.equal(read('NZ$'), null);
@@ -181,7 +181,64 @@ describe('a trial balance with its own headings', () => {
 
   it('names a refusal by the row in their file', () => {
     const sent = readBalances(theirs, chosen(), accounts, money).balances;
-    assert.match(theirProblem({ code: 'currency', row: 3 }, sent), /^Row 5: this account holds money in another currency/);
+    assert.match(theirProblem({ code: 'currency', row: 3 }, sent), /^Row 5: this account holds money in another currency, and the page did not ask how much\. Reload the page/);
     assert.match(theirProblem({ code: 'unknown_account', row: 2 }, sent), /^Row 4/);
+  });
+});
+
+describe('an old account that holds another currency', () => {
+  const foreign = new Map([['1000', 'USD']]);
+  const file = (...lines: string[]) => rows('Code,Account,Debit,Credit', ...lines);
+  const usd = file('1000,US dollars,"1,623.40",', '4000,Sales,,"1,623.40"');
+  const holding = (held: string, table = usd) => ({ ...firstChoice(table), held: { 'USD 2': held } });
+  const said = (table: ReturnType<typeof rows>, choice = firstChoice(table)) => unfinished(table, choice, accounts, money, foreign);
+
+  it('is asked how much of it there was, and sends that beside what the file has it worth', async () => {
+    assert.match(said(usd)!, /^Row 2: say how much USD was in it/);
+    for (const held of ['0', '-5', '1.234', 'abc']) assert.match(said(usd, holding(held))!, /^Row 2: say how much USD/);
+    assert.equal(said(usd, holding('1,000')), null);
+    const { balances } = readBalances(usd, holding('1,000'), accounts, money, foreign);
+    assert.equal(await ourFile(balances, money).text(), 'code,debit,credit,currency,home_value\n"1000","1000.00","","USD","1623.40"\n"4000","","1623.40","",""\n');
+  });
+
+  it('is not added without an amount of its own, or to one that says it holds our own money', () => {
+    const two = file('1000,US dollars,100.00,', 'S1,Cash,50.00,');
+    const choice = { ...firstChoice(two), accounts: { S1: '1000' }, held: { 'USD 2': '60' } };
+    assert.match(said(two, choice)!, /^Row 3: say how much USD was in it, above zero\. If that old account did not hold USD/);
+    const marked = rows('Code,Currency,Debit,Credit', '1000,USD,100.00,', 'S1,NZD,50.00,');
+    const both = { ...firstChoice(marked), accounts: { S1: '1000' } };
+    assert.match(said(marked, both)!, /^Rows 2 and 3 are not added together: row 3 is in NZD, and it goes to 1000, which holds USD/);
+  });
+
+  it('adds two in the same currency, each with its own amount', async () => {
+    const two = file('1000,US dollars,100.00,', 'S1,More dollars,50.00,');
+    const choice = { ...firstChoice(two), accounts: { S1: '1000' }, held: { 'USD 2': '60', 'USD 3': '30' } };
+    assert.equal(said(two, choice), null);
+    const { balances } = readBalances(two, choice, accounts, money, foreign);
+    assert.equal(await ourFile(balances, money).text(), 'code,debit,credit,currency,home_value\n"1000","90.00","","USD","150.00"\n');
+  });
+
+  it('is not taken below zero', () => {
+    assert.match(said(file('1000,Overdrawn,,100.00', '4000,Sales,100.00,'))!, /^Row 2: 1000 holds USD and the file has it in credit/);
+  });
+
+  it('does not add its debits to its credits, or take the sum below zero', () => {
+    const both = file('1000,US dollars,100.00,', 'S1,Card,,150.00');
+    const choice = { ...firstChoice(both), accounts: { S1: '1000' }, held: { 'USD 2': '60', 'USD 3': '90' } };
+    assert.match(said(both, choice)!, /^Rows 2 and 3 go to 1000, which holds USD, as both debits and credits/);
+    const owed = file('1000,US dollars,,100.00', 'S1,Card,,150.00');
+    assert.match(said(owed, { ...choice, ...firstChoice(owed), accounts: { S1: '1000' } })!, /^Row 2: 1000 holds USD and the file has it in credit/);
+  });
+
+  it('gives the rate that follows, and knows one that is far from the stored rate', () => {
+    const rate = impliedRate(162340n, 100000n, money);
+    assert.equal(rateWords(rate), '1.6234');
+    assert.equal(farFrom(rate, knownRate({ rate: '1.62', quote: 'home_per_foreign' })), false);
+    assert.equal(farFrom(rate, knownRate({ rate: '1.40', quote: 'home_per_foreign' })), true);
+    assert.equal(farFrom(rate, knownRate({ rate: '1.90', quote: 'home_per_foreign' })), true);
+    assert.equal(farFrom(11000n, 10000n), false);
+    assert.equal(farFrom(11001n, 10000n), true);
+    assert.equal(farFrom(8999n, 10000n), true);
+    assert.equal(rateWords(knownRate({ rate: '0.625', quote: 'foreign_per_home' })), '1.6000');
   });
 });
