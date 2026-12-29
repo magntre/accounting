@@ -24,6 +24,7 @@ export function historyWords({ from, filingMonths, cycleEndMonth, basis }: TaxRe
 export function askedOf(fields: { get(name: string): unknown }): Asked | string {
   const [from, filingMonths, cycleEndMonth] = ['from', 'filingMonths', 'cycleEndMonth'].map((name) => String(fields.get(name) ?? ''));
   if (!from) return 'Give the date the registration starts.';
+  if (!/^(19|[2-9]\d)\d\d-/.test(from)) return 'Give a year from 1900, in four digits.';
   if (!filingMonths) return 'Choose how often you file.';
   if (filingMonths !== '1' && !cycleEndMonth) return 'Choose a month a period ends in.';
   return { from, filingMonths, cycleEndMonth: filingMonths === '1' ? '1' : cycleEndMonth };

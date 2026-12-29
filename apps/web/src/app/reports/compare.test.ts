@@ -211,10 +211,15 @@ test('boxes that differ are shown ours less theirs, with the entries and what is
   assert.equal(view.small[0]!.difference, '0.02');
   assert.equal(view.lists[0]!.entries[0]!.kind, 'Sale with GST, GST 15.00');
   assert.equal(view.lists.length, 1);
+  const transfer = { ...sale, id: 't1', code: 'outside', description: 'To savings' };
+  assert.deepEqual(gstView({ ...gst, items: [sale, transfer] }).lists.map(({ title, entries }) => [title, entries.map(({ id }) => id)]), [
+    ['Entries in our boxes', ['s1']],
+    ['Entries that belong in no box', ['t1']],
+  ]);
+  assert.deepEqual(gstView({ ...gst, items: [sale, transfer], differences: gst.differences.filter(({ small }) => small) }).lists, []);
   assert.deepEqual(view.notes, ['1 entry from earlier periods not recorded as filed, not in our boxes.', '2 bank lines up to 30 Sep 2026 not coded, so not in our boxes.']);
   assert.equal(view.agrees, false);
   assert.equal(gstView({ ...gst, differences: [] }).agrees, true);
-  assert.deepEqual(gstView({ ...gst, differences: gst.differences.filter(({ small }) => small) }).lists, []);
   assert.equal(gstView({ ...gst, waiting: 2 }).notes.at(-1), 'Bookings not in the ledger yet: 2.');
   const outside = gstView({ ...gst, differences: [], leftOut: gst.items, unclaimed: gst.items });
   assert.deepEqual(outside.lists.map(({ title, entries }) => [title, entries.length]), [

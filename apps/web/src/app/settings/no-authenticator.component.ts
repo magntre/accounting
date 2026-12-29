@@ -8,12 +8,12 @@ import { authenticator } from './authenticator-api.ts';
   imports: [RouterLink],
   template: `
     @if (read.hasValue() && !read.value().enrolled) {
-      <p class="muted">No authenticator yet? <a routerLink="/account">Set one up under Your account</a>{{ then() }}.</p>
+      <p class="muted">No authenticator yet? <a routerLink="/account">Set one up under Your account</a>{{ ending() }}.</p>
     }
   `,
 })
 export class NoAuthenticatorComponent {
-  readonly then = input('');
+  readonly ending = input('');
   readonly #api = inject(API);
   protected readonly read = resource({ loader: () => authenticator(this.#api) });
 }

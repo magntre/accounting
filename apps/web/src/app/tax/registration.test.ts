@@ -100,6 +100,8 @@ test('the form is complete with a date, how often, and for longer periods a mont
   assert.equal(askedOf(fields({ from: '2026-04-01', filingMonths: '6' })), 'Choose a month a period ends in.');
   assert.deepEqual(askedOf(fields({ from: '2026-04-01', filingMonths: '1' })), { from: '2026-04-01', filingMonths: '1', cycleEndMonth: '1' });
   assert.deepEqual(askedOf(fields({ ...asked })), asked);
+  assert.equal(typeof askedOf(fields({ from: '1900-01-01', filingMonths: '1' })), 'object');
+  for (const from of ['0026-12-20', '1899-12-31', '20266-04-01']) assert.equal(askedOf(fields({ from, filingMonths: '1' })), 'Give a year from 1900, in four digits.');
 });
 
 test('periods, history and the account for unpaid GST in words', () => {

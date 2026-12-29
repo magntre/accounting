@@ -470,6 +470,8 @@ export type BankLine = {
   description: string;
   excluded: string | null;
   held: boolean;
+  gone?: true;
+  changed?: true;
   coding: { state: 'pending' | 'booked' | 'conflicted'; late?: true } | null;
   files: number;
 };
