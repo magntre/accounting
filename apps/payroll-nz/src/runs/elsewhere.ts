@@ -7,7 +7,7 @@ import { publicHolidaysFor, weekendHolidayDates } from '../../../../libs/payroll
 import { refused, type Refused } from '../../../../libs/signin/src/refused.ts';
 import { notAllowed, type Actor } from '../access/actor.ts';
 import { locked } from '../days/store.ts';
-import { holidaysAnswered, type PaidElsewhere } from './past.ts';
+import { holidaysAnswered, type LeaveKind, type PaidElsewhere } from './past.ts';
 import { replacedRun } from './standing.ts';
 import { readBack, written } from './stored.ts';
 
@@ -43,6 +43,9 @@ export function sameRecord(one: PaidElsewhere | null, other: PaidElsewhere | nul
 
 const twice = (keys: readonly string[]) => new Set(keys).size !== keys.length;
 
+export const holidaysIn = (from: CalendarDate, to: CalendarDate) =>
+  [...new Set([from, to].flatMap((date) => publicHolidayDates(Number(date.slice(0, 4)))))].filter((date) => date >= from && date <= to).sort();
+
 export function problemWith(record: PaidElsewhere, from: CalendarDate, to: CalendarDate, today: CalendarDate): string | undefined {
   const { lines, days, leave, publicHolidays } = record;
   if (!lines.some(({ kind, amountCents }) => kind !== 'reimbursement' && kind !== 'employer-superannuation' && amountCents > 0n)) return 'give the pay for work or leave';
@@ -53,7 +56,7 @@ export function problemWith(record: PaidElsewhere, from: CalendarDate, to: Calen
   if (twice(days.map(({ date, day }) => `${date} ${day}`))) return 'a day of work is given twice';
   if (twice(leave.map(({ date }) => date))) return 'a day of leave is given twice';
   if (twice(answered.map(({ date }) => date))) return 'a public holiday is given twice';
-  const holidays = new Set(publicHolidayDates(Number(from.slice(0, 4))).concat(publicHolidayDates(Number(to.slice(0, 4)))));
+  const holidays = new Set(holidaysIn(from, to));
   const other = publicHolidays.find(({ date }) => !holidays.has(date));
   if (other) return `${other.date} is not a public holiday`;
   if (answered.some(({ worked, alternativeOwed }) => alternativeOwed && !worked)) {
@@ -70,7 +73,7 @@ export function problemWith(record: PaidElsewhere, from: CalendarDate, to: Calen
   return undefined;
 }
 
-async function leftOutPeriod(client: PoolClient, tenant: string, { runId, employmentId }: Recording) {
+async function leftOutPeriod(client: PoolClient, tenant: string, { runId, employmentId }: Pick<Recording, 'runId' | 'employmentId'>) {
   const { rows } = await client.query<{ from: CalendarDate; to: CalendarDate; paid: boolean }>(
     `SELECT r.period_from::text AS "from", r.period_to::text AS "to",
        EXISTS (SELECT FROM pay_run_pays p
@@ -92,6 +95,64 @@ async function todayOf(client: PoolClient, tenant: string): Promise<CalendarDate
   return parseDate(rows[0]!.today);
 }
 
+const currentRecord = async (client: PoolClient, tenant: string, employmentId: string, from: CalendarDate, to: CalendarDate) => {
+  const { rows } = await client.query<{ id: string; replaces: string | null; record: string | null }>(
+    `SELECT e.id, e.replaces, e.record::text AS record FROM pay_elsewhere e WHERE e.tenant_id = $1 AND e.employment_id = $2 AND e.period_from = $3 AND e.period_to = $4
+       AND NOT EXISTS (SELECT FROM pay_elsewhere n WHERE n.tenant_id = e.tenant_id AND n.replaces = e.id)`,
+    [tenant, employmentId, from, to],
+  );
+  const [one] = rows;
+  return one && { id: one.id, replaces: one.replaces, record: one.record === null ? null : readBack<PaidElsewhere>(one.record) };
+};
+
+export type OnRecord = {
+  readonly date: CalendarDate;
+  readonly kind: 'hours' | 'leave';
+  readonly leave: LeaveKind | 'public-holiday' | null;
+  readonly hoursHundredths: number;
+};
+
+export type ToRecord = {
+  readonly employmentId: string;
+  readonly from: CalendarDate;
+  readonly to: CalendarDate;
+  readonly today: CalendarDate;
+  readonly holidays: readonly CalendarDate[];
+  readonly onRecord: readonly OnRecord[];
+  readonly current: { readonly id: string; readonly record: PaidElsewhere | null } | null;
+};
+
+const enteredSql = `SELECT r.worked_on::text AS date, 'hours' AS kind, NULL AS leave,
+    round((r.ordinary_seconds + r.overtime_seconds) / 36.0)::int AS "hoursHundredths" FROM hours r
+  WHERE r.tenant_id = $1 AND r.employment_id = $2 AND r.worked_on BETWEEN $3 AND $4 AND r.ordinary_seconds + r.overtime_seconds > 0
+    AND NOT EXISTS (SELECT FROM hours n WHERE n.tenant_id = r.tenant_id AND n.replaces = r.id)
+  UNION SELECT r.taken_on::text, 'leave', r.kind, round(r.taken_seconds / 36.0)::int FROM leave r
+  WHERE r.tenant_id = $1 AND r.employment_id = $2 AND r.taken_on BETWEEN $3 AND $4 AND r.taken_seconds > 0 AND r.kind <> 'unpaid'
+    AND NOT EXISTS (SELECT FROM leave n WHERE n.tenant_id = r.tenant_id AND n.replaces = r.id)
+  ORDER BY date, kind`;
+
+export function readElsewhere(database: Database, actor: Actor, runId: string, employmentId: string): Promise<ToRecord | Refused> {
+  const { tenant } = actor;
+  return database.withTenant(tenant, async (client) => {
+    const notMine = await notAllowed(client, actor, 'pay.run');
+    if (notMine) return notMine;
+    const period = await leftOutPeriod(client, tenant, { runId, employmentId });
+    if (!period || period.paid) return refused('not_left_out', 'only someone an approved run left out, and no run has paid since, can have pay recorded');
+    const { from, to } = period;
+    const entered = await client.query<OnRecord>(enteredSql, [tenant, employmentId, from, to]);
+    const current = await currentRecord(client, tenant, employmentId, from, to);
+    return {
+      employmentId,
+      from,
+      to,
+      today: await todayOf(client, tenant),
+      holidays: holidaysIn(from, to),
+      onRecord: entered.rows,
+      current: current ? { id: current.id, record: current.record } : null,
+    };
+  });
+}
+
 export function recordElsewhere(database: Database, actor: Actor, recording: Recording, on?: CalendarDate): Promise<{ id: string } | Refused> {
   const { tenant, user } = actor;
   const { employmentId, replaces, record } = recording;
@@ -105,13 +166,8 @@ export function recordElsewhere(database: Database, actor: Actor, recording: Rec
     const problem = record && problemWith(record, from, to, on ?? (await todayOf(client, tenant)));
     if (problem) return refused('invalid_record', problem);
     if (!record && replaces === null) return refused('invalid_record', 'there is no record to take back');
-    const { rows } = await client.query<{ id: string; replaces: string | null; record: string | null }>(
-      `SELECT e.id, e.replaces, e.record::text AS record FROM pay_elsewhere e WHERE e.tenant_id = $1 AND e.employment_id = $2 AND e.period_from = $3 AND e.period_to = $4
-         AND NOT EXISTS (SELECT FROM pay_elsewhere n WHERE n.tenant_id = e.tenant_id AND n.replaces = e.id)`,
-      [tenant, employmentId, from, to],
-    );
-    const [current] = rows;
-    if (current && current.replaces === replaces && sameRecord(current.record === null ? null : readBack<PaidElsewhere>(current.record), record)) return { id: current.id };
+    const current = await currentRecord(client, tenant, employmentId, from, to);
+    if (current && current.replaces === replaces && sameRecord(current.record, record)) return { id: current.id };
     if ((current?.id ?? null) !== replaces) return refused('not_current', 'what is on record for this period has changed: look again');
     const id = randomUUID();
     await client.query(

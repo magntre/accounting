@@ -28,7 +28,7 @@ import type { Answer, Posting } from '../../src/journal/posting.ts';
 import { entries } from './export-zip.ts';
 import { changedRuns, listRuns, readRun } from '../../src/runs/read.ts';
 import { markRun } from '../../src/runs/marks.ts';
-import { recordElsewhere } from '../../src/runs/elsewhere.ts';
+import { readElsewhere, recordElsewhere } from '../../src/runs/elsewhere.ts';
 import { takenBackReason } from '../../src/runs/standing.ts';
 import { approveRun, calculateRun, throwAwayCorrection } from '../../src/runs/store.ts';
 import { runFacts } from '../../src/runs/facts.ts';
@@ -1377,6 +1377,12 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   const febTaken = await recordElsewhere(server, one!, febTakeBack, today);
   assert.ok('id' in febTaken);
   assert.deepEqual(await recordElsewhere(server, one!, febTakeBack, today), febTaken);
+  const gone = await readElsewhere(server, one!, others, driver);
+  assert.ok('current' in gone);
+  assert.deepEqual(gone.current, { id: febTaken.id, record: null });
+  const forgotten = await readRun(server, one!, others);
+  assert.ok('run' in forgotten);
+  assert.deepEqual(forgotten.run.leftOut.map((one) => one.recorded), [false]);
   assert.deepEqual(await leftFor(febDraft), [takenBackReason]);
   assert.deepEqual(await leftFor(others), [takenBackReason], 'the earlier yes is no longer said');
   assert.equal(refusal(await approveRun(server, two!, febDraft, [], [driver])), 'changed');
@@ -1421,6 +1427,18 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   assert.deepEqual(await recordElsewhere(server, one!, recording, paidOn), recorded);
   const amended = await recordElsewhere(server, one!, { ...recording, replaces: recorded.id }, paidOn);
   assert.ok('id' in amended);
+  assert.equal(refusal(await readElsewhere(server, asClerk!, skipped, driver)), 'not_allowed');
+  const shown = await readElsewhere(server, one!, skipped, driver);
+  assert.ok('current' in shown);
+  assert.deepEqual([shown.holidays, shown.onRecord], [[], [
+    { date: '2027-03-15', kind: 'hours', leave: null, hoursHundredths: 800 },
+    { date: '2027-03-18', kind: 'leave', leave: 'sick', hoursHundredths: 800 },
+  ]]);
+  assert.equal(shown.current?.id, amended.id);
+  assert.equal(refusal(await readElsewhere(server, one!, skipped, employmentId)), 'not_left_out');
+  const onRecord = await readRun(server, one!, skipped);
+  assert.ok('run' in onRecord);
+  assert.deepEqual(onRecord.run.leftOut.map((one) => [one.employmentId, one.recorded]), [[driver, true]]);
   await assert.rejects(all(owner, tenant, 'UPDATE pay_elsewhere SET record = record'), /is not allowed/);
   await assert.rejects(all(owner, tenant, 'DELETE FROM pay_elsewhere'), /is not allowed/);
   const ahead = { ...recording, record: { ...record, paidOn: parseDate('2999-01-01') } };
@@ -1445,6 +1463,7 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
       SELECT $1, run.id, $3, p.pay, '{}', '{}' FROM run, pay_run_pays p WHERE p.tenant_id = $1 AND p.employment_id = $3 LIMIT 1)
     INSERT INTO pay_run_approvals (tenant_id, run_id, approved_by, own_entry) SELECT $1, id, $2, true FROM run`, clerk, driver);
   assert.equal(refusal(await recordElsewhere(server, one!, recording, paidOn)), 'not_left_out', 'a run has paid them since');
+  assert.equal(refusal(await readElsewhere(server, one!, skipped, driver)), 'not_left_out');
 });
 
 async function readable(tenant: string, name: string): Promise<string[][]> {
