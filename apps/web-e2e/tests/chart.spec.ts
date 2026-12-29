@@ -106,7 +106,12 @@ test('an account meant for exchange is offered, and nothing is chosen until pres
   expect(sent).toEqual([]);
   await use.press('Enter');
   await expect(page.getByText('This cannot be changed later. 6150 Exchange gains and losses already has entries. Choose it?')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add a new one instead' })).toBeHidden();
   expect(sent).toEqual([]);
+  await page.getByRole('button', { name: 'No', exact: true }).press('Enter');
+  await expect(page.getByRole('button', { name: 'Add a new one instead' })).toBeVisible();
+  expect(sent).toEqual([]);
+  await use.press('Enter');
   await page.getByRole('button', { name: 'Yes, choose it' }).press('Enter');
   await expect.poll(() => sent).toEqual([{ role: 'fx_result', code: '6150' }]);
 });

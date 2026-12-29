@@ -21,13 +21,17 @@ import { forGood, forGoodWords } from './roles-texts.ts';
           <button #useButton type="button" [disabled]="state() === 'working'" (click)="pick(offer, account)">Use {{ account.code }} {{ account.name }}</button>
           @if (asking() === account.code) {
             <app-notice>{{ warning(account.code, offer.accounts) }}</app-notice>
-            <button type="button" (click)="useButton.focus(); use(offer, account.code)">Yes, choose it</button>
-            <button class="quiet" type="button" (click)="useButton.focus(); asking.set(undefined)">No</button>
+            <div class="answers">
+              <button type="button" (click)="useButton.focus(); use(offer, account.code)">Yes, choose it</button>
+              <button type="button" (click)="useButton.focus(); asking.set(undefined)">No</button>
+            </div>
           } @else if (account.used) {
             <p class="muted">{{ account.code }} already has entries.</p>
           }
         }
-        <button type="button" class="quiet" [disabled]="state() === 'working'" (click)="addNew(offer)">Add a new one instead</button>
+        @if (!asked(offer)) {
+          <button type="button" class="quiet" [disabled]="state() === 'working'" (click)="addNew(offer)">Add a new one instead</button>
+        }
       }
       @if (state() === 'working') {
         <p class="muted" role="status">Adding…</p>
@@ -53,6 +57,11 @@ import { forGood, forGoodWords } from './roles-texts.ts';
     p {
       margin: 0;
     }
+    .answers {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
   `,
 })
 export class AddExchangeComponent {
@@ -65,6 +74,10 @@ export class AddExchangeComponent {
   protected readonly offers = signal<readonly Offer[]>([]);
   protected readonly asking = signal<string | undefined>(undefined);
   protected readonly warning = forGoodWords;
+
+  protected asked(offer: Offer): boolean {
+    return offer.accounts.some(({ code }) => code === this.asking());
+  }
 
   protected add(): Promise<void> {
     return this.#do(async () => {});
