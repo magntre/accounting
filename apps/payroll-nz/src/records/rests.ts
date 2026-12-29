@@ -51,7 +51,7 @@ export function restingOnBirth<Pay extends Pick<ApprovedPay, 'payDate' | 'readFr
       const [sooner, later] = [addYears(first, age), addYears(last, age)];
       return sooner < later && sooner <= to && later > from;
     });
-  return pays.filter(({ readFrom, readTo, payDate }) => differsOn(agesReadInPeriod, readFrom, readTo) || differsOn(agesReadOnPayDate, payDate, payDate));
+  return pays.filter(({ readFrom, readTo, payDate }) => differsOn(agesReadInPeriod, readFrom, readTo) || differsOn(agesReadOnPayDate(payDate), payDate, payDate));
 }
 
 export function restsOnEnd(pays: readonly ApprovedPay[], employmentId: string, was: CalendarDate): ApprovedPay | undefined {

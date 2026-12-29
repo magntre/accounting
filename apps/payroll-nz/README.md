@@ -502,6 +502,15 @@ see sensitive leave; anyone else is shown only that the day is for an owner to
 sort out. The functions are in `src/leave-days/`; the web server calls them for
 the leave page, and no command does.
 
+Every pay run is judged on the adult minimum wage, so for the minimum wage a
+corrected date of birth is checked against age 16 only; KiwiSaver reads the
+employer contribution ages in force on the pay date. No pay run takes the
+starting-out or training wage yet, though the library does. Whoever adds them to a pay run must make that
+check read 18 and 20 again for those pays. Clause 3 of the Minimum Wage Order
+2026 sets different conditions for 16 and 17 year olds with under 6 months with
+this employer and for 18 and 19 year olds coming off a benefit, so 18 matters
+for those pays, also when somebody turns 18 while on that wage.
+
 ## What the pages show
 
 `src/views/` works out what two pages show: the hours of a week, and
