@@ -5,6 +5,7 @@ import type { Database } from '../database/database.ts';
 import type { Refused } from '../refusal.ts';
 import { countedOn, counts, supplyJoins } from './filed.ts';
 import { returnItem, stored, type Row } from './returns.ts';
+import { stands } from './stands.ts';
 import { periodHolding } from './return-preview.ts';
 import { registration, type Registration } from './settings.ts';
 import { dueCode, onReturn } from './adjustment.ts';
@@ -20,12 +21,13 @@ const elsewhere = (r: string) => `EXISTS (SELECT FROM tax_returns x WHERE x.tena
   AND x.registration_id = ${r}.registration_id AND x.period_end = ${r}.period_end AND x.state = 'external')`;
 
 export const recordColumns = `r.id, r.period_start::text AS start, r.period_end::text AS "end", r.version,
-  coalesce(x.outcome, r.state) AS state, r.boxes, r.filed_on::text AS "filedOn",
+  CASE WHEN w.return_id IS NOT NULL THEN 'withdrawn' ELSE coalesce(x.outcome, r.state) END AS state, r.boxes, r.filed_on::text AS "filedOn",
   r.requested_on::text AS "requestedOn",
   r.state = 'requested' AND ${elsewhere('r')} AS "changeOnly", x.decided_on::text AS "decidedOn", r.reference, r.note`;
 
 export const recordedReturns = `tax_returns r
-  LEFT JOIN return_decisions x ON x.tenant_id = r.tenant_id AND x.return_id = r.id`;
+  LEFT JOIN return_decisions x ON x.tenant_id = r.tenant_id AND x.return_id = r.id
+  LEFT JOIN return_withdrawals w ON w.tenant_id = r.tenant_id AND w.return_id = r.id`;
 
 export function asRecord({ start, end, boxes, ...row }: RecordRow): TaxReturnRecord {
   const money = ([box, amount]: [string, string]): [string, Money] => [box, { amount, currency: 'NZD' }];
@@ -79,9 +81,11 @@ const entries = `SELECT 0 AS total, d.id, d.posting_id AS posting, p.reverses_po
   LEFT JOIN journals j ON j.tenant_id = t.tenant_id AND j.posting_id = t.journal_posting_id
   LEFT JOIN documents c ON c.tenant_id = t.tenant_id AND c.id = t.document_id
   ${supplyJoins}
-  LEFT JOIN tax_returns e ON e.tenant_id = f.tenant_id AND e.registration_id = f.registration_id
-    AND e.version = 1 AND coalesce(${claimedFor}, ${countedOn}) < f.period_start
-    AND coalesce(${claimedFor}, ${countedOn}) BETWEEN e.period_start AND e.period_end
+  LEFT JOIN LATERAL (SELECT e.period_start, e.period_end FROM tax_returns e
+    WHERE e.tenant_id = f.tenant_id AND e.registration_id = f.registration_id
+      AND coalesce(${claimedFor}, ${countedOn}) < f.period_start
+      AND coalesce(${claimedFor}, ${countedOn}) BETWEEN e.period_start AND e.period_end
+    ORDER BY NOT ${stands('e')}, e.period_start LIMIT 1) e ON true
   LEFT JOIN events ev ON ev.tenant_id = f.tenant_id AND ev.subject = f.id AND ev.action = 'tax_filed'
     AND ev.reason IS NULL AND i.late_reason IS NOT NULL
   LEFT JOIN users u ON u.tenant_id = ev.tenant_id AND u.id = ev.user_id

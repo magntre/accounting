@@ -1,5 +1,5 @@
 import { status } from '@grpc/grpc-js';
-import type { CodingSupplyInfoRequest, CodingSupplyInfoWithdrawRequest, TaxReturnItem, TaxAmendmentAsked, TaxLateChoice, TaxReturnAsked, TaxReturnDecision, TaxReturnFiling } from '../../../../libs/api/src/routes.ts';
+import type { CodingSupplyInfoRequest, CodingSupplyInfoWithdrawRequest, TaxReturnItem, TaxAmendmentAsked, TaxLateChoice, TaxReturnAsked, TaxReturnDecision, TaxReturnFiling, TaxReturnWithdrawn } from '../../../../libs/api/src/routes.ts';
 import { isTenant as isUuid } from '../database/database.ts';
 import { isDate } from '../dates.ts';
 import { ApiError } from './errors.ts';
@@ -116,6 +116,13 @@ export function asDecision(body: unknown): TaxReturnDecision {
   const { outcome, decidedOn, bookOn } = fields(body, ['outcome', 'decidedOn', 'bookOn']);
   if (outcome !== 'accepted' && outcome !== 'declined') throw new ApiError('bad_request');
   return { outcome, decidedOn: asDate(decidedOn), ...(bookOn === undefined ? {} : { bookOn: asDate(bookOn) }) };
+}
+
+export function asWithdrawal(body: unknown): TaxReturnWithdrawn & { bookOn?: string } {
+  const { was, reason, bookOn } = fields(body, ['was', 'reason', 'code', 'bookOn']);
+  const said = written(reason, 200);
+  if ((was !== 'never_sent' && was !== 'sent_differently') || said === undefined) throw new ApiError('bad_request');
+  return { was, reason: said, ...(bookOn === undefined ? {} : { bookOn: asDate(bookOn) }) };
 }
 
 export function asFiling(body: unknown): TaxReturnFiling {

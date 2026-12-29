@@ -466,6 +466,7 @@ test('every route is listed with its permission', () => {
     ['GET /api/tax/returns/:id/untaken', 'tax.returns.read'],
     ['POST /api/tax/returns/:id/amendments', 'tax.returns.file'],
     ['POST /api/tax/returns/:id/outcome', 'tax.returns.file'],
+    ['POST /api/tax/returns/:id/withdraw', 'tax.returns.file'],
     ['GET /api/tax/returns/:id/outcome/plan', 'tax.returns.file'],
     ['POST /api/bills/:id/supply-info', 'bills.supply_info.record'],
     ['POST /api/bills/:id/supply-info/withdraw', 'bills.supply_info.record'],
@@ -590,6 +591,28 @@ test('the opening balances are corrected only with a reason, what was shown and 
   }
 });
 
+test('a return is withdrawn only with one of two reasons it was wrong and a code that is checked', async () => {
+  const withdrawal = { was: 'never_sent', reason: 'wrong day', code: '123456' };
+  let asked = 0;
+  const post = async (body: object) => {
+    const own = { ...json, cookie: `__Host-session=${`withdraw${asked++}`.padEnd(43, '_')}` };
+    const answer = await send('POST', `/api/tax/returns/${randomUUID()}/withdraw`, own, JSON.stringify({ ...withdrawal, ...body }));
+    return [...codeOf(answer), JSON.parse(answer.body).error.details?.[0].code];
+  };
+  assert.deepEqual(await post({ was: 'wrong' }), [400, 'bad_request', undefined]);
+  assert.deepEqual(await post({ reason: 'x'.repeat(201) }), [413, 'too_large', undefined]);
+  assert.deepEqual(await post({ code: undefined }), [400, 'bad_request', undefined]);
+  assert.deepEqual(await post({}), [400, 'refused', 'authenticator_not_set_up']);
+  const before = web;
+  web = await start(database, undefined, undefined, { authenticatorKeys: [{ id: 'one', key: Buffer.alloc(32, 7) }] });
+  try {
+    assert.deepEqual(await post({}), [400, 'refused', 'not_enrolled']);
+  } finally {
+    await web.close();
+    web = before;
+  }
+});
+
 test('the books are neither closed nor reopened without a code that is checked', async () => {
   const authenticatorKeys = [{ id: 'one', key: Buffer.alloc(32, 7) }];
   const other = await start(database, undefined, undefined, { authenticatorKeys });
@@ -631,17 +654,21 @@ test('a code that is right reaches the books, and a wrong one does not', async (
   web = other;
   try {
     let asked = 0;
-    const post = async (path: string, through: string | null, code: string) => {
+    const post = async (path: string, through: string | null, code: string, body: object = { through }) => {
       const own = { ...json, cookie: `__Host-session=${`proven${asked++}`.padEnd(43, '_')}` };
-      const answer = await send('POST', path, own, JSON.stringify({ through, code }));
-      const { error, ...body } = JSON.parse(answer.body);
-      return [answer.status, error ? error.details[0].code : body];
+      const answer = await send('POST', path, own, JSON.stringify({ ...body, code }));
+      const { error, ...rest } = JSON.parse(answer.body);
+      return [answer.status, error ? (answer.status === 404 ? error.code : error.details[0].code) : rest];
     };
     const right = () => totpCode(secret, stepAt(new Date()));
     const wrong = () => totpCode(secret, stepAt(new Date()) + 100);
     assert.deepEqual(await post('/api/books/closes', '2026-01-31', wrong()), [400, 'code_wrong']);
     assert.deepEqual(await post('/api/books/closes', '2026-01-31', right()), [400, 'close_pending']);
     assert.deepEqual(await post('/api/books/closes/reopen', null, right()), [200, { closedThrough: null }]);
+    const withdraw = (code: string) =>
+      post(`/api/tax/returns/${randomUUID()}/withdraw`, null, code, { was: 'never_sent', reason: 'wrong day' });
+    assert.deepEqual(await withdraw(wrong()), [400, 'code_wrong']);
+    assert.deepEqual(await withdraw(right()), [404, 'not_found']);
   } finally {
     authenticator = undefined;
     counted.length = asks;

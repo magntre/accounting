@@ -71,6 +71,7 @@ export const exportedTables = [
   'rates',
   'return_decisions',
   'return_items',
+  'return_withdrawals',
   'return_previews',
   'sent_invoices',
   'set_aside_payments',

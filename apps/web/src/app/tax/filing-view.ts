@@ -93,6 +93,7 @@ export function stateWords({ state, filedOn, requestedOn, decidedOn }: TaxReturn
     requested: ['Amendment requested', requestedOn],
     accepted: ['Amendment accepted', decidedOn],
     declined: ['Amendment declined', decidedOn],
+    withdrawn: ['Withdrawn', null],
   }[state];
   return `${words} ${day ? formatDay(day, 0) : ''}`.trim();
 }
@@ -106,7 +107,7 @@ export function recordViews(records: readonly TaxReturnRecord[], decimals: numbe
     if (same.some(({ version, state }) => state === 'accepted' && version > record.version)) return { ...view, state: `${view.state}, superseded by an amendment` };
     const before = same.filter(({ version, state }) => version < record.version && (state === 'filed' || state === 'accepted')).sort((a, b) => b.version - a.version).at(0);
     const [now, then] = [toPay(record), record.changeOnly ? '0' : before && toPay(before)];
-    if (record.state === 'declined' || now === undefined || then === undefined || record.version === 1) return view;
+    if (record.state === 'declined' || record.state === 'withdrawn' || now === undefined || then === undefined || record.version === 1) return view;
     const difference = BigInt(now) - BigInt(then);
     const size = formatFigure(String(difference < 0n ? -difference : difference), decimals);
     return { ...view, state: `${view.state}: ${size} ${difference < 0n ? 'less' : 'more'} to pay than before` };

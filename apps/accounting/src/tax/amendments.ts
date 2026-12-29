@@ -23,6 +23,7 @@ export type Version = {
   state: string;
   requestedOn: Day | null;
   outcome: string | null;
+  withdrawn?: boolean;
 };
 
 type Asking = { end: Day; today: Day; requestedOn: Day; open: boolean; waiting: number };
@@ -60,7 +61,7 @@ export function claimable<T extends StoredDue>(found: Registration, end: Day, du
 async function versionOf(client: PoolClient, tenant: string, id: string): Promise<Version | undefined> {
   const { rows } = await client.query<Version>(
     `SELECT r.registration_id AS "registrationId", r.period_start::text AS start, r.period_end::text AS "end",
-       r.version, r.state, r.requested_on::text AS "requestedOn", x.outcome
+       r.version, r.state, r.requested_on::text AS "requestedOn", x.outcome, return_void(r.*) AS withdrawn
      FROM tax_returns r LEFT JOIN return_decisions x ON x.tenant_id = r.tenant_id AND x.return_id = r.id
      WHERE r.tenant_id = $1 AND r.id = $2`,
     [tenant, id],
@@ -72,6 +73,7 @@ async function known(client: PoolClient, tenant: string, id: string) {
   if (!isUuid(id)) return undefined;
   const version = await versionOf(client, tenant, id);
   if (!version) return undefined;
+  if (version.withdrawn) return refused({ code: 'withdrawn', message: 'this return is withdrawn' });
   const found = await registration(client, tenant);
   if ('refused' in found) return found;
   return { version, found };

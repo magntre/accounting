@@ -188,6 +188,7 @@ export const routes = {
   taxAmendments: 'api/tax/returns/:id/amendments',
   taxReturnOutcome: 'api/tax/returns/:id/outcome',
   taxReturnOutcomePlan: 'api/tax/returns/:id/outcome/plan',
+  taxReturnWithdraw: 'api/tax/returns/:id/withdraw',
   accountRoles: 'api/accounts/roles',
   businessName: 'api/business-name',
   balanceDate: 'api/balance-date',
@@ -1275,7 +1276,7 @@ export type TaxReturnRecord = {
   id: string;
   period: { start: string; end: string };
   version: number;
-  state: 'filed' | 'external' | 'requested' | 'accepted' | 'declined';
+  state: 'filed' | 'external' | 'requested' | 'accepted' | 'declined' | 'withdrawn';
   boxes: Record<string, Money> | null;
   changeOnly: boolean;
   filedOn: string | null;
@@ -1298,6 +1299,8 @@ export type TaxReturnDecision = { outcome: 'accepted' | 'declined'; decidedOn: s
 export type TaxOutcomePlan = { moved?: Moved; rounded?: true };
 
 export type TaxReturns = { returns: TaxReturnRecord[]; next: TaxPeriod | null };
+
+export type TaxReturnWithdrawn = { was: 'never_sent' | 'sent_differently'; reason: string };
 
 export type TaxElsewherePeriod = TaxPeriod & { entries: number; gst: Money };
 export type TaxElsewhere = { periods: TaxElsewherePeriod[]; next: TaxPeriod | null; recorded: { start: string; end: string }[] };

@@ -5,6 +5,7 @@ import { addDays, dayAfter, isDate, today } from '../dates.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { heldThrough, refusedStart } from '../tax/period-change.ts';
 import { periodHolding } from '../tax/return-preview.ts';
+import { stands } from '../tax/stands.ts';
 import { addSetting } from '../tax/stored-settings.ts';
 import { finalThrough } from '../reports/year-end-kept.ts';
 import { monthOn, yearEnd } from '../reports/years.ts';
@@ -80,7 +81,7 @@ function unfit(found: Books, from: string, month: number): Refused | undefined {
 }
 
 async function filedFrom(client: PoolClient, tenant: string, day: string): Promise<Refused | undefined> {
-  const { rows } = await client.query<{ end: string | null }>('SELECT max(period_end)::text AS "end" FROM tax_returns WHERE tenant_id = $1', [tenant]);
+  const { rows } = await client.query<{ end: string | null }>(`SELECT max(period_end)::text AS "end" FROM tax_returns r WHERE tenant_id = $1 AND ${stands('r')}`, [tenant]);
   const end = rows[0]!.end;
   return end && end >= day ? refused({ code: 'tax_booked', message: `tax is booked or filed up to ${end}`, value: end }) : undefined;
 }
