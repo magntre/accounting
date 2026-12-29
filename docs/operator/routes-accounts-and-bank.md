@@ -159,7 +159,8 @@ in `currency`, its `amount` in the home currency. For the whole line,
 ledger yet, so send the same parts again later. Taking more than the gateway
 account holds is not refused: the account goes below zero, and the plan's
 `warnings` say so. `overdrawn` still refuses a line in USD or EUR that takes out
-more than its account holds. It also refuses a line that puts money from a USD
+more than its account holds, unless the account is marked as one that can owe
+money. It also refuses a line that puts money from a USD
 or EUR bank account into a gateway account when that would take a value below
 nothing from the bank account: code the money that came into it first.
 

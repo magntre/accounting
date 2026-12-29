@@ -3,15 +3,13 @@ import type { PoolClient } from 'pg';
 import { bookingDay, type Late } from '../books/first-open-day.ts';
 import { lockPostings } from '../books/opening-balances.ts';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
-import { released } from '../fx/carried.ts';
-import { heldIn } from '../fx/movements.ts';
 import { toHome } from '../fx/rate.ts';
 import { rateOn } from '../fx/rates.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { record } from '../users/events.ts';
 import { missingRoles, noRole } from '../tax/missing-role.ts';
 import { daysApart } from './duplicates.ts';
-import { accountsOf, bankKey, codableLine, rateColumns, type By, type Line, type Rated, type Saved } from './coding.ts';
+import { accountsOf, bankKey, codableLine, rateColumns, repaying, spent, type By, type Line, type Rated, type Saved } from './coding.ts';
 import { lockBankAccount } from './lines.ts';
 import { entryPart, type EntryPart } from './parts.ts';
 
@@ -25,6 +23,7 @@ export type Exchange = {
   bought: Side;
   released?: bigint;
   rated?: { value: bigint; rate: Rated };
+  settled?: bigint;
   clearing: string;
   result?: string;
 };
@@ -34,9 +33,9 @@ export type Conversion = Exchanged &
 export type Pair = { out: string; in: string };
 export type Terms = { maxAgeDays: number; apart?: boolean; late?: Late };
 
-export function exchange({ home, sold, bought, released, rated, clearing, result }: Exchange): Exchanged | Refused {
+export function exchange({ home, sold, bought, released, rated, settled, clearing, result }: Exchange): Exchanged | Refused {
   const carried = sold.currency === home ? sold.amount : released!;
-  const value = bought.currency === home ? bought.amount : sold.currency === home ? sold.amount : rated!.value;
+  const value = settled ?? (bought.currency === home ? bought.amount : sold.currency === home ? sold.amount : rated!.value);
   const difference = carried - value;
   if (difference && !result) {
     return refused(noRole('fx_result'));
@@ -100,21 +99,21 @@ async function plan(client: PoolClient, tenant: string, pair: Pair, { maxAgeDays
     const { quoted, quote, date: ratedOn, source } = rate;
     rated = { value, rate: { quoted, quote, date: ratedOn, source } };
   }
+  const canOwe = (account: string) => accounts.find(({ id }) => id === account)?.canOwe;
   let given: bigint | undefined;
   if (sold.currency !== home) {
-    const { balances, waiting } = await heldIn(client, tenant, { account: sold.account, currency: sold.currency, date: booking.date });
-    if (waiting) {
-      const message = 'the ledger has not taken money that came into the account by this date: send it with outbox deliver first';
-      return refused({ code: 'unsettled', message });
-    }
-    const held = released(balances, sold.amount);
-    if (held === 'overdrawn') {
-      const message = `the account does not hold this much ${sold.currency} from ${booking.date} on: code the money that came in first`;
-      return refused({ code: 'overdrawn', message });
-    }
-    given = held;
+    const spending = { ...sold, heldOn: booking.date, home, date, canOwe: canOwe(sold.account), maxAgeDays };
+    const out = await spent(client, tenant, spending);
+    if (typeof out !== 'bigint') return out;
+    given = out;
   }
-  const exchanged = exchange({ home, sold, bought, released: given, rated, clearing, result: holding('fx_result') });
+  let settled: bigint | undefined;
+  if (bought.currency !== home && canOwe(bought.account)) {
+    const settle = await repaying(client, tenant, { ...bought, heldOn: booking.date });
+    if ('refused' in settle) return settle;
+    settled = settle(sold.currency === home ? sold.amount : rated!.value);
+  }
+  const exchanged = exchange({ home, sold, bought, released: given, rated, settled, clearing, result: holding('fx_result') });
   if ('refused' in exchanged) return exchanged;
   const codes = new Map(accounts.map((account) => [account.id, account.code]));
   const names = new Map(accounts.map((account) => [account.id, account.name]));

@@ -327,6 +327,17 @@ A line is marked in the lists of lines when what it books in a foreign currency
 account is dated before money that had already been taken out of that account when
 it was coded, whatever the line's own currency: what was booked earlier stays.
 
+A bank account in `EUR` or `USD` marked with `bank owing`, such as a credit card
+or an account with an overdraft, may take out more than it holds. What is owed
+beyond that is carried at the line's rate. Money in while it owes, a repayment, a
+refund or a conversion into it, releases the debt at its weighted average, and the
+difference goes to `fx_result` at once; what is over past zero is held at its own
+value. A repayment from another account of the same currency takes both at what
+they carry. `bank undo` of money in is taken even when it was used since. That the
+part of a debt repaid counts at once is our reading of how to keep books, not
+advice about income tax: ask whoever prepares your return. Opening balances below
+zero are not built yet.
+
 A payout from a gateway clearing account into the bank account of the same
 currency is coded to that account, with the amount taken out of it. It is your
 own money moving, so it keeps the value the gateway account carries it at and

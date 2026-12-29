@@ -196,9 +196,10 @@ async function creditUsed(client: PoolClient, tenant: string, { id }: Original):
 }
 
 async function movedSince(client: PoolClient, tenant: string, { id, key }: Original): Promise<Refused | undefined> {
-  const { rows } = await client.query<{ account: string; currency: string; date: string; foreign: string; home: string }>(
+  const { rows } = await client.query<{ account: string; currency: string; date: string; foreign: string; home: string; canOwe: boolean }>(
     `SELECT m.account_id AS account, m.currency, m.moved_on::text AS date, m.foreign_amount::text AS foreign,
-       m.home_amount::text AS home
+       m.home_amount::text AS home,
+       EXISTS (SELECT FROM bank_accounts b WHERE b.tenant_id = $1 AND b.account_id = m.account_id AND b.can_owe) AS "canOwe"
      FROM money_movements m
      WHERE m.tenant_id = $1 AND m.posting_id = $2 AND NOT EXISTS (SELECT FROM postings r
        WHERE r.tenant_id = $1 AND r.external_id = $3 AND r.state <> 'refused')`,
@@ -206,7 +207,7 @@ async function movedSince(client: PoolClient, tenant: string, { id, key }: Origi
   );
   for (const movement of rows) {
     const undone = { foreign: BigInt(movement.foreign), home: BigInt(movement.home) };
-    if (undone.foreign < 0n) continue;
+    if (undone.foreign < 0n || movement.canOwe) continue;
     const { balances } = await heldIn(client, tenant, movement);
     if (!reversible(balances, undone)) {
       const message = `${movement.currency} from this money has been paid out since: undo that first`;
