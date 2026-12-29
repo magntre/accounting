@@ -3,7 +3,7 @@ import { isDate } from '../dates.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { lastTaxed, registration, type Registration } from '../tax/settings.ts';
 import { record } from '../users/events.ts';
-import { balanceDates, monthOf } from './balance-dates.ts';
+import { addBalanceDate, balanceDates, monthOf } from './balance-dates.ts';
 import { lockPostings } from './opening-balances.ts';
 
 export type Given = { from: string; month: string };
@@ -40,6 +40,7 @@ export async function setBalanceDate(
     if (latest && from <= latest.startsOn) {
       return refused({ code: 'balance_from', message: `a new balance date applies from after ${latest.startsOn}` });
     }
+    if (latest?.balanceMonth === balanceMonth) return { changed: false };
     const unfit = unfitTax(found, from, balanceMonth);
     const reached = unfit && (await lastTaxed(client, tenant));
     if (unfit && reached && unfit.from <= reached) {
@@ -48,11 +49,7 @@ export async function setBalanceDate(
         message: `tax is booked up to ${reached} under a setting this would not fit, so apply it from after that`,
       });
     }
-    await client.query('INSERT INTO balance_dates (tenant_id, starts_on, month) VALUES ($1, $2, $3)', [
-      tenant,
-      from,
-      balanceMonth,
-    ]);
+    await addBalanceDate(client, tenant, from, balanceMonth);
     await record(client, { tenant, at: now, by: { operator: by }, action: 'balance_date_set', subject: tenant });
     return { changed: true, unfit };
   });

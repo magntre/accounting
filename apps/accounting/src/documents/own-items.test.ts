@@ -45,6 +45,7 @@ test('mapped rows of one kind are judged as our own file is, and a date in anoth
   };
   const read = (date: string) => itemRows(file('No,Who,Issued,Acct,Total', `7,Ann,${date},200,"$1,150.00"`), mapping);
   const found = read('12/03/2026');
+  assert.deepEqual([read('12-03-2026'), read('12.03.2026')], [found, found]);
   assert.ok(!('refused' in found));
   assert.deepEqual(judgeItems(inCurrency(found.rows, 'NZD'), context), [
     {

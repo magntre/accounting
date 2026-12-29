@@ -1,9 +1,14 @@
-import { afterNextRender, Component, ElementRef, inject, Injector, signal } from '@angular/core';
+import { afterNextRender, Component, computed, ElementRef, inject, Injector, signal } from '@angular/core';
+import type { ErrorDetail } from '../../../../../libs/api/src/errors.ts';
 import { RouterLink } from '@angular/router';
+import { fileRows, type FileRow } from '../bank/file-columns.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { API } from '../services.ts';
 import { AddAccountComponent } from './add-account.component.ts';
+import { largestFile } from './books-api.ts';
 import { ChartAccountsComponent } from './chart-accounts.component.ts';
+import { ChartColumnsComponent } from './chart-columns.component.ts';
+import { firstChoice, inTheirFile, isOurFile, ourFile, tooLarge, readAccounts, unfinished, unread, type Choice, type ReadAccount } from './chart-file.ts';
 import { ChartStore } from './chart-state.ts';
 import { StarterChartComponent } from './starter-chart.component.ts';
 import { changes, importLabel, problem, rowProblem, summary } from './chart-texts.ts';
@@ -14,7 +19,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 
 @Component({
   selector: 'app-chart',
-  imports: [AddAccountComponent, ChartAccountsComponent, ChartRolesComponent, NoticeComponent, PageComponent, RouterLink, StarterChartComponent],
+  imports: [AddAccountComponent, ChartAccountsComponent, ChartColumnsComponent, ChartRolesComponent, NoticeComponent, PageComponent, RouterLink, StarterChartComponent],
   template: `
     @let now = store.list();
     @let step = store.importing();
@@ -48,13 +53,19 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
           <form (submit)="check($event, chosen)">
             <label>
               Chart file (CSV)
-              <input #chosen type="file" accept=".csv,text/csv" [disabled]="busy" (change)="noFile.set(false); store.forget()" />
+              <input #chosen type="file" accept=".csv,text/csv" [disabled]="busy" (change)="choose(chosen)" />
             </label>
-            <p class="muted">The first row is <code>code,name,type</code>. Checking changes nothing.</p>
+            <p class="muted">Your old system’s chart, or a file with the headings <code>code,name,type</code>. Checking changes nothing.</p>
+            @if (theirs(); as rows) {
+              <app-chart-columns [rows]="rows" [choice]="choice()!" (choiceChange)="change($event)" />
+            }
+            @if (missing(); as what) {
+              <app-notice wrong>{{ what }}</app-notice>
+            }
             @if (noFile()) {
               <app-notice wrong>Choose a file first.</app-notice>
             }
-            <button type="submit" [disabled]="busy">Check file</button>
+            <button type="submit" [disabled]="busy || reading() || !!missing()">Check file</button>
           </form>
           <div class="outcome" tabindex="-1">
             @switch (step.kind) {
@@ -85,7 +96,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
                 @if (step.error.details.length) {
                   <ul>
                     @for (detail of step.error.details.slice(0, 20); track $index) {
-                      <li>{{ rowProblem(detail) }}</li>
+                      <li>{{ reason(detail) }}</li>
                     }
                   </ul>
                   @if (step.error.details.length > 20) {
@@ -139,7 +150,16 @@ export class ChartComponent {
   protected readonly summary = summary;
   protected readonly importLabel = importLabel;
   protected readonly problem = problem;
-  protected readonly rowProblem = rowProblem;
+  protected readonly theirs = signal<readonly FileRow[] | null>(null);
+  protected readonly choice = signal<Choice | undefined>(undefined);
+  protected readonly reading = signal(false);
+  protected readonly refused = signal<string | null>(null);
+  protected readonly missing = computed(() => {
+    const rows = this.theirs();
+    return rows ? unfinished(rows, this.choice()!) : this.refused();
+  });
+  #sent: readonly ReadAccount[] | null = null;
+  #picked = 0;
   readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly #injector = inject(Injector);
 
@@ -152,8 +172,41 @@ export class ChartComponent {
     const file = chosen.files?.[0];
     this.noFile.set(!file);
     if (!file) return chosen.focus();
-    await this.store.check(file);
+    if (this.reading() || this.missing()) return;
+    const rows = this.theirs();
+    this.#sent = rows ? readAccounts(rows, this.choice()!).accounts : null;
+    await this.store.check(this.#sent ? ourFile(this.#sent) : file);
     this.#showOutcome();
+  }
+
+  protected async choose(chosen: HTMLInputElement): Promise<void> {
+    const picked = ++this.#picked;
+    this.noFile.set(false);
+    this.store.forget();
+    this.theirs.set(null);
+    this.refused.set(null);
+    const file = chosen.files?.[0];
+    this.reading.set(false);
+    if (!file) return;
+    if (file.size > largestFile) return this.refused.set(tooLarge);
+    this.reading.set(true);
+    const bytes = await file.arrayBuffer().catch(() => null);
+    if (picked !== this.#picked) return;
+    this.reading.set(false);
+    const rows = bytes && fileRows(new Uint8Array(bytes));
+    this.refused.set(unread(rows));
+    if (this.refused() || !rows || isOurFile(rows)) return;
+    this.choice.set(firstChoice(rows, this.choice()));
+    this.theirs.set(rows);
+  }
+
+  protected change(choice: Choice): void {
+    this.choice.set(choice);
+    this.store.forget();
+  }
+
+  protected reason(detail: ErrorDetail): string {
+    return rowProblem(this.#sent ? inTheirFile(detail, this.#sent) : detail);
   }
 
   protected async confirm(): Promise<void> {

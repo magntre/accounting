@@ -1,3 +1,4 @@
+import { dateFormats } from '../../../../../libs/api/src/bank-text.ts';
 import { unanswered, type ApiError } from '../api.ts';
 import type { Account } from '../books/books-api.ts';
 import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
@@ -24,7 +25,7 @@ export function mappingOf(fields: Fields): BankMapping | string {
   }
   if (typeof amount !== 'string' && amount.in === amount.out) return 'Money in and money out are two different columns.';
   if (!description.length || description.length > 10) return 'Give 1 to 10 headings for the details, one on each line.';
-  const format = field(fields, 'format') === 'YYYY-MM-DD' ? 'YYYY-MM-DD' : 'DD/MM/YYYY';
+  const format = dateFormats.find((known) => known === field(fields, 'format')) ?? 'DD/MM/YYYY';
   return { skip, date: { column, format }, amount, description };
 }
 

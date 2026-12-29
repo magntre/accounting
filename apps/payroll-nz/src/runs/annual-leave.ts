@@ -8,7 +8,7 @@ import type { Employed, Taken, Terms } from './assemble.ts';
 import { hasHoursWorked, hoursOfTheDay, otherwiseWorking, timingOf, type Paying, termsAt } from './day-pay.ts';
 import { holidayDates, type Holidays } from './holidays.ts';
 import { minutesOf } from './minutes.ts';
-import { holidayPayHistory } from './past.ts';
+import { holidayPayHistory, takenWhileLeftOut } from './past.ts';
 
 const weeksEarnedAYear = 4n;
 const longestBreakLookedAt = 14;
@@ -60,6 +60,8 @@ function daysThatContinue(employed: Employed, days: readonly CalendarDate[], pay
 export function annualBalance(employed: Employed, { switchesOn, request }: Paying) {
   const agreedDays = employed.terms.filter(({ dated }) => dated <= request.to).flatMap(({ agreedWeek }) => agreedWeek?.daysInHundredths ?? []);
   if (new Set(agreedDays).size > 1) return 'has had the days of the agreed week changed. This person cannot be paid here yet';
+  const uncounted = takenWhileLeftOut(employed.past, 'annual');
+  if (uncounted) return uncounted;
   const opening = switchesOn && employed.starts < switchesOn ? employed.openingLeave : undefined;
   if (switchesOn && employed.starts < switchesOn) {
     if (!opening) return 'has no leave balances from before the switch on record: ask whoever set up your payroll to add them';

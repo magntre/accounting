@@ -33,5 +33,7 @@ registration could have none.
 A report takes the start of a year from the balance dates of the books. Until a
 fitting tax setting follows a change, tax is refused from the date the old one
 stopped fitting. A change dated in the past changes how the reports of those
-years are split the next time they are asked for. A wrong change is repaired by a later one, and the dates
-between keep the wrong month.
+years are split the next time they are asked for. An owner takes back the last change while nothing
+depends on it, by adding rows that give the month before it from its start day
+on; a row that repeats the month before it changes nothing. Otherwise a wrong
+change is repaired by a later one, and the dates between keep the wrong month.

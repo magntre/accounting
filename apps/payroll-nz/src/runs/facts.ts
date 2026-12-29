@@ -118,8 +118,12 @@ export async function runFacts(client: PoolClient, tenant: string, from: Calenda
   const taking = [...leave.filter(({ kind }) => isPaidByTheDay(kind) || kind === 'annual').map(({ employmentId }) => employmentId), ...leaving];
   const taken = taking.length ? await takenElsewhere(rows, tenant, from, to, taking) : [];
 
-  const unpaidHere = await rows<{ employmentId: string; from: string; to: string }>(
-    `SELECT l.employment_id AS "employmentId", r.period_from::text AS "from", r.period_to::text AS "to"
+  const unpaidHere = await rows<{ employmentId: string; from: string; to: string; holidays: ('annual' | 'alternative')[] }>(
+    `SELECT l.employment_id AS "employmentId", r.period_from::text AS "from", r.period_to::text AS "to",
+       ARRAY(SELECT DISTINCT v.kind FROM leave v
+         WHERE v.tenant_id = l.tenant_id AND v.employment_id = l.employment_id AND v.kind IN ('annual', 'alternative')
+           AND v.taken_on BETWEEN r.period_from AND r.period_to AND v.taken_seconds > 0
+           AND NOT EXISTS (SELECT FROM leave n WHERE n.tenant_id = v.tenant_id AND n.replaces = v.id)) AS holidays
      FROM pay_run_left_out l
      JOIN pay_runs r ON r.tenant_id = l.tenant_id AND r.id = l.run_id
      JOIN pay_run_approvals a ON a.tenant_id = r.tenant_id AND a.run_id = r.id
@@ -160,9 +164,6 @@ export async function runFacts(client: PoolClient, tenant: string, from: Calenda
       hasUnpaidLeave: unpaid.some((one) => one.employmentId === id),
       taken: taken.flatMap((one) => (one.employmentId === id ? one.taken : [])),
       earned: taken.flatMap((one) => (one.employmentId === id ? one.earned : [])),
-      notPaidHere: unpaidHere
-        .filter((one) => one.employmentId === id)
-        .map(({ from: first, to: last }) => ({ from: parseDate(first), to: parseDate(last) })),
       terms: terms
         .filter((one) => one.employmentId === id)
         .map(({ dated, rate, overtimeRate, ratePer, payCycle, workPattern, weekDays, dayHours, agreedBy, agreedOn }) => ({
@@ -216,7 +217,12 @@ export async function runFacts(client: PoolClient, tenant: string, from: Calenda
             },
           ]),
       ),
-      past: past(id),
+      past: {
+        ...past(id),
+        leftOut: unpaidHere
+          .filter((one) => one.employmentId === id)
+          .map(({ from: first, to: last, holidays }) => ({ from: parseDate(first), to: parseDate(last), holidays })),
+      },
     })),
   };
 }
@@ -254,7 +260,7 @@ async function pastOf(
   current: Current,
   employmentIds: string[],
   extraDays: number,
-): Promise<(employmentId: string) => Past> {
+): Promise<(employmentId: string) => Omit<Past, 'leftOut'>> {
   if (!employmentIds.length) return () => ({ opening: [], openingDays: [], runs: [], records: [] });
   const { dailyPayWindowDays } = leaveRulesFor({ employedSince: from, leavePayPeriodStartsOn: from });
   const since = addDays(from, -dailyPayWindowDays - extraDays);

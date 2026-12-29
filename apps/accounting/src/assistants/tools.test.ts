@@ -165,7 +165,7 @@ function filled(held: unknown): unknown {
 test('without access to bank lines no tool gives any bank or invoice text', async () => {
   const reachable = Object.keys(marks) as ToolName[];
   for (const tool of reachable) {
-    const needsBank = ['list_bank_accounts', 'list_bank_lines', 'coding_choices', 'prepare_coding'].includes(tool);
+    const needsBank = ['list_bank_accounts', 'list_bank_lines', 'coding_choices', 'prepare_coding', 'prepare_conversion'].includes(tool);
     if (needsBank) continue;
     const only = toolbox([offered(tool, readAccountLines)], () => new Made());
     answer = filled(marks[tool]);
@@ -197,6 +197,7 @@ test('every text of another’s is named to the assistant', () => {
       'last.contact.name',
     ],
     prepare_coding: ['paid[].number', 'contact.name', 'note', 'warnings[]'],
+    prepare_conversion: [],
     year_marked_final: [],
     list_refused_bookings: [],
   });
@@ -211,6 +212,7 @@ test('every text of another’s is named to the assistant', () => {
     balance_sheet: ['bookedLater[].name', ...statement, 'converted[].name'],
     coding_choices: ['accounts[].name', 'transfers.accounts[].name', 'transfers.coded[].coded.name'],
     prepare_coding: ['rate.source', 'entry[].name', 'transfer.name'],
+    prepare_conversion: ['rate.source', 'entry[].name'],
     year_marked_final: [],
     list_refused_bookings: [],
   });

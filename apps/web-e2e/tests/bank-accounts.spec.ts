@@ -34,12 +34,18 @@ test('the first bank account is added from the chart', async ({ page }) => {
   await expect(taken).toBeHidden();
   await page.getByLabel('Account in the chart').selectOption('1000');
   await page.getByLabel('Name').fill('Everyday');
-  const csv = 'Account,Everyday\n\nDate,Payee,Memo,Amount\n2026-03-12,Kowhai Cafe,INV-0042,2415.00\n';
+  const csv = 'Account,Everyday\n\nDate,Payee,Memo,Amount,Out\n2026-03-12,Kowhai Cafe,INV-0042,2415.00,\n';
   const chooser = page.getByLabel('Pick the columns');
   const file = { name: 'bank.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) };
   await chooser.setInputFiles({ ...file, buffer: Buffer.alloc(3_000_000) });
   await expect(page.getByText('could not be read')).toBeVisible();
   await expect(chooser).toHaveValue('');
+  await chooser.setInputFiles({ ...file, buffer: Buffer.from(csv.replace('2026-03-12', '12th of March')) });
+  await page.getByRole('checkbox', { name: 'Payee' }).check();
+  await page.getByRole('button', { name: 'Add account' }).click();
+  await expect(page.getByText('Nothing was added.')).toBeVisible();
+  expect(added).toEqual([]);
+  await page.getByRole('checkbox', { name: 'Payee' }).uncheck();
   await chooser.setInputFiles(file);
   await page.getByRole('button', { name: 'Write the headings instead' }).click();
   await expect(page.getByRole('region', { name: 'First rows of the file' })).toBeHidden();
@@ -51,7 +57,7 @@ test('the first bank account is added from the chart', async ({ page }) => {
   await page.getByRole('checkbox', { name: 'Payee' }).check();
   await page.getByRole('radio', { name: 'Money in and money out in two columns' }).check();
   await page.getByLabel('Money in column').selectOption('Amount');
-  await page.getByLabel('Money out column').selectOption('Memo');
+  await page.getByLabel('Money out column').selectOption('Out');
   await page.getByRole('radio', { name: 'In one column' }).check();
   await expect(page.getByRole('table', { name: /How the first rows are read/ })).toContainText('+2415.00');
   await page.getByRole('radio', { name: 'Money in and money out in two columns' }).check();
@@ -63,5 +69,5 @@ test('the first bank account is added from the chart', async ({ page }) => {
   await columns.click();
   await page.getByRole('button', { name: 'Cancel' }).press('Enter');
   await expect(columns).toBeFocused();
-  expect(added).toEqual([{ code: '1000', label: 'Everyday', mapping: { skip: 2, date: { column: 'Date', format: 'YYYY-MM-DD' }, amount: { in: 'Amount', out: 'Memo' }, description: ['Memo', 'Payee'] } }]);
+  expect(added).toEqual([{ code: '1000', label: 'Everyday', mapping: { skip: 2, date: { column: 'Date', format: 'YYYY-MM-DD' }, amount: { in: 'Amount', out: 'Out' }, description: ['Memo', 'Payee'] } }]);
 });

@@ -83,16 +83,23 @@ export async function conversionSides(api: Api, line: string, account: string): 
   return body as ConversionSides;
 }
 
-export async function conversionPlan(api: Api, line: string, other: string): Promise<ConversionPlan> {
-  const body = (await api.post(linePath(routes.conversionPlan, line), { other })) as ConversionPlan | undefined;
-  const whole =
-    texts(body, ['plan', 'date']) &&
+function isConversion(body: ConversionPlan | undefined): boolean {
+  return (
+    texts(body, ['plan', 'date', 'home']) &&
     isMoney(body!.sold) &&
     isMoney(body!.bought) &&
     all(body!.entry, (each) => texts(each, ['code', 'name']) && (each.side === 'debit' || each.side === 'credit') && isMoney(each.amount)) &&
     (body!.rate === null || texts(body!.rate, ['quoted', 'quote', 'date', 'source'])) &&
-    isMoved(body!.moved);
-  if (!whole) throw badAnswer();
+    isMoved(body!.moved)
+  );
+}
+
+const isProposedConversion = ({ other, plan }: NonNullable<WaitingProposal['conversion']>) =>
+  texts(other, ['id', 'account', 'date', 'description']) && isMoney(other.amount) && (plan === null || isConversion(plan));
+
+export async function conversionPlan(api: Api, line: string, other: string): Promise<ConversionPlan> {
+  const body = (await api.post(linePath(routes.conversionPlan, line), { other })) as ConversionPlan | undefined;
+  if (!isConversion(body)) throw badAnswer();
   return body!;
 }
 
@@ -158,6 +165,7 @@ export async function waitingProposals(api: Api): Promise<WaitingProposal[]> {
       isMoney(each.line.amount) &&
       Number.isInteger(each.line.decimals) &&
       (each.coding === null || isPlan(each.coding)) &&
+      (each.conversion === undefined || isProposedConversion(each.conversion)) &&
       all(each.problems, (problem) => texts(problem, ['code'])),
   );
   if (!whole) throw badAnswer();
