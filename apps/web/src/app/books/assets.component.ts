@@ -8,15 +8,16 @@ import { ApiError } from '../api.ts';
 import { journalSession } from '../journals/session.ts';
 import { ReportStore } from '../reports/report-state.ts';
 import { API } from '../services.ts';
+import { AssetsImportComponent } from './assets-import.component.ts';
 import { addFixedAsset, fixedAssets, removeFixedAsset } from './assets-api.ts';
-import { addedWords, assetAccounts, assetProblem, assetView, methods, removedWords, removeQuestion, requestIds, typedAsset, type AssetText } from './assets-view.ts';
+import { addedWords, assetAccounts, assetProblem, assetView, broughtWords, methods, removedWords, removeQuestion, requestIds, typedAsset, type AssetText } from './assets-view.ts';
 import { chart } from './books-api.ts';
 
 type Shown = { assets: readonly FixedAsset[]; accounts: readonly Account[] };
 
 @Component({
   selector: 'app-assets',
-  imports: [NoticeComponent, PageComponent, SayDirective],
+  imports: [AssetsImportComponent, NoticeComponent, PageComponent, SayDirective],
   template: `
     @let now = store.state();
     <app-page heading="Fixed assets">
@@ -67,8 +68,8 @@ type Shown = { assets: readonly FixedAsset[]; accounts: readonly Account[] };
                           <app-notice wrong>{{ refused() }}</app-notice>
                         }
                         <p class="actions">
-                          <button type="button" class="cancel" [disabled]="busy()" (click)="keep(shown.id)">Cancel</button>
                           <button type="button" class="go" [disabled]="busy()" (click)="remove(shown.id, shown.name)">Remove</button>
+                          <button type="button" class="cancel" [disabled]="busy()" (click)="keep(shown.id)">Cancel</button>
                         </p>
                       </td>
                     </tr>
@@ -135,6 +136,7 @@ type Shown = { assets: readonly FixedAsset[]; accounts: readonly Account[] };
               }
               <p><button type="submit" class="go" [disabled]="busy()">Add asset</button></p>
             </form>
+            <app-assets-import [choices]="choices()" (added)="imported($event)" />
           }
         }
       }
@@ -180,7 +182,7 @@ type Shown = { assets: readonly FixedAsset[]; accounts: readonly Account[] };
         display: none;
       }
       tr {
-        padding-block: var(--s2);
+        padding: var(--s2) var(--s3);
         border-bottom: 1px solid var(--line);
       }
       .rows td {
@@ -280,6 +282,14 @@ export class AssetsComponent {
       await this.store.refresh(undefined);
       this.added.set(addedWords(asset.name));
     });
+  }
+
+  protected async imported(count: number): Promise<void> {
+    this.removed.set('');
+    this.added.set('');
+    await this.store.refresh(undefined);
+    this.removed.set(broughtWords(count));
+    this.#focus('.removed');
   }
 
   protected ask(id: string): void {
