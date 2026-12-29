@@ -3,17 +3,28 @@ import { agesReadInPeriod, agesReadOnPayDate } from '../../../../libs/payroll-nz
 import { addYears, type CalendarDate } from '../../../../libs/payroll-nz/src/run/dates.ts';
 
 export type ApprovedPay = {
+  readonly run: string;
   readonly employmentId: string;
   readonly from: CalendarDate;
   readonly to: CalendarDate;
   readonly payDate: CalendarDate;
+  readonly readFrom: CalendarDate;
+  readonly readTo: CalendarDate;
   readonly sawEnd: boolean;
   readonly replaced: boolean;
 };
 
+const takenOn = (pick: 'min' | 'max', pay: string) =>
+  `(SELECT ${pick}((line->>'takenOn')::date) FROM jsonb_array_elements(${pay}.pay->'lines') line)`;
+
+export const readBetween = (run: string, pay: string) =>
+  `LEAST(${run}.period_from, ${takenOn('min', pay)})::text AS "readFrom",
+       GREATEST(${run}.period_to, ${takenOn('max', pay)})::text AS "readTo"`;
+
 export async function approvedPays(client: PoolClient, tenant: string, person: string): Promise<readonly ApprovedPay[]> {
   const { rows } = await client.query<ApprovedPay>(
-    `SELECT y.employment_id AS "employmentId", r.period_from::text AS "from", r.period_to::text AS "to", r.pay_date::text AS "payDate",
+    `SELECT r.id AS run, y.employment_id AS "employmentId", r.period_from::text AS "from", r.period_to::text AS "to", r.pay_date::text AS "payDate",
+       ${readBetween('r', 'y')},
        coalesce(r.calculated_at > m.ends_recorded_at, true) AS "sawEnd",
        EXISTS (SELECT FROM pay_runs n JOIN pay_run_approvals w ON w.tenant_id = n.tenant_id AND w.run_id = n.id
          WHERE n.tenant_id = r.tenant_id AND n.replaces = r.id) AS replaced
@@ -29,11 +40,18 @@ export async function approvedPays(client: PoolClient, tenant: string, person: s
 
 export const runNamed = ({ from, to }: ApprovedPay) => `the approved pay run for ${from} to ${to}`;
 
-export function restsOnBirth(pays: readonly ApprovedPay[], was: CalendarDate, now: CalendarDate): ApprovedPay | undefined {
+export function restingOnBirth<Pay extends Pick<ApprovedPay, 'payDate' | 'readFrom' | 'readTo'>>(
+  pays: readonly Pay[],
+  was: CalendarDate,
+  now: CalendarDate,
+): Pay[] {
   const [first, last] = [was, now].toSorted() as [CalendarDate, CalendarDate];
   const differsOn = (ages: readonly number[], from: CalendarDate, to: CalendarDate) =>
-    ages.some((age) => addYears(first, age) <= to && addYears(last, age) > from);
-  return pays.find(({ from, to, payDate }) => differsOn(agesReadInPeriod, from, to) || differsOn(agesReadOnPayDate, payDate, payDate));
+    ages.some((age) => {
+      const [sooner, later] = [addYears(first, age), addYears(last, age)];
+      return sooner < later && sooner <= to && later > from;
+    });
+  return pays.filter(({ readFrom, readTo, payDate }) => differsOn(agesReadInPeriod, readFrom, readTo) || differsOn(agesReadOnPayDate, payDate, payDate));
 }
 
 export function restsOnEnd(pays: readonly ApprovedPay[], employmentId: string, was: CalendarDate): ApprovedPay | undefined {

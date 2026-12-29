@@ -1,14 +1,15 @@
 import type { Api, ApiError } from '../api.ts';
 import { ScreenStore } from '../screen-state.ts';
-import { codeTaken, endOf, noEnd, peopleProblem, personOf, roleOf, type End, type Fields, type People, type Person, type Role } from './people.ts';
+import { codeTaken, endOf, noEnd, peopleProblem, personOf, roleOf, type End, type Fields, type NewPerson, type People, type Person, type Role, type TouchedRun } from './people.ts';
 
 export type Form = '' | 'add' | 'role' | 'details' | `end${number}`;
-type Held = { readonly form: Form };
+export type Confirm = { readonly person: NewPerson; readonly runs: readonly TouchedRun[] };
+type Held = { readonly form: Form; readonly confirm?: Confirm };
 
 abstract class FormStore<View> extends ScreenStore<View, Held> {
   open(form: Form): void {
     const now = this.state();
-    if (now.kind === 'ready' && !now.busy) this.put({ form, problem: '' });
+    if (now.kind === 'ready' && !now.busy) this.put({ form, problem: '', confirm: undefined });
   }
 
   protected async keep<Asked extends object>(asked: Asked | string, act: (asked: Asked) => Promise<void>, then: 'stay' | 'leave'): Promise<boolean> {
@@ -72,7 +73,27 @@ export class PersonStore extends FormStore<Person> {
     const now = this.state();
     if (now.kind !== 'ready') return Promise.resolve(false);
     const { code, born } = now.view;
-    return this.keep(personOf({ born, ...fields, code }), (person) => this.#api.changePerson(person), 'stay');
+    const read = personOf({ born, ...fields, code });
+    if (typeof read !== 'string' && read.born !== born) return this.#changeBorn(read);
+    return this.keep(read, (person) => this.#api.changePerson(person), 'stay');
+  }
+
+  confirmBorn(): Promise<boolean> {
+    const now = this.state();
+    if (now.kind !== 'ready' || !now.confirm) return Promise.resolve(false);
+    const { person, runs } = now.confirm;
+    return this.keep(person, (asked) => this.#api.changePerson({ ...asked, seen: runs.map(({ run }) => run) }), 'stay');
+  }
+
+  async #changeBorn(person: NewPerson): Promise<boolean> {
+    const asked = await this.send(() => this.#api.touchedByBirth(person.code, person.born), 'leave');
+    if (!asked) return false;
+    if (asked.made.length) {
+      this.put({ problem: '', busy: false, confirm: { person, runs: asked.made } });
+      return false;
+    }
+    this.put({ problem: '', busy: false });
+    return this.keep(person, (all) => this.#api.changePerson(all), 'stay');
   }
 
   recordEnd(role: Role, fields: Fields): Promise<boolean> {
