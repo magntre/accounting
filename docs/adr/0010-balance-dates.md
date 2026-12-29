@@ -24,6 +24,9 @@ registration could have none.
 - A change that a tax setting does not fit is stored, and names the setting, so
   neither change has to wait for the other. It is refused where tax is already
   booked under that setting, because neither history can be rewritten.
+- The owner's page refuses a change a setting does not fit, as long as settings
+  cannot be changed there. While nothing is booked it replaces the date for all
+  dates: a later row for the same start day is added, and the latest one counts.
 
 ## Consequences
 
