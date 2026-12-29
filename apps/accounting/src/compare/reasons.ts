@@ -6,7 +6,8 @@ import { billBooks, taken } from '../documents/approve.ts';
 import { draftColumns, fieldsOf } from '../documents/drafts.ts';
 import { openingDate } from '../books/opening-balances.ts';
 import { contactNamed, tidyName } from '../invoices/contacts.ts';
-import { heldOwing } from '../invoices/held.ts';
+import { heldSales, type HeldSale } from '../invoices/held.ts';
+import { registration, settingsOn, type Registration } from '../tax/settings.ts';
 import type { BillDraft } from '../../../../libs/api/src/routes.ts';
 import { bookedAfter } from '../reports/booked-later.ts';
 import { reversedBy } from '../reports/owed.ts';
@@ -74,11 +75,31 @@ async function draftReasons(client: PoolClient, tenant: string, date: Day, curre
   return seen;
 }
 
-async function heldReasons(client: PoolClient, tenant: string, date: Day, currency: string): Promise<Seen[]> {
-  const owing = await heldOwing(client, tenant, date, currency, await openingDate(client, tenant));
-  if (!owing) return [];
-  const { rows } = await client.query<{ code: string }>("SELECT code FROM accounts WHERE tenant_id = $1 AND role = 'receivable'", [tenant]);
-  return rows.map(({ code }) => ({ what: 'held', code, amount: -owing, earlierYear: false }));
+export function saleReasons(sales: HeldSale[], accounts: { code: string; role: string }[], registered: Registration | undefined, yearFrom: Day): Seen[] {
+  const code = (role: string) => accounts.find((account) => account.role === role)?.code;
+  const taxOn = (day: Day) => {
+    if (!registered) return undefined;
+    const found = settingsOn(registered, day);
+    return 'refused' in found ? undefined : code(found.settings.basis === 'invoice' ? 'tax' : 'tax_pending');
+  };
+  return sales.flatMap(({ date, total, tax }) => {
+    const parts: [string | undefined, bigint][] = [[code('receivable'), -total]];
+    const on = tax ? taxOn(date) : undefined;
+    if (tax === 0n || (tax && on !== undefined)) parts.push([code('sales'), total - tax], [on, tax]);
+    return parts.flatMap(([account, amount]) =>
+      account === undefined || !amount ? [] : [{ what: 'held' as const, code: account, amount, earlierYear: date < yearFrom }]);
+  });
+}
+
+async function heldReasons(client: PoolClient, tenant: string, date: Day, currency: string, yearFrom: Day): Promise<Seen[]> {
+  const sales = await heldSales(client, tenant, date, currency, await openingDate(client, tenant));
+  if (!sales.length) return [];
+  const { rows } = await client.query<{ code: string; role: string }>(
+    "SELECT code, role FROM accounts WHERE tenant_id = $1 AND role IN ('receivable', 'sales', 'tax', 'tax_pending')",
+    [tenant],
+  );
+  const found = await registration(client, tenant);
+  return saleReasons(sales, rows, 'refused' in found ? undefined : found, yearFrom);
 }
 
 const documentEntries = `
@@ -119,5 +140,5 @@ export async function seenReasons(client: PoolClient, tenant: string, date: Day,
   const { rows } = await client.query<Omit<Seen, 'amount'> & { amount: string }>(seenSql, [tenant, date, currency, yearFrom]);
   const booked = rows.map(({ key, of, amount, ...row }) => ({ ...row, ...(key ? { key, of } : {}), amount: BigInt(amount) }));
   const drafts = await draftReasons(client, tenant, date, currency, yearFrom);
-  return [...booked, ...drafts, ...(await heldReasons(client, tenant, date, currency))];
+  return [...booked, ...drafts, ...(await heldReasons(client, tenant, date, currency, yearFrom))];
 }
