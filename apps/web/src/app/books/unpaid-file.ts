@@ -7,6 +7,7 @@ import { column, quoted } from './chart-file.ts';
 import { orderExample } from './date-order.ts';
 import { amountRead, currencyHeading, homeWritten, otherCurrency, totalWord, type Money } from './opening-file.ts';
 import type { Kind } from './unpaid-typed.ts';
+import { creditWords } from './unpaid-texts.ts';
 
 export type Held = 'held' | 'not_held';
 export type Order = '' | DateFormat;
@@ -113,6 +114,8 @@ function cellsOf(rows: readonly FileRow[], choice: ItemChoice) {
   });
 }
 
+export const named = ({ number, party }: { readonly number: string; readonly party: string }): string => `${number} (${party})`;
+
 export const orderAsked = (rows: readonly FileRow[], choice: ItemChoice): string | undefined =>
   orderExample((cellsOf(rows, choice) ?? []).flatMap(({ date, due }) => [date, due]));
 
@@ -160,8 +163,8 @@ export function readItems(rows: readonly FileRow[], choice: ItemChoice, money: M
         held: Object.hasOwn(choice.held, key) ? choice.held[key] : undefined,
         lines: [...(before?.lines ?? []), { row, gross: amount, tax: within }],
       });
-      if (before && (before.date !== day || before.due !== dueDay)) refuse(row, `${number} has another date than its first row.`);
-      if (before?.lines.some((line) => line.gross === amount)) refuse(row, `${number} already has a row with this amount. Keep one row if it is the whole invoice or bill, or add the rows into one.`);
+      if (before && (before.date !== day || before.due !== dueDay)) refuse(row, `${named(before)} has another date than its first row.`);
+      if (before?.lines.some((line) => line.gross === amount)) refuse(row, `${named(before)} already has a row with this amount. Keep one row if it is the whole invoice or bill, or add the rows into one.`);
     }
   }
   const found = [...items.values()];
@@ -190,13 +193,15 @@ export function itemsUnfinished(rows: readonly FileRow[], choice: ItemChoice, mo
   if (problem) return problem;
   if (!items.length) return 'No invoice or bill with an amount was read.';
   if (items.reduce((all, { lines }) => all + lines.length, 0) > mostSent) return 'That is more than 1,000 rows with an amount. Split the file.';
+  const credit = items.find(({ gross }) => gross < 0n);
+  if (credit) return creditWords(credit.lines.find((line) => line.gross < 0n)!.row, choice.kind, formatFigure(String(-credit.gross), money.decimals), credit.party);
   if (!choice.account) return 'Choose the account.';
   const uncoded = registered ? items.filter(({ code }) => !code) : [];
-  if (uncoded.length) return `Choose a GST code for ${uncoded.map(({ number }) => number).slice(0, 10).join(', ')}.`;
+  if (uncoded.length) return `Choose a GST code for ${uncoded.map(named).slice(0, 10).join(', ')}.`;
   const untaxed = !choice.tax && items.find(({ code }) => taxed(code));
-  if (untaxed) return `Choose the column that holds the GST, or a code without GST for ${untaxed.number}.`;
+  if (untaxed) return `Choose the column that holds the GST, or a code without GST for ${named(untaxed)}.`;
   const waiting = unheld(items, choice);
-  return waiting.length ? `Say whether you hold the tax invoice for ${waiting.map(({ number }) => number).slice(0, 10).join(', ')}.` : null;
+  return waiting.length ? `Say whether you hold the tax invoice for ${waiting.map(named).slice(0, 10).join(', ')}.` : null;
 }
 
 export function itemsFile(items: readonly Item[], choice: ItemChoice, { decimals }: Money) {

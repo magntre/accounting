@@ -1,9 +1,11 @@
 import { Component, input } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import type { OpeningItems } from './books-api.ts';
-import { sideRows, sideWords } from './unpaid-texts.ts';
+import { oneTotalWords, sideRows, sideWords } from './unpaid-texts.ts';
 
 @Component({
   selector: 'app-unpaid-sides',
+  imports: [RouterLink],
   template: `
     <table class="rows fit">
       <caption class="muted">{{ caption() }}</caption>
@@ -29,6 +31,13 @@ import { sideRows, sideWords } from './unpaid-texts.ts';
     @for (words of sideWords({ sides: sides(), savable: savable() }, decimals()); track words) {
       <p>{{ words }}</p>
     }
+    @let oneTotal = oneTotalWords({ sides: sides() }, decimals());
+    @for (words of oneTotal; track words) {
+      <p>{{ words }}</p>
+    }
+    @if (oneTotal.length) {
+      <p><a routerLink="/settings/opening/correct">Correct the opening balances</a></p>
+    }
   `,
   styles: `
     p {
@@ -48,4 +57,5 @@ export class UnpaidSidesComponent {
   readonly savable = input.required<boolean>();
   protected readonly sideRows = sideRows;
   protected readonly sideWords = sideWords;
+  protected readonly oneTotalWords = oneTotalWords;
 }

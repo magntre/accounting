@@ -5,7 +5,7 @@ import { headings, type FileRow } from '../bank/file-columns.ts';
 import type { JournalChoices } from '../journals/journals-api.ts';
 import { orderWays } from './date-order.ts';
 import type { Money } from './opening-file.ts';
-import { answered, asksHeld, forKind, itemsAt, mostSent, orderAsked, picked, readItems, unheld, type ColumnKey, type Held, type Item, type ItemChange, type ItemChoice, type Order } from './unpaid-file.ts';
+import { answered, asksHeld, forKind, itemsAt, mostSent, named, orderAsked, picked, readItems, unheld, type ColumnKey, type Held, type Item, type ItemChange, type ItemChoice, type Order } from './unpaid-file.ts';
 import { typedChoices } from './unpaid-typed.ts';
 
 @Component({
@@ -106,7 +106,12 @@ import { typedChoices } from './unpaid-typed.ts';
           <tbody role="rowgroup">
             @for (item of view.items.slice(0, mostSent); track item.key) {
               <tr role="row">
-                <th role="rowheader" scope="row">{{ item.number }}</th>
+                <th role="rowheader" scope="row">
+                  {{ item.number }}
+                  @if (item.gross < 0) {
+                    <span class="muted">A credit</span>
+                  }
+                </th>
                 <td role="cell">{{ item.party }}</td>
                 <td role="cell" data-label="Date">{{ day(item.date) }}</td>
                 <td role="cell" data-label="Due">{{ day(item.due) }}</td>
@@ -114,7 +119,7 @@ import { typedChoices } from './unpaid-typed.ts';
                 @if (codes().registered) {
                   <td role="cell" class="money" data-label="GST">{{ figure(item.tax) }}</td>
                   <td role="cell" data-label="GST code">
-                    <select [attr.aria-label]="'GST code for ' + item.number" (change)="coded(item, value($event))">
+                    <select [attr.aria-label]="'GST code for ' + named(item)" (change)="coded(item, value($event))">
                       <option value="">Choose one</option>
                       @for (tax of codes().taxCodes; track tax.code) {
                         <option [value]="tax.code" [selected]="tax.code === item.code">{{ tax.label }}</option>
@@ -125,7 +130,7 @@ import { typedChoices } from './unpaid-typed.ts';
                 @if (now.kind === 'bill' && codes().registered) {
                   <td role="cell" data-label="Tax invoice held?">
                     @if (held(item)) {
-                      <select [attr.aria-label]="'Tax invoice held for ' + item.number" (change)="hold(item, value($event))">
+                      <select [attr.aria-label]="'Tax invoice held for ' + named(item)" (change)="hold(item, value($event))">
                         <option value="" [selected]="!item.held">Choose one</option>
                         <option value="held" [selected]="item.held === 'held'">Yes</option>
                         <option value="not_held" [selected]="item.held === 'not_held'">No</option>
@@ -200,6 +205,7 @@ export class UnpaidColumnsComponent {
   readonly money = input.required<Money>();
   readonly choiceChange = output<ItemChange>();
   protected readonly mostSent = mostSent;
+  protected readonly named = named;
   protected readonly codes = computed(() => typedChoices(this.choice().kind, this.offered()));
   protected readonly names = computed(() => headings(this.rows()[this.choice().at]!));
   protected readonly read = computed(() => readItems(this.rows(), this.choice(), this.money()));
