@@ -98,6 +98,10 @@ In `psql`, `SET ROLE accounting_server;` and `SELECT set_config('app.tenant_id',
 The browser tests are described in [browser-tests.md](browser-tests.md). Package licences are
 recorded in [licenses.md](licenses.md).
 
+At each release, `released` in `apps/accounting/src/assistants/released.ts` is set to
+`releasedView(levels, additions)`, with `levels` the highest level of each tick. From then on a test refuses a tool or a
+field added to a tick without its own entry in `libs/api/src/assistant-ticks.ts`.
+
 A maintainer takes Dependabot's pull requests: reads the diff, records new versions and their licences in
 [licenses.md](licenses.md), and merges through the merge queue when the checks are green. Dependabot opens Playwright's
 package and image apart, and the maintainer adds one to the other's pull request. A new major version of PostgreSQL needs

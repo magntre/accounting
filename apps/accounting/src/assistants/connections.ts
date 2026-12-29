@@ -1,14 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
+import type { Levels } from '../../../../libs/api/src/assistant-ticks.ts';
 import { grantSeconds, pendingSeconds } from '../../../../libs/assistant-access/src/access.ts';
 import { record, type Actor } from '../users/events.ts';
 import { dropProposals } from './proposals.ts';
 
-export type Connection = { id: string; client: string; user: string; scopes: string[]; allowed: Date; ends: Date };
+export type Connection = { id: string; client: string; user: string; scopes: string[]; levels: Levels; allowed: Date; ends: Date };
 export type Which = { user?: string; id?: string };
 export type Withdrawal = { tenant: string; by: Actor; now: Date; why: 'by_user' | 'by_operator' | 'user_disabled' | 'user_unlinked' };
 
-type Row = Omit<Connection, 'scopes' | 'allowed'> & { resources: Record<string, string> | null; issued: number };
+type Row = Omit<Connection, 'scopes' | 'levels' | 'allowed'> & { resources: Record<string, string> | null; levels: Levels | null; issued: number };
 
 export const isConnectionId = (id: string) => /^[0-9a-f]{64}$/.test(id);
 
@@ -16,7 +17,7 @@ export async function held(client: PoolClient, tenant: string, now: Date, { user
   const unused = new Date(now.getTime() + (grantSeconds - pendingSeconds) * 1000);
   const { rows } = await client.query<Row>(
     `SELECT encode(g.grant_sha256, 'hex') AS id, g.data->>'clientId' AS client, u.name AS user,
-       g.data->'resources' AS resources, (g.data->>'iat')::float8 AS issued, g.expires_at AS ends
+       g.data->'resources' AS resources, g.data->'levels' AS levels, (g.data->>'iat')::float8 AS issued, g.expires_at AS ends
      FROM assistant_tokens g JOIN users u ON u.tenant_id = g.tenant_id AND u.id = g.user_id
      WHERE g.tenant_id = $1 AND g.kind = 'Grant' AND g.expires_at > $2
        AND ($4::uuid IS NULL OR g.user_id = $4) AND ($5::text IS NULL OR encode(g.grant_sha256, 'hex') = $5)
@@ -25,11 +26,20 @@ export async function held(client: PoolClient, tenant: string, now: Date, { user
      ORDER BY issued, id`,
     [tenant, now, unused, user ?? null, id ?? null],
   );
-  return rows.map(({ resources, issued, ...row }) => ({
+  return rows.map(({ resources, levels, issued, ...row }) => ({
     ...row,
+    levels: levels ?? {},
     scopes: Object.values(resources ?? {}).join(' ').split(' ').filter(Boolean),
     allowed: new Date(issued * 1000),
   }));
+}
+
+export async function keepLevels(client: PoolClient, tenant: string, connection: string, levels: Levels): Promise<void> {
+  await client.query(
+    `UPDATE assistant_tokens SET data = data || jsonb_build_object('levels', $3::jsonb)
+     WHERE tenant_id = $1 AND grant_sha256 = decode($2, 'hex') AND kind = 'Grant'`,
+    [tenant, connection, JSON.stringify(levels)],
+  );
 }
 
 export async function assistantId(client: PoolClient, tenant: string, assistant: string): Promise<string> {

@@ -270,6 +270,8 @@ test('every route is listed with its permission', () => {
     ['POST /api/assistants/requests/:request/allow', 'assistants.allow'],
     ['POST /api/assistants/requests/:request/cancel', 'assistants.allow'],
     ['GET /api/assistants/connections', 'assistants.read'],
+    ['POST /api/assistants/connections/:id/allow', 'assistants.allow'],
+    ['POST /api/assistants/connections/:id/keep', 'assistants.allow'],
     ['DELETE /api/assistants/connections/:id', 'assistants.withdraw'],
     ['POST /api/business-name', 'books.name.update'],
     ['GET /api/balance-date', 'books.balance_date.update'],
@@ -1560,7 +1562,7 @@ test('connections are listed and withdrawn by their id', async () => {
     const { resources, issued, ends, ...named } = connection;
     assert.deepEqual(JSON.parse((await send('GET', path, own)).body), {
       address: null,
-      connections: [{ ...named, scopes: ['books.reports', 'books.bank'], allowed: '1970-01-01T00:16:40.000Z', ends: ends.toISOString() }],
+      connections: [{ ...named, yours: true, levels: {}, scopes: ['books.reports', 'books.bank'], allowed: '1970-01-01T00:16:40.000Z', ends: ends.toISOString() }],
     });
     assert.equal((await send('DELETE', `${path}/${connection.id}`, { ...own, cookie: `__Host-session=${'S'.repeat(43)}` })).status, 204);
     assert.deepEqual(recorded.at(-1)!.slice(3, 9), [user, null, 'assistant_withdrawn', bankAccount.id, 'by_user', user]);
