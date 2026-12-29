@@ -10,10 +10,11 @@ import { dayBefore } from '../tax/filing-view.ts';
 import { CloseStore } from './close-state.ts';
 import { changeWords, closedWords, closingWords, count, day, reopeningWords } from './close-texts.ts';
 import { NoAuthenticatorComponent } from '../settings/no-authenticator.component.ts';
+import { SayDirective } from '../../../../../libs/web/src/say.directive.ts';
 
 @Component({
   selector: 'app-close-books',
-  imports: [NoAuthenticatorComponent, NoticeComponent, PageComponent, RouterLink],
+  imports: [NoAuthenticatorComponent, NoticeComponent, PageComponent, RouterLink, SayDirective],
   template: `
     @let now = store.state();
     @let step = store.step();
@@ -25,7 +26,7 @@ import { NoAuthenticatorComponent } from '../settings/no-authenticator.component
         }
         @case ('failed') {
           @if (store.said()) {
-            <p role="status">{{ store.said() }}</p>
+            <p appSay>{{ store.said() }}</p>
           }
           @if (store.problem()) {
             <app-notice wrong>{{ store.problem() }}</app-notice>
@@ -36,7 +37,7 @@ import { NoAuthenticatorComponent } from '../settings/no-authenticator.component
         @case ('ready') {
           <p class="now">{{ closed(now.closedThrough) }}</p>
           @if (store.said()) {
-            <p role="status">{{ store.said() }}</p>
+            <p appSay>{{ store.said() }}</p>
           }
           @if (session.may('books.close')) {
             @if (step.kind === 'reopening') {

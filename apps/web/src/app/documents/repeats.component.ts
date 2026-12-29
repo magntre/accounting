@@ -7,10 +7,12 @@ import { mayDiscard, type DraftBooks } from './draft-view.ts';
 import { documentsProblem } from './documents-view.ts';
 import { RepeatsStore } from './repeats-state.ts';
 import { repeatRow } from './repeats-view.ts';
+import { SayDirective } from '../../../../../libs/web/src/say.directive.ts';
+import { ANNOUNCER, found } from '../../../../../libs/web/src/announcer.ts';
 
 @Component({
   selector: 'app-repeats',
-  imports: [NoticeComponent, RouterLink],
+  imports: [NoticeComponent, RouterLink, SayDirective],
   template: `
     @let now = store.list();
     @let stopping = store.stopping();
@@ -67,7 +69,7 @@ import { repeatRow } from './repeats-view.ts';
             }
           </ul>
         } @else {
-          <p role="status">No repeating bills.</p>
+          <p appSay>No repeating bills.</p>
         }
       }
     }
@@ -122,6 +124,7 @@ export class RepeatsComponent {
   readonly #session = inject(SESSION);
   readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly #injector = inject(Injector);
+  readonly #announcer = inject(ANNOUNCER);
   protected readonly store = new RepeatsStore(inject(API));
   protected readonly problem = documentsProblem;
 
@@ -140,7 +143,13 @@ export class RepeatsComponent {
   });
 
   constructor() {
-    void this.store.load();
+    void this.#load();
+  }
+
+  async #load(): Promise<void> {
+    await this.store.load();
+    const now = this.store.list();
+    if (now.kind === 'ready' && now.repeats.length) this.#announcer.say(found(now.repeats.length, false, 'repeating bill', 'repeating bills'));
   }
 
   protected ask(id: string | null, then: string): void {

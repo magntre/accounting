@@ -1,8 +1,9 @@
-import { booleanAttribute, Component, input } from '@angular/core';
+import { type AfterContentChecked, booleanAttribute, Component, ElementRef, inject, input } from '@angular/core';
+import { ANNOUNCER } from './announcer.ts';
 
 @Component({
   selector: 'app-notice',
-  host: { '[attr.role]': "wrong() ? 'alert' : 'status'", '[class.wrong]': 'wrong()' },
+  host: { '[attr.role]': "wrong() ? 'alert' : focused ? 'status' : null", '[class.wrong]': 'wrong()' },
   template: '<ng-content />',
   styles: `
     :host {
@@ -18,6 +19,17 @@ import { booleanAttribute, Component, input } from '@angular/core';
     }
   `,
 })
-export class NoticeComponent {
+export class NoticeComponent implements AfterContentChecked {
   readonly wrong = input(false, { transform: booleanAttribute });
+  readonly #element = inject<ElementRef<HTMLElement>>(ElementRef);
+  readonly #announcer = inject(ANNOUNCER);
+  protected readonly focused = this.#element.nativeElement.hasAttribute('tabindex');
+  #said = '';
+
+  ngAfterContentChecked(): void {
+    const words = this.wrong() || this.focused ? '' : (this.#element.nativeElement.textContent ?? '');
+    if (words === this.#said) return;
+    this.#said = words;
+    this.#announcer.say(words);
+  }
 }

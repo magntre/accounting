@@ -7,10 +7,11 @@ import { API } from '../services.ts';
 import type { PayrollRole } from './pay-accounts-api.ts';
 import { PayAccountsStore } from './pay-accounts-state.ts';
 import { payLabels, payOptions, payProblem, stillMissing } from './pay-accounts-texts.ts';
+import { SayDirective } from '../../../../../libs/web/src/say.directive.ts';
 
 @Component({
   selector: 'app-pay-accounts',
-  imports: [NoticeComponent, PageComponent, RouterLink],
+  imports: [NoticeComponent, PageComponent, RouterLink, SayDirective],
   template: `
     @let now = store.shown();
     @let step = store.saving();
@@ -56,7 +57,7 @@ import { payLabels, payOptions, payProblem, stillMissing } from './pay-accounts-
                     <p class="muted" role="status">Saving…</p>
                   }
                   @case ('saved') {
-                    <p class="muted" role="status">Saved.</p>
+                    <p class="muted" appSay>Saved.</p>
                   }
                   @case ('failed') {
                     <app-notice wrong>{{ problem(step.error) }}</app-notice>

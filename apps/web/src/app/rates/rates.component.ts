@@ -9,10 +9,11 @@ import { API } from '../services.ts';
 import type { NewRate } from './rates-api.ts';
 import { RatesStore } from './rates-state.ts';
 import { written } from './rates-texts.ts';
+import { SayDirective } from '../../../../../libs/web/src/say.directive.ts';
 
 @Component({
   selector: 'app-rates',
-  imports: [NoticeComponent, PageComponent],
+  imports: [NoticeComponent, PageComponent, SayDirective],
   template: `
     @let now = store.shown();
     <app-page heading="Exchange rates">
@@ -54,7 +55,7 @@ import { written } from './rates-texts.ts';
         </form>
       }
       @if (store.said()) {
-        <p role="status">{{ store.said() }}</p>
+        <p appSay>{{ store.said() }}</p>
       }
       @switch (now.kind) {
         @case ('loading') {

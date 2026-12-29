@@ -7,10 +7,11 @@ import { API, SESSION } from '../services.ts';
 import { BillLinesComponent } from './bill-lines.component.ts';
 import { mayDiscard } from './draft-view.ts';
 import { RepeatFormStore, focusAfterSave } from './repeat-form-state.ts';
+import { SayDirective } from '../../../../../libs/web/src/say.directive.ts';
 
 @Component({
   selector: 'app-repeat-form',
-  imports: [BillLinesComponent, NoticeComponent, PageComponent, RouterLink],
+  imports: [BillLinesComponent, NoticeComponent, PageComponent, RouterLink, SayDirective],
   template: `
     @let now = store.opened();
     @let text = store.text();
@@ -25,7 +26,7 @@ import { RepeatFormStore, focusAfterSave } from './repeat-form-state.ts';
         <app-notice wrong>{{ now.words }}</app-notice>
         <button type="button" (click)="load()">Try again</button>
       } @else if (now.kind === 'closed') {
-        <p role="status">{{ now.words }}</p>
+        <p appSay>{{ now.words }}</p>
       } @else {
         <form aria-label="Repeating bill" novalidate (submit)="$event.preventDefault(); save()">
           <fieldset class="bare" [disabled]="step.kind === 'sending'">

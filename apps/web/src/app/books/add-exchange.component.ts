@@ -4,17 +4,18 @@ import { journalSession } from '../journals/session.ts';
 import { API } from '../services.ts';
 import { failure, type Account } from './books-api.ts';
 import { addExchangeAccounts } from './exchange-accounts.ts';
+import { SayDirective } from '../../../../../libs/web/src/say.directive.ts';
 
 @Component({
   selector: 'app-add-exchange',
-  imports: [NoticeComponent],
+  imports: [NoticeComponent, SayDirective],
   template: `
     @if (session.may('accounts.import') && session.may('accounts.roles.update')) {
       <button type="button" [disabled]="state() === 'working' || state() === 'done'" (click)="add()">Add the accounts for other currencies</button>
       @if (state() === 'working') {
         <p class="muted" role="status">Adding…</p>
       } @else if (state() === 'done' && !held().length) {
-        <p class="muted" role="status">Added. Carry on where you were.</p>
+        <p class="muted" appSay>Added. Carry on where you were.</p>
       } @else if (state() === 'failed') {
         <app-notice wrong>The accounts could not be added. Try again.</app-notice>
       }

@@ -56,7 +56,7 @@ test('the first bank account is added from the chart', async ({ page }) => {
   await expect(page.getByRole('table', { name: /How the first rows are read/ })).toContainText('+2415.00');
   await page.getByRole('radio', { name: 'Money in and money out in two columns' }).check();
   await page.getByRole('button', { name: 'Add account' }).click();
-  await expect(page.getByText('Added Everyday.')).toBeVisible();
+  await expect(page.getByRole('main').getByText('Added Everyday.')).toBeVisible();
   await expect(page.getByRole('cell', { name: /lines from 1 Apr/ })).toBeVisible();
   await page.route('**/api/bank/accounts/b/mapping', (route) => route.fulfill({ json: { mapping: { skip: 2, date: { column: 'Date', format: 'YYYY-MM-DD' }, amount: 'Amount', description: ['Payee'] } } }));
   const columns = page.getByRole('button', { name: 'File columns of Everyday' });

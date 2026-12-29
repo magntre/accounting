@@ -1,12 +1,14 @@
 import { Component, computed, inject, input } from '@angular/core';
 import { finalWords } from './final-year-words.ts';
 import { SESSION } from './services.ts';
+import { SayDirective } from '../../../../libs/web/src/say.directive.ts';
 
 @Component({
   selector: 'app-final-year',
+  imports: [SayDirective],
   template: `
     @if (words()) {
-      <p role="status">{{ words() }}</p>
+      <p appSay>{{ words() }}</p>
     }
   `,
 })

@@ -53,14 +53,14 @@ test('an invoice opens from its row by keyboard, to its lines and payments', asy
   await page.goto('/sales/invoices');
 
   await page.getByRole('link', { name: 'Settled' }).press('Enter');
-  await expect(page.getByText('No settled invoices.')).toBeVisible();
+  await expect(page.getByRole('main').getByText('No settled invoices.')).toBeVisible();
   await page.getByRole('searchbox', { name: 'Number or customer' }).fill('1042');
   await page.getByRole('searchbox').press('Enter');
   await expect(page).toHaveURL('/sales/invoices?show=paid&search=1042');
-  await expect(page.getByText('No settled invoice with that in its number or customer name.')).toBeVisible();
+  await expect(page.getByRole('main').getByText('No settled invoice with that in its number or customer name.')).toBeVisible();
   await page.getByRole('link', { name: 'Open' }).press('Enter');
   await expect(page).toHaveURL('/sales/invoices?search=1042');
-  await expect(page.getByText('No open invoice with that in its number or customer name.')).toBeVisible();
+  await expect(page.getByRole('main').getByText('No open invoice with that in its number or customer name.')).toBeVisible();
   expect(asked).toEqual(['?show=paid', '?show=paid&search=1042', '?search=1042']);
   await page.getByRole('searchbox').fill('');
   await page.getByRole('searchbox').press('Enter');
@@ -74,6 +74,7 @@ test('an invoice opens from its row by keyboard, to its lines and payments', asy
   await expect(page).toHaveURL('/sales/invoices?show=all&search=1042');
   await expect(page.getByRole('searchbox')).toBeFocused();
   await expect(page.getByRole('table').getByRole('link')).toHaveText(['Harbour Cafe']);
+  await expect(page.getByRole('status').filter({ hasText: '1 invoice' })).toHaveText('1 invoice');
   await page.getByRole('link', { name: 'Harbour Cafe' }).press('Enter');
   await expect(page.getByRole('heading', { name: 'Invoice INV-1042 Harbour Cafe' })).toBeVisible();
   await expect(page.getByText('115.00 NZD still owed to you, of 230.00.')).toBeVisible();
@@ -248,7 +249,7 @@ test('a draft bill is approved and then voided by keyboard', async ({ page }) =>
   await expect(page.getByLabel('Why is it void?')).toBeFocused();
   await page.keyboard.type('Entered twice');
   await page.keyboard.press('Enter');
-  await expect(page.getByText('Why it is void: Entered twice')).toBeVisible();
+  await expect(page.getByRole('main').getByText('Why it is void: Entered twice')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Bill HS-77 Harbour Supplies', exact: true })).toBeFocused();
   await expect(page.getByRole('button', { name: 'Void this bill' })).toHaveCount(0);
   expect(voids).toEqual([{ reason: 'Entered twice' }]);
@@ -465,7 +466,7 @@ test('a draft bill asks before it is discarded', async ({ page }) => {
   expect(drafts).toHaveLength(1);
   await page.getByRole('button', { name: 'Discard draft' }).press('Enter');
   await page.getByRole('button', { name: 'Discard it' }).press('Enter');
-  await expect(page.getByText('No draft bills.')).toBeVisible();
+  await expect(page.getByRole('main').getByText('No draft bills.')).toBeVisible();
   await expect(page).toHaveURL('/purchases/bills?show=drafts');
 });
 
@@ -554,7 +555,7 @@ test('a credit note is shown, asked about and booked by keyboard', async ({ page
   const keep = page.getByRole('button', { name: 'Keep editing' });
   await expect(keep).toBeFocused();
   await expect(page.getByRole('table', { name: 'What will be booked' })).toContainText('4000 Sales');
-  await expect(page.getByText('Credit note CN-6 of this invoice has the same lines and amounts.')).toBeVisible();
+  await expect(page.getByRole('main').getByText('Credit note CN-6 of this invoice has the same lines and amounts.')).toBeVisible();
   await keep.press('Enter');
   await expect(page.getByRole('button', { name: 'Book the credit note' })).toBeFocused();
   expect(booked).toEqual([]);
@@ -755,7 +756,7 @@ test('GST of a paid bill is written off, undone and then claimed by keyboard', a
   await page.keyboard.press('Enter');
   await expect(page.getByLabel('The day you got the tax invoice')).toBeFocused();
   await page.getByRole('button', { name: 'Record it' }).press('Enter');
-  await expect(page.getByText('Tax invoice recorded. The GST is claimed')).toBeVisible();
+  await expect(page.getByRole('main').getByText('Tax invoice recorded. The GST is claimed')).toBeVisible();
   await expect(page.getByRole('button', { name: 'I have the tax invoice for this bill' })).toHaveCount(0);
 
   const without = page.getByRole('button', { name: 'I do not have the tax invoice for this bill' });
@@ -767,7 +768,7 @@ test('GST of a paid bill is written off, undone and then claimed by keyboard', a
   await page.keyboard.press('Enter');
   await page.getByRole('button', { name: 'Set to not held' }).press('Enter');
   await expect(page.getByRole('button', { name: 'I have the tax invoice for this bill' })).toBeVisible();
-  await expect(page.getByText('Tax invoice recorded. The GST is claimed')).toBeHidden();
+  await expect(page.getByRole('main').getByText('Tax invoice recorded. The GST is claimed')).toBeHidden();
 });
 
 test('a draft invoice is written and discarded by keyboard, after being asked', async ({ page }) => {
@@ -806,7 +807,7 @@ test('a draft invoice is written and discarded by keyboard, after being asked', 
   expect(saved).toMatchObject([{ customer: 'Harbour Cafe', lines: [{ amount: '11500' }] }]);
   await page.getByRole('button', { name: 'Discard draft' }).press('Enter');
   await page.getByRole('button', { name: 'Discard it' }).press('Enter');
-  await expect(page.getByText('No draft invoices.')).toBeVisible();
+  await expect(page.getByRole('main').getByText('No draft invoices.')).toBeVisible();
   await expect(page).toHaveURL('/sales/invoices?show=drafts');
 });
 

@@ -10,10 +10,11 @@ import { API } from '../services.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { refusedBookings, type RefusedBooking } from './figures-api.ts';
 import { firstJournal, RefusedStore } from './refused-state.ts';
+import { SayDirective } from '../../../../../libs/web/src/say.directive.ts';
 
 @Component({
   selector: 'app-refused-bookings',
-  imports: [NoticeComponent, PageComponent, RateLinkComponent, RouterLink, UnlockComponent],
+  imports: [NoticeComponent, PageComponent, RateLinkComponent, RouterLink, UnlockComponent, SayDirective],
   template: `
     <app-page heading="Refused bookings">
       <a back routerLink="/overview/summary"><span aria-hidden="true">‹</span> Summary</a>
@@ -21,7 +22,7 @@ import { firstJournal, RefusedStore } from './refused-state.ts';
         <p say>These are not in the books.</p>
       }
       @if (store.state().notice) {
-        <p role="status">{{ store.state().notice }}</p>
+        <p appSay>{{ store.state().notice }}</p>
       }
       @if (refused.isLoading() && !refused.hasValue()) {
         <p role="status">Loading…</p>

@@ -9,7 +9,9 @@ import { DraftsComponent } from './drafts.component.ts';
 import { RepeatsComponent } from './repeats.component.ts';
 import { DocumentsStore } from './documents-state.ts';
 import { askedFor, documentLine, documentsProblem, emptyList, pageWords, showWords, type Books } from './documents-view.ts';
+import { ANNOUNCER, found } from '../../../../../libs/web/src/announcer.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
+import { SayDirective } from '../../../../../libs/web/src/say.directive.ts';
 
 const otherLeads = {
   invoiceDrafts: 'Invoices not yet approved. They are not in the books.',
@@ -19,7 +21,7 @@ const otherLeads = {
 
 @Component({
   selector: 'app-documents',
-  imports: [DraftsComponent, NoticeComponent, PageComponent, RepeatsComponent, RouterLink],
+  imports: [DraftsComponent, NoticeComponent, PageComponent, RepeatsComponent, RouterLink, SayDirective],
   template: `
     @let now = store.list();
     <app-page [heading]="words.heading">
@@ -116,7 +118,7 @@ const otherLeads = {
                 </tbody>
               </table>
             } @else {
-              <p role="status">{{ empty(now.next !== null) }}</p>
+              <p appSay>{{ empty(now.next !== null) }}</p>
             }
             @if (now.next !== null) {
               @if (now.more !== 'idle' && now.more !== 'reading') {
@@ -220,6 +222,8 @@ export class DocumentsComponent implements OnChanges {
   });
   readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly #injector = inject(Injector);
+  readonly #announcer = inject(ANNOUNCER);
+  #shown = false;
   protected readonly store = new DocumentsStore(inject(API), this.#kind);
   protected readonly words = pageWords[this.#kind];
   protected readonly section = this.#kind;
@@ -240,14 +244,24 @@ export class DocumentsComponent implements OnChanges {
     const show = this.show();
     this.other = show === 'drafts' || (show === 'repeats' && this.#kind === 'purchases') ? show : null;
     this.asked = askedFor(this.show(), this.search());
-    if (!this.other) void this.store.load(this.asked);
+    if (!this.other) void this.#load(this.#shown);
+    this.#shown = true;
   }
 
   protected find(event: Event, typed: string): void {
     event.preventDefault();
     const search = typed.trim();
-    if (search === this.asked.search) void this.store.load(this.asked);
+    if (search === this.asked.search) void this.#load(true);
     else void this.#router.navigate([], { relativeTo: this.#route, queryParams: { search: search || null }, queryParamsHandling: 'merge' });
+  }
+
+  async #load(say: boolean): Promise<void> {
+    const asked = this.asked;
+    await this.store.load(asked);
+    const now = this.store.list();
+    if (say && asked === this.asked && now.kind === 'ready' && now.documents.length) {
+      this.#announcer.say(found(now.documents.length, now.next !== null, this.words.one.toLowerCase(), this.words.many));
+    }
   }
 
   protected empty(more: boolean): string {

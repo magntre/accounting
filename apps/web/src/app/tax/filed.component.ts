@@ -11,17 +11,18 @@ import { ReturnBoxesComponent } from './return-boxes.component.ts';
 import { taxReturn, taxReturnExportPath } from './return-api.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { ChartLinkComponent } from '../chart-link.component.ts';
+import { SayDirective } from '../../../../../libs/web/src/say.directive.ts';
 
 @Component({
   selector: 'app-filed-return',
-  imports: [AmendmentComponent, BusinessNameComponent, NoticeComponent, ReturnBoxesComponent, RouterLink, PageComponent, ChartLinkComponent],
+  imports: [AmendmentComponent, BusinessNameComponent, NoticeComponent, ReturnBoxesComponent, RouterLink, PageComponent, ChartLinkComponent, SayDirective],
   template: `
     @let now = store.state();
     <app-page heading="Recorded GST return">
       <app-business-name />
       <a back routerLink="/tax/return"><span aria-hidden="true">‹</span> GST return</a>
       @if (recorded()?.id === id()) {
-        <p class="no-print" role="status">{{ recorded()?.words }}</p>
+        <p class="no-print" appSay>{{ recorded()?.words }}</p>
       }
       <div class="columns">
         <div>

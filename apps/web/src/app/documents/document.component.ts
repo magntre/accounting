@@ -63,7 +63,7 @@ import { lookAgain } from '../look-again.ts';
           <app-notice wrong>{{ shown.notBooked }}</app-notice>
         }
         @if (received()) {
-          <app-notice role="status">{{ received() }}</app-notice>
+          <app-notice>{{ received() }}</app-notice>
         }
         @if (invoiceOffered()) {
           <app-notice>The GST on this bill is not claimed until you have its tax invoice. <a href="#tax-invoice" (click)="toTaxInvoice($event)">Record it</a></app-notice>

@@ -29,7 +29,7 @@ test('an assistant is allowed by keyboard with only what is ticked, and ended fr
 
   await expect(page).toHaveURL('/settings/assistants');
   await page.getByRole('button', { name: 'End what assistant.example may read' }).press('Enter');
-  await expect(page.getByText('No assistant is connected.')).toBeVisible();
+  await expect(page.getByRole('main').getByText('No assistant is connected.')).toBeVisible();
   await expect(page.getByText('This server does not take new assistants.')).toBeVisible();
 });
 

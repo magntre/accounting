@@ -9,10 +9,12 @@ import { documentsProblem } from './documents-view.ts';
 import type { Kind } from './documents-api.ts';
 import { draftPage } from './drafts-api.ts';
 import { invoiceDraftPage } from './invoice-drafts-api.ts';
+import { SayDirective } from '../../../../../libs/web/src/say.directive.ts';
+import { ANNOUNCER, found } from '../../../../../libs/web/src/announcer.ts';
 
 @Component({
   selector: 'app-drafts',
-  imports: [NoticeComponent, RouterLink],
+  imports: [NoticeComponent, RouterLink, SayDirective],
   template: `
     @let now = store.list();
     @switch (now.kind) {
@@ -61,7 +63,7 @@ import { invoiceDraftPage } from './invoice-drafts-api.ts';
             </tbody>
           </table>
         } @else {
-          <p role="status">No draft {{ sales ? 'invoices' : 'bills' }}.</p>
+          <p appSay>No draft {{ sales ? 'invoices' : 'bills' }}.</p>
         }
         @if (now.next !== null) {
           @if (now.more !== 'idle' && now.more !== 'reading') {
@@ -107,6 +109,7 @@ export class DraftsComponent {
   readonly #router = inject(Router);
   readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly #injector = inject(Injector);
+  readonly #announcer = inject(ANNOUNCER);
   protected readonly sales = (inject(ActivatedRoute).snapshot.data['kind'] as Kind) === 'sales';
   protected readonly at = this.sales ? '/sales/invoices/drafts' : '/purchases/bills/drafts';
   protected readonly store = new DraftsStore(inject(API), this.sales ? invoiceDraftPage : draftPage);
@@ -125,7 +128,13 @@ export class DraftsComponent {
   });
 
   constructor() {
-    void this.store.load();
+    void this.#load();
+  }
+
+  async #load(): Promise<void> {
+    await this.store.load();
+    const now = this.store.list();
+    if (now.kind === 'ready' && now.drafts.length) this.#announcer.say(found(now.drafts.length, now.next !== null, this.sales ? 'draft invoice' : 'draft bill', this.sales ? 'draft invoices' : 'draft bills'));
   }
 
   protected open(event: Event, id: string): void {

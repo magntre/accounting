@@ -8,10 +8,11 @@ import { API } from '../services.ts';
 import type { Choice, Gateways } from './gateways-api.ts';
 import { GatewaysStore } from './gateways-state.ts';
 import { beforeSaving, gatewayProblem, inAccount } from './gateways-texts.ts';
+import { SayDirective } from '../../../../../libs/web/src/say.directive.ts';
 
 @Component({
   selector: 'app-gateways',
-  imports: [NoticeComponent, PageComponent, RouterLink],
+  imports: [NoticeComponent, PageComponent, RouterLink, SayDirective],
   template: `
     @let now = store.shown();
     @let step = store.saving();
@@ -80,7 +81,7 @@ import { beforeSaving, gatewayProblem, inAccount } from './gateways-texts.ts';
               <p class="actions">
                 <button #saveButton type="submit" class="go" [disabled]="step.kind === 'saving'">Save</button>
                 @if (step.kind === 'saved') {
-                  <span class="muted" role="status">Saved.</span>
+                  <span class="muted" appSay>Saved.</span>
                 }
               </p>
               @if (asking(); as asked) {

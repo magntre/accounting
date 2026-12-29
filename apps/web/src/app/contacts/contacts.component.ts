@@ -1,13 +1,15 @@
 import { Component, inject } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
+import { ANNOUNCER, found } from '../../../../../libs/web/src/announcer.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { API } from '../services.ts';
 import { contactsProblem, ContactsStore } from './contacts-state.ts';
+import { SayDirective } from '../../../../../libs/web/src/say.directive.ts';
 
 @Component({
   selector: 'app-contacts',
-  imports: [NoticeComponent, PageComponent, RouterLink],
+  imports: [NoticeComponent, PageComponent, RouterLink, SayDirective],
   template: `
     @let now = store.list();
     <app-page heading="Contacts">
@@ -62,7 +64,7 @@ import { contactsProblem, ContactsStore } from './contacts-state.ts';
               </tbody>
             </table>
           } @else if (now.search) {
-            <p role="status">No contact has that in its name.</p>
+            <p appSay>No contact has that in its name.</p>
           } @else {
             <p>No contacts yet.</p>
           }
@@ -115,6 +117,7 @@ export class ContactsComponent {
   protected readonly problem = contactsProblem;
   readonly #router = inject(Router);
   readonly #route = inject(ActivatedRoute);
+  readonly #announcer = inject(ANNOUNCER);
 
   constructor() {
     void this.store.load('');
@@ -126,6 +129,14 @@ export class ContactsComponent {
 
   protected find(event: Event, search: string): void {
     event.preventDefault();
-    void this.store.load(search.trim());
+    void this.#search(search.trim());
+  }
+
+  async #search(search: string): Promise<void> {
+    await this.store.load(search);
+    const now = this.store.list();
+    if (now.kind === 'ready' && now.search === search && now.contacts.length) {
+      this.#announcer.say(found(now.contacts.length, now.next !== null, 'contact', 'contacts'));
+    }
   }
 }

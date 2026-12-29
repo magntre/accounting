@@ -13,10 +13,11 @@ import { convertedText } from './conversion-texts.ts';
 import type { Line } from './entry-state.ts';
 import { ChartLinkComponent } from '../chart-link.component.ts';
 import { FinalYearComponent } from '../final-year.ts';
+import { SayDirective } from '../../../../../libs/web/src/say.directive.ts';
 
 @Component({
   selector: 'app-coded',
-  imports: [FinalYearComponent, BookingComponent, NoticeComponent, NotHeldComponent, TaxInvoiceComponent, ChartLinkComponent],
+  imports: [FinalYearComponent, BookingComponent, NoticeComponent, NotHeldComponent, TaxInvoiceComponent, ChartLinkComponent, SayDirective],
   template: `
     @let now = store.state();
     @switch (now.kind) {
@@ -42,15 +43,15 @@ import { FinalYearComponent } from '../final-year.ts';
         @if (coding.note) {
           <p class="muted">Note: {{ coding.note }}</p>
         }
-        <div role="status">
+        <div>
           @if (coding.state === 'pending') {
-            <p class="muted">On its way to the ledger. It can be taken back once it is booked.</p>
+            <p class="muted" appSay>On its way to the ledger. It can be taken back once it is booked.</p>
           } @else if (coding.state === 'conflicted') {
             <app-notice wrong>Not booked: the ledger already holds a different booking. Tell the person who runs the server.</app-notice>
           } @else if (!coding.undo) {
             <p class="muted">Taking it back books the opposite entry. Nothing is removed, and the line can then be coded again.</p>
           } @else if (coding.undo.state === 'pending') {
-            <p class="muted">Being taken back. The line can be coded again once the ledger has the opposite entry.</p>
+            <p class="muted" appSay>Being taken back. The line can be coded again once the ledger has the opposite entry.</p>
           } @else if (coding.undo.state === 'refused') {
             <app-notice wrong>{{ notTakenBack(coding.undo.refusal) }}</app-notice>
           } @else {
@@ -58,7 +59,7 @@ import { FinalYearComponent } from '../final-year.ts';
           }
         </div>
         @if (recorded()) {
-          <p role="status">{{ recorded() }}</p>
+          <p appSay>{{ recorded() }}</p>
         }
         @if (coding.supplyWanted && coding.state === 'booked' && (!coding.undo || coding.undo.state === 'refused')) {
           <p class="muted">{{ coding.refund ? claimedQuestion + ' No, I never had its tax invoice' : 'Tax invoice: not held' }}</p>
@@ -69,7 +70,7 @@ import { FinalYearComponent } from '../final-year.ts';
           <app-not-held [what]="coding.refund ? 'refund' : 'line'" [save]="store.withdrawTaxInvoice" (done)="withdrawn()" />
         }
         @if (now.moved; as moved) {
-          <app-notice role="status">
+          <app-notice>
             @for (words of movedWords(moved); track $index) {
               <span>{{ words }}</span>
             }
