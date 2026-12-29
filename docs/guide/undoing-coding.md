@@ -10,8 +10,9 @@ back**: the books add an opposite entry, and you code the line again.
    the books are closed for the day the line was booked. Then nothing is taken
    back yet: the page says so, and you press **Take back, booked on** the first
    day that is open.
-5. The page says **Being taken back**. Press **Check again**, and once the form
-   is back, correct what was wrong and book it again.
+5. The page says **Being taken back** and asks again by itself. Once the form is
+   back, correct what was wrong and book it again. If it takes longer than about
+   half a minute, the page stops asking: press **Check again**.
 
 The form opens as you had it: the account or invoice, a split part by part, the
 payee, the note, the GST code and the tax invoice answer. Nothing is booked until
@@ -41,4 +42,5 @@ A payment on an invoice that has been [refunded](credit-notes.md) since cannot b
 taken back while the refund counts. Take the refund back first.
 
 Both entries stay in the books. An invoice or bill the line paid is owing again. A line that says **Coded, on its way to the
-ledger** can be taken back once it is booked; press **Check again**.
+ledger** can be taken back once it is booked. The page asks again by itself;
+if it has stopped asking, press **Check again**.

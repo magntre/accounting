@@ -10,7 +10,7 @@ import { ConversionComponent } from './conversion.component.ts';
 import type { AppliedRate } from '../../../../../libs/api/src/routes.ts';
 import type { CodingChoices, CodingPlan } from './coding-api.ts';
 import { changedText, claimedQuestion, currencyName, differenceText, exchangeText, againText, codedSideText, earlierText, filledText, offerText, paidAbroadText, settledText, taxedText, stillWaiting, transferPlanText, waitingSideText } from './coding-texts.ts';
-import { earlierFocus, EntryStore, firstAsked, fromEarlier, leftByChange, offered, payeeName, transferHints, type Line, type Typed, takesShare, type EarlierField } from './entry-state.ts';
+import { earlierFocus, EntryStore, firstAsked, fromEarlier, leftByChange, offered, payeeName, soleOffer, transferHints, type Line, type Typed, takesShare, type EarlierField } from './entry-state.ts';
 import { billedNote, documentsOf, fitting, found, namesOf, options, payWords, transferOptions, type Option } from './find.ts';
 import { comesBack, foreignDecimals, homePayout, paidOutChange, typedAmount, type Entered, type FilledFrom } from './parts-draft.ts';
 import { RateLinkComponent } from '../rates/rate-link.component.ts';
@@ -24,7 +24,7 @@ type Transfers = NonNullable<CodingChoices['transfers']>;
 
 let entries = 0;
 
-const firstFields = { pays: '.pays input', tax: '.tax', match: '.match', go: 'button[type="submit"]' } as const;
+const firstFields = { pays: '.pays input', tax: '.tax', match: '.match', earlier: '.earlier', move: '.use-transfer', go: 'button[type="submit"]' } as const;
 
 @Component({
   selector: 'app-entry',
@@ -78,7 +78,7 @@ const firstFields = { pays: '.pays input', tax: '.tax', match: '.match', go: 'bu
             @for (side of hinted.waiting; track side.line) {
               <app-notice>
                 <span>{{ waitingWords(transfers, side) }}</span>
-                <button type="button" [disabled]="now.busy" (click)="move(side)">Use this transfer</button>
+                <button type="button" class="use-transfer" [disabled]="now.busy" (click)="move(side)">Use this transfer</button>
               </app-notice>
             }
             @for (side of hinted.coded; track side.line) {
@@ -379,6 +379,7 @@ const firstFields = { pays: '.pays input', tax: '.tax', match: '.match', go: 'bu
 })
 export class EntryComponent implements OnInit {
   readonly line = input.required<Line>();
+  readonly takeFocus = input(true);
   readonly typed = input.required<Map<string, Typed>>();
   readonly booked = input.required<(id: string) => void>();
   readonly gone = input.required<(id: string, why: string) => void>();
@@ -431,7 +432,9 @@ export class EntryComponent implements OnInit {
   }
 
   protected load(): void {
-    void this.store.load().then(() => this.#focus(this.#firstField()));
+    void this.store.load().then(() => {
+      if (this.takeFocus()) this.#focus(this.#firstField());
+    });
   }
 
   protected split(): void {
@@ -443,8 +446,8 @@ export class EntryComponent implements OnInit {
     const now = this.store.state();
     const before = now.kind === 'ready' ? earlierFocus(now.choices, this.line(), now.parts) : undefined;
     if (before) return before;
-    const untouched = now.kind === 'ready' && now.parts.length === 1 && !now.parts[0]!.find;
-    return firstFields[untouched && this.choices().fits.length === 1 ? 'match' : firstAsked(now)];
+    const offer = now.kind === 'ready' ? soleOffer(now.choices, this.line(), now.parts) : undefined;
+    return firstFields[offer ?? firstAsked(now)];
   }
 
   protected changed(choices: CodingChoices, parts: readonly Entered[]): string {
@@ -459,7 +462,7 @@ export class EntryComponent implements OnInit {
     const { id } = this.line();
     const outcome = await this.store.go();
     if (outcome === 'booked') done(id);
-    else if (outcome === 'stays') this.#focus('button[type="submit"]');
+    else if (outcome === 'stays') this.#focus('app-add-transfers button, button[type="submit"]');
     else gone(id, outcome.gone);
   }
 

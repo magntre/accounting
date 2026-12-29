@@ -3,7 +3,7 @@ import { ApiError, type Api } from '../api.ts';
 import type { EarlierPart } from '../../../../../libs/api/src/routes.ts';
 import { codingChoices, codingPlan, saveCoding, type Annotation, type CodingChoices, type CodingPlan } from './coding-api.ts';
 import { codingProblems, onItsWay, partWords, shareRefused, unfinishedText } from './coding-texts.ts';
-import { documentsOf, options, fitting, transferOptions } from './find.ts';
+import { billedNote, documentsOf, options, fitting, transferOptions } from './find.ts';
 import { unrated } from '../rates/rates-texts.ts';
 import { codeLabels } from '../tax/nz-boxes.ts';
 import { homePayout, entered, lastUsed, foreignDecimals, restInLast, sent, sameShare, signedAs, sharedAmount, split, typedAmount, typedFields, wireAmount, remaining, type Entered } from './parts-draft.ts';
@@ -164,6 +164,17 @@ export function transferHints(choices: CodingChoices, line: Line, parts: readonl
   const used = moving?.other;
   const offeredElsewhere = fits || transfers.waiting.length > 0 || part.again !== undefined || offered(choices, line, parts) !== undefined;
   return { waiting: transfers.waiting.filter((side) => side.line !== used), coded: offeredElsewhere ? [] : transfers.coded };
+}
+
+export function soleOffer(choices: CodingChoices, line: Line, parts: readonly Entered[]): 'match' | 'earlier' | 'move' | undefined {
+  const [part] = parts;
+  if (parts.length !== 1 || !part || part.find || part.pays || part.again || billedNote(choices, line, parts)?.account) return undefined;
+  const offers = [
+    ...(fitting(choices, line).length === 1 ? ['match' as const] : []),
+    ...(offered(choices, line, parts) ? ['earlier' as const] : []),
+    ...transferHints(choices, line, parts).waiting.map(() => 'move' as const),
+  ];
+  return offers.length === 1 ? offers[0] : undefined;
 }
 
 export function firstAsked(state: EntryState): 'pays' | 'tax' | 'go' {

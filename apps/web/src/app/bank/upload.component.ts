@@ -59,11 +59,11 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
                 }
                 @case ('taken') {
                   <app-notice>{{ takenWords(step.result, step.shown) }}</app-notice>
-                  <p><a routerLink="/bank/lines">Code the lines</a></p>
+                  <p><a routerLink="/bank/lines" [queryParams]="{ account: now.account.id }">Code the lines</a></p>
                 }
                 @case ('arrived') {
                   <app-notice>The lines were taken in: the account holds them now.</app-notice>
-                  <p><a routerLink="/bank/lines">Code the lines</a></p>
+                  <p><a routerLink="/bank/lines" [queryParams]="{ account: now.account.id }">Code the lines</a></p>
                 }
                 @case ('failed') {
                   <app-notice wrong>

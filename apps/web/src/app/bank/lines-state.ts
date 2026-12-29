@@ -1,5 +1,6 @@
 import { signal } from '@angular/core';
 import { ApiError, type Api } from '../api.ts';
+import { menuFigures } from '../overview/figures-api.ts';
 import { bankAccounts, bankLines, type BankAccount, type BankLine } from './bank-api.ts';
 
 export interface Ready {
@@ -14,6 +15,7 @@ export interface Ready {
   readonly newer: boolean;
   readonly asked: string;
   readonly lost: boolean;
+  readonly elsewhere?: { readonly id: string; readonly label: string; readonly toCode: number };
 }
 
 export type LinesState = { readonly kind: 'loading' } | { readonly kind: 'failed'; readonly error: ApiError } | Ready;
@@ -82,7 +84,8 @@ export class LinesStore {
     const lines = now.lines.filter((line) => line.id !== id);
     const counts = now.lines.some((line) => line.id === id && line.held) ? { held: less(now.held) } : { open: less(now.open) };
     this.#state.set({ ...now, ...counts, lines });
-    return !lines.length && now.next !== null ? this.#show(async () => {}) : Promise.resolve();
+    if (lines.length) return Promise.resolve();
+    return now.next !== null ? this.#show(async () => {}) : this.#lookElsewhere();
   }
 
   marked(id: string, excluded: string | null): Promise<void> {
@@ -124,6 +127,22 @@ export class LinesStore {
     }
   }
 
+  async #lookElsewhere(): Promise<void> {
+    const turn = this.#turn;
+    if (!this.#onlyOpen() || !this.#chosen) return;
+    let listed;
+    try {
+      listed = (await menuFigures(this.#api)).bankAccounts ?? [];
+    } catch (error) {
+      failure(error);
+      return;
+    }
+    const others = listed.filter(({ id, toCode }) => toCode > 0 && id !== this.#chosen?.id && this.#accounts.some((account) => account.id === id));
+    const most = others.sort((a, b) => b.toCode - a.toCode)[0];
+    const now = this.#state();
+    if (most && turn === this.#turn && now.kind === 'ready' && !now.lines.length) this.#state.set({ ...now, elsewhere: { id: most.id, label: most.label, toCode: most.toCode } });
+  }
+
   async #first(account: BankAccount, holding: string | null) {
     try {
       const page = await bankLines(this.#api, account, null, this.#onlyOpen(), holding);
@@ -145,6 +164,7 @@ export class LinesStore {
       if (turn !== this.#turn) return;
       this.#holding = null;
       this.#state.set({ kind: 'ready', accounts: this.#accounts, account, ...page, asked: lost ? '' : (holding ?? ''), lost, older: 'idle' });
+      if (!page.lines.length && page.next === null) await this.#lookElsewhere();
     } catch (error) {
       if (turn === this.#turn) this.#state.set({ kind: 'failed', error: failure(error) });
     }

@@ -68,7 +68,12 @@ import { ANNOUNCER, found } from '../../../../../libs/web/src/announcer.ts';
           @if (!now.account) {
             <p>There is no bank account yet. <a routerLink="/bank/accounts">Add a bank account</a></p>
           } @else if (!now.lines.length && store.onlyOpen()) {
-            <p>Nothing left to code in {{ now.account.label }}.</p>
+            <p>
+              Nothing left to code in {{ now.account.label }}.
+              @if (now.elsewhere; as other) {
+                <a [routerLink]="[]" [queryParams]="{ account: other.id }" queryParamsHandling="merge" (click)="follow($event, other.id)">{{ other.label }}</a> has {{ other.toCode }} {{ other.toCode === 1 ? 'line' : 'lines' }} to code.
+              }
+            </p>
           } @else if (!now.lines.length) {
             <p>No lines in {{ now.account.label }} yet. <a routerLink="/bank/imports">Take in a bank file</a> to start.</p>
           } @else {
@@ -142,7 +147,7 @@ import { ANNOUNCER, found } from '../../../../../libs/web/src/announcer.ts';
                               <app-coded [line]="entryLine(line, now.account.decimals)" [reopened]="reopened" (closed)="close(line.id)" (keydown.escape)="close(line.id)" />
                             } @else {
                               @if (line.excluded === null) {
-                                <app-entry [line]="entryLine(line, now.account.decimals)" [typed]="typed" [booked]="booked" [gone]="gone" (closed)="close(line.id)" (keydown.escape)="close(line.id)">
+                                <app-entry [line]="entryLine(line, now.account.decimals)" [takeFocus]="unasked() !== line.id" [typed]="typed" [booked]="booked" [gone]="gone" (closed)="close(line.id)" (keydown.escape)="close(line.id)">
                                   <app-line-files [line]="line.id" [date]="line.date" />
                                 </app-entry>
                               }
@@ -223,6 +228,7 @@ export class BankLinesComponent {
   protected readonly store = new LinesStore(inject(API), this.#query.get('show') !== 'all', this.#query.get('account'), this.#query.get('line'));
   protected readonly open = signal('');
   protected readonly held = signal(0);
+  protected readonly unasked = signal('');
   protected readonly notice = signal('');
   readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly #injector = inject(Injector);
@@ -278,6 +284,10 @@ export class BankLinesComponent {
     });
   }
 
+  protected follow(event: MouseEvent, id: string): void {
+    if (!event.ctrlKey && !event.metaKey && !event.shiftKey) this.choose(id);
+  }
+
   protected showOnlyOpen(only: boolean): void {
     this.notice.set('');
     this.held.set(0);
@@ -321,6 +331,7 @@ export class BankLinesComponent {
 
   protected toggle(line: BankLine): void {
     this.notice.set('');
+    this.unasked.set('');
     this.open.update((open) => (open === line.id ? '' : line.id));
   }
 
@@ -376,6 +387,7 @@ export class BankLinesComponent {
     const next = now.lines[after];
     if (!next) return this.#focus('h1');
     this.held.set(after);
+    this.unasked.set('');
     this.open.set(next.id);
   }
 
@@ -390,7 +402,8 @@ export class BankLinesComponent {
     this.#again();
   };
 
-  protected readonly reopened = (id: string): void => {
+  protected readonly reopened = (id: string, inHand: boolean): void => {
+    this.unasked.set(inHand ? '' : id);
     this.moves.update((count) => count + 1);
     this.store.reopened(id);
   };
