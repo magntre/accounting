@@ -101,3 +101,19 @@ test('trying again is not offered when the same request would be refused again',
   assert.equal(worthRetrying(new ApiError(503, 'reports_not_set_up', '', [])), false);
   assert.deepEqual([retry(403), retry(503), retry(0), retry(422, 'page_token')], [false, true, true, true]);
 });
+
+test('a reload that keeps what is shown does not go back to loading', async () => {
+  let release = () => {};
+  const slow = new Promise<void>((resolve) => (release = resolve));
+  let asked = 0;
+  const shown = store(async () => {
+    if (++asked > 1) await slow;
+    return report;
+  });
+  await shown.load('2026-03-31');
+  const again = shown.load('2026-03-31', true);
+  assert.equal(shown.state().kind, 'ready');
+  release();
+  await again;
+  assert.equal(shown.state().kind, 'ready');
+});

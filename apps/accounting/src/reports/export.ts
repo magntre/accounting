@@ -422,6 +422,7 @@ const toLookAt = {
   not_depreciated: 'no depreciation is booked on this fixed asset in this year',
   no_closing_value: 'foreign balances could not be valued at the end of the year',
   closing_value_later: 'foreign balances are valued at the end of the year once it has ended',
+  uncoded: 'bank lines up to the end of the year are not coded',
 };
 
 const amountText = ({ amount, currency }: Money) => `${formatAmount(BigInt(amount), currency)} ${currency}`;
@@ -461,8 +462,8 @@ export function yearEndCsv(report: YearEnd, marked?: Marked): string {
         amount(held.balance),
         `carried ${amountText(held.carried)}, at the closing rate ${amountText(held.value)}`,
       ]),
-      ...report.look.map(({ key, account, why }) => {
-        const said = why ? `${toLookAt[key]}: ${why}` : toLookAt[key];
+      ...report.look.map(({ key, account, why, lines }) => {
+        const said = lines ? notCodedNote(lines) : why ? `${toLookAt[key]}: ${why}` : toLookAt[key];
         return ['look at', '', '', account?.code ?? '', account?.name ?? '', '', '', said];
       }),
       ...unconverted.map((held) => [

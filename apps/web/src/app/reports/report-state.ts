@@ -16,9 +16,9 @@ export class ReportStore<Asked, Report> {
     this.#read = read;
   }
 
-  async load(asked: Asked): Promise<void> {
+  async load(asked: Asked, keepShown = false): Promise<void> {
     const turn = ++this.#turn;
-    this.#state.set({ kind: 'loading' });
+    if (!keepShown) this.#state.set({ kind: 'loading' });
     try {
       const report = await this.#read(asked);
       if (turn === this.#turn) this.#state.set({ kind: 'ready', report });

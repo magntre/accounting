@@ -41,6 +41,11 @@ test('a box the books cannot fill is named at the top and never shown as zero', 
   assert.match(view.notes.join(' '), /Checked/);
 });
 
+test('bank lines up to the end of the year not coded yet are said first among what to look at', () => {
+  const view = yearEndView({ ...report, look: [{ key: 'uncoded', account: null, lines: 2 }] }, '2026-12-28');
+  assert.equal(view.look[0]!.text, '2 bank lines up to the end of this year are not coded yet, so their money is not in these figures.');
+});
+
 test('typed lines are listed by box with their account, and one for a box the books fill is said not to count', () => {
   const view = yearEndView({
     ...report,
