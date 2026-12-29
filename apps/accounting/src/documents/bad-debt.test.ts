@@ -105,16 +105,26 @@ test('no more than is left of the write-off is recovered, from its date to today
 test('what can be written off is what is owed, less nothing on the invoice basis and the paid part on the payments basis', () => {
   const lines = [line(23000n, 3000n, { dueGross: 11500n, dueTax: 1500n })];
   assert.equal(writable({ paid: 11500n, lines, dueSinceIssue: false }).most, 11500n);
+  assert.equal(writable({ paid: 11500n, lines, dueSinceIssue: false }).whole.gross, 11500n);
   assert.equal(writable({ paid: 20000n, lines, dueSinceIssue: true }).most, 3000n);
 });
 
+test('a line credited for more than was unpaid on it is refused rather than split below nothing', () => {
+  const held = invoice([
+    line(11500n, 1500n, { creditedGross: 8000n, creditedTax: 1043n, dueGross: 5750n, dueTax: 750n }),
+    line(5000n, 652n, { dueGross: 2500n, dueTax: 326n }),
+  ], 8250n, { dueSinceIssue: false });
+  assert.equal(refusal(written(250n, held))[0], 'not-built');
+  assert.equal(writable(held).overCredited, true);
+});
+
 test('a preview may leave the amount out to take all that is owed, and saving may not', () => {
-  const account = '00000000-0000-4000-8000-000000000001';
+  const account = '470';
   const id = '00000000-0000-4000-8000-000000000002';
   const asked = { date: '2026-12-01', account };
   assert.deepEqual(readBadDebtPlan(asked), asked);
   assert.deepEqual(readBadDebt({ ...asked, id, amount: '500', reason: 'gone' }), { ...asked, id, amount: 500n, reason: 'gone' });
-  for (const wrong of [{ ...asked, amount: '0' }, { ...asked, amount: 500 }, { ...asked, date: '1 Dec' }, { ...asked, account: '470' }]) {
+  for (const wrong of [{ ...asked, amount: '0' }, { ...asked, amount: 500 }, { ...asked, date: '1 Dec' }, { ...asked, account: 'x'.repeat(21) }]) {
     assert.equal(readBadDebtPlan(wrong), undefined);
   }
   assert.equal(readBadDebt({ ...asked, id, reason: 'gone' }), undefined);

@@ -401,14 +401,13 @@ test('a bad debt written off is claimed in box 13 and leaves the sales alone, an
     return shown.map((box) => BigInt(worked.preview.figures.boxes[box as '5']));
   };
   const before = await boxes();
-  const [{ account }] = await rows(`SELECT id AS account FROM accounts WHERE code = '400'`);
+  const account = '400';
   const asked = { id: randomUUID(), date: '2026-11-30', amount: 11500n, account, reason: 'gave up hope of payment' };
-  const [{ income }] = await rows(`SELECT id AS income FROM accounts WHERE code = '200'`);
   const unwritten = async (fields: Partial<typeof asked>, when = {}) => {
     const done = await writeOffDebt(server, tenant, id, { ...asked, ...fields }, { ...context, ...when });
     return typeof done === 'object' && done.refused[0].code;
   };
-  assert.equal(await unwritten({ account: income }), 'write_off_account');
+  assert.equal(await unwritten({ account: '200' }), 'write_off_account');
   await rows(`UPDATE accounts SET stopped_at = now() WHERE code = '400'`);
   assert.equal(await unwritten({}), 'write_off_account');
   await rows(`UPDATE accounts SET stopped_at = NULL WHERE code = '400'`);
@@ -430,6 +429,7 @@ test('a bad debt written off is claimed in box 13 and leaves the sales alone, an
   };
   assert.equal(await refusal({ amount: 100n }), 'write_off_exists');
   assert.equal(await refusal({ reason: 'other' }), 'write_off_exists');
+  assert.equal(await refusal({ account: '200' }), 'write_off_exists');
   assert.equal(await refusal({}, {}, randomUUID()), undefined);
   assert.deepEqual(
     await rows(`SELECT a.code, l.side, l.amount::int FROM posting_lines l JOIN accounts a ON a.id = l.account_id
@@ -517,7 +517,7 @@ test('every live tax due holds its day, whatever made it, until it is undone', a
   assert.ok('id' in (await approveInvoice(server, null, tenant, { id: sale, revision: 1 }, later)));
   await booked();
   assert.equal(await reached(), '2028-05-01');
-  const [{ account }] = await rows(`SELECT id AS account FROM accounts WHERE code = '400'`);
+  const account = '400';
   const debt = { id: randomUUID(), date: '2028-07-01', amount: 11500n, account, reason: 'gave up hope of payment' };
   assert.equal(await writeOffDebt(server, tenant, sale, debt, later), 'saved');
   await booked();

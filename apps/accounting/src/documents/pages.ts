@@ -285,8 +285,9 @@ export async function documentDetail(
     const credited = credits.length > 0 && (await client.query(creditsOfBill, [tenant, id])).rowCount! > 0;
     const paidIn = (states: DocumentPayment['booked'][]) =>
       String(sum(payments.filter((payment) => states.includes(payment.booked)).map(({ amount }) => amount)));
+    const debt = standingNow && writable(standingNow);
     const writeOff = kind === 'invoice' && may(writeCredits) && !!standingNow && standingNow.currency === standingNow.home &&
-      !standingNow.lines.some(({ pending }) => pending) && writable(standingNow).most > 0n;
+      !standingNow.lines.some(({ pending }) => pending) && !!debt && debt.most > 0n && !debt.overCredited;
     const writeOffs = kind === 'bill' ? await writeOffsOf(client, tenant, id, may(writeOffBillTax)) : new Map<string, TaxWriteOffs>();
     const writeOffsOn = (posting: string) => writeOffs.has(posting) ? { writeOffs: writeOffs.get(posting)! } : {};
     const offsettable = kind === 'bill' && may(payBills) ? await billsToSetOff(client, tenant, id.toLowerCase(), now) : [];

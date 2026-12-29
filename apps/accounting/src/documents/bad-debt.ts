@@ -26,7 +26,8 @@ export function writable({ paid, lines, dueSinceIssue }: Pick<Creditable, 'paid'
   }));
   const owed = lines.reduce((sum, line) => sum + line.gross - line.creditedGross, -paid);
   const whole = bases.reduce((sum, base) => ({ gross: sum.gross + base.gross, tax: sum.tax + base.tax }), { gross: 0n, tax: 0n });
-  return { bases, whole, most: owed < whole.gross ? owed : whole.gross };
+  const overCredited = bases.some((base, index) => base.gross * lines[index]!.gross < 0n);
+  return { bases, whole, overCredited, most: owed < whole.gross ? owed : whole.gross };
 }
 
 export function judgeBadDebt(
@@ -44,8 +45,11 @@ export function judgeBadDebt(
   if (lines.some((line) => line.pending)) {
     return no('not_booked', 'the books have not booked a payment of this invoice: try again shortly');
   }
-  const { bases, whole, most } = writable({ paid, lines, dueSinceIssue });
+  const { bases, whole, overCredited, most } = writable({ paid, lines, dueSinceIssue });
   if (most <= 0n) return no('write_off_amount', 'nothing is owed on this invoice', 0n);
+  if (overCredited) {
+    return no('not-built', 'writing off an invoice with a line credited for more than was unpaid on it is not built yet');
+  }
   if (amount <= 0n || amount > most) {
     return no('write_off_amount', `at most ${formatAmount(most, currency)} can be written off`, most);
   }
@@ -65,7 +69,7 @@ async function storedWriteOff(client: PoolClient, tenant: string, id: string) {
   const { rows } = await client.query<{ content: unknown }>(
     `SELECT json_build_array(c.kind, c.document_id, c.credit_date, c.reason,
        (SELECT sum(l.gross)::text FROM credit_lines l WHERE l.tenant_id = c.tenant_id AND l.credit_id = c.id),
-       (SELECT p.account_id FROM posting_lines p JOIN accounts a ON a.tenant_id = p.tenant_id AND a.id = p.account_id
+       (SELECT a.code FROM posting_lines p JOIN accounts a ON a.tenant_id = p.tenant_id AND a.id = p.account_id
         WHERE p.tenant_id = c.tenant_id AND p.posting_id = c.posting_id AND a.type = 'expense' LIMIT 1)) AS content
      FROM credit_notes c WHERE c.tenant_id = $1 AND c.id = $2`,
     [tenant, id],
@@ -78,8 +82,8 @@ type Asked = Pick<BadDebt, 'date' | 'account'> & { amount?: bigint };
 async function judged(client: PoolClient, tenant: string, invoice: string, { date, amount, account }: Asked, now: Date) {
   const held = await standing(client, tenant, invoice, 'invoice');
   if (!held || 'refused' in held) return held;
-  const expense = await client.query(
-    `SELECT FROM accounts WHERE tenant_id = $1 AND id = $2 AND type = 'expense' AND stopped_at IS NULL`,
+  const expense = await client.query<{ id: string }>(
+    `SELECT id FROM accounts WHERE tenant_id = $1 AND code = $2 AND type = 'expense' AND stopped_at IS NULL`,
     [tenant, account],
   );
   if (!expense.rowCount) {
@@ -88,7 +92,7 @@ async function judged(client: PoolClient, tenant: string, invoice: string, { dat
   const { rows } = await client.query<{ zone: string }>('SELECT time_zone AS zone FROM books WHERE tenant_id = $1', [tenant]);
   const given = { today: today(rows[0]!.zone, now), openedOn: await openingDate(client, tenant) };
   const { most } = writable(held);
-  const credited = judgeBadDebt({ date, amount: amount ?? most, account }, held, given);
+  const credited = judgeBadDebt({ date, amount: amount ?? most, account: expense.rows[0]!.id }, held, given);
   if ('refused' in credited) return credited;
   const moved = held.dueSinceIssue ? credited.map((line) => takenBack(line, held.currency)) : [];
   return { held, most, credited, moved };
@@ -142,7 +146,7 @@ export async function planBadDebt(
 
 export function readBadDebtPlan(given: unknown): BadDebtPlanFields | undefined {
   const { date, amount, account } = (given ?? {}) as Partial<Record<keyof BadDebtPlanFields, unknown>>;
-  if (typeof date !== 'string' || !isDate(date) || typeof account !== 'string' || !isUuid(account)) return undefined;
+  if (typeof date !== 'string' || !isDate(date) || typeof account !== 'string' || !/^\P{Cc}{1,20}$/u.test(account)) return undefined;
   if (amount !== undefined && (typeof amount !== 'string' || !/^[1-9][0-9]{0,14}$/.test(amount))) return undefined;
   return { date, account, ...(amount !== undefined && { amount }) };
 }

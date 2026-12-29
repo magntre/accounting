@@ -814,8 +814,8 @@ test('on the payments basis a bad debt takes its GST off tax pending and claims 
       supply_info, currency, net, tax, gross, home_net, home_tax, home_gross)
     SELECT tenant_id, '${randomUUID()}', '${bad}', id, 1, 'sale', 'standard_sale', 'unknown', 'NZD',
       10000, 1500, 11500, 10000, 1500, 11500 FROM tax_registrations`);
-  const asked = { id: randomUUID(), date: '2026-07-15', amount: 11500n, account, reason: 'gave up hope of payment' };
-  const plan = await planBadDebt(server, tenant, bad, { date: asked.date, account }, context);
+  const asked = { id: randomUUID(), date: '2026-07-15', amount: 11500n, account: '470', reason: 'gave up hope of payment' };
+  const plan = await planBadDebt(server, tenant, bad, { date: asked.date, account: '470' }, context);
   assert.ok(plan && !('refused' in plan));
   assert.deepEqual([plan.most.amount, plan.gross.amount, plan.tax.amount, plan.gstClaimed.amount], ['11500', '11500', '1500', '0']);
   const shown = async () => (await documentDetail(server, tenant, 'invoice', bad, () => true))!;
