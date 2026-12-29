@@ -133,7 +133,7 @@ import { RateLinkComponent } from '../rates/rate-link.component.ts';
                 }
                 @if (revalued()) {
                   <app-notice>
-                    Unrealised exchange difference is the gain or loss on foreign money at the closing rate, with no account chosen for it here. If their file has it on a row of its own, choose in ‘Our account for unrealised exchange’ the account here that stands for that row, and match the row to it.
+                    Unrealised exchange difference is what your foreign money gained or lost at the closing rate. It stands on a line of its own because no account is chosen for it. If your old system has a row for it, choose an account under ‘Our account for unrealised exchange’ and match their row to the same account.
                     <button type="button" (click)="unfold()">Change the matching</button>
                   </app-notice>
                 }
