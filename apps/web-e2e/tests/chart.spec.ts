@@ -30,6 +30,13 @@ test('a chart file is checked, then imported', async ({ page }) => {
   const own = 'Our chart,,\nAccount Code,Account Name,Account Type\n200,Sales,Revenue\n600,Owed to us,Receivable\n';
   await page.getByLabel('Chart file (CSV)').setInputFiles({ name: 'old.csv', mimeType: 'text/csv', buffer: Buffer.from(own) });
   await expect(page.getByRole('button', { name: 'Check file' })).toBeDisabled();
+  await page.getByLabel('Row with the headings').selectOption({ index: 0 });
+  await expect(page.getByLabel('Name column')).toHaveValue('');
+  await page.getByLabel('Row with the headings').selectOption({ index: 1 });
+  await expect(page.getByLabel('Name column')).toHaveValue('Account Name');
+  await page.getByLabel('Name column').selectOption('');
+  await expect(page.getByRole('region', { name: 'Accounts as read' })).toBeHidden();
+  await page.getByLabel('Name column').selectOption('Account Name');
   await page.getByRole('combobox', { name: 'Receivable' }).selectOption('asset');
   await expect(page.getByRole('region', { name: 'Accounts as read' })).toContainText('Owed to us');
   await page.getByRole('button', { name: 'Check file' }).click();
