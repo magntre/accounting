@@ -31,6 +31,7 @@ a `note` of up to 500. It records exactly what that preview listed and answers
 what `GET /api/tax/returns` does: each record with its `state`, `filed`,
 `external`, `withdrawn` or, after an amendment, `requested`, `accepted` or
 `declined`, and unless it is `external` its `boxes`, `filedOn`, `reference` and `note`.
+Only a `withdrawn` record also has `was`, `never_sent` or `sent_differently`.
 A period is recorded once, after it has ended, earliest first,
 and if it starts after the opening balances, with every posting up to its end
 booked. When box 15 differs from the tax of the items, the difference is posted
@@ -113,8 +114,9 @@ Payments coded to GST stay as they are. It answers what `GET /api/tax/returns`
 does, or `not_found` for an unknown id. It refuses with `withdrawn`,
 `filed_elsewhere` (take that back instead), `amended`, `later_return` (withdraw
 the later one first), `rounding_unsettled` (try again once the ledger has booked
-the rounding entry), `period_locked` (send `bookOn`), `book_on` (that day cannot
-take the reversal). It refuses a code with
+the rounding entry), `period_locked` (send `bookOn`, the day
+the refusal gives as its `value`), `book_on` (that day cannot take the
+reversal; a `value` is the day to send, and none means send no `bookOn`). It refuses a code with
 `code_wrong`, `code_wait` (try again after the time it gives), `not_enrolled` or
 `authenticator_not_set_up`. Send a
 new code with every try: one code is taken once, also by a request that is then

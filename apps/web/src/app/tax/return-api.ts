@@ -1,6 +1,6 @@
 import { ApiError, type Api } from '../api.ts';
 import { isMoved } from '../moved-words.ts';
-import { routes, type Money, type TaxAmendmentAsked, type TaxOutcomePlan, type TaxLateChoice, type TaxLateItem, type TaxReturn, type TaxReturnDecision, type TaxReturnFiling, type TaxReturnItem, type TaxReturnPreview, type TaxReturnRecord, type TaxReturns } from '../../../../../libs/api/src/routes.ts';
+import { routes, type Money, type TaxAmendmentAsked, type TaxOutcomePlan, type TaxLateChoice, type TaxLateItem, type TaxReturn, type TaxReturnDecision, type TaxReturnFiling, type TaxReturnItem, type TaxReturnPreview, type TaxReturnRecord, type TaxReturns, type TaxReturnWithdrawn } from '../../../../../libs/api/src/routes.ts';
 
 export const boxNumbers = ['5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15'] as const;
 
@@ -126,4 +126,8 @@ export async function outcomePlan(api: Api, id: string): Promise<TaxOutcomePlan>
 
 export async function decideAmendment(api: Api, id: string, decision: TaxReturnDecision, currency: string): Promise<TaxReturns> {
   return asReturns(await api.post(at(routes.taxReturnOutcome, id), decision), currency);
+}
+
+export async function withdrawReturn(api: Api, id: string, withdrawal: TaxReturnWithdrawn & { code: string; bookOn?: string }, currency: string): Promise<TaxReturns> {
+  return asReturns(await api.post(at(routes.taxReturnWithdraw, id), withdrawal), currency);
 }
