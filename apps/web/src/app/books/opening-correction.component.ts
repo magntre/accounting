@@ -1,5 +1,6 @@
-import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
+import { afterNextRender, Component, computed, ElementRef, inject, Injector, linkedSignal, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { formatFigure } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import type { BankAccountView } from '../../../../../libs/api/src/routes.ts';
@@ -14,7 +15,7 @@ import { OpeningColumnsComponent } from './opening-columns.component.ts';
 import { firstChoice, isOurFile, readBalances, unfinished, type Choice, type Money } from './opening-file.ts';
 import { typedAccounts } from './opening-typed.ts';
 import { CorrectionStore } from './opening-correction-state.ts';
-import { balanceLines, bookedLines, changeRows, correctionProblem, correctionProblems, ourLines, reconciledWords, sideWords, type Line } from './opening-correction.ts';
+import { balanceLines, bookedLines, balancingWords, changeRows, correctionProblem, correctionProblems, droppedWords, ourLines, reconciledWords, sideWords, type Line } from './opening-correction.ts';
 
 type Box = 'debit' | 'credit' | 'home';
 
@@ -39,7 +40,7 @@ const offered = ['USD', 'EUR'];
         }
         <p><a routerLink="/settings/opening">Back to Opening balances</a></p>
       } @else if (step.kind === 'done') {
-        <app-notice>Corrected. The old entry is cancelled and the new one is booked. Both stay in the books.</app-notice>
+        <app-notice class="said" tabindex="-1">Saved. The entry that cancels the old one and the new entry go to the books by themselves, which may take up to ten minutes. Opening balances shows when they are booked.</app-notice>
         <p><a routerLink="/settings/opening">Back to Opening balances</a></p>
       } @else {
         <p>
@@ -60,7 +61,10 @@ const offered = ['USD', 'EUR'];
             Read a balances file (CSV) into the lines below
             <input #chosen type="file" accept=".csv,text/csv" [disabled]="store.busy()" (change)="choose(chosen)" />
           </label>
-          <p class="muted">A file replaces every line. An account that is not in it goes to nothing.</p>
+          <p class="muted">A file replaces every line. An account that is not in it goes to {{ nothing() }}.</p>
+          @if (banksUnread()) {
+            <app-notice wrong>The bank accounts could not be read, so a file with its own headings is not read. Reload the page.</app-notice>
+          }
           @if (refused()) {
             <app-notice wrong>{{ refused() }}</app-notice>
           }
@@ -77,7 +81,7 @@ const offered = ['USD', 'EUR'];
             <span class="worth">Worth in {{ money().currency }}</span>
           </div>
           @for (line of lines(); track $index) {
-            <div class="line" role="group" [attr.aria-label]="named(line)">
+            <div class="line" role="group" [attr.aria-label]="named(line)" [attr.data-line]="$index">
               <span class="name">{{ named(line) }}</span>
               <label class="debit"><span class="word">Debit</span> <input #debit inputmode="decimal" autocomplete="off" [value]="line.debit" [disabled]="store.busy()" (input)="type($index, 'debit', debit.value)" /></label>
               <label class="credit"><span class="word">Credit</span> <input #credit inputmode="decimal" autocomplete="off" [value]="line.credit" [disabled]="store.busy()" (input)="type($index, 'credit', credit.value)" /></label>
@@ -90,7 +94,7 @@ const offered = ['USD', 'EUR'];
             <legend>Add a line</legend>
             <label>
               Account
-              <select #account>
+              <select #account (change)="unchosen.set(false)">
                 <option value="">Choose an account</option>
                 @for (one of choices(); track one.code) {
                   <option [value]="one.code">{{ one.code }} {{ one.name }}</option>
@@ -107,10 +111,13 @@ const offered = ['USD', 'EUR'];
               </select>
             </label>
             <button type="button" [disabled]="store.busy()" (click)="add(account.value, currency.value)">Add line</button>
+            @if (unchosen()) {
+              <app-notice wrong>Choose an account.</app-notice>
+            }
           </fieldset>
           <button type="submit" [disabled]="store.busy() || step.kind === 'checking'">Check changes</button>
         </form>
-        <div class="outcome">
+        <div class="outcome" tabindex="-1">
           @switch (step.kind) {
             @case ('checking') {
               <p class="muted" role="status">Checking…</p>
@@ -127,6 +134,12 @@ const offered = ['USD', 'EUR'];
                   }
                 </tbody>
               </table>
+              @if (balanced(step.plan); as said) {
+                <p>{{ said }}</p>
+              }
+              @for (said of dropped(step.plan, names()); track said) {
+                <app-notice wrong>{{ said }}</app-notice>
+              }
               @for (side of step.plan.sides ?? []; track side.side) {
                 <p>{{ sideSaid(side, money().decimals) }}</p>
               }
@@ -136,9 +149,12 @@ const offered = ['USD', 'EUR'];
               @if (step.plan.final) {
                 <app-notice wrong>A year these balances belong to is marked as final. Tell whoever prepared its accounts.</app-notice>
               }
-              <form (submit)="save($event, reason.value, code.value)">
+              <form (submit)="save($event, reason.value, code)">
                 <label>Why are they being corrected? <input #reason maxlength="200" required autocomplete="off" /></label>
                 <label>Code from your authenticator app <input #code inputmode="numeric" autocomplete="one-time-code" maxlength="12" required /></label>
+                @if (step.refused; as why) {
+                  <app-notice wrong>{{ problem(why, zone(), 'save') }}</app-notice>
+                }
                 <app-no-authenticator />
                 <button class="go" type="submit" [disabled]="store.busy()">Correct the opening balances</button>
               </form>
@@ -175,6 +191,8 @@ const offered = ['USD', 'EUR'];
 })
 export class OpeningCorrectionComponent {
   #picked = 0;
+  readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
+  readonly #injector = inject(Injector);
   readonly #api = inject(API);
   readonly #session = inject(SESSION);
   protected readonly store = new CorrectionStore(this.#api);
@@ -183,6 +201,10 @@ export class OpeningCorrectionComponent {
   protected readonly changes = changeRows;
   protected readonly sideSaid = sideWords;
   protected readonly reconciled = reconciledWords;
+  protected readonly dropped = droppedWords;
+  protected readonly balanced = balancingWords;
+  protected readonly unchosen = signal(false);
+  protected readonly banksUnread = signal(false);
   protected readonly date = linkedSignal(() => this.#found()?.date ?? '');
   protected readonly lines = linkedSignal<readonly Line[]>(() => {
     const found = this.#found();
@@ -198,6 +220,7 @@ export class OpeningCorrectionComponent {
     return now.kind === 'signed-in' ? { currency: now.session.currency, decimals: now.session.decimals } : { currency: '', decimals: 0 };
   });
   readonly #decimals = computed(() => this.money().decimals);
+  protected readonly nothing = computed(() => formatFigure('0', this.#decimals()));
   protected readonly zone = computed(() => {
     const now = this.#session.state();
     return now.kind === 'signed-in' ? now.session.timeZone : 'UTC';
@@ -222,12 +245,19 @@ export class OpeningCorrectionComponent {
     return rows ? unfinished(rows, this.choice()!, this.#accounts(), this.money(), this.foreign()) : null;
   });
 
+  readonly #bankRead = bankAccounts(this.#api).then(
+    (banks) => {
+      this.#banks.set(banks);
+      return true;
+    },
+    () => {
+      this.banksUnread.set(true);
+      return false;
+    },
+  );
+
   constructor() {
     void this.store.load();
-    void bankAccounts(this.#api).then(
-      (banks) => this.#banks.set(banks),
-      () => this.refused.set('The bank accounts could not be read, so a file with its own headings may be read wrongly. Reload the page.'),
-    );
   }
 
   mayLeave(): boolean {
@@ -257,9 +287,16 @@ export class OpeningCorrectionComponent {
   }
 
   protected add(code: string, currency: string): void {
+    this.unchosen.set(!code);
     if (!code) return;
+    const added = this.lines().length;
     this.lines.update((lines) => [...lines, { code, currency, debit: '', credit: '', home: '' }]);
     this.#changed();
+    this.#focus(`[data-line="${added}"] .debit input`);
+  }
+
+  #focus(selector: string): void {
+    afterNextRender(() => this.#host.nativeElement.querySelector<HTMLElement>(selector)?.focus(), { injector: this.#injector });
   }
 
   #changed(): void {
@@ -282,6 +319,12 @@ export class OpeningCorrectionComponent {
     const wrong = unread(rows);
     if (wrong || !rows) return this.refused.set(wrong ?? '');
     if (isOurFile(rows)) return this.#replace(ourLines(rows));
+    const banked = await this.#bankRead;
+    if (picked !== this.#picked) return;
+    if (!banked) {
+      chosen.value = '';
+      return;
+    }
     this.choice.set(firstChoice(rows));
     this.theirs.set(rows);
   }
@@ -298,13 +341,20 @@ export class OpeningCorrectionComponent {
     this.#changed();
   }
 
-  protected check(event: Event): void {
+  protected async check(event: Event): Promise<void> {
     event.preventDefault();
-    void this.store.check(this.date(), this.lines());
+    await this.store.check(this.date(), this.lines());
+    this.#focus('.outcome');
   }
 
-  protected save(event: Event, reason: string, code: string): void {
+  protected async save(event: Event, reason: string, code: HTMLInputElement): Promise<void> {
     event.preventDefault();
-    void this.store.save(reason, code);
+    if (this.store.busy()) return;
+    await this.store.save(reason, code.value);
+    const step = this.store.step();
+    if (step.kind === 'done') return this.#focus('.said');
+    if (step.kind !== 'planned') return this.#focus('.outcome');
+    code.value = '';
+    afterNextRender(() => code.focus(), { injector: this.#injector });
   }
 }

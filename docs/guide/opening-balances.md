@@ -154,19 +154,21 @@ press **Correct the opening balances**. You need your authenticator app.
 
 1. The page shows each figure as booked. Type over what has changed, add a line
    for an account that had no balance, or read a file. A file replaces every
-   line.
+   line, so an account that is not in it goes to 0.00.
 2. Press **Check changes**. You see only the accounts that change, with what
    they held, what they will hold and the difference. Nothing is booked yet.
 3. Say why, type the code from your app and press **Correct the opening
    balances**.
 
-The old entry is cancelled by a second one, and the new one is booked, both as
-at the same day. Nothing is removed, and the page keeps who corrected them, when
+The entry that cancels the old one and the new entry are saved, and go to the
+books by themselves, which may take up to ten minutes. Both are dated as the
+same day. Nothing is removed, and the page keeps who corrected them, when
 and why. The date can be changed only while nothing else is booked.
 
-The check also tells you about unpaid invoices and bills carried in, bank
-reconciliation records that will no longer agree, and a year marked as final.
-These do not stop you.
+The check also tells you about US dollar or euro money that an account would no
+longer hold, a difference left on Opening balances, unpaid invoices and bills
+carried in, bank reconciliation records that will no longer agree, and a year
+marked as final. These do not stop you.
 
 Some things do, and the page says what to do first:
 

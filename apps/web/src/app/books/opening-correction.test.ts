@@ -4,7 +4,7 @@ import { Api, ApiError } from '../api.ts';
 import { readOpening } from './books-api.ts';
 import { correctable } from './opening-correction-api.ts';
 import { CorrectionStore } from './opening-correction-state.ts';
-import { balanceLines, bookedLines, changeRows, correctionFile, correctionProblem, correctionProblems, ourLines, reconciledWords, sideWords } from './opening-correction.ts';
+import { balanceLines, balancingWords, bookedLines, changeRows, correctionFile, correctionProblem, correctionProblems, droppedWords, ourLines, reconciledWords, sideWords } from './opening-correction.ts';
 
 const money = (amount: string, currency = 'NZD') => ({ amount, currency });
 const found = {
@@ -62,7 +62,7 @@ test('only what changes is shown, with the side it is on', () => {
   };
   assert.deepEqual(changeRows(plan, names, 2), [
     { account: '1000 Bank', before: '1.00 debit', after: '2.00 credit', difference: '3.00 credit' },
-    { account: '1020 Dollar account', before: '50.00 debit USD (84.00 debit NZD)', after: '0.00 USD (0.00 NZD)', difference: '50.00 credit USD (84.00 credit NZD)' },
+    { account: '1020 Dollar account', before: '50.00 USD debit (84.00 NZD)', after: '0.00 USD (0.00 NZD)', difference: '50.00 USD credit (84.00 NZD)' },
   ]);
   assert.equal(reconciledWords(plan, names), 'These bank reconciliation records will no longer agree with the books: 1000 Bank to 30 Apr 2026.');
   assert.equal(
@@ -131,10 +131,34 @@ test('a save with no answer is looked up, and a refused one is shown', async () 
     await unsure.store.save('why', '1');
     assert.equal(unsure.store.step().kind, 'failed');
   }
-  const wrong = answering([200, plan], [409, refusal({ code: 'code_wrong' })]);
-  await wrong.store.check(found.date, []);
-  await wrong.store.save('why', '1');
-  assert.equal(wrong.store.step().kind, 'failed');
+});
+
+test('a refusal about the code keeps what was checked, and the next code saves it', async () => {
+  for (const about of ['code_wrong', 'code_wait', 'not_enrolled', 'authenticator_not_set_up']) {
+    const { store, sent } = answering([200, plan], [409, refusal({ code: about })], [200, { key: 'k' }]);
+    await store.check(found.date, bookedLines(found, 2));
+    await store.save('why', '1');
+    const step = store.step();
+    assert.ok(step.kind === 'planned' && step.refused, about);
+    await store.save('why', '2');
+    assert.equal(store.step().kind, 'done');
+    assert.deepEqual(sent[2]![1], { ...sent[1]![1], code: '2' });
+  }
+});
+
+test('money that would leave a foreign line unnoticed is said, and a difference left on opening balances', () => {
+  const home = { before: money('50000'), after: money('0'), difference: money('-50000') };
+  const gone = { code: '1020', before: money('30000', 'USD'), after: money('0', 'USD'), difference: money('-30000', 'USD'), home };
+  const changed = { ...plan, changes: [gone] };
+  assert.deepEqual(droppedWords(changed, names), [
+    '1020 Dollar account held 300.00 USD as booked and holds none now. If it did hold them that day, add the line back.',
+  ]);
+  const already = { ...gone, before: money('0', 'USD') };
+  assert.deepEqual(droppedWords({ ...plan, changes: [already, { code: '1000', ...home }] }, names), []);
+  const residue = { ...gone, after: money('100', 'USD'), home: { ...home, after: money('-2') } };
+  assert.equal(changeRows({ ...plan, changes: [residue] }, names, 2)[0]!.after, '1.00 USD debit (0.02 NZD credit)');
+  assert.equal(balancingWords({ ...plan, unbalanced: true }), 'Debits and credits differ, so the difference is on Opening balances.');
+  assert.equal(balancingWords(changed), '');
 });
 
 test('each refusal of a correction has words of its own', () => {

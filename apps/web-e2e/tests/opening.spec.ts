@@ -225,30 +225,76 @@ test('booked opening balances are typed over, checked, and corrected with a code
   await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland', permissions: ['opening.book'] } }));
   await standInBooks(page);
   await page.route('**/api/bank/accounts', (route) => route.fulfill({ json: { accounts: [] } }));
-  const money = (amount: string) => ({ amount, currency: 'NZD' });
-  const change = (code: string, before: string, after: string) => ({ code, before: money(before), after: money(after), difference: money(String(Number(after) - Number(before))) });
+  const money = (amount: string, currency = 'NZD') => ({ amount, currency });
+  const beside = (before: string, after: string, currency = 'NZD') => ({ before: money(before, currency), after: money(after, currency), difference: money(String(Number(after) - Number(before)), currency) });
   let sent: Record<string, string> = {};
   await page.route(/api\/opening\/correction/, (route) => {
     if (route.request().method() === 'GET') {
-      const rows = [{ code: '1000', side: 'debit', amount: money('1250000') }, { code: '2200', side: 'credit', amount: money('184050') }];
+      const rows = [
+        { code: '1000', side: 'debit', amount: money('1250000') },
+        { code: '1000', side: 'debit', amount: money('30000', 'USD'), home: money('50000') },
+        { code: '2200', side: 'credit', amount: money('184050') },
+      ];
       return route.fulfill({ json: { date: openingEntry.date, replaces: 'first', rows } });
     }
     sent = route.request().postDataJSON() as Record<string, string>;
-    if (!route.request().url().includes('dryRun')) return route.fulfill({ json: { key: 'second' } });
-    return route.fulfill({ json: { date: openingEntry.date, replaces: 'first', changes: [change('1000', '1250000', '1180000'), change('2200', '-184050', '-190000')], reconciled: [{ code: '1000', date: '2026-04-30' }] } });
+    if (!route.request().url().includes('dryRun')) {
+      return route.fulfill({ json: { key: 'second' } });
+    }
+    const changes = [
+      { code: '1000', ...beside('1250000', '1290000') },
+      { code: '1000', ...beside('30000', '0', 'USD'), home: beside('50000', '0') },
+      { code: 'OPENING', ...beside('-1115950', '-1105950') },
+    ];
+    return route.fulfill({ json: { date: openingEntry.date, replaces: 'first', changes, unbalanced: true, reconciled: [{ code: '1000', date: '2026-04-30' }] } });
   });
   await page.goto('/settings/opening');
   await page.getByRole('link', { name: 'Correct the opening balances' }).click();
-  await page.getByRole('group', { name: '1000' }).getByLabel('Debit').fill('11,800');
+  await page.getByRole('button', { name: 'Add line' }).press('Enter');
+  await expect(page.getByText('Choose an account.')).toBeVisible();
+  await page.getByRole('group', { name: '1000 Everyday account', exact: true }).getByLabel('Debit').fill('12,900');
+  const dollars = page.getByRole('group', { name: '1000 Everyday account, in USD' });
+  await dollars.getByLabel('Debit').fill('');
+  await dollars.getByLabel('Worth in NZD').fill('');
   await page.getByRole('button', { name: 'Check changes' }).press('Enter');
-  await expect(page.getByText('will no longer agree with the books: 1000')).toBeVisible();
-  await page.getByLabel('Why are they being corrected?').fill('The old system’s final figures');
-  await page.getByLabel('Code from your authenticator app').fill('123456');
+  await expect(page.getByText('held 300.00 USD as booked and holds none now')).toBeVisible();
+  await expect(page.getByText('the difference is on Opening balances')).toBeVisible();
+  await expect(page.locator('.outcome')).toBeFocused();
+  const why = page.getByLabel('Why are they being corrected?');
+  const code = page.getByLabel('Code from your authenticator app');
+  await why.fill('The old system’s final figures');
+  await code.fill('111111');
+  if (!process.env['CI']) await page.evaluate(() => window.scrollTo(0, 0));
   if (!process.env['CI']) await page.screenshot({ path: '/results/shots/correct-laptop.png', fullPage: true, animations: 'disabled' });
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+  if (!process.env['CI']) await page.evaluate(() => window.scrollTo(0, 0));
   if (!process.env['CI']) await page.screenshot({ path: '/results/shots/correct-phone.png', fullPage: true, animations: 'disabled' });
-  await page.getByRole('button', { name: 'Correct the opening balances' }).press('Enter');
-  await expect(page.getByText('Corrected. The old entry is cancelled')).toBeVisible();
-  expect(sent).toEqual({ date: openingEntry.date, csv: 'code,debit,credit,currency,home_value\n"1000","11800","","",""\n"2200","","1840.50","",""\n', replaces: 'first', reason: 'The old system’s final figures', code: '123456' });
+  await code.fill('123456');
+  await code.press('Enter');
+  await expect(page.getByText('Saved. The entry that cancels')).toBeFocused();
+  expect(sent).toEqual({ date: openingEntry.date, csv: 'code,debit,credit,currency,home_value\n"1000","12900","","",""\n"2200","","1840.50","",""\n', replaces: 'first', reason: 'The old system’s final figures', code: '123456' });
+});
+
+test('a file with its own headings is not read while the bank accounts are unread', async ({ page }) => {
+  await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland', permissions: ['opening.book'] } }));
+  await standInBooks(page);
+  await page.route('**/api/bank/accounts', (route) => route.fulfill({ json: {} }));
+  const rows = [{ code: '1000', side: 'debit', amount: { amount: '1250000', currency: 'NZD' } }];
+  await page.route('**/api/opening/correction', (route) => route.fulfill({ json: { date: openingEntry.date, replaces: 'first', rows } }));
+  await page.goto('/settings/opening/correct');
+  const debit = page.getByRole('group', { name: '1000 Everyday account' }).getByLabel('Debit');
+  await expect(debit).toHaveValue('12500.00');
+  await expect(page.getByText('a file with its own headings is not read')).toBeVisible();
+  const file = 'Account Code,Account,Debit,Credit\n1000,Everyday account,9.00,\n';
+  const chosen = page.getByLabel('Read a balances file (CSV) into the lines below');
+  await chosen.setInputFiles({ name: 'old.csv', mimeType: 'text/csv', buffer: Buffer.from(file) });
+  await expect(chosen).toHaveValue('');
+  await expect(page.locator('app-opening-columns')).toHaveCount(0);
+  await expect(debit).toHaveValue('12500.00');
+  await page.route('**/api/bank/accounts', (route) => route.fulfill({ json: { accounts: [] } }));
+  await page.reload();
+  await expect(debit).toHaveValue('12500.00');
+  await chosen.setInputFiles({ name: 'old.csv', mimeType: 'text/csv', buffer: Buffer.from(file) });
+  await expect(page.locator('app-opening-columns')).toHaveCount(1);
 });

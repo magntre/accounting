@@ -48,13 +48,36 @@ function sided({ amount }: Figure, places: number): string {
   return `${formatFigure(amount.replace('-', ''), places)} ${amount.startsWith('-') ? 'credit' : 'debit'}`;
 }
 
+const sideOf = ({ amount }: Figure) => (amount === '0' ? '' : amount.startsWith('-') ? ' credit' : ' debit');
+
+function abroad(foreign: Figure & { currency: string }, home: Figure & { currency: string }, decimals: number): string {
+  const figure = ({ amount }: Figure, places: number) => formatFigure(amount.replace('-', ''), places);
+  const worthSide = sideOf(home) === sideOf(foreign) ? '' : sideOf(home);
+  return `${figure(foreign, foreignDecimals)} ${foreign.currency}${sideOf(foreign)} (${figure(home, decimals)} ${home.currency}${worthSide})`;
+}
+
+const labelled = (code: string, names: ReadonlyMap<string, string>) => `${code} ${names.get(code) ?? ''}`.trim();
+
 export function changeRows({ changes }: OpeningCorrectionPlan, names: ReadonlyMap<string, string>, decimals: number) {
   return changes.map(({ code, home, ...change }) => {
     const [before, after, difference] = (['before', 'after', 'difference'] as const).map((key) =>
-      home ? `${sided(change[key], foreignDecimals)} ${change[key].currency} (${sided(home[key], decimals)} ${home[key].currency})` : sided(change[key], decimals),
+      home ? abroad(change[key], home[key], decimals) : sided(change[key], decimals),
     ) as [string, string, string];
-    return { account: `${code} ${names.get(code) ?? ''}`.trim(), before, after, difference };
+    return { account: labelled(code, names), before, after, difference };
   });
+}
+
+export function droppedWords({ changes }: OpeningCorrectionPlan, names: ReadonlyMap<string, string>): readonly string[] {
+  return changes
+    .filter(({ home, before, after }) => home && before.amount !== '0' && after.amount === '0')
+    .map(({ code, before }) => {
+      const held = `${formatFigure(before.amount.replace('-', ''), foreignDecimals)} ${before.currency}`;
+      return `${labelled(code, names)} held ${held} as booked and holds none now. If it did hold them that day, add the line back.`;
+    });
+}
+
+export function balancingWords({ unbalanced }: OpeningCorrectionPlan): string {
+  return unbalanced ? 'Debits and credits differ, so the difference is on Opening balances.' : '';
 }
 
 export function sideWords({ side, file, opening, difference, atHome }: NonNullable<OpeningCorrectionPlan['sides']>[number], decimals: number): string {
@@ -104,8 +127,10 @@ export function correctionProblems(error: ApiError, codes: readonly string[], na
 
 const authenticator = ['code_wrong', 'code_wait', 'not_enrolled', 'authenticator_not_set_up'];
 
+export const aboutCode = ({ details }: ApiError) => details.some(({ code }) => authenticator.includes(code));
+
 export function correctionProblem(error: ApiError, timeZone: string, step: 'load' | 'check' | 'save'): string {
-  if (error.details.some(({ code }) => authenticator.includes(code))) return codeProblem(error, timeZone);
+  if (aboutCode(error)) return codeProblem(error, timeZone);
   if (error.details.length) return step === 'load' ? '' : 'Nothing was changed.';
   if (error.status === 403) return 'You are not allowed to do this. Ask an owner of the books.';
   if (step === 'save' && (error.status === 0 || error.status >= 500)) {
