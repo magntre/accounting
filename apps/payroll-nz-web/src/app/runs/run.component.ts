@@ -139,7 +139,7 @@ import { belowMinimum, bringUpToDate, changedSaid, changeSaid, money, settlingSa
         }
         @if (now.view.unworked.length) {
           <h2>No hours entered</h2>
-          <p>Check these against what happened. If someone did work, enter the hours under <a routerLink="/hours">Hours</a> and choose “Calculate again”.</p>
+          <p>Check these against what happened. If someone did work, enter the hours under <a routerLink="/">Hours</a> and choose “Calculate again”.</p>
           @for (person of now.view.unworked; track person.employmentId) {
             @let said = unworkedSaid(person, run, dayOf, now.view.withoutHours);
             <div>
@@ -227,7 +227,7 @@ import { belowMinimum, bringUpToDate, changedSaid, changeSaid, money, settlingSa
           }
         }
         @if (now.cannot.length) {
-          <app-leave-out [cannot]="now.cannot" [people]="now.view.people" [(ticked)]="ticked" />
+          <app-leave-out [cannot]="now.cannot" [people]="now.view.people" [from]="run.from" [(ticked)]="ticked" />
           <p class="muted">Then choose “Calculate again” or the correction once more.</p>
         }
         <p class="actions">

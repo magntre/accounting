@@ -21,6 +21,7 @@ const exchange = ['fx_clearing', 'fx_result'];
 export function partsBooked({ amount, currency, home, lines, rows, documents, transfer }: Booked): EarlierPart[] | undefined {
   if (documents.some((document) => document.currency !== home || currency !== home)) return undefined;
   if (rows.some(({ tax, gross }) => tax === gross)) return undefined;
+  if (transfer && currency !== home) return undefined;
   if (lines.some(({ role, currency: of }) => role === 'gateway_clearing' && of !== home)) return undefined;
   const own = lines.slice(1).filter(({ role, currency: of }) => of === home && !exchange.includes(role ?? ''));
   const parts: EarlierPart[] = [];
@@ -77,7 +78,8 @@ export async function earlierCoding(client: PoolClient, tenant: string, line: st
   const { rows } = await client.query<Found>(
     `SELECT m.id AS match, p.id AS posting, b.account_id AS bank, v.amount::text AS amount, v.currency, k.home_currency AS home,
        p.state = 'refused' AS refused, p.refusal, p.updated_at AS at, m.contact_name AS payee, m.note,
-       EXISTS (SELECT FROM money_held h WHERE h.tenant_id = m.tenant_id AND h.match_id = m.id) AS held
+       EXISTS (SELECT FROM money_held h WHERE h.tenant_id = m.tenant_id AND h.match_id = m.id)
+         OR EXISTS (SELECT FROM money_held_use u WHERE u.tenant_id = m.tenant_id AND u.match_id = m.id) AS held
      FROM bank_matches m
      JOIN postings p ON p.tenant_id = m.tenant_id AND p.id = m.posting_id
      JOIN bank_line_versions v ON v.tenant_id = m.tenant_id AND v.line_id = m.line_id AND v.number = m.line_version

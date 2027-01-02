@@ -84,6 +84,7 @@ export const actions = [
   'tax_declined',
   'tax_registration_taken_back',
   'tax_elsewhere_taken_back',
+  'tax_withdrawn',
   'asset_added',
   'asset_removed',
   'asset_use_set',

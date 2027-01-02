@@ -21,7 +21,9 @@ const answers =
 export function judgeHeld({ held, tax }: Asked, { amount, country, settings }: Books): Judged {
   if (held === 'voucher') return problem('held', 'not-built', 'a voucher or a prepaid right to buy is not built yet');
   if (held !== 'deposit' && held !== 'money') return problem('held', 'held_kind', answers);
-  if (amount < 0n) return problem('amount', 'not-built', 'giving money held back to a customer is not built yet');
+  if (amount < 0n) {
+    return problem('from', 'bad_parts', 'to give money held back, say which money it is with from and fromPart, and leave held out');
+  }
   if (held === 'money') {
     if (tax !== undefined && tax !== 'outside') {
       return problem('tax', 'tax_code', 'money held with nothing agreed is not a sale yet, so it takes no GST code');

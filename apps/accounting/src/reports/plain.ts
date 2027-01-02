@@ -138,7 +138,7 @@ export const plainFiles: PlainFile[] = [
       ['period start', 'First day of the period.'],
       ['period end', 'Last day of the period.'],
       ['version', '1 for the return, higher for each change asked for afterwards.'],
-      ['status', 'filed, requested, accepted, declined, or external (filed outside these books).'],
+      ['status', 'filed, requested, accepted, declined, external (filed outside these books), or withdrawn (recorded by mistake: nothing counts it).'],
       ['filed on', 'The day it was filed.'],
       ['requested on', 'The day the change was asked for.'],
       ['decided on', 'The day the change was accepted or declined.'],
@@ -179,7 +179,7 @@ export const returnFile = {
   name: 'plain/6-gst-return-<period end>.csv',
   about: [
     'One file for each return with figures, with its boxes and every entry counted.',
-    'A change asked for later ends in -version-2, and its status says whether it was accepted.',
+    'A change asked for later, or a return recorded again after it was withdrawn, ends in -version-2, and its status says whether it was accepted or withdrawn.',
     'Where its line "change only" says no, it holds the whole return again: do not add it to the earlier one.',
     'Where it says yes, the period was filed outside these books and the file holds the change alone.',
   ].join(' '),

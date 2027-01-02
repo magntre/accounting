@@ -183,6 +183,16 @@ test('all holidays taken leaves only the 8% since they came due', () => {
   assert.deepEqual(extras({ ...older, taken: takenDays(20) }), [['Annual holiday pay at 8% of earnings', 194_378n]]);
 });
 
+test('leave taken or earned after the last day, as a later run paid in error holds it, is left out of the final pay', () => {
+  const later = day('2026-07-06');
+  const afterwards: Employed = {
+    ...older,
+    taken: [{ kind: 'annual', date: later, cents: 20_800n, periodFrom: later, periodTo: later }, { kind: 'alternative', date: later }],
+    earned: [later],
+  };
+  assert.deepEqual(extras(afterwards), extras(older));
+});
+
 test('a final pay is worked out with no hours in the last period', () => {
   assert.equal(paid({ ...newer, hours: [] }).gross.minor, 187_200n);
 });
@@ -225,7 +235,7 @@ test('an earlier pay that stayed salary for tax is taxed on what was paid', () =
 
 test('a final pay that cannot be worked out is refused with the reason', () => {
   const variable = { ...older.terms[0]!, workPattern: 'not-specified' };
-  assert.match(refusal({ hours: weekHours(june.from, 6) }), /hours or leave after 2026-06-19/);
+  assert.match(refusal({ hours: weekHours(june.from, 6) }), /hours or leave on .*after their last day, 2026-06-19\./);
   assert.match(refusal({ hasUnpaidLeave: true }), /unpaid leave/);
   assert.match(refusal({ continues: true, hours: [] }), /under an earlier employment/);
   assert.match(refusal({ past: history(june.from, 0) }), /0 earlier pays/);

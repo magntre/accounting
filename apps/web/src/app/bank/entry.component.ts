@@ -10,8 +10,8 @@ import { ConversionComponent } from './conversion.component.ts';
 import type { AppliedRate } from '../../../../../libs/api/src/routes.ts';
 import type { CodingChoices, CodingPlan } from './coding-api.ts';
 import { changedText, claimedQuestion, currencyName, differenceText, exchangeText, againText, codedSideText, earlierText, filledText, offerText, paidAbroadText, settledText, taxedText, stillWaiting, transferPlanText, waitingSideText } from './coding-texts.ts';
-import { earlierFocus, EntryStore, firstAsked, fromEarlier, leftByChange, offered, payeeName, soleOffer, transferHints, type Line, type Made, type Typed, takesShare, type EarlierField } from './entry-state.ts';
-import { billedNote, documentsOf, fitting, found, namesOf, options, payWords, transferOptions, type Option } from './find.ts';
+import { earlierFocus, EntryStore, firstAsked, fromEarlier, leftByChange, offered, payeeName, soleOffer, stillAsked, transferHints, type Line, type Made, type Typed, takesShare, type EarlierField } from './entry-state.ts';
+import { billedNote, documentsOf, fitting, found, namesOf, options, matching, matchWords, payWords, transferOptions, type Option } from './find.ts';
 import { comesBack, foreignDecimals, homePayout, paidOutChange, typedAmount, type Entered, type FilledFrom } from './parts-draft.ts';
 import { RateLinkComponent } from '../rates/rate-link.component.ts';
 import { ChartLinkComponent } from '../chart-link.component.ts';
@@ -53,10 +53,13 @@ const firstFields = { pays: '.pays input', tax: '.tax', match: '.match', earlier
           @if (changed(now.choices, now.parts); as words) {
             <p class="muted">{{ words }}</p>
           }
-          @if (choice.fits.length === 1) {
-            <p class="muted">One invoice or bill fits this line: {{ choice.names.get(choice.fits[0]!.id) }}.</p>
+          @if (choice.matches.length) {
+            @let sole = choice.matches.length === 1;
+            <p class="muted">{{ sole ? 'One invoice or bill fits this line: ' + choice.names.get(choice.matches[0]!.id) + '.' : 'Two invoices or bills fit this line.' }}</p>
             @if (now.parts.length === 1 && !isPaying(now.parts[0]!.pays)) {
-              <p><button type="button" class="match" [disabled]="now.busy" (click)="pay(choice.fits[0]!.id)">{{ payWords(choice.fits[0]!.kind) }}</button></p>
+              @for (match of choice.matches; track match.id) {
+                <p><button type="button" class="match" [disabled]="now.busy" (click)="pay(match.id)">{{ sole ? payWords(match.kind) : matchWords(choice.names.get(match.id)!) }}</button></p>
+              }
             }
           }
           @if (offered(now.parts); as earlier) {
@@ -185,8 +188,8 @@ const firstFields = { pays: '.pays input', tax: '.tax', match: '.match', earlier
                   {{ paid ? 'Amount that arrived' : shareable ? shareLabel : amountLabel(part.amount, now.parts.length, currency) }}
                   <input #amount inputmode="decimal" autocomplete="off" [attr.aria-describedby]="note ? listId + '-share-' + index : null" [value]="part.amount" (input)="store.change(index, { amount: amount.value })" (change)="shareable && store.share()" />
                 </label>
-                @if (shareable) {
-                  <button type="button" aria-label="Use as a share of the line" title="Use as a share of the line" (click)="store.share(true)">%</button>
+                @if (now.parts.length === 1) {
+                  <button type="button" [disabled]="now.busy" (click)="split()">Split</button>
                 }
                 @if (note) {
                   <span class="muted hung" [id]="listId + '-share-' + index">{{ note }}</span>
@@ -199,9 +202,6 @@ const firstFields = { pays: '.pays input', tax: '.tax', match: '.match', earlier
                   <input #settles inputmode="decimal" autocomplete="off" [value]="part.settles" (input)="store.change(index, { settles: settles.value })" />
                 </label>
               }
-              @if (now.parts.length > 1) {
-                <button type="button" class="quiet" (click)="store.remove(index)">Remove part {{ index + 1 }}</button>
-              }
               @if (part.again) {
                 <p class="muted whole">{{ againWords(part.again) }}</p>
               }
@@ -209,6 +209,16 @@ const firstFields = { pays: '.pays input', tax: '.tax', match: '.match', earlier
                 <p class="muted whole">{{ filledWords(part.filled) }}</p>
               }
             </fieldset>
+          }
+          @if (now.parts.length > 1) {
+            <div class="bar">
+              @if (now.parts.length === 2 && takesShare(now.parts[0]!) && !converting(now.parts)) {
+                <button type="button" [disabled]="now.busy" (click)="store.share(true)">Use part 1 as a share</button>
+              }
+              @for (part of now.parts; track $index) {
+                <button type="button" class="quiet" [disabled]="now.busy" (click)="store.remove($index)">Remove part {{ $index + 1 }}</button>
+              }
+            </div>
           }
           @if (converting(now.parts); as other) {
             @for (account of [other.code]; track account) {
@@ -286,7 +296,9 @@ const firstFields = { pays: '.pays input', tax: '.tax', match: '.match', earlier
           @if (now.kind === 'ready' && !converting(now.parts)) {
           <div class="actions">
             <button type="submit" class="go" [disabled]="now.busy">{{ !now.plan ? 'Show what will be booked' : now.plan.moved ? 'Book on ' + movedDay(now.plan.moved.bookedOn) : 'Book' }}</button>
-            <button type="button" [disabled]="now.busy" (click)="split()">{{ now.parts.length > 1 ? 'Add a part' : 'Split' }}</button>
+            @if (now.parts.length > 1) {
+              <button type="button" [disabled]="now.busy" (click)="split()">Add a part</button>
+            }
             <button type="button" class="quiet" (click)="closed.emit()">Close</button>
           </div>
           }
@@ -351,8 +363,7 @@ const firstFields = { pays: '.pays input', tax: '.tax', match: '.match', earlier
       gap: var(--s1);
       max-width: 100%;
     }
-    .noted > .shared,
-    .noted > .shared ~ button {
+    .noted > .shared {
       margin-bottom: 1.5rem;
     }
     @media (min-width: 40rem) {
@@ -388,9 +399,9 @@ export class EntryComponent implements OnInit {
   protected readonly listId = `pays-${entries++}`;
   protected readonly choices = computed(() => {
     const now = this.store.state();
-    if (now.kind !== 'ready') return { fits: [], options: [], names: new Map<string, string>() };
+    if (now.kind !== 'ready') return { matches: [], options: [], names: new Map<string, string>() };
     const fits = fitting(now.choices, this.line());
-    return { fits, options: options(now.choices, fits, this.line()), names: namesOf(now.choices) };
+    return { matches: matching(now.choices, this.line()), options: options(now.choices, fits, this.line()), names: namesOf(now.choices) };
   });
   protected readonly earlier = computed(() => {
     const now = this.store.state();
@@ -400,6 +411,7 @@ export class EntryComponent implements OnInit {
     return earlierText(now.choices.earlier, fromEarlier(now.choices, this.line())?.lost ?? [], zone, new Date().getFullYear());
   });
   protected readonly payWords = payWords;
+  protected readonly matchWords = matchWords;
   protected readonly needsTransfers = pointsToTransfers;
   protected readonly needsExchange = pointsToExchange;
   protected readonly movedWords = movedWords;
@@ -668,6 +680,15 @@ export class EntryComponent implements OnInit {
 
   protected isPaying(pays: object | undefined): boolean {
     return pays !== undefined && 'document' in pays;
+  }
+
+  next(): void {
+    const asked = stillAsked(this.store.state());
+    const selector = asked ? firstFields[asked] : this.#firstField();
+    afterNextRender(() => {
+      const held = document.activeElement;
+      if (held === document.body || held?.hasAttribute('data-files')) this.#host.nativeElement.querySelector<HTMLElement>(selector)?.focus();
+    }, { injector: this.#injector });
   }
 
   #focus(selector: string): void {

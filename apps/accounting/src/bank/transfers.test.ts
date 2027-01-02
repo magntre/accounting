@@ -4,7 +4,7 @@ import type { PoolClient } from 'pg';
 import { newZealand } from '../countries/nz/index.ts';
 import type { Dated } from '../tax/settings.ts';
 import { rejected } from '../web/errors.ts';
-import { judgeCoding, type Account, type CodedPart } from './parts.ts';
+import { judgeCoding, type Account, type CodedPart, type Part } from './parts.ts';
 import { answeredBy, fitting, missing, transferOf, type Waiting } from './transfers.ts';
 
 const side = (more: Partial<Waiting> = {}): Waiting => ({
@@ -82,7 +82,7 @@ test('the transfers account is not named itself', () => {
 
 test('money does not move to the same account or to another currency', async () => {
   const rows = [{ id: 'everyday', code: '100', currency: 'NZD' }, { id: 'card', code: '120', currency: 'USD' }];
-  const client = { query: async () => ({ rows }) } as unknown as PoolClient;
+  const client = { query: async (sql: string) => ({ rows: sql.includes('bank_transfers') ? [] : rows }) } as unknown as PoolClient;
   const refusal = async (from: string, named: string, currency: string) => {
     const line = { bank: 'b', date: '2025-05-01', amount: '-5000', currency, home: 'NZD', account: from };
     const parts = [{ account: named, amount: '-50.00' }];
@@ -94,7 +94,36 @@ test('money does not move to the same account or to another currency', async () 
   assert.equal(await refusal('everyday', '120', 'NZD'), 'other_currency');
   assert.equal(await refusal('card', '100', 'USD'), 'other_currency');
   rows[0]!.currency = 'USD';
-  assert.equal(await refusal('card', '100', 'USD'), 'not-built');
+  assert.equal(await refusal('card', '100', 'USD'), undefined);
+});
+
+test('in one foreign currency the side that left is coded first, and only a bank fee may go beside it', async () => {
+  const rows = [{ id: 'everyday', code: '100', name: 'Dollars', currency: 'USD' }, { id: 'card', code: '120', currency: 'USD' }];
+  const client = { query: async (sql: string) => ({ rows: sql.includes('bank_transfers') ? [] : rows }) } as unknown as PoolClient;
+  const known = [...accounts, { ...account('400'), type: 'expense' }, { ...account('200'), type: 'income' }];
+  const moved = async (from: string, amount: string, parts: Part[]) => {
+    const line = { bank: 'b', date: '2025-05-03', amount, currency: 'USD', home: 'NZD', account: from };
+    return transferOf(client, 'tenant', { line, parts, accounts: known });
+  };
+  const early = await moved('card', '98500', [{ account: '100', amount: '985.00' }]);
+  assert.ok(early && 'refused' in early);
+  assert.deepEqual([early.refused[0]!.code, early.refused[0]!.value], ['side_not_coded', 'USD 985.00 from 100 Dollars, between 28 April and 8 May']);
+  const left = await moved('everyday', '-101500', [{ account: '120', amount: '-1000.00' }, { account: '400', amount: '-15.00' }]);
+  assert.ok(left && !('refused' in left));
+  assert.deepEqual(left.moves, { amount: -100000n });
+  for (const [parts, code] of [
+    [[{ account: '120', amount: '-1000.00' }, { account: '200', amount: '-15.00' }], 'only_fee'],
+    [[{ account: '120', amount: '-1000.00', other: 'l1' }], 'left_first'],
+    [[{ account: '120', amount: '1000.00' }], 'wrong_way'],
+    [[{ account: '120', amount: '0.00' }], 'bad_amount'],
+  ] as const) {
+    const result = await moved('everyday', '-101500', [...parts]);
+    assert.ok(result && 'refused' in result, JSON.stringify(parts));
+    assert.equal(result.refused[0]!.code, code);
+  }
+  const nothing = await moved('everyday', '0', [{ account: '120', amount: '-1000.00' }]);
+  assert.ok(nothing && 'refused' in nothing);
+  assert.equal(nothing.refused[0]!.code, 'no_amount');
 });
 
 test('money to another of your accounts is the whole line, and other goes with nothing else', async () => {

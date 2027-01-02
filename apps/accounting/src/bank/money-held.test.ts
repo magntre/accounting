@@ -107,7 +107,7 @@ test('what is not said, or cannot be held yet, is refused by name', () => {
   assert.deepEqual(refusals(5000n, [held('50.00')]), ['held held_kind']);
   assert.deepEqual(refusals(5000n, [held('50.00', { held: 'gift' })]), ['held held_kind']);
   assert.deepEqual(refusals(5000n, [held('50.00', { held: 'voucher' })]), ['held not-built']);
-  assert.deepEqual(refusals(-5000n, [money('-50.00')]), ['amount not-built']);
+  assert.deepEqual(refusals(-5000n, [money('-50.00')]), ['from bad_parts']);
   assert.deepEqual(refusals(5000n, [deposit('50.00')]), ['tax tax_code']);
   assert.deepEqual(refusals(5000n, [deposit('50.00', 'standard_purchase')]), ['tax tax_code']);
   assert.deepEqual(refusals(5000n, [held('50.00', { held: 'money', tax: 'standard_sale' })]), ['tax tax_code']);

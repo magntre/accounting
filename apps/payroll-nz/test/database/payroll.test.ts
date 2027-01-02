@@ -727,6 +727,67 @@ test('the agreement on holiday pay is recorded by an owner, changed only by anot
   await assert.rejects(all(owner, mine, 'TRUNCATE holiday_pay_agreements'), /is not allowed/);
 });
 
+test('one correction takes a person who had left to nothing and gives another their missing final pay', async () => {
+  const tenant = randomUUID();
+  await setup(tenant, 'Pacific/Auckland');
+  const [importId, clerk, owner] = [randomUUID(), randomUUID(), randomUUID()];
+  const put = (text: string, ...values: unknown[]) => all(server, tenant, text, [tenant, ...values]);
+  await put(`INSERT INTO imports (tenant_id, id, kind, sha256, imported_by) VALUES ($1, $2, 'terms', repeat('0', 64), 'x')`, importId);
+  for (const [user, role] of [[clerk, 'clerk'], [owner, 'owner']]) {
+    await put('INSERT INTO users (tenant_id, id, name, role) VALUES ($1, $2, $3, $4)', user, 'Hana', role);
+    await put(`INSERT INTO identities (tenant_id, id, user_id, provider, issuer, subject)
+      VALUES ($1, $2, $2, 'google', 'issuer', $3)`, user, randomUUID());
+  }
+  const asOwner = { tenant, user: owner };
+  const person = async (code: string, starts: string, date: string) => {
+    const [employee, employment, hours] = [randomUUID(), randomUUID(), randomUUID()];
+    await put(`INSERT INTO employees (tenant_id, id, code, name, born, ird_state, bank_state)
+      VALUES ($1, $2, $3, 'Hana', '1990-01-01', 'not-given', 'not-given')`, employee, code);
+    await put(`INSERT INTO employments (tenant_id, id, employee_id, role, starts) VALUES ($1, $2, $3, 'Cook', $4)`, employment, employee, starts);
+    await put(`INSERT INTO terms (tenant_id, employment_id, dated, import_id, pay_fixed_by, rate_cents, rate_per, pay_cycle,
+      work_pattern, holiday_region) VALUES ($1, $2, $3, $4, 'hour-or-piece', 3000, 'hour', 'weekly', 'mon=8', 'auckland')`,
+      employment, starts, importId);
+    await put(`INSERT INTO declarations (tenant_id, employee_id, dated, received, import_id, tax_code, kiwisaver)
+      VALUES ($1, $2, $3, $3, $4, 'M', 'not-a-member')`, employee, starts, importId);
+    await put(`INSERT INTO hours (tenant_id, id, employment_id, worked_on, ordinary_seconds, overtime_seconds, entered_by)
+      VALUES ($1, $2, $3, $4, 28800, 0, $5)`, hours, employment, date, clerk);
+    assert.equal(await approveHours(server, asOwner, [hours]), undefined);
+    return { employment, hours };
+  };
+  const left = await person('E1', '2027-01-04', '2027-03-01');
+  const leaving = await person('E2', '2027-03-01', '2027-03-01');
+  const request = {
+    frequency: 'weekly', from: parseDate('2027-03-01'), to: parseDate('2027-03-07'), payDate: parseDate('2027-03-10'),
+  } as const;
+  const today = parseDate('2027-03-15');
+  const calculated = async (change: object = {}) => {
+    const result = await calculateRun(server, asOwner, { ...request, ...change }, today);
+    assert.ok('id' in result, JSON.stringify(result));
+    return result.id;
+  };
+  const run = await calculated();
+  assert.equal(await approveAsRead(server, asOwner, run), undefined);
+  const [header, ...rows] = await listEmployments(server, tenant);
+  const ended = [['E1', '2027-02-26'], ['E2', '2027-03-03']].map(([code, ends]) =>
+    rows.find((row) => row.startsWith(`${code},`))!.replace(/,none,none,/, `,${ends},moved,`));
+  assert.deepEqual(await importEmployments(server, tenant, 'operator', [header, ...ended].join('\n'), { correct: true }), { added: 0, ended: 2, unchanged: 0 });
+  const entered = await calculateRun(server, asOwner, { ...request, replaces: run }, today);
+  assert.match(JSON.stringify(entered), /E1 as Cook: has hours or leave on 2027-03-01, after their last day, 2027-02-26/);
+  const removed = randomUUID();
+  await put(`INSERT INTO hours (tenant_id, id, employment_id, worked_on, replaces, ordinary_seconds, overtime_seconds, entered_by)
+    VALUES ($1, $2, $3, '2027-03-01', $4, 0, 0, $5)`, removed, left.employment, left.hours, clerk);
+  assert.equal(await approveHours(server, asOwner, [removed]), undefined);
+  const corrected = await calculated({ replaces: run });
+  assert.equal(await approveAsRead(server, asOwner, corrected, [left, leaving].flatMap(({ employment }) =>
+    employment === left.employment ? [{ employmentId: employment, answer: 'paid-back' as const }] : [])), undefined);
+  const shown = await readRun(server, asOwner, corrected);
+  assert.ok('run' in shown);
+  const paid = new Map(shown.pays.map(({ employmentId, pay }) => [employmentId, pay]));
+  assert.equal(paid.get(left.employment)!.gross.minor, 0n);
+  assert.equal(paid.get(leaving.employment)!.gross.minor, 25_920n, '240.00 worked and 8% holiday pay owed');
+  assert.deepEqual(shown.afterLastDay, []);
+});
+
 test('a pay run is worked out from approved hours, approved as it stands, replaced by name and kept', async () => {
   const tenant = paying;
   await setup(tenant, 'Pacific/Auckland');
@@ -1640,7 +1701,7 @@ test('a last day recorded after a run was approved is told until a correction pa
     { frequency: 'weekly', from: parseDate('2027-03-08'), to: parseDate('2027-03-14'), payDate: parseDate('2027-03-17'), replaces: second },
     parseDate('2027-03-29'));
   const code = (result: object) => ('refused' in result ? (result.refused as { code: string }[])[0]!.code : undefined);
-  assert.equal(code(again), 'not_worked_out', 'nobody is left to pay');
+  assert.match(JSON.stringify(again), /cannot_correct.*E4 .*after their last day, 2027-03-07/, 'hours are still entered');
   const [gone, stays] = [await employed('E5'), await employed('E6')];
   await worked(gone, '2027-03-15');
   await worked(stays, '2027-03-15');
@@ -1649,7 +1710,7 @@ test('a last day recorded after a run was approved is told until a correction pa
   const without = await calculateRun(server, owner,
     { frequency: 'weekly', from: parseDate('2027-03-15'), to: parseDate('2027-03-21'), payDate: parseDate('2027-03-24'), replaces: third },
     parseDate('2027-03-29'));
-  assert.equal(code(without), 'would_drop', 'a correction takes no pay back');
+  assert.match(JSON.stringify(without), /cannot_correct.*E5 .*after their last day, 2027-03-14/, 'days are still entered');
   await worked(stays, '2027-03-22');
   const draft = await calculated('2027-03-22');
   await leaves(stays, '2027-03-25');

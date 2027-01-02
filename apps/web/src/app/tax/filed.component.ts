@@ -6,6 +6,7 @@ import { ReportStore } from '../reports/report-state.ts';
 import { today, worthRetrying } from '../reports/report-texts.ts';
 import { API, SESSION } from '../services.ts';
 import { AmendmentComponent } from './amendment.component.ts';
+import { WithdrawComponent } from './withdraw.component.ts';
 import { filedProblem, filedView } from './filed-view.ts';
 import { ReturnBoxesComponent } from './return-boxes.component.ts';
 import { taxReturn, taxReturnExportPath } from './return-api.ts';
@@ -15,7 +16,7 @@ import { SayDirective } from '../../../../../libs/web/src/say.directive.ts';
 
 @Component({
   selector: 'app-filed-return',
-  imports: [AmendmentComponent, BusinessNameComponent, NoticeComponent, ReturnBoxesComponent, RouterLink, PageComponent, ChartLinkComponent, SayDirective],
+  imports: [AmendmentComponent, WithdrawComponent, BusinessNameComponent, NoticeComponent, ReturnBoxesComponent, RouterLink, PageComponent, ChartLinkComponent, SayDirective],
   template: `
     @let now = store.state();
     <app-page heading="Recorded GST return">
@@ -80,6 +81,7 @@ import { SayDirective } from '../../../../../libs/web/src/say.directive.ts';
           @if (shown() && signedIn(); as session) {
             @if (now.kind === 'ready') {
               <app-amendment [record]="now.report" [today]="todayIn(session.timeZone)" [currency]="session.currency" [decimals]="session.decimals" (recorded)="after($event)" />
+              <app-withdraw [record]="now.report" [currency]="session.currency" [timeZone]="session.timeZone" (recorded)="after($event)" />
             }
           }
         </div>

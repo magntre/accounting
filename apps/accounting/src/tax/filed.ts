@@ -6,6 +6,7 @@ import { dayAfter } from '../dates.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { periodHolding, type FiledPeriod } from './return-preview.ts';
 import { settingsOn, type Registration } from './settings.ts';
+import { stands } from './stands.ts';
 import { latestCodingSupply, latestSupply } from './supply.ts';
 
 export const supplyJoins = `${latestSupply('t')}
@@ -18,8 +19,8 @@ export const countsOn = `greatest(least(d.due_date, paid_early.day), CASE WHEN t
 
 export const countedOn = `coalesce(i.counted_on, ${countsOn})`;
 
-export const counts = (f: string) => `(${f}.state <> 'requested' OR EXISTS (SELECT FROM return_decisions x
-  WHERE x.tenant_id = ${f}.tenant_id AND x.return_id = ${f}.id AND x.outcome = 'accepted'))`;
+export const counts = (f: string) => `(${stands(f)} AND (${f}.state <> 'requested' OR EXISTS (SELECT FROM return_decisions x
+  WHERE x.tenant_id = ${f}.tenant_id AND x.return_id = ${f}.id AND x.outcome = 'accepted')))`;
 
 export const latestBoxes = (versions: string) => `SELECT DISTINCT ON (r.period_end) r.period_start::text AS start,
     r.period_end::text AS "end",

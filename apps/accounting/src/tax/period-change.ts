@@ -10,13 +10,14 @@ import { monthOn } from '../reports/years.ts';
 import { record } from '../users/events.ts';
 import { periodHolding } from './return-preview.ts';
 import { joinedChanges, lastTaxed, registration, type By, type Dated, type Registration } from './settings.ts';
+import { stands } from './stands.ts';
 import { addSetting, sameCycle, startsSetting } from './stored-settings.ts';
 
 export const fromRegistration = 'registration';
 
 async function mayRestate(client: PoolClient, tenant: string, found: Registration, closed: Day): Promise<boolean> {
   if (found.history.length !== 1 || closed >= found.history[0]!.startsOn) return false;
-  const { rowCount } = await client.query('SELECT FROM tax_returns WHERE tenant_id = $1 AND registration_id = $2 LIMIT 1', [tenant, found.id]);
+  const { rowCount } = await client.query(`SELECT FROM tax_returns r WHERE tenant_id = $1 AND registration_id = $2 AND ${stands('r')} LIMIT 1`, [tenant, found.id]);
   return !rowCount;
 }
 

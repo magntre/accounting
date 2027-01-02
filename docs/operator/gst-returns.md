@@ -29,8 +29,9 @@ got it, as `YYYY-MM-DD`: after the period ends and not after today in the books'
 time zone), and may take a `reference` of up to 100 characters and
 a `note` of up to 500. It records exactly what that preview listed and answers
 what `GET /api/tax/returns` does: each record with its `state`, `filed`,
-`external` or, after an amendment, `requested`, `accepted` or `declined`, and
-unless it is `external` its `boxes`, `filedOn`, `reference` and `note`.
+`external`, `withdrawn` or, after an amendment, `requested`, `accepted` or
+`declined`, and unless it is `external` its `boxes`, `filedOn`, `reference` and `note`.
+Only a `withdrawn` record also has `was`, `never_sent` or `sent_differently`.
 A period is recorded once, after it has ended, earliest first,
 and if it starts after the opening balances, with every posting up to its end
 booked. When box 15 differs from the tax of the items, the difference is posted
@@ -94,12 +95,33 @@ and neither is after today where the books are. An unknown id answers
 waiting), `requested_on` or `decided_on` (the date is outside those bounds),
 `unsettled` (try again once the ledger has booked the postings), `not_untaken`
 (read the list again), `rounding` (send a `note`), `not_requested` (that version
-is not a request), `decided`, `no_role` (give the roles), and `not-registered`
-or `no_books` as for a preview. After a lost answer, `requested` or `decided`
+is not a request), `decided`, `withdrawn` (the return is withdrawn), `no_role`
+(give the roles), and `not-registered` or `no_books` as for a preview. After a lost answer, `requested` or `decided`
 says only that a request or an outcome is recorded: read the list to
 see which one, also before asking again, because once a request is declined the
-same one would be recorded anew. A return cannot yet be withdrawn, and an
-amendment that Inland Revenue made differently cannot yet be recorded.
+same one would be recorded anew. An amendment that Inland Revenue made
+differently cannot yet be recorded.
+
+A return recorded here by mistake, never sent or sent with other figures or on
+another day than recorded, is withdrawn with `POST /api/tax/returns/<id>/withdraw`
+(`tax.returns.file`): `was` (`never_sent` or `sent_differently`), `reason` (up to
+200 characters), the authenticator `code` and, in a locked period, `bookOn`. The
+return stays listed as `withdrawn` and nothing counts it: its entries can be
+counted again and its rounding is reversed. Then record the period again: it
+gets the next version. A return of a closed period is withdrawn too: nothing is booked in
+that period.
+Payments coded to GST stay as they are. It answers what `GET /api/tax/returns`
+does, or `not_found` for an unknown id. It refuses with `withdrawn`,
+`filed_elsewhere` (take that back instead), `amended`, `later_return` (withdraw
+the later one first), `rounding_unsettled` (try again once the ledger has booked
+the rounding entry), `period_locked` (send `bookOn`, the day
+the refusal gives as its `value`), `book_on` (that day cannot take the
+reversal; a `value` is the day to send, and none means send no `bookOn`). It refuses a code with
+`code_wrong`, `code_wait` (try again after the time it gives), `not_enrolled` or
+`authenticator_not_set_up`. Send a
+new code with every try: one code is taken once, also by a request that is then
+refused. After a lost answer, `withdrawn` means the return is withdrawn. A return that was sent
+as recorded but is wrong is amended, not withdrawn.
 
 A period you filed elsewhere, such as one before these books, is recorded with
 this command, earliest first, once it has ended and every posting up to its end

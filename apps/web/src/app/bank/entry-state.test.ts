@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { Api, ApiError } from '../api.ts';
 import { codingProblems, changedText, earlierText, differenceText, exchangeText, paidAbroadText, preparedPaidText, settledText, taxedText } from './coding-texts.ts';
 import type { CodingChoices } from './coding-api.ts';
-import { EntryStore, firstAsked, offered, soleOffer, takesShare, transferHints, payeeName, earlierFocus, fromEarlier, leftByChange, paidInto, type EntryState, type Typed } from './entry-state.ts';
+import { EntryStore, firstAsked, offered, soleOffer, takesShare, transferHints, payeeName, earlierFocus, fromEarlier, leftByChange, paidInto, stillAsked, type EntryState, type Typed } from './entry-state.ts';
 import type { Entered } from './parts-draft.ts';
 import { found, options } from './find.ts';
 import { codingChoices } from './coding-api.ts';
@@ -50,6 +50,16 @@ test('a booking is told as going to an account, a document, a transfer or severa
   assert.equal(to({ transfer: '1010' }), '1010 Savings');
   assert.equal(to({ account: '4000' }, { account: '4000' }, { account: '4000' }), '3 accounts');
   assert.equal(to({ account: '4000' }, { document: 'i' }), '2 parts');
+});
+
+test('after a file is attached the next thing asked for is the tax code, and otherwise the button that goes on', () => {
+  const asked = (registered: boolean, part: object) => stillAsked({ kind: 'ready', choices: { ...choices, registered }, parts: [part] } as unknown as EntryState);
+  assert.equal(asked(true, {}), undefined);
+  assert.equal(asked(true, { pays: { account: '4000' } }), 'tax');
+  assert.equal(asked(false, { pays: { account: '4000' } }), 'go');
+  assert.equal(asked(true, { pays: { account: '4000' }, tax: 'standard_purchase' }), 'go');
+  assert.equal(asked(true, { pays: { document: 'i' } }), 'go');
+  assert.equal(stillAsked({ kind: 'loading' } as unknown as EntryState), undefined);
 });
 
 test('nothing is sent while a part is unfinished, and a change drops the plan', async () => {
@@ -515,11 +525,11 @@ test('money moved to another own account fills from the waiting side, is sent wi
 
 test('a transfer that is refused says it in words about the two accounts, once', async () => {
   const known = { ...choices, transfers: { accounts: [{ code: '120', name: 'Credit card', currency: 'USD' }], waiting: [], coded: [] } };
-  const answer = (path: string): [number, unknown] | undefined => (path.endsWith('choices') ? [200, known] : path.endsWith('plan') ? refusal(409, { code: 'not-built' }, { code: 'not-built' }) : undefined);
+  const answer = (path: string): [number, unknown] | undefined => (path.endsWith('choices') ? [200, known] : path.endsWith('plan') ? refusal(409, { code: 'other_currency' }, { code: 'other_currency' }) : undefined);
   const { entry, ready } = await opened(answer);
   entry.change(0, { pays: { transfer: '120' } });
   await entry.go();
-  assert.deepEqual(ready().problems, ['Money between two accounts in the same foreign currency cannot be recorded as a transfer yet.']);
+  assert.deepEqual(ready().problems, ['The two accounts have different currencies. Record this as a conversion instead.']);
   assert.deepEqual(codingProblems(new ApiError(409, 'refused', 'r', [{ code: 'which_side' }, { code: 'which_side' }]), false), [
     'More than one transfer could be the other side of this one. Say which above.',
   ]);
@@ -557,6 +567,9 @@ test('an offer is the one to start on only when it is the only one on an untouch
   const waiting = (...sides: (typeof side)[]) => ({ accounts: [], waiting: sides, coded: [] });
   assert.equal(soleOffer(known, line, [part]), undefined);
   assert.equal(soleOffer({ ...known, documents: [bill] }, line, [part]), 'match');
+  assert.equal(soleOffer({ ...known, documents: [bill, { ...bill, id: 'c' }] }, line, [part]), undefined);
+  const told = { ...known, transfers: waiting(side), documents: [bill, { ...bill, id: 'c', party: 'Rimu' }] };
+  assert.deepEqual(transferHints(told, { ...line, text: 'Coast Power' }, [part]).waiting, []);
   assert.equal(soleOffer({ ...known, alike }, line, [part]), 'earlier');
   assert.equal(soleOffer({ ...known, transfers: waiting(side) }, line, [part]), 'move');
   assert.equal(soleOffer({ ...known, transfers: waiting(side, { ...side, line: 'x' }) }, line, [part]), undefined);

@@ -188,8 +188,8 @@ invoice. On the invoice and hybrid bases a taxed or zero-rated deposit is
 refused: make the invoice first. `money` is money paid too much, paid by mistake
 or paid with nothing agreed yet. It is outside GST and takes no other code. A
 `voucher`, a voucher or prepaid right to buy, is not built yet, and neither is
-paying held money back or bringing it in with the opening balances. Undoing the
-coding takes the held money and its GST back, once no use of it stands.
+bringing held money in with the opening balances. Undoing the coding takes the
+held money and its GST back, once nothing of it is used or given back.
 A part with no `held`, or one that is not one of these, is refused with
 `held_kind`, and a coding of held money with no contact with `contact_needed`.
 A `--contact` name that no contact has yet adds that contact.
@@ -224,10 +224,30 @@ exchange result. **Take back** on the invoice undoes the use, and so does
 `:payment`, for a person who may undo codings. The money can be used again once
 the books have the reversal.
 
+Money given back to the customer is coded on the money-out line, to the same
+account and with the same `contact`. `from` and `fromPart` say which held money
+it is (the ids as listed in `held` on an invoice of that customer, both as text),
+the amount has a minus, and there is no `held` or `tax`:
+
+```json
+[{ "account": "2220", "amount": "-46.00", "from": "id of the held money", "fromPart": "1" }]
+```
+
+Until held money is listed by customer, money of a customer with no invoice
+that shows it in `held` cannot be given back.
+
+All of it or a part can go back, never more than is left, from a line in the
+currency it is held in, dated on or after the day it was received. The GST a
+deposit counted comes off on the date of the line, at the deposit's own code and
+in proportion to the part given back. In US dollars or euro, the difference
+between the home value it arrived at and that of the money paid out goes to the
+exchange result. Undoing the coding holds the money again.
+
 ### Money between your own accounts
 
 For money moved to or from another of your bank accounts, name that account's
-code, in one part that is the whole line:
+code, in one part that is the whole line (between accounts in a foreign currency
+a bank fee may be a second part, below):
 
 ```json
 [{ "account": "120", "amount": "-500.00" }]
@@ -237,9 +257,18 @@ It is booked against the account with the role `transfers`, never straight to
 the other bank account, so each side is coded from its own line and nothing is
 booked twice. No tax code is needed: where the books are registered it is
 outside GST, and only `outside` is accepted if one is sent. Both accounts are in
-the books' home currency; accounts in different currencies are a
+one currency; accounts in different currencies are a
 [conversion](#exchange-rates), booked with `bank convert` or in the browser from
 either line, where the person chooses the other one.
+
+Between two accounts in one foreign currency the money takes its value in the
+home currency along, so nothing is gained or lost. Code the side that left first:
+the arriving line is refused with `side_not_coded` until then. The value waits on
+the `transfers` account and the arriving side takes exactly that. A bank fee is a
+second part on an expense account, `-15.00` beside `1000.00` for a line of 985.00,
+and is valued at the same rate. On the arriving line the transfer part is what
+left, and comes first. The side that left is not taken back while the arriving side is coded
+(`answered`). Money that arrives in two parts is not built yet.
 
 A side links to the other one when exactly one waits for it: the same two
 accounts, the same amount the other way, at most five days apart. When several
@@ -316,6 +345,17 @@ payment first.
 A line is marked in the lists of lines when what it books in a foreign currency
 account is dated before money that had already been taken out of that account when
 it was coded, whatever the line's own currency: what was booked earlier stays.
+
+A bank account in `EUR` or `USD` marked with `bank owing`, such as a credit card
+or an account with an overdraft, may take out more than it holds. What is owed
+beyond that is carried at the line's rate. Money in while it owes, a repayment, a
+refund or a conversion into it, releases the debt at its weighted average, and the
+difference goes to `fx_result` at once; what is over past zero is held at its own
+value. A repayment from another account of the same currency takes both at what
+they carry. `bank undo` of money in is taken even when it was used since. That the
+part of a debt repaid counts at once is our reading of how to keep books, not
+advice about income tax: ask whoever prepares your return. Opening balances below
+zero are not built yet.
 
 A payout from a gateway clearing account into the bank account of the same
 currency is coded to that account, with the amount taken out of it. It is your

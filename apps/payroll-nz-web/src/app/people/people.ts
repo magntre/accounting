@@ -80,7 +80,7 @@ export function paidAfterSaid({ end, paidAfter: paid }: Role, year: number) {
       said:
         from <= end
           ? `${approved}, so it has no final pay, such as holiday pay owed. ${open}`
-          : `${approved}, and is for days after it. If the day is wrong, correct it. If it is right, this pay cannot be taken back here yet.`,
+          : `${approved}, and is for days after it. If the day is wrong, correct it. If it is right, ${correction ? 'the correction waiting for approval brings this pay to $0.00.' : 'calculate a correction of that pay run: it brings this pay to $0.00.'}`,
       open: correction ? 'Open the correction' : 'Open the pay run',
     };
   });

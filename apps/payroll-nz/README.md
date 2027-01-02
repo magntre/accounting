@@ -386,7 +386,8 @@ paid back) or `neither`. For `neither` the pay goes on counting as paid for tax.
 as `not_worked_out`, with each reason in the `value` of its detail. A reason
 that leaving one employment out would lift has the code `cannot_pay` instead,
 and its `value` is the employment’s id, a space and the reason as
-`not_worked_out` words it. `"leaveOut"` holds
+`not_worked_out` words it. For someone the corrected run paid the code is
+`cannot_correct`, with the same `value`: they cannot be left out. `"leaveOut"` holds
 `{"employment"}`, each with a `"note"` of up to 200 characters if wanted. One
 that can be worked out is paid as usual, whatever `"leaveOut"` says, unless a
 correction sends `"paidElsewhere": true` for someone the corrected run left out:
@@ -734,7 +735,10 @@ approved yet: that draft is removed when it is thrown away or calculated again.
 
 - Nobody is paid twice for days that another run covers.
 - A correction is a new run, for the same pay cycle and period, that names the
-  one it replaces. It has to pay everyone the old one paid. It holds the whole
+  one it replaces. It has to pay everyone the old one paid. Someone whose last day
+is before the period is in it with a pay of nothing, and it is refused while
+hours or leave are recorded for them after that day. A correction to 0 hours is taken for a day outside the employment,
+so that such a day can be taken off; nothing else is. It holds the whole
   pay for the period, not the difference from the old one.
 - An approved run is replaced only when its correction is approved. Until then it
   is the run for those days: the correction counts in no later average and no

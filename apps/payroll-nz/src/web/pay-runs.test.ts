@@ -51,6 +51,9 @@ test('why a run is not worked out is told, and another refusal by its code alone
     code: 'refused',
     details: [{ code: 'not_worked_out', value: 'E1 as Cook: has overtime' }],
   });
+  for (const code of ['cannot_pay', 'cannot_correct']) {
+    assert.throws(() => worked(refused(code, 'a E1 as Cook: has no terms')), { code: 'refused', details: [{ code, value: 'a E1 as Cook: has no terms' }] });
+  }
   assert.throws(() => worked(refused('already_paid', 'a run already pays some')), { details: [{ code: 'already_paid' }] });
   assert.throws(() => worked(refused('not_allowed', 'no')), { code: 'forbidden' });
 });

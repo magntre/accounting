@@ -3,7 +3,7 @@ import type { PoolClient } from 'pg';
 import { creditedLine, creditedOn, creditUndone } from '../documents/credited.ts';
 import { bookingDay, type Late } from '../books/first-open-day.ts';
 import { lockPostings } from '../books/opening-balances.ts';
-import { coveredBy, drawnFrom, putInto, released } from '../fx/carried.ts';
+import { coveredBy, drawnFrom, paidIn, putInto, released, share } from '../fx/carried.ts';
 import { heldIn, type Of } from '../fx/movements.ts';
 import { toHome, type Quote } from '../fx/rate.ts';
 import { rateOn } from '../fx/rates.ts';
@@ -22,6 +22,8 @@ import type { Annotation } from './annotation.ts';
 import { lockBankAccount } from './lines.ts';
 import { transferOf, type Transfer } from './transfers.ts';
 import { signedAmount } from './statement.ts';
+import { heldRole } from './money-held.ts';
+import { namesHeld, refundsIn } from './money-refund.ts';
 import { judgeCoding, payoutsIn, type Account, type Coding, type Drawn, type Part, type Payouts } from './parts.ts';
 import { latestSupply, supplyInfoNow } from '../tax/supply.ts';
 import { postingsByKey } from '../outbox/by-key.ts';
@@ -37,7 +39,7 @@ export type Planned = Coding & {
   currency: string;
   version: number;
   registration?: string;
-  valued?: { rate: Rated; carried: bigint; bank: string };
+  valued?: { rate?: Rated; carried: bigint; bank: string };
   codes: Map<string, string>;
   names: Map<string, string>;
   transfer?: Transfer;
@@ -185,6 +187,7 @@ export async function accountsOf(client: PoolClient, tenant: string) {
   const { rows } = await client.query<Account & { name: string; type: string }>(
     `SELECT a.id, a.code, a.name, a.type, a.role,
        EXISTS (SELECT FROM bank_accounts b WHERE b.tenant_id = a.tenant_id AND b.account_id = a.id) AS bank,
+       EXISTS (SELECT FROM bank_accounts b WHERE b.tenant_id = a.tenant_id AND b.account_id = a.id AND b.can_owe) AS "canOwe",
        a.stopped_at IS NOT NULL AS stopped
      FROM accounts a WHERE a.tenant_id = $1 ORDER BY a.code`,
     [tenant],
@@ -227,6 +230,79 @@ function gatewayPart({ line, accounts, parts }: Omit<Valuing, 'maxAgeDays' | 'he
   return undefined;
 }
 
+type Money = { account: string; currency: string; amount: bigint; heldOn: string };
+type Spending = Money & { home: string; date: string; canOwe?: boolean; maxAgeDays: number };
+
+export async function spent(client: PoolClient, tenant: string, { account, currency, amount, heldOn, canOwe, ...on }: Spending) {
+  const of = { account, currency, date: heldOn };
+  const balances = await settledBalances(client, tenant, of, { onAnyDay: canOwe });
+  if ('refused' in balances) return balances;
+  if (canOwe) {
+    const covered = coveredBy(balances, amount);
+    let excess: bigint | undefined = 0n;
+    if (covered.short) {
+      const rate = await rateOn(client, tenant, currency, on.date, on.maxAgeDays);
+      if ('refused' in rate) return rate;
+      excess = toHome({ minor: covered.short, currency }, rate, on.home)?.minor;
+    }
+    if (excess === undefined) return refused({ code: 'too_large', message: 'the home value of the amount is too large' });
+    return drawnFrom(covered, amount, excess).value;
+  }
+  const given = released(balances, amount);
+  if (given !== 'overdrawn') return given;
+  const message = `the account does not hold this much ${currency} from ${heldOn} on: code the money that came in first, and see outbox list for money the ledger did not take. A credit card or an overdraft can be marked as one that owes money: bank owing`;
+  return refused({ code: 'overdrawn', message });
+}
+
+export async function repaying(client: PoolClient, tenant: string, { account, currency, amount, heldOn }: Money) {
+  const of = { account, currency, date: heldOn };
+  const balances = await settledBalances(client, tenant, of, { onAnyDay: true });
+  if ('refused' in balances) return balances;
+  return (value: bigint) => paidIn(balances, amount, value).home;
+}
+
+async function givenUp(client: PoolClient, tenant: string, { line, accounts, maxAgeDays, heldOn }: Omit<Valuing, 'parts'>) {
+  const { currency, home, date } = line;
+  const canOwe = accounts.find(({ id }) => id === line.bank)?.canOwe;
+  const amount = -BigInt(line.amount);
+  return spent(client, tenant, { account: line.bank, currency, amount, heldOn, home, date, canOwe, maxAgeDays });
+}
+
+async function settleOf(client: PoolClient, tenant: string, { line, accounts, heldOn }: Pick<Valuing, 'line' | 'accounts' | 'heldOn'>) {
+  const amount = BigInt(line.amount);
+  if (amount <= 0n || !accounts.find(({ id }) => id === line.bank)?.canOwe) return undefined;
+  return repaying(client, tenant, { account: line.bank, currency: line.currency, amount, heldOn });
+}
+
+async function movedValue(
+  client: PoolClient,
+  tenant: string,
+  given: Omit<Valuing, 'parts'>,
+  { to, moves }: { to: Transfer['to']; moves: NonNullable<Transfer['moves']> },
+) {
+  const { line, accounts } = given;
+  const holding = (role: string) => accounts.find((account) => account.role === role)?.id;
+  const clearing = holding('fx_clearing');
+  if (!clearing) return refused(noRole(...missingRoles(holding, 'fx_clearing', 'fx_result')));
+  const total = BigInt(line.amount);
+  const { amount, value: left } = moves;
+  let whole = left;
+  if (whole === undefined) {
+    const out = await givenUp(client, tenant, given);
+    if (typeof out !== 'bigint') return out;
+    whole = out;
+  }
+  const of = left === undefined ? -total : amount;
+  const toHome = (minor: bigint) => (minor < 0n ? -share(whole, -minor, of) : share(whole, minor, of));
+  const beside = toHome(total - amount);
+  const value = left ?? -whole - beside;
+  const drawn = { account: to.id, currency: line.currency, amount, value };
+  const carried = value + beside;
+  const settle = await settleOf(client, tenant, given);
+  if (settle && 'refused' in settle) return settle;
+  return { currency: line.home, toHome, carried: settle ? undefined : carried, settle, drawn, clearing, result: holding('fx_result'), rate: undefined };
+}
+
 async function foreignValue(client: PoolClient, tenant: string, { line, accounts, parts, maxAgeDays, heldOn }: Valuing) {
   const holding = (role: string) => accounts.find((account) => account.role === role)?.id;
   const clearing = holding('fx_clearing');
@@ -240,11 +316,8 @@ async function foreignValue(client: PoolClient, tenant: string, { line, accounts
   let carried: bigint | undefined;
   let drawn: Drawn | undefined;
   if (amount < 0n) {
-    const short = `the account does not hold ${from}: code the money that came in first, and see outbox list for money the ledger did not take`;
-    const balances = await settledBalances(client, tenant, { account: line.bank, currency, date: heldOn });
-    if ('refused' in balances) return balances;
-    const given = released(balances, -amount);
-    if (given === 'overdrawn') return refused({ code: 'overdrawn', message: short });
+    const given = await givenUp(client, tenant, { line, accounts, maxAgeDays, heldOn });
+    if (typeof given !== 'bigint') return given;
     carried = -given;
   }
   const gateway = gatewayPart({ line, accounts, parts });
@@ -266,7 +339,9 @@ async function foreignValue(client: PoolClient, tenant: string, { line, accounts
       drawn = { ...gateway, currency, value: -home };
     }
   }
-  const foreign = { currency: line.home, toHome: converted, carried, drawn, clearing };
+  const settle = await settleOf(client, tenant, { line, accounts, heldOn });
+  if (settle && 'refused' in settle) return settle;
+  const foreign = { currency: line.home, toHome: converted, carried, settle, drawn, clearing };
   const { quoted, quote, date: rateDate, source } = rate;
   return { ...foreign, result: holding('fx_result'), rate: { quoted, quote, date: rateDate, source } };
 }
@@ -323,18 +398,28 @@ async function plan(client: PoolClient, tenant: string, id: string, parts: Part[
   if ('refused' in tax) return tax;
   const contact = await contactOf(client, tenant, about.contact);
   if (contact && 'refused' in contact) return contact;
-  const unnamed = contact ? -1 : parts.findIndex((part) => part.document === undefined && part.held !== undefined);
+  const holding = accounts.find(({ role }) => role === heldRole)?.code;
+  const unnamed = contact ? -1 : parts.findIndex((part) =>
+    part.document === undefined && (part.held !== undefined || (part.account === holding && namesHeld(part))));
   if (unnamed >= 0) {
     return refused({ code: 'contact_needed', message: 'say whose money this is: give the customer as the contact', row: unnamed + 1 });
   }
   const transfer = await transferOf(client, tenant, { line, parts, accounts });
   if (transfer && 'refused' in transfer) return transfer;
   const amount = BigInt(line.amount);
+  const valuing = { line, accounts, parts, maxAgeDays, heldOn };
   const foreign =
-    line.currency === line.home ? undefined : await foreignValue(client, tenant, { line, accounts, parts, maxAgeDays, heldOn });
+    line.currency === line.home
+      ? undefined
+      : transfer?.moves
+        ? await movedValue(client, tenant, valuing, { to: transfer.to, moves: transfer.moves })
+        : await foreignValue(client, tenant, valuing);
   if (foreign && 'refused' in foreign) return foreign;
   const payouts = await payoutValues(client, tenant, { line, accounts, parts, heldOn });
   if (payouts && 'refused' in payouts) return payouts;
+  const terms = { date: line.date, currency: line.currency, contact: contact?.id };
+  const refunds = await refundsIn(client, tenant, { line: terms, parts, accounts, registered: tax.settings !== undefined });
+  if ('refused' in refunds) return refunds;
   const documents = await openDocuments(client, tenant, parts);
   const closed = parts.flatMap(({ document }) =>
     document === undefined || documents.some(({ id }) => id === document.toLowerCase()) ? [] : [document]).filter(isUuid);
@@ -343,6 +428,7 @@ async function plan(client: PoolClient, tenant: string, id: string, parts: Part[
   const coding = judgeCoding(parts, {
     foreign,
     payouts,
+    refunds,
     line: { date: line.date, amount, currency: line.currency, bank: line.bank },
     accounts,
     documents,
@@ -368,12 +454,12 @@ async function plan(client: PoolClient, tenant: string, id: string, parts: Part[
 export function planDigest(line: string, planned: Planned): string {
   const { date, booked, amount, currency, version, registration, lines, rows, paid, warnings, hints, valued } = planned;
   const shown = lines.map(({ account }) => [planned.codes.get(account), planned.names.get(account)]);
-  const { note, contact, transfer, held } = planned;
+  const { note, contact, transfer, held, refunds } = planned;
   const digested = {
     ...{ line: line.toLowerCase(), date, amount, currency, version, registration, lines, shown, rows, paid, warnings, hints, valued },
     ...{ contact: contact && { id: contact.id, name: contact.name }, note, booked: booked === date ? undefined : booked },
     ...{ transfer: transfer && { other: transfer.other, answers: transfer.answers, shown: transfer.shown } },
-    ...{ held: held?.length ? held : undefined },
+    ...{ held: held?.length ? held : undefined, refunds: refunds?.length ? refunds : undefined },
   };
   const text = JSON.stringify(digested, (_, value) => (typeof value === 'bigint' ? String(value) : value));
   return hash('sha256', text, 'base64url');
@@ -476,7 +562,7 @@ async function saveMatch(
   client: PoolClient,
   tenant: string,
   { line, posting, contactId, contactName, note }: { line: string; posting: string; contactId?: string; contactName?: string; note?: string },
-  { version, rows, paid, held = [], registration, currency, date, valued }: Planned,
+  { version, rows, paid, held = [], refunds = [], registration, currency, date, valued }: Planned,
 ): Promise<void> {
   const match = randomUUID();
   await client.query(
@@ -494,7 +580,7 @@ async function saveMatch(
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)`,
       [
         ...[tenant, id, match, registration, row.position, row.direction, row.code, row.reason, row.supplyInfo],
-        ...[currency, ...amounts, ...rateColumns({ valued })],
+        ...[currency, ...amounts, ...(row.rate ?? rateColumns({ valued }))],
       ],
     );
     await saveDue(client, tenant, { taxRow: id, net: row.net, tax: row.tax, gross: row.gross }, posting, date, home);
@@ -504,6 +590,13 @@ async function saveMatch(
       `INSERT INTO money_held (tenant_id, match_id, position, kind, currency, amount, home_amount)
        VALUES ($1, $2, $3, $4, $5, $6, $7)`,
       [tenant, match, position, kind, currency, String(amount), String(home)],
+    );
+  }
+  for (const { position, from, part, amount, home } of refunds) {
+    await client.query(
+      `INSERT INTO money_held_use (tenant_id, match_id, position, held_match_id, held_position, amount, home_amount)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [tenant, match, position, from, part, String(amount), String(home)],
     );
   }
   for (const { position, document, amount: allocated, released, dues } of paid) {

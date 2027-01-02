@@ -35,6 +35,13 @@ it was booked, and the general part of accounting knows no country.
   declining releases them. Only an accepted version counts, and its rounding is
   posted then. No version is edited. For a period filed elsewhere, which has no
   figures here, a version's boxes and entries are the change only.
+- A return recorded here by mistake is withdrawn: the newest one, with no change
+  asked for or accepted. The withdrawal is a row of its own with who, when and
+  why, and says whether the return was never sent or was sent with other figures
+  or on another day. The return stays listed and nothing counts it: its items are
+  freed, its rounding is reversed, and the period is recorded again as the next
+  version. Once these books send returns themselves, one that Inland Revenue
+  answered cannot be withdrawn as never sent.
 - Supply information held later is a dated record beside the bill or the coding
   of a bank line, not a change to what was booked. Its tax counts from the later of the due and that day.
 - A purchase claimed in a later return than the one its payment falls in (its
@@ -101,6 +108,9 @@ it was booked, and the general part of accounting knows no country.
   and in the same entry a negative tax row and due that give back the deposit's
   GST in proportion, both dated the day of the use. The deposit's own row is
   never changed. Shares are cumulative, so the parts add up to what was taken.
+- Held money given back to the customer is taken from it the same way, from a
+  money-out line: a negative tax row and due of the date of the line take off
+  what the deposit counted (GSTA 1985 s 25(1)(a)).
 - Money recovered after a write-off is a credit of its own kind that names the
   write-off and takes back part of it, so the invoice is owed that much again.
   Where the write-off claimed tax, the recovered share of it, rounded to the

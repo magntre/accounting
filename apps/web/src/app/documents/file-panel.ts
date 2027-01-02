@@ -38,6 +38,8 @@ export function mayWithFiles(of: FilesOf, permissions: readonly ShownPermission[
 
 export const isImage = ({ type }: { readonly type: string }) => type === 'image/jpeg' || type === 'image/png';
 
+export const shows = (file: { readonly type: string }, viewsPdf: boolean) => isImage(file) || viewsPdf;
+
 const key = (person: string) => `accounting.files-panel:${person}`;
 
 export function rememberedOpen(store: () => Storage, person: string): boolean {
@@ -62,12 +64,14 @@ export class PageFiles {
   readonly may;
   readonly noun;
   readonly store;
+  readonly #wanted;
   readonly ready;
+  readonly listed;
   readonly open;
   readonly picked;
   readonly chosen;
 
-  constructor(api: Api, of: FilesOf, id: () => string, reader: () => Reader, storage: () => Storage) {
+  constructor(api: Api, of: FilesOf, id: () => string, reader: () => Reader, storage: () => Storage, viewsPdf = () => navigator.pdfViewerEnabled) {
     this.#storage = storage;
     this.#person = computed(() => reader()?.user.name ?? '');
     this.may = computed(() => mayWithFiles(of, reader()?.permissions));
@@ -77,7 +81,12 @@ export class PageFiles {
       const now = this.store().state();
       return now.kind === 'ready' ? now : undefined;
     });
-    this.open = linkedSignal(() => rememberedOpen(storage, this.#person()));
+    this.#wanted = linkedSignal(() => rememberedOpen(storage, this.#person()));
+    this.listed = computed(() => {
+      const all = this.ready()?.files ?? [];
+      return all.length > 0 && !all.some((file) => shows(file, viewsPdf()));
+    });
+    this.open = computed(() => this.listed() || this.#wanted());
     this.picked = linkedSignal({ source: this.store, computation: () => '' });
     this.chosen = computed(() => {
       const all = this.ready()?.files ?? [];
@@ -89,7 +98,11 @@ export class PageFiles {
     const open = !this.open();
     rememberOpen(this.#storage, this.#person(), open);
     this.store().hush();
-    this.open.set(open);
+    this.#wanted.set(open);
+  }
+
+  reveal(): void {
+    this.#wanted.set(true);
   }
 
   pick(id: string): void {
@@ -97,12 +110,13 @@ export class PageFiles {
     this.picked.set(id);
   }
 
-  async add(file: File): Promise<void> {
+  async add(file: File): Promise<boolean> {
     const store = this.store();
     const added = await store.add(file);
-    if (added === undefined || store !== this.store()) return;
+    if (added === undefined || store !== this.store()) return false;
     this.picked.set(added);
-    this.open.set(true);
+    this.reveal();
+    return true;
   }
 }
 

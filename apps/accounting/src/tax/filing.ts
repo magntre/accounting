@@ -12,6 +12,7 @@ import { unsettledTo } from '../reports/reports.ts';
 import { missingRoles, noRole } from './missing-role.ts';
 import { record, type Actor } from '../users/events.ts';
 import { countsOn, filedReturns, nextToFile, supplyJoins, type Filed } from './filed.ts';
+import { stands } from './stands.ts';
 import { asRecord, recordColumns, recordedReturns, type RecordRow } from './record.ts';
 import { defaultTake, periodHolding, takenThrough } from './return-preview.ts';
 import { booked, duesWithin, stored, type Row, type StoredDue } from './returns.ts';
@@ -92,7 +93,8 @@ async function insertReturn(
   const id = randomUUID();
   await client.query(
     `INSERT INTO tax_returns (tenant_id, id, registration_id, period_start, period_end, state, boxes, filed_on,
-       reference, note) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+       reference, note, version) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
+       (SELECT coalesce(max(version), 0) + 1 FROM tax_returns WHERE tenant_id = $1 AND registration_id = $3 AND period_end = $5))`,
     [tenant, id, registrationId, period.start, period.end, filed ? 'filed' : 'external', filed?.boxes ?? null,
       filed?.filedOn ?? null, filed?.reference ?? null, filed?.note ?? null],
   );
@@ -257,7 +259,7 @@ export async function postRoundingAgain(database: Database, tenant: string, end:
       `SELECT * FROM (SELECT DISTINCT ON (p.external_id) r.version, r.id AS filed, p.id AS old, p.external_id AS key, p.state
          FROM tax_returns r
          CROSS JOIN LATERAL ${postingsByKey('p', 'r.tenant_id', `'acc:ret/' || r.id::text`)}
-         WHERE r.tenant_id = $1 AND r.period_end = $2 ORDER BY p.external_id, p.created_at DESC) latest
+         WHERE r.tenant_id = $1 AND r.period_end = $2 AND ${stands('r')} ORDER BY p.external_id, p.created_at DESC) latest
        WHERE state = 'refused' ORDER BY version LIMIT 1`,
       [tenant, end],
     );

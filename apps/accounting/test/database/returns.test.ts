@@ -36,6 +36,7 @@ import { changeFilingPeriod, nextFilingPeriods, periodChoice, takeBackFilingPeri
 import { periodHolding } from '../../src/tax/return-preview.ts';
 import { lastTaxed, registration, setTax, takeBackRegistration } from '../../src/tax/settings.ts';
 import { takeBackElsewhere } from '../../src/tax/take-back.ts';
+import { withdrawReturn } from '../../src/tax/withdraw.ts';
 import { asTheLedger } from '../ledger-refusals.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
@@ -1208,4 +1209,210 @@ test('a deposit counts its GST when received, and using it in a later period cou
   await bookAll();
   assert.equal(await deposits(), '1500');
   assert.equal(code((await again())!), 'done');
+});
+
+test('a return recorded by mistake is withdrawn: kept, its rounding reversed, its entries free to record again', async () => {
+  mine = randomUUID();
+  await opened();
+  await setRole(server, mine, { code: '490', role: 'tax_rounding' }, recorder);
+  const user = randomUUID();
+  await inTenant(`INSERT INTO users (tenant_id, id, name) VALUES ('${mine}', '${user}', 'Sam')`);
+  const later = { ...recorder, now: new Date('2025-10-20T00:00:00Z') };
+  const file = async (periodEnd: string, filedOn: string) => {
+    const preview = await taxReturnPreview(server, mine, { periodEnd }, later.now);
+    assert.ok('id' in preview, JSON.stringify(preview));
+    const filed = await fileReturn(server, null, mine, { previewId: preview.id, filedOn }, later, {});
+    assert.ok('id' in filed, JSON.stringify(filed));
+    return filed.id;
+  };
+  const withdraw = async (id: string, late = {}) =>
+    (await withdrawReturn(server, null, mine, id, { was: 'never_sent', reason: 'wrong day' }, { user, now: later.now }, late))!;
+  const restated = () =>
+    changeFilingPeriod(server, mine, { filingMonths: '2', cycleEndMonth: '3', after: 'registration', confirmed: true }, { by: user, now: later.now });
+  const planned = () => planBalanceDate(server, mine, { month: 6, lastEnd: '2025-03-31', gst: { filingMonths: 2, confirmed: true } }, later.now);
+
+  await book(await coded('2024-05-01', ['115.00'], 'standard_sale'));
+  await book(await coded('2024-11-01', ['115.00']));
+  await book(await coded('2025-05-01', ['10.00', '10.00', '10.00']));
+  const first = await file('2024-09-30', '2025-04-20');
+  assert.equal(code((await restated())!), 'tax_from');
+  const middle = await file('2025-03-31', '2025-04-20');
+  const second = await file('2025-09-30', '2025-10-20');
+  assert.equal(code(await planned()), 'tax_booked');
+  assert.equal(code(await withdraw(first)), 'later_return');
+  assert.equal(code(await withdraw(second)), 'rounding_unsettled');
+  const [rounding] = await inTenant("SELECT id FROM postings WHERE kind = 'return'");
+  await book(rounding.id);
+
+  assert.equal(code(await withdraw(second, { lockedThrough: '2025-09-30' })), 'period_locked');
+  assert.equal(await withdrawReturn(server, null, theirs, second, { was: 'never_sent', reason: 'x' }, { user, now: later.now }, {}), undefined);
+  assert.equal(code(await withdraw(second, { lockedThrough: '2025-09-30', bookOn: '2025-10-01' })), 'done');
+  assert.equal(code(await withdraw(second)), 'withdrawn');
+  assert.equal(code((await requestAmendment(server, mine, second, { dueIds: [randomUUID()], requestedOn: '2025-10-20' }, later))!), 'withdrawn');
+  assert.deepEqual(
+    await inTenant(`SELECT posting_date::text AS booked, true_date::text AS stands FROM postings WHERE reverses_posting_id = '${rounding.id}'`),
+    [{ booked: '2025-10-01', stands: '2025-09-30' }],
+  );
+  assert.deepEqual(await inTenant(`SELECT FROM return_items WHERE return_id = '${second}' AND released_at IS NULL`), []);
+  const listed = await taxReturns(server, mine);
+  assert.ok('returns' in listed);
+  assert.deepEqual(listed.returns.map(({ state, period }) => `${state} ${period.end}`), ['withdrawn 2025-09-30', 'filed 2025-03-31', 'filed 2024-09-30']);
+  assert.deepEqual(listed.returns.map(({ was }) => was), ['never_sent', undefined, undefined]);
+  assert.equal(listed.next?.end, '2025-09-30');
+  assert.equal((await taxReturn(server, mine, second))?.lines.length, 3);
+  assert.equal(code(await planned()), 'done');
+  const [reversal] = await inTenant(`SELECT id FROM postings WHERE reverses_posting_id = '${rounding.id}'`);
+  await book(reversal.id);
+
+  const again = await file('2025-09-30', '2025-10-20');
+  assert.deepEqual(await inTenant(`SELECT version FROM tax_returns WHERE id = '${again}'`), [{ version: 2 }]);
+  const [redone] = await inTenant("SELECT id FROM postings WHERE kind = 'return' AND state = 'pending'");
+  await book(redone.id);
+  assert.equal(code(await withdraw(again)), 'done');
+  const [undone] = await inTenant(`SELECT id FROM postings WHERE reverses_posting_id = '${redone.id}'`);
+  await book(undone.id);
+  assert.equal(code(await withdraw(middle)), 'done');
+  assert.equal(code(await withdraw(first)), 'done');
+  await assert.rejects(inTenant('DELETE FROM return_withdrawals'), /permission denied/);
+  assert.equal(await restated(), undefined);
+
+  await file('2024-05-31', '2025-10-20');
+  await book(await coded('2024-05-02', ['23.00']));
+  const july = await taxReturn(server, mine, await file('2024-07-31', '2025-10-20'));
+  assert.deepEqual(july?.late.map(({ period, items }) => `${period.end} ${items.length}`), ['2024-05-31 1']);
+});
+
+test('a return with an amendment waiting is not withdrawn until it is declined, and a refused rounding is not booked for it', async () => {
+  mine = randomUUID();
+  await opened();
+  await setRole(server, mine, { code: '490', role: 'tax_rounding' }, recorder);
+  const user = randomUUID();
+  await inTenant(`INSERT INTO users (tenant_id, id, name) VALUES ('${mine}', '${user}', 'Sam')`);
+  const later = { ...recorder, now: new Date('2025-10-20T00:00:00Z') };
+  await book(await coded('2024-05-01', ['10.00', '10.00', '10.00']));
+  const preview = await previewed('2024-09-30');
+  const filed = await fileReturn(server, null, mine, { previewId: preview.id, filedOn: '2025-04-20' }, later, {});
+  assert.ok('id' in filed, JSON.stringify(filed));
+  const [rounding] = await inTenant("SELECT id FROM postings WHERE kind = 'return'");
+  await book(rounding.id);
+  const withdraw = async (id = filed.id) =>
+    (await withdrawReturn(server, null, mine, id, { was: 'never_sent', reason: 'x' }, { user, now: later.now }, {}))!;
+
+  await book(await coded('2024-06-01', ['115.00']));
+  const dues = await untakenDues(server, mine, filed.id);
+  assert.ok(dues && 'items' in dues, JSON.stringify(dues));
+  const asked = await requestAmendment(server, mine, filed.id, { dueIds: dues.items.map(({ id }) => id), requestedOn: '2025-05-01' }, later);
+  assert.equal(code(asked!), 'done');
+  assert.equal(code(await withdraw()), 'amended');
+  const [request] = await inTenant("SELECT id FROM tax_returns WHERE state = 'requested'");
+  const declined = await decideAmendment(server, null, mine, request.id, { outcome: 'declined', decidedOn: '2025-05-02' }, later, {});
+  assert.equal(code(declined!), 'done');
+  assert.equal(code(await withdraw()), 'done');
+  const [reversal] = await inTenant(`SELECT id FROM postings WHERE reverses_posting_id = '${rounding.id}'`);
+  await book(reversal.id);
+
+  const chosen = await previewed('2024-09-30');
+  const again = await fileReturn(server, null, mine, { previewId: chosen.id, filedOn: '2025-10-20' }, later, {});
+  assert.ok('id' in again, JSON.stringify(again));
+  const [refusedOne] = await inTenant("SELECT id FROM postings WHERE kind = 'return' AND state = 'pending'");
+  await postingStore(server, mine).settle(refusedOne.id, { state: 'refused', refusal: 'PERIOD_LOCKED' });
+  assert.equal(code(await withdraw(again.id)), 'done');
+  assert.deepEqual(await inTenant(`SELECT note FROM refused_dealt WHERE posting_id = '${refusedOne.id}'`), [{ note: 'the return was withdrawn' }]);
+  assert.equal((await server.withTenant(mine, (client) => listRefused(client, mine))).total, 0);
+  assert.equal(code(await postRoundingAgain(server, mine, '2024-09-30', later, {})), 'no_posting');
+
+  const last = await previewed('2024-09-30');
+  const third = await fileReturn(server, null, mine, { previewId: last.id, filedOn: '2025-10-20' }, later, {});
+  assert.ok('id' in third, JSON.stringify(third));
+  await book(await coded('2024-07-01', ['115.00']));
+  for (const { id } of await inTenant("SELECT id FROM postings WHERE state = 'pending'")) await book(id);
+  const more = await untakenDues(server, mine, third.id);
+  assert.ok(more && 'items' in more, JSON.stringify(more));
+  const second = await requestAmendment(server, mine, third.id, { dueIds: more.items.map(({ id }) => id), requestedOn: '2025-10-20' }, later);
+  assert.equal(code(second!), 'done', JSON.stringify(second));
+  const [waiting] = await inTenant(`SELECT id FROM tax_returns x WHERE state = 'requested'
+    AND NOT EXISTS (SELECT FROM return_decisions d WHERE d.return_id = x.id)`);
+  await decideAmendment(server, null, mine, waiting.id, { outcome: 'accepted', decidedOn: '2025-10-20' }, later, {});
+  assert.equal(code(await withdraw(third.id)), 'amended');
+});
+
+test('a period recorded as filed elsewhere after a withdrawal is still taken back, and the withdrawn return stays', async () => {
+  mine = randomUUID();
+  await opened();
+  const user = randomUUID();
+  await inTenant(`INSERT INTO users (tenant_id, id, name) VALUES ('${mine}', '${user}', 'Sam')`);
+  await book(await coded('2024-05-01', ['115.00'], 'standard_sale'));
+  const preview = await previewed('2024-09-30');
+  const filed = await fileReturn(server, null, mine, { previewId: preview.id, filedOn: '2025-04-20' }, recorder, {});
+  assert.ok('id' in filed, JSON.stringify(filed));
+  const asked = { was: 'sent_differently', reason: 'filed on paper' } as const;
+  assert.equal(code((await withdrawReturn(server, null, mine, filed.id, asked, { user, now: who.now }, {}))!), 'done');
+  const listed = await taxReturns(server, mine);
+  assert.ok('returns' in listed);
+  assert.equal(listed.returns[0].was, 'sent_differently');
+  const external = await markExternal(server, mine, '2024-09-30', recorder);
+  assert.ok('taken' in external, JSON.stringify(external));
+  assert.equal(external.taken, 1);
+  assert.deepEqual(await takeBackElsewhere(server, mine, '2024-09-30', recorder), { returns: 1 });
+  assert.deepEqual(await inTenant('SELECT id FROM tax_returns'), [{ id: filed.id }]);
+});
+
+test('money held given back from a bank line leaves the list, the return and the account check, until undone', async () => {
+  mine = randomUUID();
+  await opened();
+  for (const [account, role] of [['250', 'money_held'], ['830', 'tax_pending']]) {
+    await inTenant(`UPDATE accounts SET role = NULL WHERE role = '${role}'`);
+    await inTenant(`INSERT INTO accounts (tenant_id, id, code, name, type, role)
+      VALUES ('${mine}', '${randomUUID()}', '${account}', 'x', 'liability', '${role}')`);
+  }
+  const bankLine = async (day: string, amount: number) => {
+    const line = randomUUID();
+    await inTenant(`INSERT INTO bank_lines (tenant_id, id, bank_account_id, upload_id)
+      VALUES ('${mine}', '${line}', '${bank}', '${upload}')`);
+    await inTenant(`INSERT INTO bank_line_versions (tenant_id, line_id, bank_account_id, number, line_date, amount, currency,
+        description) VALUES ('${mine}', '${line}', '${bank}', 1, '${day}', ${amount}, 'NZD', 'x')`);
+    return line;
+  };
+  const buyer = { contact: { name: 'A Buyer' } };
+  const received = await bankLine('2024-05-01', 11500);
+  const deposit = await saveCoding(server, mine, received,
+    [{ account: '250', amount: '115.00', held: 'deposit', tax: 'standard_sale' }], recorder, buyer);
+  assert.ok('id' in deposit, JSON.stringify(deposit));
+  await book(deposit.id);
+  const [{ from }] = await inTenant(`SELECT id AS from FROM bank_matches WHERE posting_id = '${deposit.id}'`);
+  const paidOut = await bankLine('2024-10-20', -4600);
+  const parts = [{ account: '250', amount: '-46.00', from, fromPart: '1' }];
+  assert.equal(code(await saveCoding(server, mine, paidOut, parts, recorder)), 'contact_needed');
+  const given = await saveCoding(server, mine, paidOut, parts, recorder, buyer);
+  assert.ok('id' in given, JSON.stringify(given));
+  await book(given.id);
+  const deposits = async () => {
+    const found = await taxAccountCheck(server, ledger, mine, '2099-12-31');
+    assert.ok(!('refused' in found), JSON.stringify(found));
+    return found.pending?.deposits?.amount;
+  };
+  assert.equal(await deposits(), '900');
+  assert.equal((await previewed('2025-03-31')).boxes['5'].amount, '-4600');
+  const again = await bankLine('2024-10-21', -6901);
+  const tooMuch = await saveCoding(server, mine, again, [{ ...parts[0], amount: '-69.01' }], recorder, buyer);
+  assert.equal(code(tooMuch), 'outstanding');
+  const half = { ...parts[0], amount: '-34.50' };
+  assert.equal(code(await saveCoding(server, mine, again, [half, half], recorder, buyer)), 'twice');
+
+  const user = randomUUID();
+  await inTenant(`INSERT INTO users (tenant_id, id, name) VALUES ('${mine}', '${user}', 'Sam')`);
+  const undo = async (line: string, posting: string) => {
+    const [{ key }] = await inTenant(`SELECT external_id AS key FROM postings WHERE id = '${posting}'`);
+    return submitUndo(server, { tenant: mine, user, line, key });
+  };
+  assert.equal(code((await undo(received, deposit.id))!), 'used');
+  const undone = await undo(paidOut, given.id);
+  assert.ok(undone && 'undo' in undone, JSON.stringify(undone));
+  const [reversal] = await inTenant(`SELECT id FROM postings WHERE reverses_posting_id = '${given.id}'`);
+  await book(reversal.id);
+  assert.equal(await deposits(), '1500');
+  const whole = await saveCoding(server, mine, await bankLine('2024-10-22', -11500), [{ ...parts[0], amount: '-115.00' }], recorder, buyer);
+  assert.ok('id' in whole, JSON.stringify(whole));
+  await book(whole.id);
+  assert.equal(await deposits(), undefined);
 });

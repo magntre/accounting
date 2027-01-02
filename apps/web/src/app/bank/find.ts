@@ -37,6 +37,25 @@ export function fitting({ documents, foreignDocuments = [] }: CodingChoices, lin
   ];
 }
 
+export function matching(choices: CodingChoices, line: { readonly amount: bigint; readonly text: string }): Document[] {
+  const size = line.amount < 0n ? -line.amount : line.amount;
+  const fits = fitting(choices, line);
+  if (fits.length <= 1) return fits;
+  if (fits.some((each) => choices.foreignDocuments?.includes(each))) return [];
+  const sized = fits.filter((each) => BigInt(each.outstanding.amount) === size);
+  const named = documentsOf(choices).filter(({ party }) => inText(line.text, party));
+  const score = ({ number, party }: Document) => {
+    const inLonger = named.some((other) => other.party.length > party.length && inText(other.party, party));
+    return Number(inText(line.text, number)) + Number(inText(line.text, party) && !inLonger);
+  };
+  const best = Math.max(0, ...sized.map(score));
+  const top = sized.filter((each) => score(each) === best);
+  const numberedElsewhere = sized.length < fits.length && !top.some(({ number }) => inText(line.text, number));
+  return numberedElsewhere || top.length > 2 ? [] : top;
+}
+
+export const matchWords = (name: string) => `Match ${name.charAt(0).toLowerCase()}${name.slice(1)}`;
+
 const accountOption = ({ code, name }: CodingChoices['accounts'][number]): Option => ({ label: `${code} ${name}`, words: `${code} ${name}`, code, pays: { account: code } });
 
 export function transferOptions({ transfers }: CodingChoices, line: bigint): Option[] {

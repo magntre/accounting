@@ -32,6 +32,7 @@ test('a transfer keeps the side it answers, and a foreign line with one part is 
   assert.deepEqual(moved(null), [{ transfer: '110', name: 'Savings', amount: '-1150' }]);
   const abroad = [line('100', 'credit', '1150', null, 'AUD'), line('120', 'debit', '1150', 'fx_clearing', 'AUD'), line('120', 'credit', '1250', 'fx_clearing'), line('400', 'debit', '1250')];
   assert.deepEqual(partsBooked({ ...booked, currency: 'AUD', lines: abroad }), [{ account: '400', name: '400', amount: '-1150' }]);
+  assert.equal(partsBooked({ ...booked, currency: 'AUD', lines: abroad, transfer: { code: '110', name: 'Savings', answers: null } }), undefined);
 });
 
 test('money in reads back as money in: a sale with its tax, income without, and an invoice it paid', () => {

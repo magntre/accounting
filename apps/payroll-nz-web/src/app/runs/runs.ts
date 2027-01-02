@@ -45,7 +45,7 @@ export function pastLastDaySaid(
     return `${who} the last day, ${day(lastDay)}, was recorded after this run was calculated.${told ? '' : ' Calculate it again before you approve it.'}`;
   }
   const approved = `${who} the pay for ${day(from)} to ${day(to)} was approved before the last day, ${day(lastDay)}, was recorded`;
-  if (from > lastDay) return `${approved}, and is for days after it. If the day is wrong, correct it. If it is right, this pay cannot be taken back here yet.`;
+  if (from > lastDay) return `${approved}, and is for days after it. If the day is wrong, correct it. If it is right, ${correction === null ? 'calculate a correction: it' : 'the correction waiting for approval'} brings this pay to $0.00.`;
   const next = correction === null ? ' If the day is right, calculate a correction.' : '';
   return `${approved}, so it has no final pay, such as holiday pay owed.${next}`;
 }
@@ -160,13 +160,14 @@ export function reasonSaid(reason: string, people: Runs['people'], year: number)
 const refusals: Readonly<Record<string, string>> = {
   not_worked_out: 'This run cannot be worked out yet.',
   cannot_pay: 'This run cannot be worked out with everyone in it.',
+  cannot_correct: 'This run cannot be worked out with everyone in it.',
   unconfirmed: 'Tick each person who is not in this run, then approve.',
   unconfirmed_hours: 'Tick each person under “No hours entered”, then approve.',
   already_paid: 'A run already pays some of these for those days. Open that run and calculate it again.',
   unknown_run: 'There is no such run.',
   not_current: 'This run has been replaced, or a correction of it is waiting. Look again.',
   other_period: 'A run is replaced by one for the same pay cycle and period.',
-  would_drop: 'Someone the old run pays is not in the new one, and a run cannot take a pay back yet. The old run stands.',
+  would_drop: 'Someone the old run pays is not in the new one. The old run stands.',
   not_approved: 'Only an approved run can be marked. Look again.',
   future_date: 'Choose today or an earlier day.',
   unanswered: 'Say for each person paid too much what has happened to the money.',
@@ -181,7 +182,7 @@ const refusals: Readonly<Record<string, string>> = {
   invalid_record: 'That was not accepted. Check each date and amount, and that the day it was paid is not before the period or after today.',
 };
 
-export type Cannot = { readonly employmentId: string; readonly reason: string };
+export type Cannot = { readonly employmentId: string; readonly reason: string; readonly paid?: true };
 
 export type Problem = { readonly problem: string; readonly reasons: readonly string[]; readonly cannot: readonly Cannot[] };
 
@@ -189,10 +190,11 @@ type Failure = { code: string; details: readonly { code: string; value?: string 
 
 export function payProblem({ code, details, requestId }: Failure): Problem {
   const reason = details[0]?.code ?? code;
-  const reasons = details.flatMap(({ code: kind, value }) => (kind === 'cannot_pay' || value === undefined ? [] : [value]));
+  const named = (kind: string) => kind === 'cannot_pay' || kind === 'cannot_correct';
+  const reasons = details.flatMap(({ code: kind, value }) => (named(kind) || value === undefined ? [] : [value]));
   const cannot = details.flatMap(({ code: kind, value }) => {
-    const [, employmentId, said] = (kind === 'cannot_pay' && /^(\S+) (.*)$/.exec(value ?? '')) || [];
-    return employmentId ? [{ employmentId, reason: said! }] : [];
+    const [, employmentId, said] = (named(kind) && /^(\S+) (.*)$/.exec(value ?? '')) || [];
+    return employmentId ? [{ employmentId, reason: said!, ...(kind === 'cannot_correct' && { paid: true as const }) }] : [];
   });
   if (Object.hasOwn(refusals, reason)) return { problem: refusals[reason]!, reasons, cannot };
   return { problem: requestId ? `That did not work. Try again. Reference: ${requestId}` : 'That did not work. Try again.', reasons, cannot };
@@ -205,9 +207,11 @@ export function toggled(ticked: Ticked, employmentId: string): Ticked {
   return was === undefined ? { ...rest, [employmentId]: '' } : rest;
 }
 
+export const canTick = (cannot: readonly Cannot[]) => cannot.filter(({ paid }) => !paid);
+
 export const leaveOutOf = (cannot: readonly Cannot[], ticked: Ticked, already: Summary['leftOut'] = [], paid: readonly string[] = []) => [
   ...already.filter(({ employmentId }) => !cannot.some((one) => one.employmentId === employmentId)).map(stillLeftOut),
-  ...cannot.flatMap(({ employmentId }) => (Object.hasOwn(ticked, employmentId) ? [{ employment: employmentId, note: ticked[employmentId]! }] : [])),
+  ...canTick(cannot).flatMap(({ employmentId }) => (Object.hasOwn(ticked, employmentId) ? [{ employment: employmentId, note: ticked[employmentId]! }] : [])),
   ...paid.map((employment) => ({ employment, note: '', paidElsewhere: true })),
 ];
 
