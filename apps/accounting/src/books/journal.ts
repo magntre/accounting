@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
+import { bookingChanged, carryBooking } from '../assets/booked.ts';
 import type { JournalChoices, JournalDetail, JournalEntry, JournalRequest } from '../../../../libs/api/src/routes.ts';
 import { taxCodes } from '../bank/choices.ts';
 import { accountsOf, taxOn } from '../bank/coding.ts';
@@ -194,73 +195,81 @@ async function bookedTax(client: PoolClient, tenant: string, posting: string): P
   return rows.map(({ tax, ...row }) => ({ ...row, tax: BigInt(tax) }));
 }
 
-export async function bookJournal(
-  database: Database,
-  { tenant, by, journal, now, save, late = {}, replaces }:
-    { tenant: string; by: Actor; journal: Journal; now: Date; save: boolean; late?: Late; replaces?: Replaces },
-): Promise<{ posting?: string; rows: BookedTax[]; currency: string; moved?: Moved } | Refused> {
-  return database.withTenant(tenant, async (client) => {
-    if (save) await lockPostings(client, tenant);
-    const books = (
-      await client.query<Books>(
-        'SELECT home_currency AS currency, time_zone AS "timeZone" FROM books WHERE tenant_id = $1',
-        [tenant],
-      )
-    ).rows.at(0);
-    if (!books) return refused({ code: 'no_books', message: 'the books are not set up: run setup first' });
-    const earlier = await standing(client, tenant, journal.id);
-    if (earlier) {
-      const took = !replaces || (await tookOff(client, tenant, replaces.posting, earlier.posting));
-      if (took && sameJournal(earlier, journal, books.currency)) {
-        const { posting, booked, date, result } = earlier;
-        const moved = booked === date ? {} : { moved: { booking: { date: booked, trueDate: date }, result } };
-        return { posting, rows: await bookedTax(client, tenant, posting), currency: books.currency, ...moved };
-      }
-      return refused({ code: 'journal_exists', message: 'there is a journal with this id and other content' });
-    }
-    if (replaces && !(await isOffered(client, tenant, replaces.posting))) return notListed();
-    const accounts = await client.query<Account & { type: string }>(
-      `SELECT a.id, a.code, a.type, a.role,
-         EXISTS (SELECT FROM bank_accounts b WHERE b.tenant_id = a.tenant_id AND b.account_id = a.id) AS bank,
-         a.stopped_at IS NOT NULL AS stopped
-       FROM accounts a WHERE a.tenant_id = $1`,
-      [tenant],
-    );
-    const opened = await openingDate(client, tenant);
-    const tax = await taxOn(client, tenant, journal.date);
-    if ('refused' in tax) return tax;
-    const judged = judgeJournal(journal, accounts.rows, { ...books, opened, tax }, now);
-    if ('refused' in judged) return judged;
-    const { lines, rows } = judged;
-    const booking = bookingDay(journal.date, late);
-    if ('refused' in booking) return booking;
-    const used = new Set(lines.map(({ account }) => account));
-    const result = accounts.rows.some(({ id, type }) => used.has(id) && (type === 'income' || type === 'expense'));
-    const moved = booking.trueDate ? { moved: { booking, result } } : {};
-    if (!save) return { rows, currency: books.currency, ...moved };
-    const posting = randomUUID();
-    await client.query(
-      `INSERT INTO postings (tenant_id, id, kind, external_id, posting_date, true_date)
-       VALUES ($1, $2, 'journal', $3, $4, $5)`,
-      [tenant, posting, journalKey(journal.id), booking.date, booking.trueDate],
-    );
-    for (const [position, { account, side, amount }] of lines.entries()) {
-      await client.query(
-        `INSERT INTO posting_lines (tenant_id, posting_id, position, account_id, side, amount, currency)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-        [tenant, posting, position + 1, account, side, String(amount), books.currency],
-      );
-    }
-    const asked = rows.length ? JSON.stringify(journal.lines.map((line) => content(line, books.currency))) : null;
-    await client.query(
-      'INSERT INTO journals (tenant_id, posting_id, reason, user_id, operator, asked) VALUES ($1, $2, $3, $4, $5, $6)',
-      [tenant, posting, journal.reason, 'user' in by ? by.user : null, 'operator' in by ? by.operator : null, asked],
-    );
-    await saveTaxRows(client, tenant, { posting, date: journal.date, currency: books.currency, rows, registration: tax.registration });
-    await record(client, { tenant, at: now, by, action: 'journal_booked', subject: posting });
-    if (replaces) await replace(client, tenant, { ...replaces, again: posting, now });
-    return { posting, rows, currency: books.currency, ...moved };
+type Asked = { tenant: string; by: Actor; journal: Journal; now: Date; save: boolean; late?: Late; replaces?: Replaces };
+type Done = { posting?: string; rows: BookedTax[]; currency: string; moved?: Moved };
+
+export async function bookJournal(database: Database, asked: Asked): Promise<Done | Refused> {
+  return database.withTenant(asked.tenant, async (client) => {
+    if (asked.save) await lockPostings(client, asked.tenant);
+    return journalIn(client, asked);
   });
+}
+
+export async function journalIn(client: PoolClient, { tenant, by, journal, now, save, late = {}, replaces }: Asked): Promise<Done | Refused> {
+  const books = (
+    await client.query<Books>(
+      'SELECT home_currency AS currency, time_zone AS "timeZone" FROM books WHERE tenant_id = $1',
+      [tenant],
+    )
+  ).rows.at(0);
+  if (!books) return refused({ code: 'no_books', message: 'the books are not set up: run setup first' });
+  const earlier = await standing(client, tenant, journal.id);
+  if (earlier) {
+    const took = !replaces || (await tookOff(client, tenant, replaces.posting, earlier.posting));
+    if (took && sameJournal(earlier, journal, books.currency)) {
+      const { posting, booked, date, result } = earlier;
+      const moved = booked === date ? {} : { moved: { booking: { date: booked, trueDate: date }, result } };
+      return { posting, rows: await bookedTax(client, tenant, posting), currency: books.currency, ...moved };
+    }
+    return refused({ code: 'journal_exists', message: 'there is a journal with this id and other content' });
+  }
+  if (replaces && !(await isOffered(client, tenant, replaces.posting))) return notListed();
+  const accounts = await client.query<Account & { type: string }>(
+    `SELECT a.id, a.code, a.type, a.role,
+       EXISTS (SELECT FROM bank_accounts b WHERE b.tenant_id = a.tenant_id AND b.account_id = a.id) AS bank,
+       a.stopped_at IS NOT NULL AS stopped
+     FROM accounts a WHERE a.tenant_id = $1`,
+    [tenant],
+  );
+  const opened = await openingDate(client, tenant);
+  const tax = await taxOn(client, tenant, journal.date);
+  if ('refused' in tax) return tax;
+  const judged = judgeJournal(journal, accounts.rows, { ...books, opened, tax }, now);
+  if ('refused' in judged) return judged;
+  const { lines, rows } = judged;
+  const booking = bookingDay(journal.date, late);
+  if ('refused' in booking) return booking;
+  const used = new Set(lines.map(({ account }) => account));
+  const result = accounts.rows.some(({ id, type }) => used.has(id) && (type === 'income' || type === 'expense'));
+  const moved = booking.trueDate ? { moved: { booking, result } } : {};
+  const changed = replaces && (await bookingChanged(client, tenant, replaces.posting, booking.date, lines));
+  if (changed) return changed;
+  if (!save) return { rows, currency: books.currency, ...moved };
+  const posting = randomUUID();
+  await client.query(
+    `INSERT INTO postings (tenant_id, id, kind, external_id, posting_date, true_date)
+     VALUES ($1, $2, 'journal', $3, $4, $5)`,
+    [tenant, posting, journalKey(journal.id), booking.date, booking.trueDate],
+  );
+  for (const [position, { account, side, amount }] of lines.entries()) {
+    await client.query(
+      `INSERT INTO posting_lines (tenant_id, posting_id, position, account_id, side, amount, currency)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [tenant, posting, position + 1, account, side, String(amount), books.currency],
+    );
+  }
+  const asked = rows.length ? JSON.stringify(journal.lines.map((line) => content(line, books.currency))) : null;
+  await client.query(
+    'INSERT INTO journals (tenant_id, posting_id, reason, user_id, operator, asked) VALUES ($1, $2, $3, $4, $5, $6)',
+    [tenant, posting, journal.reason, 'user' in by ? by.user : null, 'operator' in by ? by.operator : null, asked],
+  );
+  await saveTaxRows(client, tenant, { posting, date: journal.date, currency: books.currency, rows, registration: tax.registration });
+  await record(client, { tenant, at: now, by, action: 'journal_booked', subject: posting });
+  if (replaces) {
+    await replace(client, tenant, { ...replaces, again: posting, now });
+    await carryBooking(client, tenant, replaces.posting, posting);
+  }
+  return { posting, rows, currency: books.currency, ...moved };
 }
 
 async function saveTaxRows(
