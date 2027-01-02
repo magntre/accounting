@@ -8,7 +8,7 @@ import type { PageFiles } from './file-panel.ts';
 @Component({
   selector: 'app-file-panel',
   imports: [ChooseFileComponent, FilesNewsComponent, FileViewComponent, NoticeComponent],
-  host: { '[class.closed]': '!!files().ready() && !files().open()' },
+  host: { '[class.closed]': '!!files().ready() && !files().open()', '[class.listed]': 'files().listed()' },
   template: `
     @if (files().may().read) {
       @if (files().store().state().kind === 'failed') {
@@ -21,14 +21,16 @@ import type { PageFiles } from './file-panel.ts';
           @if (files().open()) {
             <div class="titled">
               <h2 id="files">Files</h2>
-              <button type="button" class="quiet" data-files="toggle" aria-controls="file-shown" aria-expanded="true" (click)="hide()">Hide {{ count === 1 ? 'file' : 'files (' + count + ')' }}</button>
+              @if (!files().listed()) {
+                <button type="button" class="quiet" data-files="toggle" aria-controls="file-shown" aria-expanded="true" (click)="hide()">Hide {{ count === 1 ? 'file' : 'files (' + count + ')' }}</button>
+              }
             </div>
           }
           <section id="file-shown" aria-label="Attached files" [hidden]="!files().open()">
             @if (files().open()) {
               @if (count > 1) {
                 <label>
-                  File shown
+                  {{ files().listed() ? 'File' : 'File shown' }}
                   <select (change)="pick($event)">
                     @for (each of now.files; track each.id) {
                       <option [value]="each.id" [selected]="each.id === file.id">{{ each.name }}</option>
@@ -36,7 +38,9 @@ import type { PageFiles } from './file-panel.ts';
                   </select>
                 </label>
               }
-              <app-file-view [file]="file" />
+              @if (!files().listed()) {
+                <app-file-view [file]="file" />
+              }
               <p class="named">
                 <a [href]="path(file.id)" [attr.download]="file.name">{{ file.name }}</a>
                 <span class="muted">{{ size(file.bytes) }}</span>
@@ -66,6 +70,9 @@ import type { PageFiles } from './file-panel.ts';
     :host {
       flex: 2 1 22rem;
       min-width: 0;
+    }
+    :host(.listed) {
+      flex-basis: 100%;
     }
     :host(.closed) {
       display: none;

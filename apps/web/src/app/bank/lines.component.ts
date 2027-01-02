@@ -163,8 +163,8 @@ import { ANNOUNCER, found } from '../../../../../libs/web/src/announcer.ts';
                               <app-coded [line]="entryLine(line, now.account.decimals)" [reopened]="reopened" (closed)="close(line.id)" (keydown.escape)="close(line.id)" />
                             } @else {
                               @if (line.excluded === null) {
-                                <app-entry [line]="entryLine(line, now.account.decimals)" [takeFocus]="unasked() !== line.id" [typed]="typed" [booked]="booked" [gone]="gone" (closed)="close(line.id)" (keydown.escape)="close(line.id)">
-                                  <app-line-files [line]="line.id" [date]="line.date" />
+                                <app-entry #entry [line]="entryLine(line, now.account.decimals)" [takeFocus]="unasked() !== line.id" [typed]="typed" [booked]="booked" [gone]="gone" (closed)="close(line.id)" (keydown.escape)="close(line.id)">
+                                  <app-line-files [line]="line.id" [date]="line.date" (attached)="entry.next()" />
                                 </app-entry>
                               }
                               <app-leave-out [line]="line" [marked]="marked" [gone]="gone" (closed)="close(line.id)" (keydown.escape)="close(line.id)" />

@@ -3,7 +3,7 @@ import { resolveObjectURL } from 'node:buffer';
 import { test } from 'node:test';
 import { signal } from '@angular/core';
 import { routes } from '../../../../../libs/api/src/routes.ts';
-import type { Api } from '../api.ts';
+import { ApiError, type Api } from '../api.ts';
 import { filesAt } from '../files/files-api.ts';
 import { holderOf, isImage, mayWithFiles, PageFiles, framePdf, pdfBytes, rememberedOpen, rememberOpen } from './file-panel.ts';
 
@@ -170,4 +170,30 @@ test('leaving before the PDF is here stops the download and frames nothing', asy
   await readAll;
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual([asked?.aborted, shown], [true, [null, undefined]]);
+});
+
+test('files this browser cannot show are listed, with no panel to close', async () => {
+  const pdf = { ...png, id: 'p', name: 'receipt.pdf', type: 'application/pdf' as const };
+  const listed = async (files: object[], viewsPdf: boolean) => {
+    const api = { get: async () => ({ files, storage }) } as unknown as Api;
+    const kept = held();
+    rememberOpen(kept, 'Robin Vale', false);
+    const page = new PageFiles(api, 'purchases', () => 'a', reader, kept, () => viewsPdf);
+    await page.store().load();
+    return [page.listed(), page.open()];
+  };
+  assert.deepEqual(await listed([pdf], false), [true, true]);
+  assert.deepEqual(await listed([pdf], true), [false, false]);
+  assert.deepEqual(await listed([pdf, png], false), [false, false]);
+  assert.deepEqual(await listed([], false), [false, false]);
+});
+
+test('adding a file says whether it was attached', async () => {
+  const refused = { get: async () => ({ files: [], storage }), postFile: async () => Promise.reject(new ApiError(400, 'bad_file', '')) } as unknown as Api;
+  const taken = { get: async () => ({ files: [png], storage }), postFile: async () => ({ id: 'f' }) } as unknown as Api;
+  for (const [api, added] of [[refused, false], [taken, true]] as const) {
+    const page = new PageFiles(api, 'purchases', () => 'a', reader, held());
+    await page.store().load();
+    assert.equal(await page.add(new File(['x'], 'receipt.png', { type: 'image/png' })), added);
+  }
 });

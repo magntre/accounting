@@ -32,8 +32,8 @@ test('a line is coded by keyboard, and what was started is marked', async ({ pag
   const whole = await first.inputValue();
   await first.fill('50');
   await first.press('Tab');
-  await expect(page.getByRole('button', { name: 'Use as a share of the line' })).toBeFocused();
-  await page.keyboard.press('Enter');
+  await expect(pays.nth(1)).toBeFocused();
+  await page.getByRole('button', { name: 'Use part 1 as a share' }).press('Enter');
   await expect(first).toHaveValue('1207.50');
   await expect(page.getByText('The rest')).toBeVisible();
   await page.getByRole('button', { name: 'Remove part 2' }).click();
@@ -44,10 +44,8 @@ test('a line is coded by keyboard, and what was started is marked', async ({ pag
   await page.getByRole('button', { name: 'Attach a file' }).click();
   await (await chooser).setFiles({ name: 'gate hinges.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7') });
   await expect(page.getByRole('link', { name: 'gate hinges.pdf' })).toHaveAttribute('href', '/api/files/f');
-  await page.getByRole('button', { name: 'Hide file' }).click();
-  await expect(page.getByRole('button', { name: 'Show file' })).toBeFocused();
-  await page.keyboard.press('Enter');
-  await expect(page.getByRole('link', { name: 'gate hinges.pdf' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Hide file' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Match this invoice' })).toBeFocused();
   await pays.pressSequentially('4000');
   await page.getByLabel('GST code').selectOption('standard_sale');
   await page.getByLabel('Received from').fill('Kowhai Cafe');
