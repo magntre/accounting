@@ -3,6 +3,7 @@ import type { AccountType } from '../countries/report.ts';
 import type { CodingPlan, TransferSuggestions, WaitingTransfer } from '../../../../libs/api/src/routes.ts';
 import { addDays, today } from '../dates.ts';
 import type { Database } from '../database/database.ts';
+import { share } from '../fx/carried.ts';
 import { formatAmount } from '../money.ts';
 import { noRole } from '../tax/missing-role.ts';
 import { refused, type Refused } from '../refusal.ts';
@@ -35,14 +36,22 @@ export type Transfer = {
   shown: NonNullable<CodingPlan['transfer']>;
 };
 
-export const fitting = (waiting: Waiting[], { account, other, date, amount }: Moving, named?: string) =>
-  waiting.filter(
+export function fitting(waiting: Waiting[], { account, other, date, amount }: Moving, named?: string): Waiting[] {
+  const between = waiting.filter(
     (side) =>
       side.account === other &&
       side.other === account &&
-      BigInt(side.amount) === -amount &&
       (named === undefined ? daysApart(side.date, date) <= apartDays : side.line === named.toLowerCase()),
   );
+  const whole = between.filter((side) => BigInt(side.amount) === -amount);
+  return whole.length ? whole : between.filter((side) => side.value && amount > 0n && BigInt(side.amount) < -amount);
+}
+
+export function arriving({ amount, value }: { amount: string; value: string }, arrived: bigint) {
+  const left = -BigInt(amount);
+  const worth = BigInt(value);
+  return { value: share(worth, arrived, left), still: left - arrived };
+}
 
 export function answeredBy(waiting: Waiting[], moving: Moving, named?: string): Waiting | Refused | undefined {
   const found = fitting(waiting, moving, named);
@@ -71,19 +80,24 @@ const live = `
     LEFT JOIN money_movements c ON c.tenant_id = t.tenant_id AND c.posting_id = t.posting_id AND c.account_id = r.id
     WHERE t.tenant_id = $1)`;
 
-type Sought = { amount?: string; before?: string; limit?: number };
+type Sought = { amount?: string; orMore?: boolean; into?: string; before?: string; limit?: number };
 
-async function waitingSides(client: PoolClient, tenant: string, { amount, before, limit }: Sought): Promise<Waiting[]> {
+async function waitingSides(client: PoolClient, tenant: string, { amount, orMore, into, before, limit }: Sought): Promise<Waiting[]> {
   const { rows } = await client.query<Waiting>(
     `${live}
      SELECT l.posting_id AS posting, l.line_id AS line, l.bank_account_id AS account, l.other_bank_account_id AS other,
-       l.line_date::text AS date, l.amount::text AS amount, l.value::text AS value
+       l.line_date::text AS date, (l.amount + a.amount)::text AS amount, (l.value - a.value)::text AS value
      FROM live l
+     CROSS JOIN LATERAL (SELECT count(*) AS sides, coalesce(sum(o.amount), 0)::bigint AS amount,
+         coalesce(sum(o.value), 0)::bigint AS value
+       FROM live o WHERE o.answers_posting_id = l.posting_id) a
      WHERE NOT EXISTS (SELECT FROM live o WHERE o.posting_id = l.answers_posting_id)
-       AND NOT EXISTS (SELECT FROM live o WHERE o.answers_posting_id = l.posting_id)
-       AND ($2::bigint IS NULL OR l.amount = $2) AND ($3::date IS NULL OR l.line_date < $3)
+       AND ($2::bigint IS NULL OR l.amount = $2 OR $5 AND l.amount < $2)
+       AND (a.sides = 0 OR l.value IS NOT NULL AND l.amount < 0 AND l.amount + a.amount < 0)
+       AND ($2::bigint IS NULL OR l.amount + a.amount = $2 OR $5 AND l.amount + a.amount < $2)
+       AND ($3::date IS NULL OR l.line_date < $3) AND ($6::uuid IS NULL OR l.other_bank_account_id = $6)
      ORDER BY l.line_date, l.line_id LIMIT $4`,
-    [tenant, amount, before, limit],
+    [tenant, amount, before, limit, orMore ?? false, into],
   );
   return rows;
 }
@@ -146,7 +160,7 @@ export async function transferOf(
   if (leaving && named.other !== undefined) {
     return problem('left_first', 'the side that left is coded first: it names no line of the other account');
   }
-  const waiting = leaving ? [] : await waitingSides(client, tenant, { amount: String(-amount) });
+  const waiting = leaving ? [] : await waitingSides(client, tenant, { amount: String(-amount), orMore: foreign, into: line.account });
   const side = answeredBy(waiting, moving, named.other);
   if (side && 'refused' in side) return side;
   if (foreign && !leaving && !side) {
@@ -155,13 +169,18 @@ export async function transferOf(
     const value = `${line.currency} ${formatAmount(amount, line.currency)} from ${other.code} ${other.name}, between ${day(from)} and ${day(until)}`;
     return refused({ code: 'side_not_coded', message: `code the side that left first: ${value}`, value });
   }
+  const part = foreign && side?.value ? arriving({ amount: side.amount, value: side.value }, amount) : undefined;
   return {
     named: named.account,
     to,
     other: other.id,
     ...(side && { answers: side.posting }),
-    ...(foreign && { moves: { amount, ...(side?.value && { value: BigInt(side.value) }) } }),
-    shown: { code: other.code, name: other.name, ...(side && { otherSide: side.date }) },
+    ...(foreign && { moves: { amount, ...(part && { value: part.value }) } }),
+    shown: {
+      ...{ code: other.code, name: other.name },
+      ...(side && { otherSide: side.date }),
+      ...(part?.still && { stillOnTheWay: { amount: String(part.still), currency: line.currency } }),
+    },
   };
 }
 
@@ -218,7 +237,8 @@ export async function suggestionsFor(
   const others = currency === home ? elsewhere : elsewhere.filter((side) => side.currency === currency);
   const byId = new Map(others.map((side) => [side.id, side]));
   const opposite = String(-BigInt(amount));
-  const waiting = (await waitingSides(client, tenant, { amount: opposite })).flatMap((side) => {
+  const orMore = currency !== home && BigInt(amount) > 0n;
+  const waiting = (await waitingSides(client, tenant, { amount: opposite, orMore, into: account })).flatMap((side) => {
     const from = byId.get(side.account);
     const fits = from && fitting([side], { account, other: from.id, date, amount: BigInt(amount) }).length;
     return fits ? [{ line: side.line, account: from.code, date: side.date }] : [];

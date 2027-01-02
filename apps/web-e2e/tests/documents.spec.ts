@@ -747,6 +747,7 @@ test('a draft takes its first file and gives it up again only after being asked'
 });
 
 test('GST of a paid bill is written off, undone and then claimed by keyboard', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-08-10T02:00:00Z'));
   const due = '1f0c0000-0000-4000-8000-000000000021';
   const tax = { line: 1, amount: money('1500'), decimals: 2 };
   let written: { id: string; reason: string } | undefined;

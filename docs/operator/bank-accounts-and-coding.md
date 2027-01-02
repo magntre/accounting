@@ -188,8 +188,8 @@ invoice. On the invoice and hybrid bases a taxed or zero-rated deposit is
 refused: make the invoice first. `money` is money paid too much, paid by mistake
 or paid with nothing agreed yet. It is outside GST and takes no other code. A
 `voucher`, a voucher or prepaid right to buy, is not built yet, and neither is
-paying held money back or bringing it in with the opening balances. Undoing the
-coding takes the held money and its GST back, once no use of it stands.
+bringing held money in with the opening balances. Undoing the coding takes the
+held money and its GST back, once nothing of it is used or given back.
 A part with no `held`, or one that is not one of these, is refused with
 `held_kind`, and a coding of held money with no contact with `contact_needed`.
 A `--contact` name that no contact has yet adds that contact.
@@ -224,6 +224,25 @@ exchange result. **Take back** on the invoice undoes the use, and so does
 `:payment`, for a person who may undo codings. The money can be used again once
 the books have the reversal.
 
+Money given back to the customer is coded on the money-out line, to the same
+account and with the same `contact`. `from` and `fromPart` say which held money
+it is (the ids as listed in `held` on an invoice of that customer, both as text),
+the amount has a minus, and there is no `held` or `tax`:
+
+```json
+[{ "account": "2220", "amount": "-46.00", "from": "id of the held money", "fromPart": "1" }]
+```
+
+Until held money is listed by customer, money of a customer with no invoice
+that shows it in `held` cannot be given back.
+
+All of it or a part can go back, never more than is left, from a line in the
+currency it is held in, dated on or after the day it was received. The GST a
+deposit counted comes off on the date of the line, at the deposit's own code and
+in proportion to the part given back. In US dollars or euro, the difference
+between the home value it arrived at and that of the money paid out goes to the
+exchange result. Undoing the coding holds the money again.
+
 ### Money between your own accounts
 
 For money moved to or from another of your bank accounts, name that account's
@@ -249,7 +268,10 @@ the `transfers` account and the arriving side takes exactly that. A bank fee is 
 second part on an expense account, `-15.00` beside `1000.00` for a line of 985.00,
 and is valued at the same rate. On the arriving line the transfer part is what
 left, and comes first. The side that left is not taken back while the arriving side is coded
-(`answered`). Money that arrives in two parts is not built yet.
+(`answered`). Money that left in one amount may arrive in several lines: each
+names no more than is still on the way, takes its share of the value, rounded
+half down, and the last takes what is left. A waiting side of exactly the line's
+amount is taken before a larger one, which `other` names.
 
 A side links to the other one when exactly one waits for it: the same two
 accounts, the same amount the other way, at most five days apart. When several
