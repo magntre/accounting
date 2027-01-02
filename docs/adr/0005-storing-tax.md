@@ -108,6 +108,9 @@ it was booked, and the general part of accounting knows no country.
   and in the same entry a negative tax row and due that give back the deposit's
   GST in proportion, both dated the day of the use. The deposit's own row is
   never changed. Shares are cumulative, so the parts add up to what was taken.
+- Held money given back to the customer is taken from it the same way, from a
+  money-out line: a negative tax row and due of the date of the line take off
+  what the deposit counted (GSTA 1985 s 25(1)(a)).
 - Money recovered after a write-off is a credit of its own kind that names the
   write-off and takes back part of it, so the invoice is owed that much again.
   Where the write-off claimed tax, the recovered share of it, rounded to the

@@ -222,6 +222,12 @@ test('money out refunds what an invoice was paid above what it holds, and takes 
     'credit 830 3000',
     'debit 820 3000',
   ]);
+  assert.deepEqual(entry(-11500n, [{ document: 'inv', amount: '-115.00' }], [overpaid]), [
+    'credit 100 11500',
+    'debit 610 11500',
+    'credit 830 1500',
+    'debit 820 1500',
+  ]);
   assert.deepEqual(codes(-23001n, [{ document: 'inv', amount: '-230.01' }], [overpaid]), ['outstanding']);
   assert.deepEqual(codes(100n, [{ document: 'inv', amount: '1.00' }], [overpaid]), ['outstanding']);
   const unregistered = judgeAllocation(-23000n, overpaid, { currency: 'NZD', country: newZealand, registered: false });

@@ -142,6 +142,9 @@ one part, with its `row` and `column`: `bad_amount`, `unknown_account`,
 `no_tax_account`, `no_role`, `opening_gst` ([unpaid GST at the start](open-items.md#gst-on-unpaid-items)
 is not settled; bill payments, set-offs and credit notes refuse it too),
 `paid`, `too_large` and `not-built`.
+[Money held for customers](bank-accounts-and-coding.md#money-held-for-customers)
+adds `contact_needed` and, for a part, `held_kind`; a part that gives it back
+also `unknown_held`, `not_booked`, `other_customer` and `bad_date`.
 
 A part sent to pay an invoice or bill in EUR or USD from a home currency account
 also has `settles`, [the amount in the document's currency](bank-accounts-and-coding.md#paying-a-document-in-eur-or-usd).

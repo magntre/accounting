@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { OpenDocument } from '../bank/allocation.ts';
-import { heldUseEntry, judgeHeldUse, readHeldUse, takenFrom, type Used } from './held-use.ts';
+import { takenFrom, type Used } from './held-source.ts';
+import { heldUseEntry, judgeHeldUse, readHeldUse } from './held-use.ts';
 
 const nothing = { net: 0n, tax: 0n, gross: 0n };
 const unused: Used = { amount: 0n, home: 0n, row: { ...nothing, home: nothing } };

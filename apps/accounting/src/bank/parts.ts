@@ -11,6 +11,7 @@ import { halfDown } from '../fx/rate.ts';
 import { missingRoles, noRole } from '../tax/missing-role.ts';
 import { accountCode, notInUse } from '../books/not-in-use.ts';
 import { heldRole, judgeHeld, type Held } from './money-held.ts';
+import { namesHeld, type Refund } from './money-refund.ts';
 
 export const mostParts = 50;
 export const partsBytes = 32 * 1024;
@@ -27,6 +28,8 @@ export type CodedPart = {
   feeAccount?: string;
   other?: string;
   held?: string;
+  from?: string;
+  fromPart?: string;
   document?: undefined;
 };
 export type DocumentPart = { document: string; amount: string; settles?: string; account?: undefined; tax?: undefined };
@@ -46,6 +49,7 @@ export type TaxRow = {
   gross: bigint;
   supplyInfo: SupplyInfo | null;
   home?: Amounts;
+  rate?: (string | null)[];
 };
 export type Amounts = { net: bigint; tax: bigint; gross: bigint };
 export type Foreign = {
@@ -72,7 +76,9 @@ export type Coding = {
   carried?: bigint;
   drawn?: Drawn[];
   held?: Held[];
+  refunds?: Refunded[];
 };
+export type Refunded = { position: number; from: string; part: number; amount: bigint; home: bigint };
 
 export type Given = {
   line: { date: Day; amount: bigint; currency: string; bank: string };
@@ -82,12 +88,13 @@ export type Given = {
   settings?: Dated;
   foreign?: Foreign;
   payouts?: Payouts;
+  refunds?: Map<number, Refund>;
   invoicesOpen: boolean;
   transfer?: { named: string; to: Account };
 };
 
 const payoutFields = ['currency', 'taken', 'fee', 'feeAccount'];
-const fields = ['account', 'amount', 'tax', 'reason', 'supplyInfo', 'other', 'held', ...payoutFields];
+const fields = ['account', 'amount', 'tax', 'reason', 'supplyInfo', 'other', 'held', 'from', 'fromPart', ...payoutFields];
 const documentFields = ['document', 'amount', 'settles'];
 
 const badParts = () =>
@@ -97,6 +104,7 @@ const badParts = () =>
       `the parts are a JSON array of 1 to ${mostParts} objects of texts: account and amount, ` +
       'and tax, reason and supplyInfo, and other when the account is another bank account, ' +
       'and held when it is the account for money held for customers, ' +
+      'or from and fromPart when money held is given back, ' +
       'or document and amount, and settles when the document is in another ' +
       'currency; a payout from a gateway account in another currency also has currency and taken, and, ' +
       'when the gateway kept a fee, fee and feeAccount',
@@ -288,6 +296,7 @@ export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
   const settling: EntryPart[] = [];
   const taken: Drawn[] = [];
   const held: Held[] = [];
+  const refunds: Refunded[] = [];
   const badAt = (row: number) => (column: string, code: string, message: string) => problems.push({ code, row, column, message });
   function judged(part: CodedPart, value: bigint, sold: bigint, position: number, foreignAmount?: bigint) {
     const bad = badAt(position);
@@ -469,6 +478,7 @@ export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
       if (accounts.some(({ role }) => role === heldRole)) bad('held', 'bad_parts', 'held goes with the account for money held for customers');
       else problems.push({ ...noRole(heldRole), row: position, column: 'account' });
     }
+    if (!holds && namesHeld(part)) bad('from', 'bad_parts', 'from and fromPart go with the account for money held for customers');
     const taking = !drawn && account?.id === foreign?.drawn?.account && amount === foreign?.drawn?.amount;
     const fromGateway = taking ? foreign?.drawn : undefined;
     if (foreign && account?.role === 'gateway_clearing' && !fromGateway) {
@@ -488,8 +498,25 @@ export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
       bad('amount', 'too_large', 'the home value of the amount is too large');
       continue;
     }
-    const value = after - before;
+    const refund = holds ? given.refunds?.get(index) : undefined;
+    const value = refund ? -refund.took.home : after - before;
     valued += value;
+    if (refund && account) {
+      const { from, part: heldPart, amount: back, took, source } = refund;
+      refunds.push({ position, from, part: heldPart, amount: back, home: took.home });
+      lines.push(...entryPart(account.id, value, 'credit'));
+      if (!took.row || !source.taxRow) continue;
+      const { direction, code, reason, rate } = source.taxRow;
+      const { home } = took.row;
+      const negated = ({ net, tax, gross }: Amounts) => ({ net: -net, tax: -tax, gross: -gross });
+      const amounts = foreign ? { ...negated(took.row), home: negated(home) } : negated(home);
+      rows.push({ position, direction, code, reason, supplyInfo: null, ...amounts, ...(foreign && { rate }) });
+      if (!home.tax) continue;
+      const missing = missingRoles(holding, 'tax', 'tax_pending');
+      if (missing.length) problems.push({ ...noRole(...missing), row: position, column: 'account' });
+      lines.push(...entryPart(roles.taxPending?.id ?? '', home.tax, 'credit'), ...entryPart(taxAccount?.id ?? '', -home.tax, 'credit'));
+      continue;
+    }
     const outsideWhereRegistered = settings && 'outside';
     const answer = holds ? judgeHeld(part, { amount, country, settings }) : undefined;
     if (answer && 'wrong' in answer) {
@@ -547,5 +574,5 @@ export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
   lines.push(...settling);
   const sales = rows.some((row) => row.direction === 'sale' && row.gross > 0n);
   const hint = "A customer paying an invoice, or a payout from a payment gateway, is not a new sale, so do not use a sales account. Choose the invoice it pays. For a payout, or for an invoice another system sent, choose the gateway's clearing account.";
-  return { lines, rows, paid, exchange, warnings, hints: sales && (invoicesOpen || holding('gateway_clearing')) ? [hint] : [], carried, drawn: taken, held };
+  return { lines, rows, paid, exchange, warnings, hints: sales && (invoicesOpen || holding('gateway_clearing')) ? [hint] : [], carried, drawn: taken, held, refunds };
 }
