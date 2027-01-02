@@ -5,7 +5,7 @@ import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts
 import { API } from '../services.ts';
 import { LeaveOutComponent } from './leave-out.component.ts';
 import { RunStore } from './runs-state.ts';
-import { belowMinimum, bringUpToDate, changedSaid, changeSaid, money, settlingSaid, answersToGive, keptSaid, keptOnSlip, paidWithoutOvertime, standingOf, worked, reasonSaid, correctionNote, marksOn, paidSaid, filedSaid, toPayElsewhere, unworkedSaid, saidNotPaidApart, pastLastDaySaid, bornChangedSaid, type MarkKind, type Elsewhere, type OverpaymentAnswer, type Run, type Runs, type Ticked } from './runs.ts';
+import { belowMinimum, bringUpToDate, changedSaid, changeSaid, money, settlingSaid, answersToGive, markedPaidSaid, keptSaid, keptOnSlip, paidWithoutOvertime, standingOf, worked, reasonSaid, correctionNote, marksOn, paidSaid, filedSaid, toPayElsewhere, unworkedSaid, saidNotPaidApart, pastLastDaySaid, bornChangedSaid, type MarkKind, type Elsewhere, type OverpaymentAnswer, type Run, type Runs, type Ticked } from './runs.ts';
 
 @Component({
   selector: 'app-run',
@@ -203,13 +203,16 @@ import { belowMinimum, bringUpToDate, changedSaid, changeSaid, money, settlingSa
                             @if (run.mayApprove && asked(now.view, person.employmentId)) {
                               <fieldset>
                                 <legend>What has happened to this money?</legend>
-                                @for (choice of choices(person.name); track choice.answer) {
+                                @for (choice of choices(person.name, now.view); track choice.answer) {
                                   <label class="check">
                                     <input type="radio" [name]="'overpaid-' + person.employmentId" [value]="choice.answer"
                                       [checked]="answered()[person.employmentId] === choice.answer"
                                       (change)="answer(person.employmentId, choice.answer)">
                                     {{ choice.label }}
                                   </label>
+                                }
+                                @if (markedPaid(now.view, dayOf); as date) {
+                                  <p>{{ date }} <a routerLink="/pay-run" [queryParams]="{ id: run.corrects }">That run</a></p>
                                 }
                                 <p class="muted">With “Neither” it still counts in full for tax until all of it is paid back.</p>
                               </fieldset>
@@ -413,6 +416,7 @@ export class RunComponent {
   protected readonly difference = changeSaid;
   protected readonly settling = settlingSaid;
   protected readonly choices = answersToGive;
+  protected readonly markedPaid = markedPaidSaid;
   protected readonly kept = keptSaid;
   protected readonly keptOnSlip = keptOnSlip;
   protected readonly marks = marksOn;

@@ -107,21 +107,37 @@ export function changeSaid({ minor }: { minor: string }): string {
 
 export type OverpaymentAnswer = NonNullable<Run['overpaid'][number]['answer']>;
 
-export const answersToGive = (name: string): readonly { readonly answer: OverpaymentAnswer; readonly label: string }[] => [
-  { answer: 'not-paid', label: 'Not paid out yet' },
-  { answer: 'paid-back', label: 'Paid back' },
-  { answer: 'agreed', label: `${name} has agreed to pay it back` },
-  { answer: 'neither', label: 'Neither' },
-];
+const directlyPaid = ({ earlier }: Pick<Run, 'earlier'>) => (earlier.paid?.direct ? earlier.paid.on : null);
+
+export function answersToGive(name: string, run: Pick<Run, 'earlier'>): readonly { readonly answer: OverpaymentAnswer; readonly label: string }[] {
+  const answers = [
+    { answer: 'not-paid', label: 'Not paid out yet' },
+    { answer: 'paid-back', label: 'Paid back' },
+    { answer: 'agreed', label: `${name} has agreed to pay it back` },
+    { answer: 'neither', label: 'Neither' },
+  ] as const;
+  return directlyPaid(run) === null ? answers : answers.filter(({ answer }) => answer !== 'not-paid');
+}
+
+export function markedPaidSaid(run: Pick<Run, 'earlier'>, day: (date: string) => string): string | null {
+  const on = directlyPaid(run);
+  return on === null
+    ? null
+    : `The run this one corrects is marked paid on ${day(on)}, so “Not paid out yet” is not offered. If that pay has not gone out, the date is wrong: put it right on that run first.`;
+}
+
+const inTheBooks = (name: string, owed: string) =>
+  `Where runs are booked in accounting, the account for pay owed to employees holds the ${owed} that ${name} owes the business until the bank line of the repayment is coded to it.`;
 
 export function settlingSaid(name: string, { minor }: { minor: string }, draft: boolean, answer: OverpaymentAnswer | null = null): string | null {
   if (minor === '0') return null;
   if (!minor.startsWith('-')) return `Still to pay: ${money({ minor })}.`;
-  const over = `Paid too much: ${money({ minor: minor.slice(1) })}.`;
+  const owed = money({ minor: minor.slice(1) });
+  const over = `Paid too much: ${owed}.`;
   if (answer === 'not-paid') return `${over} It had not been paid out, so the lower pay stands.`;
-  if (answer === 'paid-back') return `${over} It has been paid back.`;
+  if (answer === 'paid-back') return `${over} It has been paid back. Where runs are booked in accounting, code the bank line of the repayment to the account for pay owed to employees. Until then that account still shows the ${owed} as owed.`;
   const back = `${over} This is not taken off a later pay.`;
-  if (answer === 'agreed') return `${back} ${name} has agreed to pay it back.`;
+  if (answer === 'agreed') return `${back} ${name} has agreed to pay it back. ${inTheBooks(name, owed)}`;
   const how = `${back} Agree with ${name} how it is paid back.`;
   return draft ? `${how} Until it is paid back, or you have agreed with ${name} that it will be, it still counts as pay for tax.` : how;
 }
@@ -171,6 +187,7 @@ const refusals: Readonly<Record<string, string>> = {
   not_approved: 'Only an approved run can be marked. Look again.',
   future_date: 'Choose today or an earlier day.',
   unanswered: 'Say for each person paid too much what has happened to the money.',
+  marked_paid: 'The run this one corrects is marked paid, so it cannot be “Not paid out yet”. Either that date or the answer is wrong.',
   unasked: 'Answer for each person whether they were paid for this period another way. Where the answer is yes, calculate again first.',
   not_left_out: 'Only someone the corrected run left out can stay out as paid another way. Look again.',
   not_waiting: 'This run no longer waits for approval. Look again.',

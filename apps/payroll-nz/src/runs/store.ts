@@ -12,6 +12,7 @@ import { refusedOwnEntry } from '../days/rules.ts';
 import { assembleRun, type Assembled, type RunRequest } from './assemble.ts';
 import { runFacts } from './facts.ts';
 import { refusedCover, type Earlier } from './rules.ts';
+import { marksOf } from './marks.ts';
 import { answersFor, figuresOf, overpaidBy, paysAsPaid, type Answered } from './overpaid.ts';
 import { draftCorrection, paidElsewhereReason, replacedRun, yesTakenBack } from './standing.ts';
 import { readBack, written } from './stored.ts';
@@ -242,6 +243,9 @@ export function approveRun(
     const before = replaces === null ? [] : await paysAsPaid(client, tenant, replaces);
     const answers = answersFor(overpaidBy(stored.pays, before), answered);
     if ('refused' in answers) return answers;
+    if (replaces !== null && answers.some(({ answer }) => answer === 'not-paid') && (await marksOf(client, tenant, replaces)).marks.paidOn !== null) {
+      return refused('marked_paid', 'the run this one corrects is marked paid: either that date or the answer is wrong');
+    }
     if (!isDeepStrictEqual(new Set(unworked), new Set(now.unworked.map(({ employmentId }) => employmentId)))) {
       return refused('unconfirmed_hours', 'confirm by name each person with no hours entered, or none on a day they usually work');
     }

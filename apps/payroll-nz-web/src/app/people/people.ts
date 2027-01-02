@@ -1,5 +1,6 @@
 import type { peoplePage, personPage } from '../../../../payroll-nz/src/views/people.ts';
 import { formatDay } from '../../../../../libs/web/src/format.ts';
+import { money } from '../runs/runs.ts';
 import type { Wire } from '../days.ts';
 
 export type People = Wire<ReturnType<typeof peoplePage>>;
@@ -72,7 +73,11 @@ export function bornSinceSaid({ bornSince }: Pick<Person, 'bornSince'>, year: nu
 
 export function paidAfterSaid({ end, paidAfter: paid }: Role, year: number) {
   if (end === null) return [];
-  return paid.map(({ from, to, run, correction }) => {
+  return paid.map(({ from, to, run, correction, kept }) => {
+    if (kept !== undefined) {
+      const said = `In the pay for ${formatDay(from, year)} to ${formatDay(to, year)}, paid ${money({ minor: kept })} before tax for days after their last day; not repaid and no agreement.`;
+      return { run, said, open: 'Open the pay run', lasting: true };
+    }
     const approved = `The pay for ${formatDay(from, year)} to ${formatDay(to, year)} was approved before this last day was recorded`;
     const open = correction ? 'A correction of that pay run is waiting for approval.' : 'If the day is right, calculate a correction of that pay run.';
     return {
@@ -82,6 +87,7 @@ export function paidAfterSaid({ end, paidAfter: paid }: Role, year: number) {
           ? `${approved}, so it has no final pay, such as holiday pay owed. ${open}`
           : `${approved}, and is for days after it. If the day is wrong, correct it. If it is right, ${correction ? 'the correction waiting for approval brings this pay to $0.00.' : 'calculate a correction of that pay run: it brings this pay to $0.00.'}`,
       open: correction ? 'Open the correction' : 'Open the pay run',
+      lasting: false,
     };
   });
 }

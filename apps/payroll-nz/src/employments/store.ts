@@ -7,6 +7,9 @@ import { approvedPays, restsOnEnd, runNamed } from '../records/rests.ts';
 import { employmentColumns, readEmployments } from './file.ts';
 import { approvedRun, correctionOf, missedEnd, replacedRun } from '../runs/standing.ts';
 import { planEmployments, type Person, type Stored, type Write } from './plan.ts';
+import type { CalculatedPay } from '../../../../libs/payroll-nz/src/nz/calc/pay-run.ts';
+import type { Figures } from '../runs/overpaid.ts';
+import { readBack } from '../runs/stored.ts';
 
 export type ImportedEmployments = { added: number; ended: number; unchanged: number } | Refused;
 
@@ -31,7 +34,13 @@ async function endsRefused(client: PoolClient, tenant: string, writes: readonly 
   return refused;
 }
 
-export type PaidAfter = { readonly from: string; readonly to: string; readonly run: string; readonly correction: string | null };
+export type PaidAfter = {
+  readonly from: string;
+  readonly to: string;
+  readonly run: string;
+  readonly correction: string | null;
+  readonly kept?: string;
+};
 
 export function paidAfter(database: Database, tenant: string, code: string) {
   return database.withTenant(tenant, async (client) => {
@@ -44,7 +53,28 @@ export function paidAfter(database: Database, tenant: string, code: string) {
        ORDER BY r.period_from, r.pay_date`,
       [tenant, code],
     );
-    return new Map(rows.map(({ id }) => [id, rows.filter((row) => row.id === id).map(({ id: _, ...pay }) => pay)]));
+    const { rows: kept } = await client.query<Omit<PaidAfter, 'kept'> & { id: string; pay: string; paid: string }>(
+      `SELECT m.id, r.period_from::text AS "from", r.period_to::text AS "to", r.id AS run, ${correctionOf('r')} AS correction,
+         p.pay::text AS pay, o.paid::text AS paid
+       FROM employments m
+       JOIN employees e ON e.tenant_id = m.tenant_id AND e.id = m.employee_id
+       JOIN pay_run_overpayments o ON o.tenant_id = m.tenant_id AND o.employment_id = m.id AND o.answer = 'neither'
+       JOIN pay_run_pays p ON p.tenant_id = o.tenant_id AND p.run_id = o.run_id AND p.employment_id = o.employment_id
+       JOIN pay_runs r ON r.tenant_id = o.tenant_id AND r.id = o.run_id AND m.ends < r.period_to
+       WHERE m.tenant_id = $1 AND e.code = $2 AND NOT ${replacedRun('r')}
+         AND EXISTS (SELECT FROM pay_runs w WHERE w.tenant_id = r.tenant_id AND w.period_from = r.period_from
+           AND w.period_to = r.period_to AND ${approvedRun('w')} AND ${missedEnd('w', 'm')})
+       ORDER BY r.period_from, r.pay_date`,
+      [tenant, code],
+    );
+    const all = [
+      ...rows,
+      ...kept.map(({ pay, paid, ...run }) => {
+        const over = readBack<Figures>(paid).gross.minor - readBack<CalculatedPay>(pay).gross.minor;
+        return { ...run, kept: String(over) };
+      }),
+    ];
+    return new Map(all.map(({ id }) => [id, all.filter((row) => row.id === id).map(({ id: _, ...pay }) => pay)]));
   });
 }
 

@@ -17,7 +17,7 @@ export function peoplePage(held: Held) {
   };
 }
 
-type Period = { readonly from: string; readonly to: string; readonly run: string; readonly correction: string | null };
+type Period = { readonly from: string; readonly to: string; readonly run: string; readonly correction: string | null; readonly kept?: string };
 
 export function personPage(
   held: Held,

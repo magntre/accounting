@@ -403,7 +403,8 @@ those days, or the approval is refused as `unconfirmed_hours`. A
 pay run
 is also refused as `already_paid`, `unknown_run`, `not_current`,
 `other_period` or `would_drop` when calculated, as `not_waiting`, `changed`
-or `own_entry` when approved (`unanswered` where `overpaid` does not name exactly those people), and as `not_a_draft` when thrown away. None of these calls changes anything when sent again:
+or `own_entry` when approved (`unanswered` where `overpaid` does not name exactly those people, `marked_paid` for `not-paid` where the replaced run is
+marked paid), and as `not_a_draft` when thrown away. None of these calls changes anything when sent again:
 `GET api/pay-runs` shows whether the first one took.
 
 The `agreement` of the `GET` has `id`, `agreedOn`, `recordedBy` and `recordedAt`, and `replaces` is its `id`. A `POST`

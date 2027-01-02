@@ -1430,6 +1430,11 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   assert.equal(await approveAsRead(server, two!, paidEarlier), undefined);
   await approved('2027-02-15', earlierMonday, 0);
   const emptied = await calculated({ ...earlierWeek, replaces: paidEarlier });
+  const paidMark = (on: string | null) =>
+    markRun(server, two!, { runId: paidEarlier, kind: 'paid', on: on === null ? null : parseDate(on) });
+  assert.equal(await paidMark('2026-12-01'), undefined);
+  assert.equal(refusal(await approveAsRead(server, two!, emptied, [{ employmentId, answer: 'not-paid' }])), 'marked_paid');
+  assert.equal(await paidMark(null), undefined);
   assert.equal(await approveAsRead(server, two!, emptied, [{ employmentId, answer: 'not-paid' }]), undefined);
   assert.deepEqual(await all(server, tenant, `SELECT lines FROM pay_run_journals WHERE run_id = '${emptied}'`), [{ lines: [] }]);
   await keepMissingJournals(server, tenant);
@@ -1725,6 +1730,18 @@ test('a last day recorded after a run was approved is told until a correction pa
   await put('UPDATE employments SET ends_recorded_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2', short);
   assert.equal(await approveAsRead(server, owner, final, [], [stays]), undefined);
   assert.deepEqual(await told('E7'), [], 'approval worked the final pay out again with this day');
+  const kept = await employed('E8', '2027-03-22');
+  await worked(kept, '2027-03-23');
+  const paidRun = await calculated('2027-03-22', { replaces: final, leaveOut: [{ employmentId: stays, note: 'no earlier pay' }] });
+  assert.equal(await approveAsRead(server, owner, paidRun, [], [stays]), undefined);
+  await leaves(kept, '2027-03-22');
+  const emptied = randomUUID();
+  await put(`INSERT INTO hours (tenant_id, id, employment_id, worked_on, replaces, ordinary_seconds, overtime_seconds, entered_by)
+    SELECT tenant_id, $2, employment_id, worked_on, id, 0, 0, entered_by FROM hours WHERE tenant_id = $1 AND employment_id = $3`, emptied, kept);
+  assert.equal(await approveHours(server, owner, [emptied]), undefined);
+  const toNothing = await calculated('2027-03-22', { replaces: paidRun, leaveOut: [{ employmentId: stays, note: 'no earlier pay' }] });
+  assert.equal(await approveAsRead(server, owner, toNothing, [{ employmentId: kept, answer: 'neither' }], [stays]), undefined);
+  assert.deepEqual(await told('E8'), [{ from: '2027-03-22', to: '2027-03-28', run: toNothing, correction: null, kept: '24000' }]);
 });
 
 test('an export holds every table of one employer, is for its owner alone, and is recorded', async () => {

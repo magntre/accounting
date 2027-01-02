@@ -45,7 +45,7 @@ test('a last day may be the first day, and nothing is said when no pay follows i
   assert.deepEqual(endOf('E1', role, { end: role.start, endReason: ' resigned ' }), { code: 'E1', role: 'Cook', start: role.start, end: role.start, endReason: 'resigned' });
   assert.deepEqual(paidAfterSaid({ ...role, end: role.start, paidAfter: [] }, 2026), []);
   const paid = { from: '2026-03-02', to: '2026-03-08', run: 'r1', correction: null };
-  const ended = (end: string, one: typeof paid | (Omit<typeof paid, 'correction'> & { correction: string })) =>
+  const ended = (end: string, one: typeof paid | (typeof paid & { kept: string }) | (Omit<typeof paid, 'correction'> & { correction: string })) =>
     paidAfterSaid({ ...role, end, paidAfter: [one] }, 2025)[0]!;
   const approved = 'The pay for 2 Mar 2026 to 8 Mar 2026 was approved before this last day was recorded,';
   const next = 'If the day is right, calculate a correction of that pay run.';
@@ -58,6 +58,13 @@ test('a last day may be the first day, and nothing is said when no pay follows i
     run: 'r2',
     said: `${approved} so it has no final pay, such as holiday pay owed. A correction of that pay run is waiting for approval.`,
     open: 'Open the correction',
+    lasting: false,
+  });
+  assert.deepEqual(ended('2026-03-01', { ...paid, kept: '60000' }), {
+    run: 'r1',
+    said: 'In the pay for 2 Mar 2026 to 8 Mar 2026, paid $600.00 before tax for days after their last day; not repaid and no agreement.',
+    open: 'Open the pay run',
+    lasting: true,
   });
 });
 

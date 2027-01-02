@@ -150,7 +150,8 @@ docker compose -p magntre-payroll -f deploy/payroll-nz/compose.yaml run --rm -T 
   | tee -a /root/journal-again.txt
 ```
 
-with `PAYROLL_HOME` and `PAYROLL_CA` set. Accounting books nothing for a run it
+with `PAYROLL_HOME` and `PAYROLL_CA` set, and `PAYROLL_ACCOUNTING_NETWORK` too
+where accounting's project is not named `magntre`. Accounting books nothing for a run it
 still has, and books one it lost. Run the command until every run that was
 booked answers `BOOKED`: a correction is sent only once the run it replaces
 does, and until then is listed as `NOT_SAVED REPLACED_NOT_BOOKED`. If the

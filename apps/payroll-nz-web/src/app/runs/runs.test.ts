@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { again, answeredSo, leaveOutOf, toggled, belowMinimum, calculationOf, changedSaid, money, paidWithoutOvertime, payProblem, reasonSaid, bringUpToDate, changeSaid, correctionNote, settlingSaid, keptSaid, keptOnSlip, standingOf, toPayElsewhere, worked, filedSaid, marksOn, paidSaid, type Summary, unworkedSaid, saidNotPaidApart, pastLastDaySaid, bornChangedSaid } from './runs.ts';
+import { again, answeredSo, leaveOutOf, toggled, belowMinimum, calculationOf, changedSaid, money, paidWithoutOvertime, payProblem, reasonSaid, bringUpToDate, changeSaid, correctionNote, settlingSaid, keptSaid, keptOnSlip, standingOf, toPayElsewhere, worked, filedSaid, marksOn, paidSaid, type Summary, unworkedSaid, saidNotPaidApart, pastLastDaySaid, bornChangedSaid, answersToGive, markedPaidSaid } from './runs.ts';
 
 const asked = { frequency: 'weekly', from: '2027-03-01', payDate: '2027-03-10' };
 
@@ -82,8 +82,8 @@ test('a correction says what is still to pay and what was paid too much', () => 
     (['not-paid', 'paid-back', 'agreed', 'neither'] as const).map((answer) => settlingSaid('Kiri Sample', { minor: '-4000' }, false, answer)),
     [
       'Paid too much: $40.00. It had not been paid out, so the lower pay stands.',
-      'Paid too much: $40.00. It has been paid back.',
-      'Paid too much: $40.00. This is not taken off a later pay. Kiri Sample has agreed to pay it back.',
+      'Paid too much: $40.00. It has been paid back. Where runs are booked in accounting, code the bank line of the repayment to the account for pay owed to employees. Until then that account still shows the $40.00 as owed.',
+      'Paid too much: $40.00. This is not taken off a later pay. Kiri Sample has agreed to pay it back. Where runs are booked in accounting, the account for pay owed to employees holds the $40.00 that Kiri Sample owes the business until the bank line of the repayment is coded to it.',
       back,
     ],
   );
@@ -194,4 +194,14 @@ test('a run says it was worked out on an old date of birth', () => {
   assert.doesNotMatch(bornChangedSaid(person, { ...run, correction: 'c1' }), /Calculate/);
   assert.match(bornChangedSaid(person, { ...run, approvedBy: null }), /Calculate it again before you approve it\.$/);
   assert.doesNotMatch(bornChangedSaid(person, { ...run, approvedBy: null, changed: [{ name: 'Aroha', role: 'Cook' }] as never }), /Calculate/);
+});
+
+test('“Not paid out yet” is not offered while the corrected run is marked paid', () => {
+  const run = (paid: { on: string; direct: boolean } | null) => ({ earlier: { paid, filed: null } });
+  const offered = (paid: { on: string; direct: boolean } | null) => answersToGive('Aroha', run(paid)).map(({ answer }) => answer);
+  assert.deepEqual(offered(null), ['not-paid', 'paid-back', 'agreed', 'neither']);
+  assert.deepEqual(offered({ on: '2027-03-10', direct: false }), ['not-paid', 'paid-back', 'agreed', 'neither']);
+  assert.deepEqual(offered({ on: '2027-03-10', direct: true }), ['paid-back', 'agreed', 'neither']);
+  assert.match(markedPaidSaid(run({ on: '2027-03-10', direct: true }), (date) => date)!, /marked paid on 2027-03-10.*put it right on that run first/);
+  assert.equal(markedPaidSaid(run(null), (date) => date), null);
 });
