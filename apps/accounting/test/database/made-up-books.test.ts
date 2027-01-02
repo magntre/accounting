@@ -192,6 +192,7 @@ test('the seeds above reach payouts, bills in NZD and abroad, a close, entries o
     'bill credited', 'bill credit credit_amount', 'set off saved', 'set off not_owed', 'set off taken back',
     'set off outstanding', 'set off paid_already',
     'foreign credit', 'foreign credit booked again', 'foreign paid after a credit',
+    'part payment GST signed',
   ];
   assert.ok(wanted.every((what) => reached.has(what)), JSON.stringify([...reached]));
 });

@@ -35,6 +35,7 @@ import { deliverPending } from '../../src/outbox/deliver.ts';
 import { postingStore } from '../../src/outbox/store.ts';
 import { owed } from '../../src/reports/owed.ts';
 import { unpaidTax } from '../../src/tax/account-check.ts';
+import { creditedLine } from '../../src/documents/credited.ts';
 import { countedOn, supplyJoins } from '../../src/tax/filed.ts';
 import { markExternal } from '../../src/tax/filing.ts';
 import { setTax } from '../../src/tax/settings.ts';
@@ -1229,8 +1230,30 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
     }
   };
 
+  const signsSeen = new Set<string>();
+
+  const checkSigns = async () => {
+    const dues = await inTenant(`SELECT d.posting_id || ' ' || d.tax_row_id AS key, c.number,
+        d.tax::numeric * d.gross < 0 AS against, d.paid <> l.gross - ${creditedLine('gross', 'l')} AS part
+      FROM (
+        SELECT d.*, p.reverses_posting_id, sum(d.gross) FILTER (WHERE d.kind <> 'adjustment')
+          OVER (PARTITION BY d.tax_row_id ORDER BY p.created_at, i.paid_on, p.external_id) AS paid
+        FROM tax_dues d JOIN postings p ON p.tenant_id = d.tenant_id AND p.id = d.posting_id AND p.state = 'booked'
+        LEFT JOIN invoice_payments i ON i.tenant_id = p.tenant_id AND i.posting_id = p.id
+      ) d
+      JOIN tax_rows t ON t.tenant_id = d.tenant_id AND t.id = d.tax_row_id
+      JOIN documents c ON c.tenant_id = t.tenant_id AND c.id = t.document_id
+      JOIN document_lines l ON l.tenant_id = t.tenant_id AND l.document_id = t.document_id AND l.position = t.position
+      WHERE d.kind = 'ordinary' AND d.reverses_posting_id IS NULL AND d.gross <> 0 AND d.tax <> 0`);
+    const parts = dues.filter(({ key, part }) => part && !signsSeen.has(key as string));
+    dues.forEach(({ key }) => signsSeen.add(key as string));
+    assert.deepEqual(parts.filter(({ against }) => against), [], 'a part payment claims GST of its own sign');
+    if (parts.length) reach('part payment GST signed');
+  };
+
   const check = async () => {
     await checkRefused();
+    await checkSigns();
     for (const { day, rows } of shut) assert.deepEqual((await trialBalance(day)).rows, rows, `the figures up to the closed ${day} stay as they are`);
     for (const { external_id, lines } of ledger.entriesOf('ledger')) {
       const off = new Map<string, bigint>();
