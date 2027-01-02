@@ -8,6 +8,7 @@ import { refused, refusedAll, type Refusal, type Refused } from '../refusal.ts';
 import { yearEnd } from '../reports/years.ts';
 import { registration, type Registration } from '../tax/settings.ts';
 import { record, type Actor } from '../users/events.ts';
+import { bookedYears } from './booked.ts';
 
 const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const written = /^\d{1,15}$/;
@@ -57,11 +58,13 @@ function shown({ id, name, building, bought, available, cost, currency, method, 
   };
 }
 
+export async function assetsIn(client: PoolClient, tenant: string): Promise<FixedAsset[]> {
+  const { rows } = await client.query<Stored>(`${selected} WHERE f.tenant_id = $1 AND ${stillThere} ORDER BY f.bought, f.added_at, f.id`, [tenant]);
+  return rows.map(shown);
+}
+
 export async function fixedAssets(database: Database, tenant: string): Promise<FixedAssets> {
-  return database.withTenant(tenant, async (client) => {
-    const { rows } = await client.query<Stored>(`${selected} WHERE f.tenant_id = $1 AND ${stillThere} ORDER BY f.bought, f.added_at, f.id`, [tenant]);
-    return { assets: rows.map(shown) };
-  });
+  return database.withTenant(tenant, async (client) => ({ assets: await assetsIn(client, tenant) }));
 }
 
 function refusedField(code: string, column: string, message: string) {
@@ -136,7 +139,7 @@ function yearProblem(asset: NewFixedAsset, { balances, country }: Registration):
   return 'refused' in worked ? worked : undefined;
 }
 
-async function asked(client: PoolClient, tenant: string): Promise<Registration | Refused> {
+export async function asked(client: PoolClient, tenant: string): Promise<Registration | Refused> {
   const found = await registration(client, tenant);
   if ('refused' in found) return found;
   return found.balances.length ? found : refused({ code: 'no_balance_date', message: 'there is no balance date to find the financial year by' });
@@ -258,8 +261,12 @@ export async function removeAsset(database: Database, tenant: string, id: string
   const missing = () => refused({ code: 'no_asset', message: 'there is no such asset in the register' });
   if (!uuid.test(id)) return missing();
   return database.withTenant(tenant, async (client) => {
+    await client.query("SET LOCAL lock_timeout = '8s'");
+    await lockPostings(client, tenant);
     const { rows } = await client.query('SELECT 1 FROM fixed_assets WHERE tenant_id = $1 AND id = $2', [tenant, id]);
     if (!rows.length) return missing();
+    const [held] = await bookedYears(client, tenant, id);
+    if (held) return refused({ code: 'year_booked', message: `take back the journal of the year to ${held} first`, value: held });
     const removal = await client.query('INSERT INTO fixed_asset_removals (tenant_id, asset_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [tenant, id]);
     if (!removal.rowCount) return { changed: false };
     await record(client, { tenant, at: now, by, action: 'asset_removed', subject: id });
@@ -271,16 +278,29 @@ function firstEnd({ available, start }: FixedAsset, { balances }: Pick<Registrat
   return yearEnd('at' in start ? dayAfter(start.at) : available, balances);
 }
 
-function useProblem(asset: FixedAsset, businessUse: Record<string, string>, { balances, country }: Registration): Refused | undefined {
-  const last = Object.keys(businessUse).sort().at(-1)!;
+export function yearsUpTo(asset: FixedAsset, last: string, { balances }: Pick<Registration, 'balances'>): string[] {
   const ends = [firstEnd(asset, { balances })];
   while (ends.at(-1)! < last) ends.push(yearEnd(dayAfter(ends.at(-1)!), balances));
+  return ends;
+}
+
+export function worked(asset: FixedAsset, businessUse: Record<string, string>, ends: string[], { country }: Pick<Registration, 'country'>) {
   const { building, available, cost, method, rate, start } = asset;
   const from = 'at' in start
     ? { at: start.at, taxValue: BigInt(start.taxValue.amount), boostToDate: BigInt(start.boostToDate.amount), ...(start.claimedToDate && { claimedToDate: BigInt(start.claimedToDate.amount) }) }
     : start;
-  const worked = country.assets.year({ building, available, cost: BigInt(cost.amount), method, rate, businessUse, start: from }, ends);
-  return 'refused' in worked ? worked : undefined;
+  return country.assets.year({ building, available, cost: BigInt(cost.amount), method, rate, businessUse, start: from }, ends);
+}
+
+function useProblem(asset: FixedAsset, businessUse: Record<string, string>, found: Registration): Refused | undefined {
+  const last = Object.keys(businessUse).sort().at(-1)!;
+  const year = worked(asset, businessUse, yearsUpTo(asset, last, found), found);
+  return 'refused' in year ? year : undefined;
+}
+
+function heldBy(booked: string[], end: string, changesLaterYears: boolean): string | undefined {
+  if (booked.includes(end)) return end;
+  return changesLaterYears ? booked.find((year) => year > end) : undefined;
 }
 
 export async function setBusinessUse(database: Database, tenant: string, { id, yearEnd: end, share }: AssetUse, { by, now }: { by: Actor; now: Date }): Promise<FixedAsset | Refused> {
@@ -302,7 +322,10 @@ export async function setBusinessUse(database: Database, tenant: string, { id, y
       return refused({ code: 'not_a_year_of_the_asset', column: 'yearEnd', message: 'give the end of a financial year the asset was held in, up to the current one' });
     }
     const hundredths = Math.round(Number(share) * 100);
-    if ((stored.uses?.[end] ?? 10_000) === hundredths) return asset;
+    const before = stored.uses?.[end] ?? 10_000;
+    if (before === hundredths) return asset;
+    const held = heldBy(await bookedYears(client, tenant, id), end, before === 0 || hundredths === 0);
+    if (held) return refused({ code: 'year_booked', message: `take back the journal of the year to ${held} first`, value: held });
     const unfit = useProblem(asset, { ...asset.businessUse, [end]: percent(hundredths) }, found);
     if (unfit) return unfit;
     await client.query(

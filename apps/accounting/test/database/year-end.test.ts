@@ -9,6 +9,9 @@ import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import { assetColumns, importAssets } from '../../src/assets/import.ts';
 import { addAsset, fixedAssets, removeAsset, setBusinessUse } from '../../src/assets/register.ts';
+import { bookAssetYear, type YearAsked } from '../../src/assets/book-year.ts';
+import { bookJournal } from '../../src/books/journal.ts';
+import { insertReversal } from '../../src/books/reversal.ts';
 import { setInUse } from '../../src/books/account-use.ts';
 import { balanceDateChoice } from '../../src/books/balance-date-choice.ts';
 import { movementsOf, type Chart } from '../../src/reports/year-end-moved.ts';
@@ -285,4 +288,91 @@ test('an asset in the register is something booked, so the first balance date is
     available: '2027-05-10', cost: '250000', method: 'diminishing_value', rate: '13.5', start: { claimBoost: false } }, { by: { operator: 'test' }, now: new Date() });
   assert.ok('id' in added);
   assert.equal(await isFirst(), false);
+});
+
+test('a year of depreciation is booked once, keeps its accounts, holds its assets and is free again when undone', async () => {
+  const fresh = randomUUID();
+  const within = (text: string, values: unknown[] = []) => server.withTenant(fresh, (client) => client.query(text, [fresh, ...values]));
+  await within(`INSERT INTO books VALUES ($1, 'ledger', 'NZ', 'NZD', 'UTC')`);
+  await within(`INSERT INTO accounts (tenant_id, id, code, name, type) SELECT $1, gen_random_uuid(), code, code, type
+    FROM (VALUES ('160', 'asset'), ('161', 'asset'), ('600', 'expense'), ('601', 'expense')) AS chart (code, type)`);
+  await within(`INSERT INTO balance_dates (tenant_id, starts_on, month) VALUES ($1, '1900-01-01', 3)`);
+  const who = { by: { operator: 'test' }, now: new Date('2026-05-01') };
+  const asset = { account: '160', accumulated: '161', building: false, method: 'diminishing_value' as const, rate: '30' };
+  const old = { ...asset, id: randomUUID(), name: 'Bench', bought: '2024-05-01', available: '2024-05-01', cost: '1200000',
+    start: { at: '2025-03-31', taxValue: '588235', boostToDate: '0' } };
+  const added = [old, { ...asset, id: randomUUID(), name: 'Press', bought: '2025-08-10', available: '2025-08-10', cost: '2000000', start: { claimBoost: true } }];
+  for (const each of added) assert.ok('id' in (await addAsset(server, fresh, each, who)));
+  const book = (accounts: YearAsked['accounts'], id: string = randomUUID(), late = {}) =>
+    bookAssetYear(server, fresh, { id, yearEnd: '2026-03-31', accounts }, { ...who, late });
+  const codes = async (done: ReturnType<typeof book>) => {
+    const got = await done;
+    return 'refused' in got ? got.refused.map(({ code, column }) => [code, column].filter(Boolean).join(' ')) : got.assets;
+  };
+  const accounts = { depreciation: '600', boost: '601' };
+  assert.deepEqual(await codes(book({})), ['account_needed depreciation', 'account_needed boost']);
+  assert.deepEqual(await codes(book(accounts, undefined, { lockedThrough: '2026-03-31' })), ['year_closed']);
+  const id = randomUUID();
+  const first = await book(accounts, id);
+  assert.ok('posting' in first);
+  assert.equal(first.assets, 2);
+  assert.deepEqual(await book(accounts, id), first);
+  for (const other of [{ depreciation: '601', boost: '600' }, { depreciation: '600' }]) {
+    assert.deepEqual(await codes(book(other, id)), ['journal_exists']);
+  }
+  const later = await bookAssetYear(server, fresh, { id, yearEnd: '2027-03-31', accounts }, who);
+  assert.equal('refused' in later && later.refused[0]!.code, 'journal_exists');
+  assert.deepEqual((await within('SELECT count(*)::int AS rows FROM asset_year_bookings WHERE tenant_id = $1')).rows, [{ rows: 2 }]);
+  const midYear = await bookAssetYear(server, fresh, { id: randomUUID(), yearEnd: '2026-03-30', accounts }, who);
+  assert.equal('refused' in midYear && midYear.refused[0]!.code, 'not_a_year_end');
+  const noDate = await bookAssetYear(server, fresh, { id: randomUUID(), yearEnd: '2026-02-30', accounts }, who);
+  assert.equal('refused' in noDate && noDate.refused[0]!.code, 'invalid_date');
+  const lines = await within(`SELECT a.code, l.side, l.amount::text FROM posting_lines l JOIN accounts a ON a.tenant_id = l.tenant_id AND a.id = l.account_id
+    WHERE l.tenant_id = $1 AND l.posting_id = $2 ORDER BY a.code`, [first.posting]);
+  assert.deepEqual(lines.rows.map(Object.values), [['161', 'credit', '896470'], ['600', 'debit', '496470'], ['601', 'debit', '400000']]);
+  assert.deepEqual(await codes(book({})), ['nothing_to_book']);
+  const removed = await removeAsset(server, fresh, old.id, who);
+  assert.equal('refused' in removed && removed.refused[0]!.value, '2026-03-31');
+  const shared = await setBusinessUse(server, fresh, { id: old.id, yearEnd: '2026-03-31', share: '60' }, who);
+  assert.equal('refused' in shared && shared.refused[0]!.code, 'year_booked');
+  await server.withTenant(fresh, async (client) => {
+    const { rows } = await client.query<{ key: string; date: string }>('SELECT external_id AS key, posting_date::text AS date FROM postings WHERE tenant_id = $1 AND id = $2', [fresh, first.posting]);
+    await insertReversal(client, fresh, { id: first.posting, ...rows[0]! });
+  });
+  assert.deepEqual(await codes(book({})), ['nothing_to_book']);
+  await within(`UPDATE postings SET state = 'booked', entry_id = 'r' WHERE tenant_id = $1 AND reverses_posting_id = $2`, [first.posting]);
+  assert.deepEqual(await codes(book(accounts, id)), ['journal_exists']);
+  const again = await book({ depreciation: '601' });
+  assert.ok('posting' in again);
+  await within(`UPDATE postings SET state = 'refused' WHERE tenant_id = $1 AND id = $2`, [again.posting]);
+  const user = randomUUID();
+  await within(`INSERT INTO users (tenant_id, id, name) VALUES ($1, $2, 'x')`, [user]);
+  const enter = (amount: string, date = '2026-03-31') => bookJournal(server, { tenant: fresh, by: { user }, now: who.now, save: true, replaces: { posting: again.posting, user },
+    journal: { id: randomUUID(), date, reason: 'again', lines: [{ account: '601', side: 'debit', amount }, { account: '161', side: 'credit', amount }] } });
+  const other = await enter('1.00');
+  assert.equal('refused' in other && other.refused[0]!.code, 'depreciation_journal');
+  const moved = await enter('8964.70', '2026-04-01');
+  assert.equal('refused' in moved && moved.refused[0]!.code, 'depreciation_journal');
+  const anew = await enter('8964.70');
+  assert.ok('posting' in anew, JSON.stringify(anew));
+  const carried = await within(`SELECT depreciation + boost AS amount FROM asset_year_bookings WHERE tenant_id = $1 AND posting_id = $2 ORDER BY amount`, [anew.posting]);
+  assert.deepEqual(carried.rows, [{ amount: '176470' }, { amount: '720000' }]);
+  await within(`UPDATE postings SET state = 'conflicted' WHERE tenant_id = $1 AND id = $2`, [anew.posting]);
+  assert.deepEqual(await codes(book({})), ['nothing_to_book']);
+  const kept = await within(`SELECT k.purpose, k.version, a.code FROM asset_accounts k JOIN accounts a ON a.tenant_id = k.tenant_id AND a.id = k.account_id
+    WHERE k.tenant_id = $1 ORDER BY k.purpose, k.version`);
+  assert.deepEqual(kept.rows.map((row) => Object.values(row).join(' ')), ['boost 1 601', 'depreciation 1 600', 'depreciation 2 601']);
+  await assert.rejects(within(`INSERT INTO asset_year_bookings
+    SELECT tenant_id, posting_id, gen_random_uuid(), year_end, depreciation + 1, boost, private, recovered, loss, gain, asset, accumulated, asked
+    FROM asset_year_bookings WHERE tenant_id = $1 LIMIT 1`), /violates check constraint/);
+  await assert.rejects(within('UPDATE asset_year_bookings SET boost = 0 WHERE tenant_id = $1'), /permission denied/);
+  const saw = { ...asset, id: randomUUID(), name: 'Saw', bought: '2025-08-10', available: '2025-08-10', cost: '300000', start: { claimBoost: false } };
+  assert.ok('id' in (await addAsset(server, fresh, saw, who)));
+  const next = { ...who, now: new Date('2027-05-01') };
+  assert.ok('posting' in (await bookAssetYear(server, fresh, { id: randomUUID(), yearEnd: '2027-03-31', accounts }, next)));
+  const use = async (share: string) => {
+    const done = await setBusinessUse(server, fresh, { id: saw.id, yearEnd: '2026-03-31', share }, next);
+    return 'refused' in done ? done.refused[0]!.value : 'set';
+  };
+  assert.deepEqual([await use('50'), await use('0')], ['set', '2027-03-31']);
 });
