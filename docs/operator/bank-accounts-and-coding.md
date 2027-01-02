@@ -268,7 +268,10 @@ the `transfers` account and the arriving side takes exactly that. A bank fee is 
 second part on an expense account, `-15.00` beside `1000.00` for a line of 985.00,
 and is valued at the same rate. On the arriving line the transfer part is what
 left, and comes first. The side that left is not taken back while the arriving side is coded
-(`answered`). Money that arrives in two parts is not built yet.
+(`answered`). Money that left in one amount may arrive in several lines: each
+names no more than is still on the way, takes its share of the value, rounded
+half down, and the last takes what is left. A waiting side of exactly the line's
+amount is taken before a larger one, which `other` names.
 
 A side links to the other one when exactly one waits for it: the same two
 accounts, the same amount the other way, at most five days apart. When several

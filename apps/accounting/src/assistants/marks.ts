@@ -167,7 +167,7 @@ export const marks: { [Name in ToolName]: Marks<Results[Name]> } = {
     tax: [{ row: 'ours', claimed: 'ours', code: 'ours', net: money, tax: money, gross: money }],
     paid: [{ row: 'ours', kind: 'ours', number: 'theirs', amount: money, tax: money, exchange: money }],
     exchange: money,
-    transfer: { code: 'ours', name: 'named', otherSide: 'ours' },
+    transfer: { code: 'ours', name: 'named', otherSide: 'ours', stillOnTheWay: money },
     contact: { id: 'ours', name: 'theirs' },
     note: 'theirs',
     warnings: ['theirs'],

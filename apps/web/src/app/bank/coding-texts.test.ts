@@ -41,6 +41,8 @@ test('the other side of a transfer is told by day and account, and whether what 
   );
   assert.equal(transferPlanText({ code: '120', name: 'Savings' }, 2026), 'No line in 120 Savings is coded as the other side of this transfer yet.');
   assert.equal(transferPlanText({ code: '120', name: 'Savings', otherSide: '2026-10-03' }, 2026), 'This is the other side of the transfer of 3 Oct in 120 Savings.');
+  const part = { code: '120', name: 'Savings', otherSide: '2026-10-03', stillOnTheWay: { amount: '40000', currency: 'USD' } };
+  assert.equal(transferPlanText(part, 2026), 'This is part of the transfer of 3 Oct in 120 Savings. USD 400.00 is still on the way after it.');
 });
 
 test('what is refused about a transfer is said about the accounts, and not about other parts', () => {

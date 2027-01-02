@@ -273,4 +273,27 @@ test('money between two accounts in one foreign currency takes its value along, 
   await store.settle(undo as string, { state: 'conflicted', entryId: 'fx other' });
   const stillCoded = await takeBack(withFee.id);
   assert.equal(typeof stillCoded !== 'string' && stillCoded.refused[0]!.code, 'answered');
+
+  const sent = await coded(await dollars(from, '2025-05-20', -100000), { account: '181', amount: '-1000.00' });
+  const inPart = async (cents: number, amount: string) => {
+    const line = await dollars(to, '2025-05-20', cents);
+    const saved = await saveCoding(server, mine, line, [{ account: '180', amount }], who);
+    assert.ok('id' in saved, JSON.stringify(saved));
+    return saved.id;
+  };
+  const transit = async () => (await held()).find((row) => row.startsWith('850'));
+  const firstPart = await inPart(60000, '600.00');
+  assert.equal(await transit(), '850 40000 60000');
+  const rest = await dollars(to, '2025-05-20', 40000);
+  assert.deepEqual((await suggested(rest)).waiting.map(({ date }) => date), ['2025-05-20']);
+  await store.settle(sent, { state: 'booked', entryId: 'part out' });
+  await store.settle(firstPart, { state: 'booked', entryId: 'part one' });
+  await store.settle((await takeBack(firstPart)) as string, { state: 'booked', entryId: 'part back' });
+  assert.equal(await transit(), '850 100000 150000');
+  await inPart(60000, '600.00');
+  const over = await saveCoding(server, mine, await dollars(to, '2025-05-20', 50000), [{ account: '180', amount: '500.00' }], who);
+  assert.equal('refused' in over && over.refused[0]!.code, 'side_not_coded');
+  await inPart(40000, '400.00');
+  const carried = await server.withTenant(mine, (client) => heldAt(client, mine, '2025-05-31', 'NZD'));
+  assert.deepEqual(carried.filter(({ code }) => code === '850').map(({ balance, carried }) => [balance, carried].map(Number)), [[0, 0]]);
 });

@@ -5,7 +5,7 @@ import { newZealand } from '../countries/nz/index.ts';
 import type { Dated } from '../tax/settings.ts';
 import { rejected } from '../web/errors.ts';
 import { judgeCoding, type Account, type CodedPart, type Part } from './parts.ts';
-import { answeredBy, fitting, missing, transferOf, type Waiting } from './transfers.ts';
+import { answeredBy, arriving, fitting, missing, transferOf, type Waiting } from './transfers.ts';
 
 const side = (more: Partial<Waiting> = {}): Waiting => ({
   posting: 'p1', line: 'l1', account: 'everyday', other: 'card', date: '2025-05-01', amount: '-5000', ...more,
@@ -18,6 +18,22 @@ test('a waiting side fits the opposite amount between the same two accounts with
   for (const unfit of [{ date: '2025-04-28' }, { amount: '-5001' }, { amount: '5000' }, { account: 'savings' }, { other: 'savings' }]) {
     assert.deepEqual(fitting([side(unfit)], moving), [], JSON.stringify(unfit));
   }
+});
+
+test('money with a value can arrive in parts, each taking its share and the last the rest', () => {
+  const abroad = side({ amount: '-100000', value: '170000' });
+  const part = { ...moving, amount: 60000n };
+  assert.deepEqual(fitting([abroad], part), [abroad]);
+  assert.deepEqual(fitting([side({ amount: '-100000' })], part), []);
+  assert.deepEqual(fitting([abroad], { ...moving, amount: 100001n }), []);
+  const whole = side({ line: 'l2', amount: '-60000', value: '90000' });
+  assert.deepEqual(fitting([abroad, whole], part), [whole]);
+  assert.deepEqual(fitting([abroad, whole], part, 'l1'), [abroad]);
+  assert.deepEqual(arriving({ amount: '-100000', value: '170000' }, 60000n), { value: 102000n, still: 40000n });
+  assert.deepEqual(arriving({ amount: '-40000', value: '68000' }, 40000n), { value: 68000n, still: 0n });
+  assert.deepEqual(arriving({ amount: '-100000', value: '170000' }, 33333n), { value: 56666n, still: 66667n });
+  assert.deepEqual(arriving({ amount: '-200', value: '101' }, 100n), { value: 50n, still: 100n });
+  assert.deepEqual(fitting([side({ amount: '-100000', value: '170000' })], { ...moving, amount: -5000n }), []);
 });
 
 test('one side that fits is answered, several are asked about, and a named one is taken on any day', () => {
@@ -121,6 +137,12 @@ test('in one foreign currency the side that left is coded first, and only a bank
     assert.ok(result && 'refused' in result, JSON.stringify(parts));
     assert.equal(result.refused[0]!.code, code);
   }
+  const sent = { posting: 'p', line: 'l', account: 'everyday', other: 'card', date: '2025-05-02', amount: '-100000', value: '170000' };
+  const answering = { query: async (sql: string) => ({ rows: sql.includes('bank_transfers') ? [sent] : rows }) } as unknown as PoolClient;
+  const line = { bank: 'b', date: '2025-05-03', amount: '60000', currency: 'USD', home: 'NZD', account: 'card' };
+  const part = await transferOf(answering, 'tenant', { line, parts: [{ account: '100', amount: '600.00' }], accounts: known });
+  assert.ok(part && !('refused' in part));
+  assert.deepEqual([part.moves, part.shown.stillOnTheWay], [{ amount: 60000n, value: 102000n }, { amount: '40000', currency: 'USD' }]);
   const nothing = await moved('everyday', '0', [{ account: '120', amount: '-1000.00' }]);
   assert.ok(nothing && 'refused' in nothing);
   assert.equal(nothing.refused[0]!.code, 'no_amount');

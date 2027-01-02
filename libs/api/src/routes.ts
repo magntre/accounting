@@ -614,7 +614,7 @@ export type CodingPlan = {
   tax: { row: number; code: string; net: Money; tax: Money; gross: Money; claimed?: boolean }[];
   paid: { row: number; kind: 'invoice' | 'bill'; number: string; amount: Money; tax: Money; exchange?: Money }[];
   exchange?: Money;
-  transfer?: { code: string; name: string; otherSide?: string };
+  transfer?: { code: string; name: string; otherSide?: string; stillOnTheWay?: Money };
   contact: { id: string | null; name: string } | null;
   note: string | null;
   warnings: string[];
