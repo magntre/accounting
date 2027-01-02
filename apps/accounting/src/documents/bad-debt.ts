@@ -13,7 +13,7 @@ import { refused, type Refused } from '../refusal.ts';
 import { record, type Actor } from '../users/events.ts';
 import { share } from '../tax/adjustment.ts';
 import { creditsHeld, creditUndone } from './credited.ts';
-import { adjust, entriesOf, post, shown, standing, takenBack, type Creditable, type CreditedLine, type Saved } from './credits.ts';
+import { adjust, atCarried, entriesOf, post, shown, standing, takenBack, unvalued, type Creditable, type CreditedLine, type Saved } from './credits.ts';
 
 export type BadDebt = { id: string; date: string; amount: bigint; account: string; reason: string };
 
@@ -32,7 +32,7 @@ export function writable({ paid, lines, dueSinceIssue }: Pick<Creditable, 'paid'
 
 export function judgeBadDebt(
   { date: writeOffDate, amount, account }: Pick<BadDebt, 'date' | 'amount' | 'account'>,
-  { currency, home, date, paid, lines, dueSinceIssue }: Creditable,
+  { currency, home, date, paid, released, lines, dueSinceIssue }: Creditable,
   { today, openedOn }: Given,
 ): CreditedLine[] | Refused {
   const no = (code: string, message: string, most?: bigint) =>
@@ -41,7 +41,9 @@ export function judgeBadDebt(
     const from = openedOn !== undefined && openedOn >= date ? `after the opening date ${openedOn}` : `not before the invoice date ${date}`;
     return no('write_off_date', `the date of a write-off is ${from}, and not after today`);
   }
-  if (currency !== home) return no('not-built', 'writing off a foreign invoice is not built yet');
+  if (unvalued({ currency, home, lines })) {
+    return no('not-built', 'writing off a foreign invoice that holds no value in the books\' currency is not built yet');
+  }
   if (lines.some((line) => line.pending)) {
     return no('not_booked', 'the books have not booked a payment of this invoice: try again shortly');
   }
@@ -55,7 +57,7 @@ export function judgeBadDebt(
   }
   const running = { gross: 0n, tax: 0n };
   const part = (of: bigint) => (of * amount) / whole.gross;
-  return bases.flatMap((base, index) => {
+  const credited = bases.flatMap((base, index) => {
     const before = { gross: part(running.gross), tax: part(running.tax) };
     running.gross += base.gross;
     running.tax += base.tax;
@@ -63,6 +65,18 @@ export function judgeBadDebt(
     const tax = part(running.tax) - before.tax;
     return gross || tax ? [{ line: index + 1, account, net: gross - tax, tax, gross, excess: 0n }] : [];
   });
+  return currency === home ? credited : atCarried(lines, credited, paid, released);
+}
+
+async function addLines(client: PoolClient, tenant: string, id: string, invoice: string, credited: readonly CreditedLine[]) {
+  for (const { line, net, tax, gross, home } of credited) {
+    const inHome = home ? [home.net, home.tax, home.gross].map(String) : [null, null, null];
+    await client.query(
+      `INSERT INTO credit_lines (tenant_id, credit_id, document_id, position, net, tax, gross, home_net, home_tax, home_gross)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+      [tenant, id, invoice, line, String(net), String(tax), String(gross), ...inHome],
+    );
+  }
 }
 
 async function storedWriteOff(client: PoolClient, tenant: string, id: string) {
@@ -122,7 +136,7 @@ export async function planBadDebt(
     );
     const money = (value: bigint, currency = held.currency) => ({ amount: String(value), currency });
     const sum = (of: 'gross' | 'tax') => credited.reduce((total, line) => total + line[of], 0n);
-    const tax = sum('tax');
+    const claimed = moved.reduce((total, line) => total - line.inHome.tax, 0n);
     const plan: BadDebtPlan = {
       most: money(most),
       entries: entries.map(([id, side, value, currency]) => {
@@ -130,8 +144,8 @@ export async function planBadDebt(
         return { account: { code, name }, side, amount: money(value, currency) };
       }),
       gross: money(sum('gross')),
-      tax: money(tax),
-      gstClaimed: money(held.dueSinceIssue ? tax : 0n),
+      tax: money(sum('tax')),
+      gstClaimed: money(claimed, held.home),
     };
     return { plan, booking };
   });
@@ -189,12 +203,7 @@ export async function writeOffDebt(
       [tenant, id, invoice, posting, date, reason],
     );
     await adjust(client, tenant, { document: invoice, posting, date }, { given: [], moved }, 'bad_debt');
-    for (const { line, net, tax, gross } of credited) {
-      await client.query(
-        `INSERT INTO credit_lines (tenant_id, credit_id, document_id, position, net, tax, gross) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-        [tenant, id, invoice, line, String(net), String(tax), String(gross)],
-      );
-    }
+    await addLines(client, tenant, id, invoice, credited);
     await record(client, { tenant, at: now, by, action: 'debt_written_off', subject: id });
     if (replaces) await replace(client, tenant, { ...replaces, again: posting, now });
     return 'saved';
@@ -202,7 +211,7 @@ export async function writeOffDebt(
 }
 
 export type Recovery = { id: string; writeOff: string; date: string; amount: bigint };
-export type WrittenOff = { date: string; currency: string; lines: { line: number; account: string; gross: bigint; tax: bigint }[] };
+export type WrittenOff = { date: string; currency: string; lines: { line: number; account: string; gross: bigint; tax: bigint; home?: { gross: bigint; tax: bigint } }[] };
 
 export function judgeRecovery(
   { date, amount }: Pick<Recovery, 'date' | 'amount'>,
@@ -219,15 +228,28 @@ export function judgeRecovery(
     return refused({ code: 'recovery_amount', message, value: String(left) });
   }
   const part = (of: bigint) => (of < 0n ? -share(-of, amount, left) : share(of, amount, left));
-  const running = { gross: 0n, tax: 0n };
-  return lines.flatMap(({ line, account, gross: held, tax: heldTax }) => {
-    const before = { gross: part(running.gross), tax: part(running.tax) };
-    running.gross += held;
-    running.tax += heldTax;
-    const gross = before.gross - part(running.gross);
-    const tax = before.tax - part(running.tax);
-    return gross || tax ? [{ line, account, net: gross - tax, tax, gross, excess: 0n }] : [];
+  const running = { gross: 0n, tax: 0n, homeGross: 0n, homeTax: 0n };
+  const taken = (column: keyof typeof running, held: bigint) => {
+    const before = part(running[column]);
+    running[column] += held;
+    return before - part(running[column]);
+  };
+  const recovering = lines.map(({ line, account, gross: held, tax: heldTax, home }) => {
+    const [gross, tax] = [taken('gross', held), taken('tax', heldTax)];
+    const [homeGross, homeTax] = [taken('homeGross', home?.gross ?? 0n), taken('homeTax', home?.tax ?? 0n)];
+    const inHome = home && { home: { net: homeGross - homeTax, tax: homeTax, gross: homeGross } };
+    return { line, account, net: gross - tax, tax, gross, excess: 0n, ...inHome };
   });
+  return carryingDropped(recovering);
+}
+
+function carryingDropped(all: CreditedLine[]) {
+  const kept = all.filter(({ gross, tax }) => gross || tax);
+  const { home, ...last } = kept.at(-1)!;
+  if (!home) return kept;
+  const dropped = all.filter(({ gross, tax }) => !gross && !tax);
+  const over = (column: 'net' | 'tax' | 'gross') => dropped.reduce((sum, line) => sum + line.home![column], home[column]);
+  return [...kept.slice(0, -1), { ...last, home: { net: over('net'), tax: over('tax'), gross: over('gross') } }];
 }
 
 async function writtenOff(client: PoolClient, tenant: string, invoice: string, id: string) {
@@ -242,8 +264,9 @@ async function writtenOff(client: PoolClient, tenant: string, invoice: string, i
   );
   if (!rows[0]) return undefined;
   const { date, booked, account } = rows[0];
-  const lines = await client.query<{ line: number; gross: string; tax: string }>(
-    `SELECT h.position AS line, sum(h.gross)::text AS gross, sum(h.tax)::text AS tax
+  const lines = await client.query<{ line: number; gross: string; tax: string; homeGross: string | null; homeTax: string | null }>(
+    `SELECT h.position AS line, sum(h.gross)::text AS gross, sum(h.tax)::text AS tax,
+       sum(h.home_gross)::text AS "homeGross", sum(h.home_tax)::text AS "homeTax"
      FROM (${creditsHeld}) h JOIN credit_notes n ON n.tenant_id = h.tenant_id AND n.id = h.id
      WHERE n.tenant_id = $1 AND n.document_id = $3 AND h.document_id = $3 AND (n.id = $2 OR n.recovers = $2)
      GROUP BY h.position ORDER BY h.position`,
@@ -252,7 +275,13 @@ async function writtenOff(client: PoolClient, tenant: string, invoice: string, i
   return {
     date,
     booked,
-    lines: lines.rows.map(({ line, gross, tax }) => ({ line, account, gross: BigInt(gross), tax: BigInt(tax) })),
+    lines: lines.rows.map(({ line, gross, tax, homeGross, homeTax }) => ({
+      line,
+      account,
+      gross: BigInt(gross),
+      tax: BigInt(tax),
+      ...(homeGross !== null && { home: { gross: BigInt(homeGross), tax: BigInt(homeTax!) } }),
+    })),
   };
 }
 
@@ -302,12 +331,7 @@ export async function recoverDebt(
       [tenant, id, invoice, posting, date, writeOff],
     );
     await adjust(client, tenant, { document: invoice, posting, date }, { given: [], moved }, 'recovery');
-    for (const { line, net, tax, gross } of credited) {
-      await client.query(
-        `INSERT INTO credit_lines (tenant_id, credit_id, document_id, position, net, tax, gross) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-        [tenant, id, invoice, line, String(net), String(tax), String(gross)],
-      );
-    }
+    await addLines(client, tenant, id, invoice, credited);
     await record(client, { tenant, at: now, by, action: 'debt_recovered', subject: id });
     if (replaces) await replace(client, tenant, { ...replaces, again: posting, now });
     return 'saved';

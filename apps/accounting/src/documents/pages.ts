@@ -9,7 +9,7 @@ import { tidyName } from '../invoices/contacts.ts';
 import { openPage, type Stored } from '../reports/owed.ts';
 import { closingOn, creditedOn, creditsHeld, creditUndone } from './credited.ts';
 import { writable } from './bad-debt.ts';
-import { creditable, owedBack, standing } from './credits.ts';
+import { creditable, owedBack, standing, unvalued } from './credits.ts';
 import { historyOf } from './history.ts';
 import { heldFor } from './held-use.ts';
 import { billsToSetOff } from './set-off.ts';
@@ -288,7 +288,7 @@ export async function documentDetail(
     const paidIn = (states: DocumentPayment['booked'][]) =>
       String(sum(payments.filter((payment) => states.includes(payment.booked)).map(({ amount }) => amount)));
     const debt = standingNow && writable(standingNow);
-    const writeOff = kind === 'invoice' && may(writeCredits) && !!standingNow && standingNow.currency === standingNow.home &&
+    const writeOff = kind === 'invoice' && may(writeCredits) && !!standingNow && !unvalued(standingNow) &&
       !standingNow.lines.some(({ pending }) => pending) && !!debt && debt.most > 0n && !debt.overCredited;
     const writeOffs = kind === 'bill' ? await writeOffsOf(client, tenant, id, may(writeOffBillTax)) : new Map<string, TaxWriteOffs>();
     const writeOffsOn = (posting: string) => writeOffs.has(posting) ? { writeOffs: writeOffs.get(posting)! } : {};

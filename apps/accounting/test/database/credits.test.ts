@@ -949,3 +949,37 @@ test('the credit that closes an invoice moves the cent its payments left, lists 
   assert.deepEqual(await inTenant(`SELECT DISTINCT d.due_date::text AS day FROM tax_dues d
     JOIN credit_notes c ON c.posting_id = d.posting_id WHERE c.id = '${after.id}'`), [{ day: '2026-08-05' }]);
 });
+
+test('a foreign invoice is written off at what the books carry, and the stored write-off and recovery hold that value', async () => {
+  const bad = randomUUID();
+  await inTenant(`INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency)
+    VALUES ('${tenant}', '${bad}', 'invoice', 'INV-USD-BAD', 'Example Ltd', '2026-07-01', 'USD')`);
+  await inTenant(`INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross, home_net, home_tax, home_gross)
+    SELECT tenant_id, '${bad}', 1, id, 10000, 1500, 11500, 16667, 2500, 19167 FROM accounts WHERE code = '200'`);
+  await inTenant(`INSERT INTO tax_rows (tenant_id, id, document_id, registration_id, position, direction, code,
+      supply_info, currency, net, tax, gross, home_net, home_tax, home_gross)
+    SELECT tenant_id, '${randomUUID()}', '${bad}', id, 1, 'sale', 'standard_sale', 'unknown', 'USD',
+      10000, 1500, 11500, 16667, 2500, 19167 FROM tax_registrations`);
+  const unheld = randomUUID();
+  await inTenant(`INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency)
+    VALUES ('${tenant}', '${unheld}', 'invoice', 'INV-USD-NOVALUE', 'Example Ltd', '2026-07-01', 'USD')`);
+  await inTenant(`INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross)
+    SELECT tenant_id, '${unheld}', 1, id, 10000, 0, 10000 FROM accounts WHERE code = '200'`);
+  assert.ok(!(await documentDetail(server, tenant, 'invoice', unheld, () => true))!.actions.includes('write_off_debt'));
+  assert.ok((await documentDetail(server, tenant, 'invoice', bad, () => true))!.actions.includes('write_off_debt'));
+  const plan = await planBadDebt(server, tenant, bad, { date: '2026-07-15', account: '470' }, context);
+  assert.ok(plan && !('refused' in plan));
+  assert.deepEqual([plan.tax, plan.gstClaimed], [{ amount: '1500', currency: 'USD' }, { amount: '0', currency: 'NZD' }]);
+  assert.deepEqual(plan.entries.map(({ side, amount }) => `${side} ${amount.amount} ${amount.currency}`),
+    ['debit 16667 NZD', 'debit 2500 NZD', 'debit 11500 USD', 'credit 19167 NZD', 'credit 11500 USD']);
+  const asked = { id: randomUUID(), date: '2026-07-15', amount: 11500n, account: '470', reason: 'gave up hope of payment' };
+  assert.equal(await writeOffDebt(server, tenant, bad, asked, context), 'saved');
+  await inTenant(`UPDATE postings SET state = 'booked', entry_id = id::text WHERE state = 'pending'`);
+  const back = { id: randomUUID(), writeOff: asked.id, date: '2026-07-20', amount: 3000n };
+  assert.equal(await recoverDebt(server, tenant, bad, back, context), 'saved');
+  assert.deepEqual(await inTenant(`SELECT gross::int, home_net::int, home_tax::int, home_gross::int FROM credit_lines
+    WHERE document_id = '${bad}' ORDER BY gross DESC`), [
+    { gross: 11500, home_net: 16667, home_tax: 2500, home_gross: 19167 },
+    { gross: -3000, home_net: -4348, home_tax: -652, home_gross: -5000 },
+  ]);
+});

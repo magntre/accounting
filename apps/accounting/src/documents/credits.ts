@@ -128,17 +128,18 @@ export function judgeCredit(
   return valued;
 }
 
-function atCarried(lines: readonly CreditableLine[], credited: readonly CreditedLine[], paid: bigint, released: bigint): CreditedLine[] {
+export function atCarried(lines: readonly CreditableLine[], credited: readonly CreditedLine[], paid: bigint, released: bigint): CreditedLine[] {
   const valued = credited.map((taken) => {
     const held = lines[taken.line - 1]!;
     const home = held.home!;
     const holds = held.gross - held.creditedGross;
     const unpaid = holds - held.dueGross;
-    const [ofGross, ofTax, of] = taken.gross <= unpaid
+    const sign = holds < 0n ? -1n : 1n;
+    const [ofGross, ofTax, of] = sign * taken.gross <= sign * unpaid
       ? [home.gross - home.creditedGross - home.dueGross, home.tax - home.creditedTax - home.dueTax, unpaid]
       : [home.gross - home.creditedGross, home.tax - home.creditedTax, holds];
-    const gross = carriedShare(ofGross, taken.gross, of);
-    const tax = carriedShare(ofTax, taken.gross, of);
+    const carried = (ofHome: bigint) => sign * carriedShare(sign * ofHome, sign * taken.gross, sign * of || 1n);
+    const [gross, tax] = [carried(ofGross), carried(ofTax)];
     return { ...taken, home: { net: gross - tax, tax, gross } };
   });
   const open = total(lines.map((held) => held.gross - held.creditedGross)) - paid;
@@ -273,7 +274,7 @@ function discounted(lines: readonly CreditableLine[], held: CreditableLine, take
   return lowered.length ? lowered.reduce((least, room) => (room.left < least.left ? room : least)) : undefined;
 }
 
-const unvalued = ({ currency, home, lines }: Pick<Creditable, 'currency' | 'home' | 'lines'>) =>
+export const unvalued = ({ currency, home, lines }: Pick<Creditable, 'currency' | 'home' | 'lines'>) =>
   currency !== home && lines.some((held) => !held.home);
 
 export const creditable = ({ currency, home, lines }: Creditable): boolean =>

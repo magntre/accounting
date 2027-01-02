@@ -17,6 +17,15 @@ An owner of the books writes one off on the invoice:
 The invoice then lists it under **Credit notes and write-offs**, and its history
 says when and by whom. The amount is no longer owed from that day on.
 
+## An invoice in US dollars or euros
+
+It is written off in its own currency, at the exchange rate of the invoice: the
+books take off exactly what they still carry for that part, so the write-off
+makes no exchange gain or loss. This holds for an invoice you wrote here and for
+one brought in with your opening list, at the value you gave then. GST that
+comes back is counted in New Zealand dollars at the same rate. Write off a debt
+that will not be paid: do not enter a credit note for it.
+
 ## When it counts
 
 - GST: section 26(1) of the Goods and Services Tax Act 1985 allows the deduction

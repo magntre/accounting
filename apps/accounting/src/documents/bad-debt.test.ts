@@ -132,3 +132,57 @@ test('a preview may leave the amount out to take all that is owed, and saving ma
     assert.equal(readBadDebt({ ...asked, id, amount: '500', reason: 'gone', ...wrong }), undefined);
   }
 });
+
+const valued = (gross: bigint, tax: bigint, home: [bigint, bigint], rest: Partial<CreditableLine> = {}) =>
+  line(gross, tax, { home: { gross: home[0], tax: home[1], creditedGross: 0n, creditedTax: 0n, dueGross: home[0], dueTax: home[1] }, ...rest });
+const foreign = (lines: CreditableLine[]) => invoice(lines, 0n, { currency: 'USD' });
+const inBoth = (result: ReturnType<typeof written>) => {
+  assert.ok(!('refused' in result));
+  return result.map(({ gross, tax, home }) => [gross, tax, home!.gross, home!.tax]);
+};
+
+test('a part written off a USD invoice takes the same part of what the books carry', () => {
+  assert.deepEqual(inBoth(written(57500n, foreign([valued(115000n, 15000n, [184000n, 24000n])]))), [[57500n, 7500n, 92000n, 12000n]]);
+});
+
+test('a discount line of a USD invoice comes off in both currencies', () => {
+  const lines = [valued(115000n, 15000n, [184000n, 24000n]), valued(-23000n, -3000n, [-36800n, -4800n])];
+  assert.deepEqual(inBoth(written(92000n, foreign(lines))), [
+    [115000n, 15000n, 184000n, 24000n],
+    [-23000n, -3000n, -36800n, -4800n],
+  ]);
+});
+
+test('a recovery of a USD write-off gives back the same part of its value in the books', () => {
+  const held: WrittenOff = { date: '2027-03-10', currency: 'USD', lines: [{ line: 1, account: 'bad', gross: 34500n, tax: 4500n, home: { gross: 55200n, tax: 7200n } }] };
+  const half = recovered(17250n, held);
+  assert.ok(!('refused' in half));
+  assert.deepEqual(half.map(({ gross, tax, home }) => [gross, tax, home]), [[-17250n, -2250n, { net: -24000n, tax: -3600n, gross: -27600n }]]);
+});
+
+
+test('a part paid discount line of a USD invoice gives up the same part of what is unpaid', () => {
+  const half = (home: [bigint, bigint]) => ({ gross: home[0], tax: home[1], creditedGross: 0n, creditedTax: 0n, dueGross: home[0] / 2n, dueTax: home[1] / 2n });
+  const lines = [
+    line(115000n, 15000n, { dueGross: 57500n, dueTax: 7500n, home: half([184000n, 24000n]) }),
+    line(-23000n, -3000n, { dueGross: -11500n, dueTax: -1500n, home: half([-36800n, -4800n]) }),
+  ];
+  const held = invoice(lines, 46000n, { currency: 'USD', released: 73600n, dueSinceIssue: false });
+  assert.deepEqual(inBoth(written(23000n, held)), [[28750n, 3750n, 46000n, 6000n], [-5750n, -750n, -9200n, -1200n]]);
+});
+
+test('a line with GST left to return and nothing left unpaid on it does not stop a write-off', () => {
+  const lines = [
+    line(10000n, 0n, { dueGross: 0n, home: { gross: 16000n, tax: 0n, creditedGross: 0n, creditedTax: 0n, dueGross: 0n, dueTax: 0n } }),
+    line(5750n, 750n, { dueTax: 749n, home: { gross: 9200n, tax: 1200n, creditedGross: 0n, creditedTax: 0n, dueGross: 9200n, dueTax: 1199n } }),
+  ];
+  const held = invoice(lines, 5750n, { currency: 'USD', released: 9200n, dueSinceIssue: false });
+  assert.deepEqual(inBoth(written(10000n, held)), [[10000n, 0n, 16000n, 0n], [0n, 1n, 0n, 0n]]);
+});
+
+test('a cent of value on a line too small to recover from goes with a line that is recovered from', () => {
+  const each = (line: number, home: bigint) => ({ line, account: 'bad', gross: 100n, tax: 0n, home: { gross: home, tax: 0n } });
+  const back = recovered(1n, { date: '2027-03-10', currency: 'USD', lines: [each(1, 90n), each(2, 210n)] });
+  assert.ok(!('refused' in back));
+  assert.deepEqual(back.map(({ line, gross, home }) => [line, gross, home!.gross]), [[1, -1n, -2n]]);
+});
