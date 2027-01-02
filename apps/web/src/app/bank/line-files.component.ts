@@ -1,4 +1,4 @@
-import { Component, computed, inject, Injector, input, viewChild } from '@angular/core';
+import { Component, computed, inject, Injector, input, output, viewChild } from '@angular/core';
 import type { WaitingReceipt } from '../../../../../libs/api/src/routes.ts';
 import { FilePanelComponent } from '../documents/file-panel.component.ts';
 import { ChooseFileComponent, FilesNewsComponent, focusFiles, pageFiles } from '../documents/files-parts.ts';
@@ -8,7 +8,7 @@ import { WaitingReceiptsComponent } from './waiting-receipts.component.ts';
 @Component({
   selector: 'app-line-files',
   imports: [ChooseFileComponent, FilePanelComponent, FilesNewsComponent, WaitingReceiptsComponent],
-  host: { '[class.beside]': '(!!files.chosen() && files.open()) || !!waiting()?.shown()' },
+  host: { '[class.beside]': '(!!files.chosen() && files.open() && !files.listed()) || !!waiting()?.shown()' },
   template: `
     @if (files.may().read) {
       @if (files.chosen()) {
@@ -49,6 +49,7 @@ import { WaitingReceiptsComponent } from './waiting-receipts.component.ts';
 export class LineFilesComponent {
   readonly line = input.required<string>();
   readonly date = input.required<string>();
+  readonly attached = output<void>();
   protected readonly waiting = viewChild(WaitingReceiptsComponent);
   readonly #injector = inject(Injector);
   protected readonly files = pageFiles('line', () => this.line());
@@ -64,8 +65,9 @@ export class LineFilesComponent {
     await store.load(`Attached: ${name}.`);
     if (store !== this.files.store()) return;
     this.files.picked.set(file);
-    this.files.open.set(true);
+    this.files.reveal();
     focusFiles(this.#injector, 'attach', 'toggle');
+    this.attached.emit();
   }
 
   protected show(): void {
@@ -74,6 +76,9 @@ export class LineFilesComponent {
   }
 
   protected add(file: File): void {
-    void this.files.add(file).then(() => focusFiles(this.#injector, 'attach'));
+    void this.files.add(file).then((added) => {
+      focusFiles(this.#injector, 'attach');
+      if (added) this.attached.emit();
+    });
   }
 }

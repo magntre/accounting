@@ -188,6 +188,13 @@ export function firstAsked(state: EntryState): 'pays' | 'tax' | 'go' {
   return asks && !part.supplyInfo ? 'tax' : 'go';
 }
 
+export function stillAsked(state: EntryState): 'tax' | 'go' | undefined {
+  if (state.kind !== 'ready') return undefined;
+  const part = state.parts[0];
+  if (!part?.pays) return undefined;
+  return state.choices.registered && !part.tax && 'account' in part.pays ? 'tax' : 'go';
+}
+
 const documentIn = (pays: Entered['pays']) => (pays && 'document' in pays ? pays.document : undefined);
 
 function annotation(payee: string, note: string): Annotation {

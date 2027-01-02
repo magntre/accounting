@@ -157,8 +157,8 @@ GST**.
 
 ## One payment for several things
 
-Press **Split** to divide a line into parts, and **Add a part** for a third one
-and each one after it. Give each part its account, tax code and amount. Type each amount without a minus sign, whether the money came
+Press **Split**, beside the amount, to divide a line into parts, and **Add a
+part** for a third one and each one after it. Give each part its account, tax code and amount. Type each amount without a minus sign, whether the money came
 in or went out. Use a minus only for a part that goes the other way, such as a
 refund taken off a bill. The parts must add up to the line. The last part holds
 what is left of it until you type a figure in that part. If the other parts come
@@ -166,8 +166,8 @@ to more than the line, the last part shows 0.00 and the page says by how much; a
 minus figure is only ever one you type.
 
 With two parts you can type a share in the first one instead, such as **70%**
-for the business use of a phone, or type **70** and press the **%** button beside
-it, as a phone's number pad has no % key. A share is more than 0% and less than
+for the business use of a phone, or type **70** and press **Use part 1 as a
+share** under the parts, as a phone's number pad has no % key. A share is more than 0% and less than
 100%. The amount is filled in from it, rounded to the cent, and the second part
 takes the rest. Only the amounts are kept. A part
 that pays an invoice or bill in another currency, or takes from a gateway money
@@ -374,14 +374,16 @@ was booked at. Check the rate before you book: a wrong figure shows there.
 ## Put a file on a line
 
 Open a line and choose **Attach a file**: a receipt, an invoice or a photo of
-one, as a PDF, JPEG or PNG of at most 20 MB. It works on a line that is coded or
-not, and the file stays on the line when a coding is taken back. The file shows
-beside the line, or under it on a narrow screen, so you can read the receipt
-while you code; **Hide file** closes it. Choose the file's name to download it,
-or **Remove this file** to take it off the line; the books keep the file. Right
-after removing it you can choose **Keep it as a waiting receipt**: it becomes a
-new draft with that file and nothing written on it, ready for another line. It
-is refused when the file is already on a draft with something written on it, or
+one, as a PDF, JPEG or PNG of at most 20 MB. It works on a line that is coded
+or not, and the file stays on the line when a coding is taken back. The file
+shows beside the line, or under it on a narrow screen, so you can read the
+receipt while you code; **Hide file** closes it. Where your browser cannot
+show a file, as with a PDF in some phone browsers, it is only listed, with
+nothing to hide. Choose the file's name to download it, or **Remove this
+file** to take it off the line; the books keep the file. Right after removing
+it you can choose **Keep it as a waiting receipt**: it becomes a new draft
+with that file and nothing written on it, ready for another line. It is
+refused when the file is already on a draft with something written on it, or
 on another record.
 
 A photo is kept as it is, with anything it says about where it was taken.
