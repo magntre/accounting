@@ -41,6 +41,7 @@ import { runFacts } from '../../src/runs/facts.ts';
 import { averageOf } from '../../src/runs/past.ts';
 import { holidayPayAgreement, recordHolidayPayAgreement } from '../../src/holiday-pay-agreements/store.ts';
 import { answerWorkingDay, workingDay } from '../../src/working-days/store.ts';
+import { exportCommand } from '../../src/export/command.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
 const at = (user: string, database = name) => `postgres://${user}@postgres:5432/${database}`;
@@ -1734,7 +1735,12 @@ test('an export holds every table of one employer, is for its owner alone, and i
   const out = join(folder, 'payroll.zip');
   const command = ['export', '--tenant', mine, '--by', 'operator', '--out', out];
   try {
-    assert.deepEqual(await ran(command), { status: 0, last: `written to ${out}: it holds everyone's pay and personal details, unencrypted` });
+    const single = new Database(new pg.Pool({ connectionString: at('payroll_nz_server'), max: 1, connectionTimeoutMillis: 2000 }));
+    const said: string[] = [];
+    const output = { read: async () => '', say: (line: string) => said.push(line), warn: (line: string) => said.push(line) };
+    assert.equal(await exportCommand.act(single, { tenant: mine, by: 'operator', out }, output, {}), 0, said.join('\n'));
+    await single.close();
+    assert.equal(said.at(-1), `written to ${out}: it holds everyone's pay and personal details, unencrypted`);
     assert.equal((await stat(out)).mode & 0o777, 0o600);
     const files = entries(await readFile(out));
     const manifest = JSON.parse(files.get('manifest.json')!);

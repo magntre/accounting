@@ -88,13 +88,10 @@ const exportAll: Command = {
     const journal = read && { lines: read.lines, unchanged: () => read.unchanged().catch(unread) };
     const began = new Date();
     const stop = host.stopSignal();
-    const written = await snapshot(database, tenant!, began, (chunks) => {
-      async function* noted() {
-        await noteExport(database, tenant!, by ?? 'operator', began);
-        yield* chunks;
-      }
-      return writeNewFile(out!, noted(), stop).catch((error) => mayNotWrite(error, out!, process.geteuid!()));
-    }, { journal, commit: env.ACCOUNTING_COMMIT });
+    const written = await writeNewFile(out!, stop, async (write) => {
+      await noteExport(database, tenant!, by ?? 'operator', began);
+      await snapshot(database, tenant!, began, write, { journal, commit: env.ACCOUNTING_COMMIT });
+    }).catch((error) => mayNotWrite(error, out!, process.geteuid!()));
     if (typeof written === 'object') return refuse(written, output);
     if (written === 'exists') {
       return refuse(refused({ code: 'file_exists', message: `${out} already exists, and is not overwritten` }), output);
