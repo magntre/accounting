@@ -82,7 +82,7 @@ test('a correction says what is still to pay and what was paid too much', () => 
     (['not-paid', 'paid-back', 'agreed', 'neither'] as const).map((answer) => settlingSaid('Kiri Sample', { minor: '-4000' }, false, answer)),
     [
       'Paid too much: $40.00. It had not been paid out, so the lower pay stands.',
-      'Paid too much: $40.00. It has been paid back. Where runs are booked in accounting, the account for pay owed to employees holds the $40.00 that Kiri Sample owes the business until the bank line of the repayment is coded to it.',
+      'Paid too much: $40.00. It has been paid back. Where runs are booked in accounting, code the bank line of the repayment to the account for pay owed to employees. Until then that account still shows the $40.00 as owed.',
       'Paid too much: $40.00. This is not taken off a later pay. Kiri Sample has agreed to pay it back. Where runs are booked in accounting, the account for pay owed to employees holds the $40.00 that Kiri Sample owes the business until the bank line of the repayment is coded to it.',
       back,
     ],

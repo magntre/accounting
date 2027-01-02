@@ -75,7 +75,7 @@ export function paidAfterSaid({ end, paidAfter: paid }: Role, year: number) {
   if (end === null) return [];
   return paid.map(({ from, to, run, correction, kept }) => {
     if (kept !== undefined) {
-      const said = `Paid ${money({ minor: kept })} for days after their last day; not repaid and no agreement.`;
+      const said = `In the pay for ${formatDay(from, year)} to ${formatDay(to, year)}, paid ${money({ minor: kept })} before tax for days after their last day; not repaid and no agreement.`;
       return { run, said, open: 'Open the pay run', lasting: true };
     }
     const approved = `The pay for ${formatDay(from, year)} to ${formatDay(to, year)} was approved before this last day was recorded`;

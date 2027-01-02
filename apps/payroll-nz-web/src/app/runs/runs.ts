@@ -135,7 +135,7 @@ export function settlingSaid(name: string, { minor }: { minor: string }, draft: 
   const owed = money({ minor: minor.slice(1) });
   const over = `Paid too much: ${owed}.`;
   if (answer === 'not-paid') return `${over} It had not been paid out, so the lower pay stands.`;
-  if (answer === 'paid-back') return `${over} It has been paid back. ${inTheBooks(name, owed)}`;
+  if (answer === 'paid-back') return `${over} It has been paid back. Where runs are booked in accounting, code the bank line of the repayment to the account for pay owed to employees. Until then that account still shows the ${owed} as owed.`;
   const back = `${over} This is not taken off a later pay.`;
   if (answer === 'agreed') return `${back} ${name} has agreed to pay it back. ${inTheBooks(name, owed)}`;
   const how = `${back} Agree with ${name} how it is paid back.`;
