@@ -240,7 +240,7 @@ async function usedSince(client: PoolClient, tenant: string, { id }: Original): 
      WHERE m.tenant_id = $1 AND m.posting_id = $2 AND ${stillUsed('u')} LIMIT 1`,
     [tenant, id],
   );
-  if (rowCount) return refused({ code: 'used', message: 'money held from this line has been used on an invoice since: take that back first' });
+  if (rowCount) return refused({ code: 'used', message: 'money held from this line has been used on an invoice or given back since: undo that first' });
 }
 
 async function refundedSince(client: PoolClient, tenant: string, { id }: Original): Promise<Refused | undefined> {

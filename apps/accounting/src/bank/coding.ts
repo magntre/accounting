@@ -22,6 +22,8 @@ import type { Annotation } from './annotation.ts';
 import { lockBankAccount } from './lines.ts';
 import { transferOf, type Transfer } from './transfers.ts';
 import { signedAmount } from './statement.ts';
+import { heldRole } from './money-held.ts';
+import { namesHeld, refundsIn } from './money-refund.ts';
 import { judgeCoding, payoutsIn, type Account, type Coding, type Drawn, type Part, type Payouts } from './parts.ts';
 import { latestSupply, supplyInfoNow } from '../tax/supply.ts';
 import { postingsByKey } from '../outbox/by-key.ts';
@@ -396,7 +398,9 @@ async function plan(client: PoolClient, tenant: string, id: string, parts: Part[
   if ('refused' in tax) return tax;
   const contact = await contactOf(client, tenant, about.contact);
   if (contact && 'refused' in contact) return contact;
-  const unnamed = contact ? -1 : parts.findIndex((part) => part.document === undefined && part.held !== undefined);
+  const holding = accounts.find(({ role }) => role === heldRole)?.code;
+  const unnamed = contact ? -1 : parts.findIndex((part) =>
+    part.document === undefined && (part.held !== undefined || (part.account === holding && namesHeld(part))));
   if (unnamed >= 0) {
     return refused({ code: 'contact_needed', message: 'say whose money this is: give the customer as the contact', row: unnamed + 1 });
   }
@@ -413,6 +417,9 @@ async function plan(client: PoolClient, tenant: string, id: string, parts: Part[
   if (foreign && 'refused' in foreign) return foreign;
   const payouts = await payoutValues(client, tenant, { line, accounts, parts, heldOn });
   if (payouts && 'refused' in payouts) return payouts;
+  const terms = { date: line.date, currency: line.currency, contact: contact?.id };
+  const refunds = await refundsIn(client, tenant, { line: terms, parts, accounts, registered: tax.settings !== undefined });
+  if ('refused' in refunds) return refunds;
   const documents = await openDocuments(client, tenant, parts);
   const closed = parts.flatMap(({ document }) =>
     document === undefined || documents.some(({ id }) => id === document.toLowerCase()) ? [] : [document]).filter(isUuid);
@@ -421,6 +428,7 @@ async function plan(client: PoolClient, tenant: string, id: string, parts: Part[
   const coding = judgeCoding(parts, {
     foreign,
     payouts,
+    refunds,
     line: { date: line.date, amount, currency: line.currency, bank: line.bank },
     accounts,
     documents,
@@ -446,12 +454,12 @@ async function plan(client: PoolClient, tenant: string, id: string, parts: Part[
 export function planDigest(line: string, planned: Planned): string {
   const { date, booked, amount, currency, version, registration, lines, rows, paid, warnings, hints, valued } = planned;
   const shown = lines.map(({ account }) => [planned.codes.get(account), planned.names.get(account)]);
-  const { note, contact, transfer, held } = planned;
+  const { note, contact, transfer, held, refunds } = planned;
   const digested = {
     ...{ line: line.toLowerCase(), date, amount, currency, version, registration, lines, shown, rows, paid, warnings, hints, valued },
     ...{ contact: contact && { id: contact.id, name: contact.name }, note, booked: booked === date ? undefined : booked },
     ...{ transfer: transfer && { other: transfer.other, answers: transfer.answers, shown: transfer.shown } },
-    ...{ held: held?.length ? held : undefined },
+    ...{ held: held?.length ? held : undefined, refunds: refunds?.length ? refunds : undefined },
   };
   const text = JSON.stringify(digested, (_, value) => (typeof value === 'bigint' ? String(value) : value));
   return hash('sha256', text, 'base64url');
@@ -554,7 +562,7 @@ async function saveMatch(
   client: PoolClient,
   tenant: string,
   { line, posting, contactId, contactName, note }: { line: string; posting: string; contactId?: string; contactName?: string; note?: string },
-  { version, rows, paid, held = [], registration, currency, date, valued }: Planned,
+  { version, rows, paid, held = [], refunds = [], registration, currency, date, valued }: Planned,
 ): Promise<void> {
   const match = randomUUID();
   await client.query(
@@ -572,7 +580,7 @@ async function saveMatch(
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)`,
       [
         ...[tenant, id, match, registration, row.position, row.direction, row.code, row.reason, row.supplyInfo],
-        ...[currency, ...amounts, ...rateColumns({ valued })],
+        ...[currency, ...amounts, ...(row.rate ?? rateColumns({ valued }))],
       ],
     );
     await saveDue(client, tenant, { taxRow: id, net: row.net, tax: row.tax, gross: row.gross }, posting, date, home);
@@ -582,6 +590,13 @@ async function saveMatch(
       `INSERT INTO money_held (tenant_id, match_id, position, kind, currency, amount, home_amount)
        VALUES ($1, $2, $3, $4, $5, $6, $7)`,
       [tenant, match, position, kind, currency, String(amount), String(home)],
+    );
+  }
+  for (const { position, from, part, amount, home } of refunds) {
+    await client.query(
+      `INSERT INTO money_held_use (tenant_id, match_id, position, held_match_id, held_position, amount, home_amount)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [tenant, match, position, from, part, String(amount), String(home)],
     );
   }
   for (const { position, document, amount: allocated, released, dues } of paid) {
