@@ -93,8 +93,12 @@ import { fromFile, missingSaid, numbers, bornSinceSaid, oldestFirst, paidAfterSa
         <h2>Roles</h2>
         @for (role of person.employments; track role.role + role.start; let at = $index) {
           <p>{{ said(role) }}</p>
-          @for (covered of afterLastDay(role); track covered.run) {
-            <app-notice>{{ covered.said }} <a routerLink="/pay-run" [queryParams]="{ id: covered.run }">{{ covered.open }}</a></app-notice>
+          @for (covered of afterLastDay(role); track covered.said) {
+            @if (covered.lasting) {
+              <p>{{ covered.said }} <a routerLink="/pay-run" [queryParams]="{ id: covered.run }">{{ covered.open }}</a></p>
+            } @else {
+              <app-notice>{{ covered.said }} <a routerLink="/pay-run" [queryParams]="{ id: covered.run }">{{ covered.open }}</a></app-notice>
+            }
           }
           @if (now.form !== end(at)) {
             <p>

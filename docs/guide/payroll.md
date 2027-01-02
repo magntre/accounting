@@ -329,6 +329,20 @@ page asks what has happened to that money, for each person it applies to:
 | **Has agreed to pay it back** | The lower figures. Agree with the person how |
 | **Neither** | The pay as it was, with the hours and leave as corrected |
 
+**Not paid out yet** is not offered while the run being corrected is marked
+paid: if that pay has not gone out, take the date off that run first.
+
+With **Paid back** or **Has agreed to pay it back** the books take the lower
+figures. If accounting is connected and the higher pay has gone out from the
+bank, the account for pay owed to employees then holds what the employee owes
+the business. When the repayment arrives, code that bank line to the same
+account.
+
+With **Neither**, once the person has left, their page keeps a line saying how
+much they were paid for days after their last day, not repaid and with no
+agreement. If they later pay it back or agree to, calculate a correction of that
+run and answer again.
+
 With **Neither** the money still counts as pay for tax, so PAYE, KiwiSaver and
 the books stay as they were paid. The run and the payslip say how much more was
 paid than worked out. It counts in full until all of it is paid back. Averages
