@@ -1,12 +1,25 @@
-import { rm, writeFile } from 'node:fs/promises';
+import { open, rm } from 'node:fs/promises';
 
-export async function writeNewFile(path: string, chunks: AsyncIterable<Buffer>, signal: AbortSignal): Promise<'written' | 'exists'> {
+export type Write = (chunks: AsyncIterable<Buffer>) => Promise<void>;
+
+export async function writeNewFile(path: string, signal: AbortSignal, fill: (write: Write) => Promise<void>): Promise<'written' | 'exists'> {
+  let file;
   try {
-    await writeFile(path, chunks, { flag: 'wx', mode: 0o600, flush: true, signal });
-    return 'written';
+    file = await open(path, 'wx', 0o600);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'EEXIST') return 'exists';
+    throw error;
+  }
+  try {
+    await fill(async (chunks) => {
+      await file.writeFile(chunks, { signal });
+      await file.sync();
+    });
+    return 'written';
+  } catch (error) {
     await rm(path, { force: true });
     throw error;
+  } finally {
+    await file.close();
   }
 }

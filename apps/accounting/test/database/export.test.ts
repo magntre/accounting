@@ -66,8 +66,9 @@ test('an export holds every row of its own tenant, page by page, under the hashe
   const out = join(folder, 'books.zip');
   const said: string[] = [];
   const output = { say: (line: string) => said.push(line), warn: (line: string) => said.push(line) };
+  const single = new Database(new pg.Pool({ ...at('accounting_server'), max: 1, connectionTimeoutMillis: 2000 }));
   const host = {
-    open: async () => ({ database: { withTenant: server.withTenant.bind(server), read: server.read.bind(server), close: async () => {} } }),
+    open: async () => ({ database: { withTenant: single.withTenant.bind(single), read: single.read.bind(single), close: async () => {} } }),
     stopSignal: () => new AbortController().signal,
   } as unknown as Host;
   const kept = [Buffer.from('a,b\r\n1,2\r\n'), Buffer.from([0, 255, 10, 34])];
@@ -100,6 +101,7 @@ test('an export holds every row of its own tenant, page by page, under the hashe
     const { rows } = await client.query("SELECT 1 FROM events WHERE tenant_id = $1 AND action = 'exported'", [mine]);
     assert.equal(rows.length, 1);
   });
+  await single.close();
   const bytes = await readFile(out);
   const archive = await openArchive(out, await server.withTenant(mine, expectedHere));
   assert.ok('rows' in archive, JSON.stringify(archive));

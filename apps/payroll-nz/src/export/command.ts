@@ -19,12 +19,9 @@ export const exportCommand: Command = {
     const abort = () => stop.abort();
     process.once('SIGINT', abort).once('SIGTERM', abort);
     try {
-      const written = await snapshot(database, tenant!, began, (chunks) => {
-        async function* noted() {
-          await noteExport(database, tenant!, by!, began);
-          yield* chunks;
-        }
-        return writeNewFile(out!, noted(), stop.signal);
+      const written = await writeNewFile(out!, stop.signal, async (write) => {
+        await noteExport(database, tenant!, by!, began);
+        await snapshot(database, tenant!, began, write);
       });
       if (written === 'exists') {
         warn(`${out} already exists, and is not overwritten`);
