@@ -91,10 +91,13 @@ export function codedSideText(transfers: Transfers, { account, date, coded }: Tr
   return `A line of the same amount ${where} is coded to ${coded.code} ${coded.name}. If that was this transfer, code it again as one.`;
 }
 
-export function transferPlanText({ code, name, otherSide }: NonNullable<CodingPlan['transfer']>, thisYear: number): string {
+export function transferPlanText({ code, name, otherSide, stillOnTheWay }: NonNullable<CodingPlan['transfer']>, thisYear: number): string {
   const account = `${code} ${name}`;
   if (otherSide === undefined) return `No line in ${account} is coded as the other side of this transfer yet.`;
-  return `This is the other side of the transfer of ${formatDay(otherSide, thisYear)} in ${account}.`;
+  const transfer = `the transfer of ${formatDay(otherSide, thisYear)} in ${account}`;
+  if (!stillOnTheWay) return `This is the other side of ${transfer}.`;
+  const { amount, currency } = stillOnTheWay;
+  return `This is part of ${transfer}. ${currency} ${formatFigure(amount, foreignDecimals)} is still on the way after it.`;
 }
 
 type Paid = { readonly kind: string; readonly number: string; readonly name?: string };

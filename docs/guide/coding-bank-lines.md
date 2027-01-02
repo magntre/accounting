@@ -251,8 +251,12 @@ was held at. If the bank took a fee, make the first part the amount that moved
 and add the fee as a second part on an expense account, on whichever of the two
 lines the bank took it from. If the page says the account does not hold that
 much, its earlier money in is not all coded yet: code that, then come back. To
-take back the side that left, take back the arriving side first. Money that
-arrives in two parts cannot be recorded yet: leave those lines for now.
+take back the side that left, take back the arriving side first.
+
+Money that left in one amount and arrives in two or more is coded line by line:
+each arriving line takes its share of the value, the last one what is left, and
+the rest is listed as on the way until then. If another transfer of exactly that
+amount is also waiting, the page takes that one: choose the other under the line.
 
 ### Between accounts in different currencies
 
